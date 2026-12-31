@@ -173,6 +173,7 @@ static BOOL UsesH12Carrier(const KRWTarget *target) {
              loadResult:(KRWModelLoadResult * _Nullable * _Nullable)loadResult
                   error:(NSError **)error {
     if (loadResult) *loadResult = nil;
+    address = [self canonicalKernelAddress:address];
     if (![self validateAlignedWriteAddress:address error:error]) return NO;
     if (_target.zeroMapCount == 2 &&
         ![self prepareZeroRedirectScratchWithError:error]) return NO;
@@ -294,6 +295,7 @@ static BOOL UsesH12Carrier(const KRWTarget *target) {
                   loadResult:(KRWModelLoadResult * _Nullable * _Nullable)loadResult
                        error:(NSError **)error {
     if (loadResult) *loadResult = nil;
+    address = [self canonicalKernelAddress:address];
     if (![self validateMaxWriteAddress:address error:error]) return NO;
     if (_target.writeLowPlane == 0 || _target.writeHighPlane == 0) {
         return [self fail:@"write carrier is not resolved for this kernel"
@@ -361,6 +363,7 @@ static BOOL UsesH12Carrier(const KRWTarget *target) {
                             error:(NSError **)error {
     if (zeroLoadResult) *zeroLoadResult = nil;
     if (maxLoadResult) *maxLoadResult = nil;
+    address = [self canonicalKernelAddress:address];
     if (![self validateAlignedWriteAddress:address error:error]) return NO;
     if (![self zero64AtAddress:address loadResult:zeroLoadResult
                          error:error]) return NO;
@@ -640,6 +643,7 @@ static BOOL UsesH12Carrier(const KRWTarget *target) {
 - (BOOL)write64ExactAtAddress:(uint64_t)address
                          value:(uint64_t)value
                          error:(NSError **)error {
+    address = [self canonicalKernelAddress:address];
     if (![self validateAlignedWriteAddress:address error:error]) return NO;
     uint64_t targetEnd = 0;
     if (__builtin_add_overflow(address, 8ULL, &targetEnd) ||

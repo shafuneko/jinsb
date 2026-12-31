@@ -315,6 +315,15 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   `KRW target derived: ANE subtype N (<machine>/<build>), kernelUsesMTE=0|1 (detected=0|1, FEAT_MTE=0|1|unavailable, source=sysctl|machine)`
   に出る。iPhone 17 は従来どおり MTE タグ付き 42-bit socket carrier を使う。iPad M1 は `kernelUsesMTE=0` で
   canonical ポインタを使い、socket carrier / bulk read が panic しない。
+  **読み出しアドレスの正規化（Fixes5）**: `kernelUsesMTE=0` の 42-bit カーネルでは、attach 後の
+  proc/task/vm_map 等のポインタにも bits 59:56 の PAC 署名が残っており、`KRWIsCanonicalKernelAddress` の
+  検証は通っても socket carrier に渡ると EFAULT（`stable socket read copied -1 of 8 bytes ... errno=14`）に
+  なっていた。`KRWCanonicalizeKernelAddress`（42bit マスク＋bit41 符号拡張、`0xfffffd...` の物理 aperture
+  エイリアスはそのまま）を `readAtAddress:` / `writeAtAddress:` と ANE/bulk/socket の各入口で適用し、
+  carrier に渡す前に PAC ビットを落とす（MTE カーネルは元のタグ付きアドレスを維持、39-bit は不変）。
+  最初に正規化したときだけログに
+  `KRW 42-bit non-MTE kernel address canonicalized for the carrier (0x... -> 0x...; PAC bits 59:56 stripped)`
+  が出る（`[K] ...` として記録）。
 - HUD 描画（twin クラス、`CAShapeLayer`/`CATextLayer` のリモート生成、ポンプ経由のプロパティ設定）と
   タッチ貫通、スクリーンショットの実機動作は未確認。SpringBoard のメインスレッド負荷や描画性能は未計測。
 - 汎用 HUD（`hud_*`）は UIKit/QuartzCore のレイヤー描画（`CAShapeLayer`/`CATextLayer`）です。WKWebView は

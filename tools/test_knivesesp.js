@@ -519,6 +519,56 @@ check('socket carrier pointer tagging stays gated on kernelUsesMTE (42-bit MTE v
     /bits == 42 && kernelUsesMTE \?/.test(krwSocketM) && /const BOOL kernelUsesMTE = _target\.kernelUsesMTE;/.test(krwSocketM) &&
     /SocketPreflightPointer\(raw, vaBits, kernelUsesMTE\)/.test(krwSocketM));
 
+// 5b2. Fixes5: after attach on a non-MTE 42-bit iPad, live kernel pointers still carry PAC signatures in bits 59:56.
+//       KRWCanonicalizeKernelAddress strips them for every carrier when kernelUsesMTE == NO; MTE kernels keep tags.
+const krwUtilM = fs.readFileSync(path.join(root, 'jinsb/terminus/krw/krw_util.m'), 'utf8');
+const krwUtilH = fs.readFileSync(path.join(root, 'jinsb/terminus/krw/krw_util.h'), 'utf8');
+const krwInternalH = fs.readFileSync(path.join(root, 'jinsb/terminus/krw/krw_internal.h'), 'utf8');
+const krwAneReadM = fs.readFileSync(path.join(root, 'jinsb/terminus/krw/krw_ane_read.m'), 'utf8');
+const krwAneWriteM = fs.readFileSync(path.join(root, 'jinsb/terminus/krw/krw_ane_write.m'), 'utf8');
+const krwBulkM = fs.readFileSync(path.join(root, 'jinsb/terminus/krw/krw_bulk.m'), 'utf8');
+const canonFn = sliceBetween(krwUtilM, 'uint64_t KRWCanonicalizeKernelAddress(', 'NSString *KRWHex64');
+check('krw_util: KRWCanonicalizeKernelAddress masks to 42 bits and sign-extends bit 41 only for 42-bit non-MTE kernels',
+    /uint64_t KRWCanonicalizeKernelAddress\(uint64_t address, uint32_t vaBits,\s*BOOL kernelUsesMTE\)/.test(krwUtilM) &&
+    /if \(vaBits != 42 \|\| kernelUsesMTE\) return address;/.test(canonFn) &&
+    /if \(\(address >> 40\) == UINT64_C\(0xfffffd\)\) return address;/.test(canonFn) &&
+    /const uint64_t mask = \(UINT64_C\(1\) << 42\) - 1;/.test(canonFn) &&
+    /uint64_t value = address & mask;/.test(canonFn) &&
+    /if \(value & \(UINT64_C\(1\) << 41\)\) value \|= ~mask;/.test(canonFn) &&
+    /uint64_t KRWCanonicalizeKernelAddress\(uint64_t address, uint32_t vaBits, BOOL kernelUsesMTE\);/.test(krwUtilH));
+// Behaviour of the same rule on the device log address and edge cases.
+function canonicalizeKernelAddress(address, vaBits, kernelUsesMTE) {
+    address = BigInt(address);
+    if (vaBits !== 42 || kernelUsesMTE) return address;
+    if ((address >> 40n) === 0xfffffdn) return address;
+    const mask = (1n << 42n) - 1n;
+    let value = address & mask;
+    if (value & (1n << 41n)) value |= (~mask) & 0xffffffffffffffffn;
+    return value;
+}
+check('canonicalize: iPad PAC pointer 0xf4fffe17e3ef4158 -> canonical 0xfffffe17e3ef4158 (device EFAULT address)',
+    canonicalizeKernelAddress(0xf4fffe17e3ef4158n, 42, false) === 0xfffffe17e3ef4158n &&
+    canonicalizeKernelAddress(0xfffffe17e3ef4158n, 42, false) === 0xfffffe17e3ef4158n &&
+    canonicalizeKernelAddress(0xc0fffe17e3ef4158n, 42, false) === 0xfffffe17e3ef4158n);
+check('canonicalize: MTE-tagged 42-bit iPhone pointer, 42-bit aperture alias and 39-bit addresses stay unchanged',
+    canonicalizeKernelAddress(0xf4fffe17e3ef4158n, 42, true) === 0xf4fffe17e3ef4158n &&
+    canonicalizeKernelAddress(0xfffffd1234000000n, 42, false) === 0xfffffd1234000000n &&
+    canonicalizeKernelAddress(0xfffffff007004000n, 39, false) === 0xfffffff007004000n);
+check('krw read/write dispatch canonicalizes before the carrier (readAtAddress/writeAtAddress + ANE entries)',
+    krwInternalH.indexOf('- (uint64_t)canonicalKernelAddress:(uint64_t)address;') >= 0 &&
+    /return KRWCanonicalizeKernelAddress\(address, KRWTargetVABits\(&_target\),\s*_target\.kernelUsesMTE\);/.test(krwM) &&
+    /static uint32_t KRWTargetVABits\(const KRWTarget \*target\)/.test(krwM) &&
+    (krwM.match(/const uint64_t canonical = \[self canonicalKernelAddress:address\];/g) || []).length >= 4 &&
+    /if \(canonical != address\) \[self noteCanonicalizedAddress:address to:canonical\];\s*return _primitives\.read\(self, canonical, output, size, error\);/.test(krwM) &&
+    /if \(canonical != address\) \[self noteCanonicalizedAddress:address to:canonical\];\s*return _primitives\.write\(self, canonical, input, size, error\);/.test(krwM) &&
+    /aneRead64AtAddress:\(uint64_t\)address[\s\S]{0,260}?address = \[self canonicalKernelAddress:address\];/.test(krwAneReadM));
+check('krw ANE write / bulk observed write / socket carrier entries canonicalize addresses too',
+    (krwAneWriteM.match(/address = \[self canonicalKernelAddress:address\];/g) || []).length >= 4 &&
+    /observedWrite64AtAddress:\(uint64_t\)address[\s\S]{0,200}?address = \[self canonicalKernelAddress:address\];/.test(krwBulkM) &&
+    (krwSocketM.match(/address = \[self canonicalKernelAddress:address\];/g) || []).length >= 3 &&
+    /noteCanonicalizedAddress:\(uint64_t\)raw to:\(uint64_t\)canonical/.test(krwM) &&
+    /KRW 42-bit non-MTE kernel address canonicalized for the carrier/.test(krwM));
+
 // 5c. Upstream 2.2.2 / 2.3.0 merge presence (Fonts, KeyboardStyle, layout-constraint guard, version 2.3.0).
 const pbx = fs.readFileSync(path.join(root, 'jinsb.xcodeproj/project.pbxproj'), 'utf8');
 const bridgeM = fs.readFileSync(path.join(root, 'jinsb/Bridge.m'), 'utf8');

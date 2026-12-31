@@ -8,6 +8,7 @@
 #import <errno.h>
 #import <fcntl.h>
 #import <limits.h>
+#import <stdatomic.h>
 #import <sys/sysctl.h>
 #import <sys/time.h>
 #import <string.h>
@@ -256,7 +257,13 @@ static BOOL KernelLayoutFromRecord(NSDictionary *record,
                               input:(const void *)input
                                size:(size_t)size
                               error:(NSError **)error;
+- (void)noteCanonicalizedAddress:(uint64_t)raw to:(uint64_t)canonical;
 @end
+
+// 39-bit kernels use the 0xffffff address band, 42-bit kernels the 0xfffffe band (same rule as the socket carrier).
+static uint32_t KRWTargetVABits(const KRWTarget *target) {
+    return target && (target->staticKernelBase >> 40) == UINT64_C(0xffffff) ? 39 : 42;
+}
 
 static BOOL KRWANEDirectRead(KRWContext *context, uint64_t address,
                              void *output, size_t size, NSError **error) {
@@ -328,6 +335,19 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     if (!self.ready || !_primitives.read || !_primitives.write) return NO;
     return ![self supportsStableSocketCarrier] ||
         [self isStableSocketCarrierActive];
+}
+
+- (uint64_t)canonicalKernelAddress:(uint64_t)address {
+    return KRWCanonicalizeKernelAddress(address, KRWTargetVABits(&_target),
+                                        _target.kernelUsesMTE);
+}
+
+- (void)noteCanonicalizedAddress:(uint64_t)raw to:(uint64_t)canonical {
+    static _Atomic int logged;
+    if (atomic_exchange(&logged, 1)) return;
+    [self emit:[NSString stringWithFormat:
+        @"KRW 42-bit non-MTE kernel address canonicalized for the carrier (%@ -> %@; PAC bits 59:56 stripped)",
+        KRWHex64(raw), KRWHex64(canonical)]];
 }
 
 - (void)selectRuntimePrimitives {
@@ -899,6 +919,9 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                       size:(size_t)size
                      error:(NSError **)error {
     if (size == 0) return YES;
+    const uint64_t canonical = [self canonicalKernelAddress:address];
+    if (canonical != address) [self noteCanonicalizedAddress:address to:canonical];
+    address = canonical;
     uint64_t end = 0;
     if (!output || !KRWIsCanonicalKernelAddress(address) ||
         __builtin_add_overflow(address, (uint64_t)size - 1, &end) ||
@@ -935,6 +958,9 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                        size:(size_t)size
                       error:(NSError **)error {
     if (size == 0) return YES;
+    const uint64_t canonical = [self canonicalKernelAddress:address];
+    if (canonical != address) [self noteCanonicalizedAddress:address to:canonical];
+    address = canonical;
     uint64_t last = 0;
     if (!input || !KRWIsCanonicalKernelAddress(address) ||
         __builtin_add_overflow(address, (uint64_t)size - 1, &last) ||
@@ -1036,7 +1062,11 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         return [self fail:@"kernel read requested before activation"
                          code:99 error:error];
     }
-    return _primitives.read(self, address, output, size, error);
+    // On 42-bit non-MTE kernels (M1/M2 iPad) bits 59:56 of live kernel pointers are PAC signatures; strip
+    // them before any carrier (socket / ANE / bulk) sees the address, otherwise kernel reads fail with EFAULT.
+    const uint64_t canonical = [self canonicalKernelAddress:address];
+    if (canonical != address) [self noteCanonicalizedAddress:address to:canonical];
+    return _primitives.read(self, canonical, output, size, error);
 }
 
 - (BOOL)writeAtAddress:(uint64_t)address
@@ -1047,7 +1077,9 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         return [self fail:@"kernel write requested before activation"
                          code:99 error:error];
     }
-    return _primitives.write(self, address, input, size, error);
+    const uint64_t canonical = [self canonicalKernelAddress:address];
+    if (canonical != address) [self noteCanonicalizedAddress:address to:canonical];
+    return _primitives.write(self, canonical, input, size, error);
 }
 
 - (BOOL)quiesceTransportWithTimeout:(NSTimeInterval)timeout

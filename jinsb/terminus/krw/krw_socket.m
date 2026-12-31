@@ -836,6 +836,7 @@ typedef struct {
                            output:(void *)output
                              size:(size_t)size
                             error:(NSError **)error {
+    address = [self canonicalKernelAddress:address];
     if (!_socket.active || !_socket.aneStopped ||
         _socket.faulted || _socket.queueRestored ||
         !output || size == 0) {
@@ -882,6 +883,7 @@ typedef struct {
                                    input:(const void *)input
                                     size:(size_t)size
                                    error:(NSError **)error {
+    address = [self canonicalKernelAddress:address];
     if (!_socket.active || !input || size == 0 || size > 8) {
         return [self fail:@"stable socket store has an invalid chunk"
                          code:91 error:error];
@@ -918,6 +920,7 @@ typedef struct {
                               input:(const void *)input
                                size:(size_t)size
                               error:(NSError **)error {
+    address = [self canonicalKernelAddress:address];
     if (!_socket.active || !_socket.aneStopped ||
         _socket.faulted || _socket.queueRestored ||
         !input || size == 0 ||

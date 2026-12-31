@@ -3,11 +3,25 @@
 #import <string.h>
 
 BOOL KRWIsCanonicalKernelAddress(uint64_t address) {
-    // Kernel logical tags occupy bits 59:56. Normalize only those four bits
-    // for validation. The carrier still receives the original tagged address.
+    // Kernel logical tags (MTE) or PAC signatures occupy bits 59:56. Normalize
+    // only those four bits for validation; carriers receive addresses
+    // canonicalized by KRWCanonicalizeKernelAddress when the target does not
+    // use MTE tags.
     uint64_t normalized = address | 0x0f00000000000000ULL;
     return (normalized & 0xffff800000000000ULL) ==
         0xffff800000000000ULL;
+}
+
+uint64_t KRWCanonicalizeKernelAddress(uint64_t address, uint32_t vaBits,
+                                      BOOL kernelUsesMTE) {
+    if (vaBits != 42 || kernelUsesMTE) return address;
+    // The 0xfffffd... physical aperture alias is a kernel mapping, not a 42-bit logical pointer: it carries
+    // neither MTE tags nor PAC bits, so keep the complete address (same rule as the socket carrier).
+    if ((address >> 40) == UINT64_C(0xfffffd)) return address;
+    const uint64_t mask = (UINT64_C(1) << 42) - 1;
+    uint64_t value = address & mask;
+    if (value & (UINT64_C(1) << 41)) value |= ~mask;
+    return value;
 }
 
 NSString *KRWHex64(uint64_t value) {

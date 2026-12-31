@@ -142,6 +142,7 @@ typedef struct {
 @property(nonatomic, readonly, getter=isPrimitiveActive) BOOL primitiveActive;
 @property(nonatomic, readonly) uint64_t reversibleScratchBase;
 
+- (uint64_t)canonicalKernelAddress:(uint64_t)address;
 - (BOOL)fail:(NSString *)message code:(NSInteger)code error:(NSError **)error;
 - (BOOL)activatePrimitiveWithError:(NSError **)error;
 - (BOOL)teardownWithError:(NSError **)error;

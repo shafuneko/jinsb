@@ -606,6 +606,7 @@ static BOOL KRWSessionWrite(KRWContext *context, uint64_t address,
 - (BOOL)observedWrite64AtAddress:(uint64_t)address
                            value:(uint64_t)value
                            error:(NSError **)error {
+    address = [self canonicalKernelAddress:address];
     if (!_bulk.active || !_bulk.ackReady) {
         return [self fail:@"observed write requires an acknowledged bulk session"
                          code:87 error:error];
