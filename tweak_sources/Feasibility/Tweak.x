@@ -9,7 +9,8 @@
 //     as a fallback) in the same window. The window's -hitTest:withEvent: returns nil everywhere outside the square,
 //     so touches pass through to the window below (the current app, or a MilkyWay floating window).
 //   * feas_open_float(bundle): asks MilkyWay to launch an app (suspended) and host its scene in a floating window.
-//   * feas_probe(): logs windowNumber / frame / level / hidden / hitTest results / MWWindowView frames.
+//   * feas_probe(): logs window id (SpringBoard object address) / frame / level / hidden / hitTest results /
+//     MWWindowView frames.
 // The tweak switch in the app ("Feasibility") only decides whether the constructor runs at Inject; when its "autoStart"
 // setting is on it enables the square and HUD at once. The HTTP actions call the exported functions directly, so they
 // also work when the switch is off, as long as jinsb was injected once.
@@ -24,11 +25,23 @@ extern uint64_t rl_c(const char *function, int nargs, ...);
 extern uint64_t rl_cstr(const char *s);
 extern void mw_openInWindow(NSString *bundleID);      // tweak_sources/MilkyWay/Tweak.x (not static)
 
+@interface RLProxy : NSProxy
+@property (nonatomic, readonly) uint64_t remote;
+@end
+extern RLProxy *rl_as_proxy(id object);               // Bridge.m: the proxy standing for a SpringBoard object
+static uint64_t feas_id(id o) {
+    RLProxy *p = rl_as_proxy(o);
+    return p ? p.remote : 0;
+}
+
 // Minimal WebKit declarations: the class is looked up with NSClassFromString(), never named as a class literal here,
 // so this app does not link WebKit and still does not fail when SpringBoard has no WKWebView loaded.
 @interface WKWebViewConfiguration : NSObject
++ (instancetype)alloc;
+- (instancetype)init;
 @end
 @interface WKWebView : UIView
++ (instancetype)alloc;
 - (instancetype)initWithFrame:(CGRect)frame configuration:(WKWebViewConfiguration *)configuration;
 - (void)loadHTMLString:(NSString *)string baseURL:(NSURL *)baseURL;
 - (void)evaluateJavaScript:(NSString *)javaScriptString completionHandler:(void (^)(id result, NSError *error))completionHandler;
@@ -255,7 +268,7 @@ static UIWindowScene *feas_active_window_scene(void) {
 
 static NSDictionary *feas_window_info(void) {
     if (!gFeasWindow) return nil;
-    return @{ @"window_number": @(gFeasWindow.windowNumber), @"frame": feas_rect(gFeasWindow.frame), @"bounds": feas_rect(gFeasWindow.bounds),
+    return @{ @"window_id": [NSString stringWithFormat:@"0x%llx", (unsigned long long)feas_id(gFeasWindow)], @"frame": feas_rect(gFeasWindow.frame), @"bounds": feas_rect(gFeasWindow.bounds),
               @"level": @((double)gFeasWindow.windowLevel), @"hidden": @((BOOL)gFeasWindow.hidden), @"alpha": @((double)gFeasWindow.alpha), @"class": @"FeasOverlayWindow" };
 }
 
@@ -267,10 +280,10 @@ static FeasOverlayWindow *feas_ensure_window(void) {
     w.frame = ws ? ws.screen.bounds : [UIScreen mainScreen].bounds;
     w.hidden = NO;
     gFeasWindow = w;
-    NSLog(@"[feas] overlay window created: windowNumber=%ld frame=%@ level=%.0f hidden=%d scene=%@", (long)w.windowNumber, feas_rect(w.frame), (double)w.windowLevel, (int)w.hidden, ws ?: @"nil");
+    NSLog(@"[feas] overlay window created: window_id=0x%llx frame=%@ level=%.0f hidden=%d scene=%@", (unsigned long long)feas_id(w), feas_rect(w.frame), (double)w.windowLevel, (int)w.hidden, ws ?: @"nil");
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (!gFeasWindow) return;
-        NSLog(@"[feas] overlay window after 0.5s: windowNumber=%ld frame=%@ level=%.0f hidden=%d alpha=%.2f", (long)gFeasWindow.windowNumber, feas_rect(gFeasWindow.frame), (double)gFeasWindow.windowLevel, (int)gFeasWindow.hidden, (double)gFeasWindow.alpha);
+        NSLog(@"[feas] overlay window after 0.5s: window_id=0x%llx frame=%@ level=%.0f hidden=%d alpha=%.2f", (unsigned long long)feas_id(gFeasWindow), feas_rect(gFeasWindow.frame), (double)gFeasWindow.windowLevel, (int)gFeasWindow.hidden, (double)gFeasWindow.alpha);
     });
     return w;
 }
@@ -314,7 +327,7 @@ NSDictionary *feas_square_set(BOOL on) {
             }
             gFeasSquare.hidden = NO;
             [w bringSubviewToFront:gFeasSquare];
-            NSLog(@"[feas] square on: frame=%@ windowNumber=%ld (tap or drag me)", feas_rect(gFeasSquare.frame), (long)w.windowNumber);
+            NSLog(@"[feas] square on: frame=%@ window_id=0x%llx (tap or drag me)", feas_rect(gFeasSquare.frame), (unsigned long long)feas_id(w));
         } else if (gFeasSquare) {
             [gFeasSquare removeFromSuperview];
             gFeasSquare = nil;
@@ -446,10 +459,10 @@ NSDictionary *feas_probe(void) {
     d[@"ok"] = @YES; d[@"overlay"] = @(gFeasWindow != nil);
     if (gFeasWindow) {
         CGRect wf = gFeasWindow.frame, wb = gFeasWindow.bounds;
-        NSInteger num = gFeasWindow.windowNumber; double lvl = gFeasWindow.windowLevel; BOOL hid = gFeasWindow.hidden; double alpha = gFeasWindow.alpha;
-        NSLog(@"[feas] probe window: class=FeasOverlayWindow windowNumber=%ld frame=%@ bounds=%@ level=%.0f hidden=%d alpha=%.2f",
-              (long)num, feas_rect(wf), feas_rect(wb), lvl, (int)hid, alpha);
-        d[@"window"] = @{ @"window_number": @(num), @"frame": feas_rect(wf), @"bounds": feas_rect(wb), @"level": @(lvl), @"hidden": @(hid), @"alpha": @(alpha) };
+        uint64_t wid = feas_id(gFeasWindow); double lvl = gFeasWindow.windowLevel; BOOL hid = gFeasWindow.hidden; double alpha = gFeasWindow.alpha;
+        NSLog(@"[feas] probe window: class=FeasOverlayWindow window_id=0x%llx frame=%@ bounds=%@ level=%.0f hidden=%d alpha=%.2f",
+              (unsigned long long)wid, feas_rect(wf), feas_rect(wb), lvl, (int)hid, alpha);
+        d[@"window"] = @{ @"window_id": [NSString stringWithFormat:@"0x%llx", (unsigned long long)wid], @"frame": feas_rect(wf), @"bounds": feas_rect(wb), @"level": @(lvl), @"hidden": @(hid), @"alpha": @(alpha) };
         NSMutableArray *tests = [NSMutableArray array];
         CGPoint pts[5]; NSString *names[5]; int n = 0;
         if (gFeasSquare) { pts[n] = CGPointMake(CGRectGetMidX(gFeasSquare.frame), CGRectGetMidY(gFeasSquare.frame)); names[n++] = @"square-center"; }
@@ -494,9 +507,9 @@ NSDictionary *feas_probe(void) {
         for (UIWindow *win in wins) {
             if (k++ >= 16) break;
             NSString *cn = [NSString stringWithUTF8String:object_getClassName(win)];
-            CGRect f = win.frame; NSInteger wn = win.windowNumber; double wlvl = win.windowLevel; BOOL wh = win.hidden;
-            NSLog(@"[feas] probe SB window: %@ number=%ld frame=%@ level=%.0f hidden=%d", cn ?: @"?", (long)wn, feas_rect(f), wlvl, (int)wh);
-            [list addObject:@{ @"class": cn ?: @"?", @"window_number": @(wn), @"frame": feas_rect(f), @"level": @(wlvl), @"hidden": @(wh) }];
+            CGRect f = win.frame; uint64_t wid = feas_id(win); double wlvl = win.windowLevel; BOOL wh = win.hidden;
+            NSLog(@"[feas] probe SB window: %@ window_id=0x%llx frame=%@ level=%.0f hidden=%d", cn ?: @"?", (unsigned long long)wid, feas_rect(f), wlvl, (int)wh);
+            [list addObject:@{ @"class": cn ?: @"?", @"window_id": [NSString stringWithFormat:@"0x%llx", (unsigned long long)wid], @"frame": feas_rect(f), @"level": @(wlvl), @"hidden": @(wh) }];
         }
         d[@"springboard_windows"] = list;
     } @catch (id e) { NSLog(@"[feas] probe SpringBoard windows exception: %@", e); }
