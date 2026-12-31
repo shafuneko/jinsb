@@ -378,8 +378,8 @@ static void g_install_sb_hooks(void) {
     if (done) return;
     done = 1;
     if (!rl_hooks_available()) { rl_log(@"[guardian] SpringBoard exit hooks skipped: hooks unavailable"); return; }
-    static const char *const classes[] = { "SpringBoard", "SBUIController", "SBApplication" };
-    static const char *const selectors[] = { "applicationWillTerminate:", "_respring", "respring", "respringFromSource:", "rebootNow", "terminateWithStatus:" };
+    static const char *const classes[] = { "SpringBoard", "SBUIController" };
+    static const char *const selectors[] = { "applicationWillTerminate:", "_respring", "respring", "respringFromSource:", "rebootNow" };
     int hooked = 0;
     for (size_t c = 0; c < sizeof classes / sizeof classes[0]; c++) {
         Class cls = rl_getClass(classes[c]);

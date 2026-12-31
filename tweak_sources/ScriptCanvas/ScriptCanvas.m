@@ -196,7 +196,7 @@ static void sc_probe_frame_rate_api(void) {
     if (done) return;
     done = 1;
     static const char *const needles[] = { "framerat", "refreshrate", "highrefresh", "preferredframe", "framespersec" };
-    const char *classes[] = { "UIView", "UIScrollView", "WKWebView", "CALayer", "UIWindow", "WKPreferences", "WKWebViewConfiguration", "CADisplayLink" };
+    const char *classes[] = { "UIView", "UIScrollView", "WKWebView", "CALayer", "UIWindow", "UIScreen", "UIWindowScene", "UIScene", "WKContentView", "WKPreferences", "WKWebViewConfiguration", "CADisplayLink" };
     for (int i = 0; i < (int)(sizeof classes / sizeof classes[0]); i++) sc_probe_methods(classes[i], needles, 5);
 }
 static BOOL sc_apply_frame_rate_range(id view) {
@@ -645,6 +645,8 @@ static BOOL sc_setup_webview(NSString **error) {
         @try { sc_apply_frame_rate_range(wv.scrollView); } @catch (id e) {}
         @try { sc_apply_frame_rate_range(wv.layer); } @catch (id e) {}
         @try { sc_apply_frame_rate_range(gWin.layer); } @catch (id e) {}
+        @try { sc_apply_frame_rate_range([UIScreen mainScreen]); } @catch (id e) {}
+        @try { sc_apply_frame_rate_range(gWin.windowScene); } @catch (id e) {}
         sc_apply_frame_rate_preferences(wv);
         NSMutableArray *frViews = [NSMutableArray array];
         for (id v in @[gWin ?: NSNull.null, gRoot ?: NSNull.null, wv ?: NSNull.null]) [frViews addObject:v];

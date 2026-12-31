@@ -744,7 +744,9 @@ check('krw_socket: file-backed MAP_SHARED carrier page, guardian arm before publ
     /if \(!guardianArmed && vaBits == 42\)/.test(krwSocketM) && /socket carrier guardian unavailable/.test(krwSocketM) &&
     /carrier_guardian_set_emergency_handler\(krw_guardian_emergency_close\)/.test(krwSocketM) &&
     /carrier_guardian_disarm\(\);/.test(krwSocketM) && /_socket\.pageFD = pageFD/.test(krwSocketM) &&
-    /unlink\(_socket\.pagePath\)/.test(krwSocketM) && /int krw_guardian_emergency_close\(void\)/.test(krwApiM));
+    /unlink\(_socket\.pagePath\)/.test(krwSocketM) && /int krw_guardian_emergency_close\(void\)/.test(krwApiM) &&
+    /\[lock tryLock\]/.test(krwApiM) && /"UIView", "UIScrollView", "WKWebView", "CALayer", "UIWindow", "UIScreen"/.test(canvasM) &&
+    /sc_apply_frame_rate_range\(\[UIScreen mainScreen\]\)/.test(canvasM));
 check('BackgroundKeeper: CoreLocation background updates (Always request, low accuracy, 50 m, background indicator) + audio fallback',
     /CLLocationManager/.test(bgKeeperM) && /requestAlwaysAuthorization/.test(bgKeeperM) &&
     /m\.allowsBackgroundLocationUpdates = YES/.test(bgKeeperM) && /m\.pausesLocationUpdatesAutomatically = NO/.test(bgKeeperM) &&

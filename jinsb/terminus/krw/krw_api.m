@@ -256,7 +256,13 @@ NSString *krw_last_error(void) {
 // while the guardian's exit-hook flag is set, so SpringBoard may be on its way down.
 int krw_guardian_emergency_close(void) {
     NSRecursiveLock *lock = KRWAPILock();
-    [lock lock];
+    // Non-blocking: a running read/write holds this lock while it pumps to SpringBoard's main thread, and that thread
+    // may be the one waiting for this hook to finish (respring/termination). Skipping is safer than deadlocking
+    // SpringBoard's exit; the dead-man exit restore and termination hooks still cover the app's own exit.
+    if (![lock tryLock]) {
+        KRWAPILog(@"guardian emergency close skipped: KRW lock is busy");
+        return KRWStatusPrimitiveFailed;
+    }
     @try {
         KRWContext *context = KRWAPIContext();
         if (!context) return KRWStatusOK;
