@@ -294,6 +294,7 @@ function runMemoryTests(tweakCode, check) {
         const pose = img.alloc(0xB0);
         img.u64(pose + 0xA8, holder);
         const actor = img.alloc(0x100);
+        img.u64(actor, BASE + 0x5AA6980);       // Messiah::ActorComponent / SkeletonComponent vtable
         img.u64(actor + 0xD0, pose);
         return { id: nextSkel, actor: actor, pose: pose, holder: holder, begin: begin, count: count, binfo0: binfo0, name0: name0,
             localAddr: (i) => begin + i * 0xA0 + 0x54 };
@@ -305,7 +306,7 @@ function runMemoryTests(tweakCode, check) {
             ['biped R Calf', [0.1, 0.45, 0]], ['biped R Foot', [0.1, 0.05, 0]], ['FACIAL_head', [0, 1.6, 0]],
             ['biped Neck', [0, 1.4, 0]], ['biped L UpperArm', [-0.2, 1.3, 0]], ['biped L Forearm', [-0.3, 1.05, 0]],
             ['biped L Hand', [-0.4, 0.8, 0]], ['biped R UpperArm', [0.2, 1.3, 0]], ['biped R Forearm', [0.3, 1.05, 0]],
-            ['biped R Hand', [0.4, 0.8, 0]]
+            ['biped R Hand', [0.4, 0.8, 0]], ['biped Spine', [0, 1.15, 0]]
         ];
         if (count && count > base.length) {
             for (let i = base.length; i < count; i++) base.push(['extra_' + i, [0, 1.0 + 0.01 * i, 0]]);
@@ -324,24 +325,110 @@ function runMemoryTests(tweakCode, check) {
         frac.forEach((v, i) => img.f32(ent + 0x7C + i * 4, v));
         ints.forEach((v, i) => img.s32(ent + 0x18C + i * 4, v));
         const entW = wrapperToNative(ent);
-        const skelW = skel ? wrapperToNative(skel.actor) : null;
+        // Native entity component array at +0x40 with signed slot bytes at +0xa0..+0xaf (0x80|idx). By default the
+        // Skeleton component is comps[1] via +0xa1 = 0x81, matching the live Game layout.
+        const comps = opts.hasOwnProperty('components') ? opts.components : (skel ? [0, skel.actor] : null);
+        const slotBytes = opts.hasOwnProperty('slotBytes') ? opts.slotBytes : (skel ? { 'a1': 0x81 } : null);
+        if (comps) {
+            const compsArr = img.alloc((comps.length + 2) * 8);
+            for (let ci = 0; ci < comps.length; ci++) if (comps[ci]) img.u64(compsArr + ci * 8, comps[ci].actor || comps[ci]);
+            img.u64(ent + 0x40, compsArr);
+            if (slotBytes) for (const off of Object.keys(slotBytes)) img.u8(ent + parseInt(off, 16), slotBytes[off]);
+        }
+        const attrSkel = opts.hasOwnProperty('attrSkeleton') ? opts.attrSkeleton : skel;
+        const skelW = attrSkel ? wrapperToNative(attrSkel.actor) : null;
         const model = inlineObj(T.BattleRoyaleModel, [['model', entW.wrap], ['_skeleton', skelW ? skelW.wrap : 0]]);
-        return { ptr: model.ptr, ent: ent, entW: entW, skel: skel, skelW: skelW, modelObj: model };
+        return { ptr: model.ptr, ent: ent, entW: entW, skel: attrSkel, skelW: skelW, modelObj: model };
     }
     function makeAvatar(type, attrs, modelPtr) { return inlineObj(type, attrs); }
+
+    // ---- asiocore property fixture (libc++ std::string, 16-byte slots, class P3 hash map) ----
+    function writeCppString(s) {
+        const bytes = Buffer.from(s, 'utf8');
+        const p = img.alloc(0x40);
+        if (bytes.length <= 22) {
+            img.write(p, bytes);
+            img.u8(p + 0x17, bytes.length);              // short (SSO) form
+        } else {
+            const data = img.alloc(bytes.length + 0x10);
+            img.write(data, bytes);
+            img.u64(p, data);                            // long form: data, size, flag bit 7 at +0x17
+            img.u64(p + 8, bytes.length);
+            img.u8(p + 0x17, 0x80);
+        }
+        return p;
+    }
+    const PROP_DEFS = [
+        { name: 'health', slot: 5, tag: 1, decl: 1 },
+        { name: 'max_health', slot: 2, tag: 1, decl: 1 },
+        { name: 'faction', slot: 0, tag: 0, decl: 0 },
+        { name: 'name', slot: 7, tag: 2, decl: 2 },
+        { name: 'ai_config_name', slot: 4, tag: 5, decl: 2 },
+        { name: 'role_id', slot: 1, tag: 2, decl: 2 },
+        { name: 'head_url', slot: 6, tag: 2, decl: 2 },
+        { name: 'is_dying', slot: 3, tag: 0, decl: 0 }
+    ];
+    const PROP_COUNT = 8;
+    let propP3 = 0;
+    function buildPropClassMap() {
+        const nb = 3, buckets = img.alloc(nb * 8), heads = new Array(nb).fill(0);
+        for (const d of PROP_DEFS) {
+            const node = img.alloc(0x20), pi = img.alloc(0x40), td = img.alloc(0x10);
+            img.u32(pi, d.slot); img.u32(pi + 4, 12);
+            img.u64(pi + 0x30, td); img.u8(td + 8, d.decl);
+            img.u64(node + 0x8, d.slot);
+            img.u64(node + 0x10, pyStr(d.name));
+            img.u64(node + 0x18, pi);
+            const b = d.slot % nb;
+            img.u64(node, heads[b]);
+            heads[b] = node;
+        }
+        for (let b = 0; b < nb; b++) img.u64(buckets + b * 8, heads[b]);
+        const P3 = img.alloc(0x48);
+        img.u64(P3 + 8, BASE + 0x5A712E0);
+        img.u64(P3 + 0x10, buckets);
+        img.u64(P3 + 0x18, nb);
+        img.u64(P3 + 0x28, PROP_COUNT);
+        return P3;
+    }
+    function attachProps(avatar, values) {
+        if (!propP3) propP3 = buildPropClassMap();
+        const E = avatar.ptr || avatar;
+        const arr = img.alloc(PROP_COUNT * 16);
+        const slots = {};
+        for (const d of PROP_DEFS) {
+            const a = arr + d.slot * 16;
+            slots[d.name] = a;
+            const v = values[d.name];
+            if (v === undefined || v === null) continue;
+            if (d.tag === 1) { img.f64(a, v); img.u8(a + 8, 1); }
+            else if (d.tag === 0) { img.s64(a, v); img.u8(a + 8, 0); }
+            else { img.u64(a, writeCppString(String(v))); img.u8(a + 8, d.tag); }
+        }
+        const ds = img.alloc(0x28), shared = img.alloc(0x20), P1 = img.alloc(0x20), P2 = img.alloc(0x20), V = img.alloc(0x30);
+        img.u64(E + 0x20, ds);
+        img.u64(ds + 0x20, shared);
+        img.u64(shared + 0x10, P1);
+        img.u64(P1 + 0x00, P2); img.u64(P1 + 0x18, V);
+        img.u64(V + 0x18, arr); img.u64(V + 0x20, arr + PROP_COUNT * 16);
+        img.u64(P2 + 0x20, propP3);
+        return { arr: arr, slots: slots };
+    }
 
     // ---- types (core first, then ones with class dicts / bases) ----
     T.str = allocType('str'); T.bool = allocType('bool'); T.int = allocType('int'); T.float = allocType('float');
     T.list = allocType('list'); T.tuple = allocType('tuple'); T.dict = allocType('dict');
     T.GObject = allocType('GObject');
     T.BattleRoyaleModel = allocType('BattleRoyaleModel');
-    T.CombatAvatar = allocType('CombatAvatar');
-    T.PlayerCombatAvatar = allocType('PlayerCombatAvatar');
-    T.HelenBattleRoyaleRobot = allocType('HelenBattleRoyaleRobot');
+    // Entity objects carry the asiocore property struct pointer at +0x20, so keep the inline attribute values
+    // after 0x40 (an inline dict places values at obj + tp_basicsize).
+    T.CombatAvatar = allocType('CombatAvatar', { basicsize: 0x40 });
+    T.PlayerCombatAvatar = allocType('PlayerCombatAvatar', { basicsize: 0x40 });
+    T.HelenBattleRoyaleRobot = allocType('HelenBattleRoyaleRobot', { basicsize: 0x40 });
     T.ClientEnv = allocType('ClientEnv');
     T.Space = allocType('Space');
     T.BotBase = allocType('BotBase', { flags: 0x200 });
-    T.BattleUnitAvatar = allocType('BattleUnitAvatar', { base: T.BotBase.ptr });
+    T.BattleUnitAvatar = allocType('BattleUnitAvatar', { base: T.BotBase.ptr, basicsize: 0x40 });
     pyBool(false); pyBool(true);   // fill the TRUE/FALSE singletons in place
     // tp_dict must be the real dict object: overwrite ob_type pointers inside TRUE/FALSE (built above with T.bool)
     setTypeDict(T.CombatAvatar, [['IsAvatar', TRUE], ['IsRobot', FALSE], ['IsCombatAvatar', TRUE], ['IsPlayer', FALSE]]);
@@ -395,6 +482,33 @@ function runMemoryTests(tweakCode, check) {
     const botAv = inlineObj(T.HelenBattleRoyaleRobot, [['is_in_team', FALSE], ['ori_name', 0], ['model', botModel.ptr]]);
     const unitAv = inlineObj(T.BattleUnitAvatar, [['is_in_team', FALSE], ['ori_name', 0], ['model', unitModel.ptr]]);
     const enemy2Av = inlineObj(T.CombatAvatar, [['is_in_team', FALSE], ['ori_name', 0], ['model', enemy2Model.ptr]]);
+    // Property chains: enemy1 has live HP/name/faction, mate1 uses the long (heap) libc++ string form with UTF-8,
+    // placeholder ph1 exercises ai_config_name fallback and faction -1; enemy2/bot/unit have no chain (fail-safe).
+    const enemyProps = attachProps(enemyAv, { health: 75.0, max_health: 100.0, faction: 2, name: 'EnemyOne',
+        ai_config_name: '', role_id: 'roleA', head_url: 'http://x', is_dying: 0 });
+    const mateProps = attachProps(mateAv, { health: 100.0, max_health: 100.0, faction: 0,
+        name: '長い名前のプレイヤー_荒野行動_テスト', ai_config_name: 'matecfg', role_id: 'roleB', head_url: 'http://y', is_dying: 0 });
+    const phProps = attachProps(phAv, { health: 100.0, max_health: 100.0, faction: -1, name: '',
+        ai_config_name: 'BotCfg', role_id: '', head_url: '', is_dying: 0 });
+
+    // ---- costume / fallback / component-scan skeletons (phase 9) ----
+    const skelSmall = buildSkeleton([
+        { name: 'Scene Root', local: [0, 0, 0] }, { name: 'attach_a', local: [0, 0.1, 0] },
+        { name: 'attach_b', local: [0, 0.2, 0] }, { name: 'attach_c', local: [0, 0.3, 0] },
+        { name: 'attach_d', local: [0, 0.4, 0] }, { name: 'attach_e', local: [0, 0.5, 0] }
+    ]);
+    // 23 bones: the full biped rig with FACIAL_head removed (some costume skeletons have no head bone at all).
+    const skelCostume = buildSkeleton(skeletonDefs(8, 24).filter((d) => d.name !== 'FACIAL_head'));
+    const skelFull = buildSkeleton(skeletonDefs(8, 20));
+    const costumeModel = buildModel([3, 1, -12], [0, 0, 0], skelCostume,
+        { attrSkeleton: skelSmall, components: [0, skelCostume.actor], slotBytes: { 'a1': 0x81 } });
+    const fallbackModel = buildModel([3, 1, -13], [0, 0, 0], skelFull,
+        { attrSkeleton: skelFull, components: [], slotBytes: {} });
+    const scanModel = buildModel([3, 1, -14.5], [0, 0, 0], skelFull,
+        { attrSkeleton: skelSmall, components: [0, skelSmall.actor, skelFull.actor], slotBytes: { 'a1': 0x81, 'a2': 0x82 } });
+    const costumeAv = inlineObj(T.CombatAvatar, [['is_in_team', FALSE], ['ori_name', 0], ['model', costumeModel.ptr]]);
+    const fallbackAv = inlineObj(T.CombatAvatar, [['is_in_team', FALSE], ['ori_name', 0], ['model', fallbackModel.ptr]]);
+    const scanAv = inlineObj(T.CombatAvatar, [['is_in_team', FALSE], ['ori_name', 0], ['model', scanModel.ptr]]);
 
     function buildWorld(includeMate) {
         const avRows = [['self1', selfAv.ptr]];
@@ -426,19 +540,26 @@ function runMemoryTests(tweakCode, check) {
     function FakeDate(...a) { return a.length ? new Date(...a) : new Date(clock.now); }
     FakeDate.now = () => clock.now; FakeDate.parse = Date.parse; FakeDate.UTC = Date.UTC; FakeDate.prototype = Date.prototype;
     const draws = [];
+    const logs = [];
     let tickFn = null;
     const sandbox = {
         console, Date: FakeDate, Math, JSON, Map, Set, Uint8Array, DataView, Array, Object, String, Number, RegExp, isFinite, isNaN, parseInt, parseFloat,
         pref: () => undefined,
         every: (sec, fn) => { tickFn = fn; return () => { tickFn = null; }; },
-        onPrefs: () => {}, onSwitch: () => {}, log: () => {},
+        onPrefs: () => {}, onSwitch: () => {}, log: (...a) => { logs.push(a.join(' ')); },
         overlay: {
             _shown: false,
-            show() { this._shown = true; return true; }, hide() { this._shown = false; }, reset() { this._shown = false; }, shown() { return this._shown; },
+            _resetCount: 0, _drawFail: 0, _statusOverride: null,
+            show() { this._shown = true; return true; }, hide() { this._shown = false; },
+            reset() { this._shown = false; this._resetCount++; }, shown() { return this._shown; },
             orientation() { return { rotation: 90, source: 'active', deviceOrientation: 3, statusBarOrientation: 4, activeInterfaceOrientation: 3, windowWidth: 402, windowHeight: 874, logicalWidth: 874, logicalHeight: 402 }; },
             title() { return 'rdy=1;fps=59.8;draw=0.3;ops=40;rot=90;vw=402;vh=874;dpr=3'; },
-            draw(scene) { draws.push(typeof scene === 'string' ? JSON.parse(scene) : scene); return true; },
-            status() { return { shown: this._shown }; },
+            draw(scene) {
+                if (this._drawFail > 0) { this._drawFail--; return false; }
+                draws.push(typeof scene === 'string' ? JSON.parse(scene) : scene);
+                return true;
+            },
+            status() { return this._statusOverride || { shown: this._shown }; },
         },
         mem: mock.mem,
     };
@@ -485,6 +606,59 @@ function runMemoryTests(tweakCode, check) {
     check('mem fixture: bot projects left of centre (~396.8)', near((botDraw.box.l + botDraw.box.r) / 2, 396.8, 3), JSON.stringify(botDraw.box));
     check('mem fixture: overlay stays well under the 64 KiB scene cap', JSON.stringify(scene1).length < 65536, JSON.stringify(scene1).length + ' bytes');
     check('mem fixture: all memory reads are small (<=64 KiB) and inside user VA', mock.calls.maxHex <= 65536 && mock.calls.outOfRange === 0, 'maxHex=' + mock.calls.maxHex + ' bytesRead=' + mock.calls.hexBytes);
+
+    // 1b. asiocore property chain: HP / name / faction / role_id / head_url / is_dying + fail-safe.
+    const enemyProp = entById(st, 'enemy1'), mateProp = entById(st, 'mate1'), phProp = entById(st, 'ph1'), enemy2Prop = entById(st, 'enemy2');
+    const longMateName = '長い名前のプレイヤー_荒野行動_テスト';
+    check('mem fixture: prop chain resolves for CombatAvatar (propChainOk/propMapOk)',
+        enemyProp.propChainOk === true && enemyProp.propMapOk === true && mateProp.propMapOk === true, JSON.stringify({ e: enemyProp.propMapOk, m: mateProp.propMapOk }));
+    check('mem fixture: health/max_health read from tag-1 double slots (75/100 -> hp 0.75)',
+        enemyProp.hasHp === true && enemyProp.hp === 0.75 && enemyProp.propHealth === 75 && enemyProp.propMaxHealth === 100,
+        JSON.stringify({ hp: enemyProp.hp, ph: enemyProp.propHealth, pm: enemyProp.propMaxHealth }));
+    check('mem fixture: tag-2 short string name (EnemyOne), tag-5 ai_config_name fallback, long UTF-8 libc++ string',
+        enemyProp.propName === 'EnemyOne' && enemyProp.name === 'EnemyOne' && mateProp.propName === longMateName && mateProp.name === longMateName,
+        JSON.stringify({ e: enemyProp.name, m: mateProp.name }));
+    check('mem fixture: role_id/head_url/is_dying read from property slots',
+        enemyProp.roleId === 'roleA' && enemyProp.headUrl === 'http://x' && enemyProp.isDying === false && mateProp.roleId === 'roleB' && mateProp.headUrl === 'http://y');
+    check('mem fixture: faction property sets team id/palette key, -1 stays unset',
+        enemyProp.faction === 2 && enemyProp.hasTeam === true && enemyProp.teamId === 2 &&
+        mateProp.faction === 0 && mateProp.hasTeam === true && mateProp.teamId === 0 &&
+        phProp.faction === -1 && phProp.hasTeam === false && phProp.teamId === 0, JSON.stringify({ e: enemyProp.faction, m: mateProp.faction, p: phProp.faction }));
+    check('mem fixture: empty name falls back to ai_config_name (BotCfg)',
+        phProp.propName === 'BotCfg' && phProp.name === 'BotCfg', phProp.name);
+    check('mem fixture: missing property chain fails safe (-1 / empty)',
+        enemy2Prop.propChainOk === false && enemy2Prop.propMapOk === false && enemy2Prop.propHealth === -1 &&
+        enemy2Prop.propMaxHealth === -1 && enemy2Prop.faction === -1 && enemy2Prop.roleId === '' && enemy2Prop.headUrl === '' && enemy2Prop.hasHp === false,
+        JSON.stringify({ ok: enemy2Prop.propMapOk, hp: enemy2Prop.propHealth, f: enemy2Prop.faction }));
+    check('mem fixture: propStats reports class map build/slot reads/health reads',
+        st.propStats && st.propStats.mapBuilds === 1 && st.propStats.mapFails === 0 && st.propStats.classMaps === 1 &&
+        st.propStats.slotReads === 8 && st.propStats.healthReads > 10, JSON.stringify(st.propStats));
+    // names stay hidden by default (showNames OFF)
+    check('mem fixture: property names are not drawn while showNames is OFF',
+        !texts().some((s) => s === 'EnemyOne') && !texts().some((s) => s.indexOf('長い名前') === 0));
+    // per-tick health refresh: hp/max slots change and are visible on the very next tick (no 1 s static wait)
+    img.f64(enemyProps.slots.health, 25.0);
+    img.f64(enemyProps.slots.max_health, 50.0);
+    tick(50);
+    st = status();
+    let eNow = entById(st, 'enemy1');
+    check('mem fixture: entityReadHealth updates HP on the next tick (25/50 -> hp 0.5)',
+        eNow.hasHp === true && eNow.hp === 0.5 && eNow.propHealth === 25 && eNow.propMaxHealth === 50 && st.propStats.healthReads > 10,
+        JSON.stringify({ hp: eNow.hp, ph: eNow.propHealth, pm: eNow.propMaxHealth }));
+    // showNames ON displays the property name (truncated to 16 chars) for enemies and teammates
+    sandbox.espSetConfig({ showNames: true }); tick(50);
+    st = status();
+    check('mem fixture: property names appear only when showNames is ON (short + UTF-8 long name)',
+        texts().includes('EnemyOne') && texts().includes(longMateName.slice(0, 16)), texts().filter((s) => s === 'EnemyOne' || s.indexOf('長い名前') === 0).join(' | '));
+    check('mem fixture: is_dying property re-read on the 1 s static update',
+        (img.s64(mateProps.slots.is_dying, 1), tick(1100), entById(status(), 'mate1').isDying === true));
+    // faction -> team palette (faction 2 -> palette[2] #FF9F0A)
+    sandbox.espSetConfig({ showNames: false, useTeamPalette: true }); tick(50);
+    check('mem fixture: faction 2 selects palette[2] (#FF9F0A) when useTeamPalette is ON',
+        scene().ops.some((o) => typeof o.c === 'string' && o.c.indexOf('rgba(255,159,10,') === 0));
+    sandbox.espResetConfig(); tick(50);
+    check('mem fixture: useTeamPalette OFF returns to the enemy colour',
+        !scene().ops.some((o) => typeof o.c === 'string' && o.c.indexOf('rgba(255,159,10,') === 0));
 
     // 2. hideBots hides both the name-based robot and the class-flag bot.
     sandbox.espSetConfig({ hideBots: true }); tick(100);
@@ -546,6 +720,82 @@ function runMemoryTests(tweakCode, check) {
     st = status();
     check('mem fixture: removed avatar record is pruned from the entity cache', !entById(st, 'mate1'));
     check('mem fixture: candidate count sanity after removals (team 0, enemy 3, bot 2)', st.stats.team === 0 && st.stats.enemy === 3 && st.stats.bot === 2 && st.stats.detected === 5, JSON.stringify(st.stats));
+
+    // 9. Skeleton selection: entity Skeleton component (+0xa1 -> comps[idx]) preferred over the model _skeleton
+    //    attribute; other component slots scanned; head bone optional (neck + 0.22 m model +Y fallback).
+    const entities3 = pyDict([
+        ['self1', selfAv.ptr], ['enemy1', enemyAv.ptr], ['ph1', phAv.ptr], ['bot1', botAv.ptr], ['unit1', unitAv.ptr],
+        ['mate1', mateAv.ptr], ['enemy2', enemy2Av.ptr], ['costume1', costumeAv.ptr],
+        ['fallback1', fallbackAv.ptr], ['scan1', scanAv.ptr]
+    ]);
+    const lookup3 = pyDict([
+        ['CombatAvatar', pyDict([['enemy1', enemyAv.ptr], ['ph1', phAv.ptr], ['enemy2', enemy2Av.ptr], ['mate1', mateAv.ptr],
+            ['costume1', costumeAv.ptr], ['fallback1', fallbackAv.ptr], ['scan1', scanAv.ptr]])],
+        ['PlayerCombatAvatar', pyDict([['self1', selfAv.ptr]])],
+        ['HelenBattleRoyaleRobot', pyDict([['bot1', botAv.ptr]])],
+        ['BattleUnitAvatar', pyDict([['unit1', unitAv.ptr]])],
+    ]);
+    img.u64(spaceObj.slots.avatars, pyDict([['self1', selfAv.ptr], ['mate1', mateAv.ptr]]));
+    img.u64(spaceObj.slots.entities, entities3);
+    img.u64(spaceObj.slots.lookup_entities, lookup3);
+    tick(100); tick(100); tick(100); tick(100);
+    st = status();
+    const costumeInfo = entById(st, 'costume1'), fallbackInfo = entById(st, 'fallback1'), scanInfo = entById(st, 'scan1');
+    check('mem fixture: skeleton component (+0xa1 comps[idx]) preferred over a smaller _skeleton attribute',
+        costumeInfo && costumeInfo.boneCount === 23 && costumeInfo.skeletonSource === 'comp' && costumeInfo.boneCount !== 6,
+        JSON.stringify(costumeInfo && { c: costumeInfo.boneCount, s: costumeInfo.skeletonSource }));
+    check('mem fixture: costume rig without a head bone resolves head=-1 and neck from the biped names',
+        costumeInfo && costumeInfo.boneIdx && costumeInfo.boneIdx.head === -1 && costumeInfo.boneIdx.neck === 8 && costumeInfo.boneIdx.lhand === 11,
+        JSON.stringify(costumeInfo && costumeInfo.boneIdx));
+    const costumeDraw = st.drawnItems.find((d) => d.id === 'costume1');
+    check('mem fixture: head is estimated from neck + 0.22 m model +Y for the headless rig',
+        !!costumeDraw && costumeDraw.bones === 15 && costumeDraw.headApprox === true && costumeDraw.box && costumeDraw.box.t < costumeDraw.box.b,
+        JSON.stringify(costumeDraw && { h: costumeDraw.headApprox, b: costumeDraw.bones, box: costumeDraw.box }));
+    // head world y = entity y 1 + neck local y 1.4 + 0.22 = 2.62; camera origin y=1, depth 17, fov 60, LH 402 -> 167.82
+    const costumeCircle = scene().ops.filter((o) => o.t === 'circle' && Math.abs(o.x - 437) < 0.2 && Math.abs(o.y - 167.82) < 0.5);
+    check('mem fixture: synthetic head projects at the expected logical position (x=437, y~167.8)',
+        costumeCircle.length > 0, scene().ops.filter((o) => o.t === 'circle').map((o) => o.x + ',' + o.y).join(' '));
+    check('mem fixture: rigs with a head bone do not set headApprox',
+        st.drawnItems.filter((d) => d.id === 'enemy1' || d.id === 'mate1').every((d) => d.headApprox === false));
+    check('mem fixture: missing/invalid entity component falls back to the _skeleton attribute',
+        fallbackInfo && fallbackInfo.boneCount === 20 && fallbackInfo.skeletonSource === 'attr' && fallbackInfo.boneIdx.head === 8,
+        JSON.stringify(fallbackInfo && { c: fallbackInfo.boneCount, s: fallbackInfo.skeletonSource }));
+    check('mem fixture: a tiny component at +0xa1 is rejected and the full biped skeleton is found in the slot scan',
+        scanInfo && scanInfo.boneCount === 20 && scanInfo.skeletonSource === 'comp-scan' && scanInfo.boneIdx.head === 8,
+        JSON.stringify(scanInfo && { c: scanInfo.boneCount, s: scanInfo.skeletonSource, h: scanInfo.boneIdx && scanInfo.boneIdx.head }));
+
+    // 10. JS overlay auto-recovery: 3 consecutive draw failures / stale renderer rotation / 5 s status log.
+    sandbox.espResetConfig();
+    const resetsBefore = sandbox.overlay._resetCount;
+    sandbox.overlay._drawFail = 3;
+    tick(50); tick(50); tick(50);
+    st = status();
+    check('mem fixture: 3 consecutive overlay.draw failures trigger overlay.reset()+show() recovery',
+        sandbox.overlay._resetCount === resetsBefore + 1 && sandbox.overlay._shown === true &&
+        st.draw && st.draw.recoverCount === 1 && st.draw.lastRecoverWhy.indexOf('draw fail') === 0,
+        JSON.stringify(st.draw));
+    check('mem fixture: recovery log is emitted once with the reason',
+        logs.filter((l) => l.indexOf('[KnivesESP] overlay recovered #1 (draw fail') === 0).length === 1,
+        logs.filter((l) => l.indexOf('recovered') >= 0).join(' | '));
+    const drawsAfterRecover = draws.length;
+    tick(50);
+    check('mem fixture: draws pause for 1.2 s after recovery so the fresh WebView can load', draws.length === drawsAfterRecover);
+    tick(1300);
+    check('mem fixture: draws resume after the recovery pause', draws.length > drawsAfterRecover);
+    sandbox.overlay._statusOverride = { shown: true, titleSeen: true, renderRotation: 0 };
+    tick(1100); tick(1100); tick(1100);
+    st = status();
+    check('mem fixture: stale renderer rotation (>1.5 s) triggers recovery too',
+        st.draw && st.draw.recoverCount === 2 && st.draw.lastRecoverWhy.indexOf('stale render rot=0') === 0,
+        JSON.stringify(st.draw));
+    sandbox.overlay._statusOverride = null;
+    tick(1500);
+    logs.length = 0;
+    tick(5100);
+    tick(100);
+    const statusLogs = logs.filter((l) => l.indexOf('[KnivesESP] engine=') === 0);
+    check('mem fixture: periodic status log is throttled to every 5 s',
+        statusLogs.length === 1 && statusLogs[0].indexOf('recovers=2') >= 0, statusLogs.join(' | '));
 
     // 8. Detached target: mem reads are refused for other pids; engine reports no attached target when att=0.
     const mem2 = makeMem(img, PID, BASE);

@@ -71,7 +71,10 @@ extern NSString *script_canvas_html(void);
 @end
 
 #define SC_MAX_JS_BYTES 65536u
-#define SC_MAX_EWMA_MS 12.0
+#define SC_MAX_EWMA_MS 80.0            // drop only when evaluateJavaScript is genuinely slow (normal ~0.5 ms)
+#define SC_EWMA_ALPHA 0.2
+#define SC_PROBE_INTERVAL_S 0.75       // while congested, still let one probe through at this interval
+#define SC_DROP_DECAY 0.5              // decay the EWMA on each dropped call so backpressure can never latch
 
 static ScriptCanvasWindow *gWin;
 static ScriptCanvasRootView *gRoot;
@@ -91,8 +94,10 @@ static NSString *gTitleLast;
 static NSString *gCustomHTML;
 static NSString *gOwner;
 static NSString *gLastError;
-static double gStartTime, gLastTitleChange, gSendEwmaMs;
-static unsigned long gPushes, gDropped;
+static double gStartTime, gLastTitleChange, gSendEwmaMs, gLastSendMs, gLastSendAt, gLastDropAt;
+static unsigned long gPushes, gDropped, gProbeSends, gBackpressureDrops;
+static BOOL gBackpressured;
+static NSString *gLastDropReason;
 static long gLastBytes;
 static double gFps, gDrawMs, gViewW, gViewH, gDpr, gOffTop, gOffLeft, gVH;
 static int gOpsCount, gRenderRot;
@@ -105,6 +110,25 @@ static BOOL gTitleReady;
 static void sc_error(NSString *message) {
     gLastError = [message copy];
     if (message.length) rl_log(@"[scriptcanvas] error: %@", message);
+}
+
+// Backpressure state is reset whenever the WebView/page is replaced or the overlay is hidden/shown, so an
+// EWMA measured on an old WebContent process can never hold back a fresh one. counters=YES also clears the
+// cumulative push/drop statistics (hide/show/reset start from a clean slate).
+static void sc_reset_backpressure(BOOL counters) {
+    gSendEwmaMs = 0;
+    gLastSendMs = 0;
+    gLastSendAt = 0;
+    gLastDropAt = 0;
+    gBackpressured = NO;
+    gLastDropReason = nil;
+    if (counters) {
+        gPushes = 0;
+        gDropped = 0;
+        gProbeSends = 0;
+        gBackpressureDrops = 0;
+        gLastBytes = 0;
+    }
 }
 
 static UIWindowScene *sc_active_scene(void) {
@@ -404,6 +428,7 @@ static void sc_teardown_webview(void) {
     gTitleLast = nil;
     gTitleReady = NO;
     gLastTitleChange = 0;
+    sc_reset_backpressure(NO);
 }
 
 static BOOL sc_setup_webview(NSString **error) {
@@ -454,6 +479,7 @@ static BOOL sc_setup_webview(NSString **error) {
         gTitleReady = NO;
         gTitleLast = nil;
         gLastTitleChange = 0;
+        sc_reset_backpressure(YES);
         // owned HTML for the string lifetime
         NSString *html = gCustomHTML.length ? gCustomHTML : script_canvas_html();
         [wv loadHTMLString:html baseURL:nil];
@@ -484,8 +510,10 @@ BOOL script_canvas_show(NSString **error) {
         return NO;
     }
     if (!sc_ensure_window()) { if (error) *error = gLastError ?: @"overlay window could not be created"; return NO; }
+    BOOL wasShown = gShown;
     gWin.hidden = NO;
     gShown = YES;
+    if (!wasShown) sc_reset_backpressure(YES);
     if (!gWebView) {
         NSString *why = nil;
         if (!sc_setup_webview(&why)) {
@@ -501,16 +529,14 @@ BOOL script_canvas_show(NSString **error) {
 void script_canvas_hide(void) {
     gShown = NO;
     @try { if (gWin) gWin.hidden = YES; } @catch (id e) {}
+    sc_reset_backpressure(YES);
 }
 
 void script_canvas_reset(void) {
     script_canvas_hide();
     sc_teardown_webview();
     gCustomHTML = nil;
-    gPushes = 0;
-    gDropped = 0;
-    gSendEwmaMs = 0;
-    gLastBytes = 0;
+    sc_reset_backpressure(YES);
     gFps = 0; gDrawMs = 0; gOpsCount = 0; gRenderRot = 0;
     gLastError = nil;
     gOwner = nil;
@@ -522,8 +548,31 @@ BOOL script_canvas_draw_json(NSString *json, NSString **error) {
     if (error) *error = nil;
     if (!gShown || !gWebView) { if (error) *error = @"overlay is not shown (call overlay.show first)"; return NO; }
     if (![json isKindOfClass:NSString.class] || !json.length) { if (error) *error = @"scene is empty"; return NO; }
-    if (json.length > SC_MAX_JS_BYTES) { gDropped++; if (error) *error = [NSString stringWithFormat:@"scene too large (%lu bytes > %u)", (unsigned long)json.length, SC_MAX_JS_BYTES]; return NO; }
-    if (gPushes > 5 && gSendEwmaMs > SC_MAX_EWMA_MS) { gDropped++; if (error) *error = @"dropped: renderer backpressure"; return NO; }
+    if (json.length > SC_MAX_JS_BYTES) {
+        gDropped++;
+        gLastDropReason = @"scene too large";
+        if (error) *error = [NSString stringWithFormat:@"scene too large (%lu bytes > %u)", (unsigned long)json.length, SC_MAX_JS_BYTES];
+        return NO;
+    }
+    double now = CACurrentMediaTime();
+    BOOL congested = gPushes > 5 && gSendEwmaMs > SC_MAX_EWMA_MS;
+    if (congested) {
+        // Never latch forever: after SC_PROBE_INTERVAL_S allow one probe send through even while the EWMA is
+        // above the threshold, and decay the EWMA on every dropped call so a past spike ages out by itself.
+        if (gLastSendAt > 0 && (now - gLastSendAt) >= SC_PROBE_INTERVAL_S) {
+            gProbeSends++;
+        } else {
+            gDropped++;
+            gBackpressureDrops++;
+            gBackpressured = YES;
+            gLastDropAt = now;
+            gSendEwmaMs *= SC_DROP_DECAY;
+            if (gSendEwmaMs <= SC_MAX_EWMA_MS) gBackpressured = NO;
+            gLastDropReason = @"renderer backpressure";
+            if (error) *error = [NSString stringWithFormat:@"dropped: renderer backpressure (ewma=%.1fms max=%.0fms)", gSendEwmaMs, SC_MAX_EWMA_MS];
+            return NO;
+        }
+    }
     double t0 = CACurrentMediaTime();
     @try {
         NSString *code = [NSString stringWithFormat:@"window.__frame(%@);", json];
@@ -533,7 +582,11 @@ BOOL script_canvas_draw_json(NSString *json, NSString **error) {
         return NO;
     }
     double send = (CACurrentMediaTime() - t0) * 1000.0;
-    gSendEwmaMs = gSendEwmaMs > 0 ? gSendEwmaMs * 0.8 + send * 0.2 : send;
+    if (!(send >= 0.0) || send > 60000.0) send = 0.0;
+    gLastSendMs = send;
+    gLastSendAt = CACurrentMediaTime();
+    gSendEwmaMs = gSendEwmaMs > 0 ? gSendEwmaMs * (1.0 - SC_EWMA_ALPHA) + send * SC_EWMA_ALPHA : send;
+    gBackpressured = gSendEwmaMs > SC_MAX_EWMA_MS;
     gPushes++;
     gLastBytes = (long)json.length;
     return YES;
@@ -552,6 +605,7 @@ BOOL script_canvas_load_html(NSString *html, NSString **error) {
             gTitleReady = NO;
             gTitleLast = nil;
             gLastTitleChange = 0;
+            sc_reset_backpressure(YES);
         } @catch (id e) {
             if (error) *error = [NSString stringWithFormat:@"loadHTMLString: %@", e];
             return NO;
@@ -651,6 +705,15 @@ NSDictionary *script_canvas_status(void) {
         @"pushes": @(gPushes),
         @"dropped": @(gDropped),
         @"send_ewma_ms": @(gSendEwmaMs),
+        @"last_send_ms": @(gLastSendMs),
+        @"last_send_age_ms": gLastSendAt > 0 ? @((now - gLastSendAt) * 1000.0) : @(-1),
+        @"last_drop_age_ms": gLastDropAt > 0 ? @((now - gLastDropAt) * 1000.0) : @(-1),
+        @"last_drop_reason": gLastDropReason ?: @"",
+        @"backpressured": @(gBackpressured ? YES : NO),
+        @"probe_sends": @(gProbeSends),
+        @"backpressure_drops": @(gBackpressureDrops),
+        @"max_ewma_ms": @(SC_MAX_EWMA_MS),
+        @"probe_interval_ms": @(SC_PROBE_INTERVAL_S * 1000.0),
         @"last_scene_bytes": @(gLastBytes),
         @"title_age_ms": gLastTitleChange > 0 ? @((now - gLastTitleChange) * 1000.0) : @(-1),
         @"lastError": gLastError ?: @"",

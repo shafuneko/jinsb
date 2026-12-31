@@ -12,6 +12,7 @@ on:
       - 'README.md'
       - 'ESPDEMO.md'
       - 'ESP.md'
+      - 'ESP_FIXES2.md'
       - 'JETSAM_INVESTIGATION.md'
       - 'TOUCH_PASSTHROUGH.md'
       - 'jinsb/Tweaks/EspDemo/EspDemo_EspDemo.s'

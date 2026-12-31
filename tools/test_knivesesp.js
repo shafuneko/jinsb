@@ -197,6 +197,66 @@ check('orientation detection enables UIDevice orientation notifications', canvas
 check('orientation detection has FBSOrientationObserver and device/scene/last fallbacks', canvasM.indexOf('FBSOrientationObserver') >= 0 && /sc_map_device_orientation\(dev\)/.test(canvasM) && /gHaveRotation/.test(canvasM));
 check('ScriptCanvas disables safe-area insets and keeps touch pass-through', canvasM.indexOf('UIScrollViewContentInsetAdjustmentNever') >= 0 && canvasM.indexOf('AXUIPassiveWindow') >= 0 && canvasM.indexOf('hitTest:withEvent:') >= 0);
 
+// 4b. Native ScriptCanvas backpressure: realistic threshold, probe send + EWMA decay (never a permanent drop),
+//     state reset on hide/show/reset/loadHTML, diagnostics in script_status.overlay.
+function sliceBetween(src, start, end) {
+    const i = src.indexOf(start);
+    if (i < 0) return '';
+    const j = end ? src.indexOf(end, i + start.length) : -1;
+    return src.slice(i, j > i ? j : src.length);
+}
+const ewmaMacro = canvasM.match(/#define\s+SC_MAX_EWMA_MS\s+([0-9.]+)/);
+const probeMacro = canvasM.match(/#define\s+SC_PROBE_INTERVAL_S\s+([0-9.]+)/);
+const decayMacro = canvasM.match(/#define\s+SC_DROP_DECAY\s+([0-9.]+)/);
+const alphaMacro = canvasM.match(/#define\s+SC_EWMA_ALPHA\s+([0-9.]+)/);
+check('ScriptCanvas backpressure threshold is realistic (>= 60 ms)', !!ewmaMacro && parseFloat(ewmaMacro[1]) >= 60, ewmaMacro && ewmaMacro[1]);
+check('ScriptCanvas allows a probe send every 0.5-1.0 s while congested', !!probeMacro && parseFloat(probeMacro[1]) >= 0.5 && parseFloat(probeMacro[1]) <= 1.0, probeMacro && probeMacro[1]);
+check('ScriptCanvas decays EWMA on dropped calls (permanent drop impossible)', !!decayMacro && parseFloat(decayMacro[1]) > 0 && parseFloat(decayMacro[1]) < 1, decayMacro && decayMacro[1]);
+const drawJsonFn = sliceBetween(canvasM, 'BOOL script_canvas_draw_json', 'BOOL script_canvas_load_html');
+check('ScriptCanvas draw_json probes once per interval while congested', /gLastSendAt\s*>\s*0\s*&&\s*\(now\s*-\s*gLastSendAt\)\s*>=\s*SC_PROBE_INTERVAL_S/.test(drawJsonFn) && /if \(congested\)[\s\S]*?gProbeSends\+\+/.test(drawJsonFn) && /probe_interval_ms/.test(canvasM));
+check('ScriptCanvas drop path decays EWMA, records reason/last drop time and keeps retrying', /gSendEwmaMs\s*\*=\s*SC_DROP_DECAY/.test(drawJsonFn) && /gLastDropReason\s*=\s*@"renderer backpressure"/.test(drawJsonFn) && /gLastDropAt\s*=\s*now/.test(drawJsonFn) && /gBackpressured\s*=\s*YES/.test(drawJsonFn) && /gBackpressureDrops\+\+/.test(drawJsonFn));
+check('ScriptCanvas success path updates last send time/last send ms and clears backpressure on recovery', /gLastSendAt\s*=\s*CACurrentMediaTime\(\)/.test(drawJsonFn) && /gLastSendMs\s*=\s*send/.test(drawJsonFn) && /gBackpressured\s*=\s*gSendEwmaMs\s*>\s*SC_MAX_EWMA_MS/.test(drawJsonFn));
+check('ScriptCanvas hide/show/reset/teardown/loadHTML reset backpressure state',
+    /void script_canvas_hide\(void\)\s*\{[\s\S]*?sc_reset_backpressure\(YES\)/.test(canvasM) &&
+    /if \(!wasShown\)\s*sc_reset_backpressure\(YES\)/.test(sliceBetween(canvasM, 'BOOL script_canvas_show', 'void script_canvas_hide')) &&
+    /void script_canvas_reset\(void\)\s*\{[\s\S]*?sc_reset_backpressure\(YES\)/.test(canvasM) &&
+    /static void sc_teardown_webview\(void\)\s*\{[\s\S]*?sc_reset_backpressure\(NO\)/.test(canvasM) &&
+    /sc_reset_backpressure\(YES\)/.test(sliceBetween(canvasM, 'BOOL script_canvas_load_html', 'BOOL script_canvas_eval')));
+const statusFields = ['pushes', 'dropped', 'send_ewma_ms', 'last_send_ms', 'last_send_age_ms', 'last_drop_age_ms', 'last_drop_reason', 'backpressured', 'probe_sends', 'backpressure_drops', 'max_ewma_ms', 'probe_interval_ms', 'last_scene_bytes'];
+check('ScriptCanvas status exposes backpressure diagnostics', statusFields.every((k) => canvasM.indexOf('@"' + k + '"') >= 0), statusFields.filter((k) => canvasM.indexOf('@"' + k + '"') < 0).join(','));
+
+// Behavioural simulation of the native backpressure state machine using the constants read from ScriptCanvas.m.
+// (a) 16-24 ms evaluateJavaScript spikes at 20 Hz must never cause drops at the new threshold; (b) even 200 ms
+// spikes must not latch: EWMA decay / probes let sends through with a bounded gap.
+(function simulateNativeBackpressure() {
+    const maxEwma = parseFloat(ewmaMacro[1]), probeInt = parseFloat(probeMacro[1]), decay = parseFloat(decayMacro[1]);
+    const alpha = parseFloat(alphaMacro[1]);
+    function run(sendMs) {
+        const st = { ewma: 0, pushes: 0, dropped: 0, probes: 0, lastSendAt: 0, sent: 0, lastSentAt: 0, maxGap: 0 };
+        function draw(now) {
+            const congested = st.pushes > 5 && st.ewma > maxEwma;
+            let probe = false;
+            if (congested) {
+                if (st.lastSendAt > 0 && now - st.lastSendAt >= probeInt) { probe = true; st.probes++; }
+                else { st.dropped++; st.ewma *= decay; return false; }
+            }
+            st.lastSendAt = now;
+            st.ewma = st.ewma > 0 ? st.ewma * (1 - alpha) + sendMs * alpha : sendMs;
+            st.pushes++;
+            st.sent++;
+            if (st.lastSentAt) st.maxGap = Math.max(st.maxGap, now - st.lastSentAt);
+            st.lastSentAt = now;
+            return true;
+        }
+        for (let i = 0; i < 200; i++) draw(i * 0.05);
+        return st;
+    }
+    const jitter = run(24);
+    check('ScriptCanvas backpressure simulation: 24 ms spikes at 20 Hz never drop (threshold 80 ms)', jitter.dropped === 0 && jitter.sent === 200, JSON.stringify(jitter));
+    const heavy = run(200);
+    check('ScriptCanvas backpressure simulation: 200 ms spikes still make progress (no permanent drop)', heavy.sent > 100 && heavy.maxGap <= probeInt + 0.051, JSON.stringify(heavy));
+})();
+
 // 5. Native mem bindings are read-only and restricted to the attached target process.
 const scriptM = fs.readFileSync(path.join(root, 'jinsb/Script.m'), 'utf8');
 check('mem bindings read through jinsb_engine_read_fast only', (scriptM.match(/jinsb_engine_read_fast\(/g) || []).length >= 5 && !/jinsb_engine_read_memory/.test(scriptM));

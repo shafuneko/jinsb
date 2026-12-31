@@ -12,13 +12,17 @@
 //     overlay.orientation()      { deviceOrientation, statusBarOrientation, sceneOrientation,
 //                                  activeInterfaceOrientation, fbsOrientation, rotation, source,
 //                                  windowWidth, windowHeight, logicalWidth, logicalHeight }
-//     overlay.status()           shown/ready/title/stats/window touch-through verification
+//     overlay.status()           shown/ready/title/stats/backpressure/window touch-through verification
 // The built-in renderer draws `ops` (rect / corners / line / poly / circle / text) in logical upright screen
 // points (874x402 landscape, 402x874 portrait) and applies `rotation` (0/90/180/270, clockwise rotation of the
 // logical frame inside the natural portrait buffer; 90 is the owner's measured landscape-left orientation).
 // Rotation source order: active (SpringBoard activeInterfaceOrientation) -> device -> fbs -> scene -> last;
 // UIInterfaceOrientation and UIDeviceOrientation share the numeric values 1..4 (3 = home button right = 90,
 // 4 = home button left = 270).
+// Backpressure: draw_json only drops scenes when the evaluateJavaScript EWMA exceeds 80 ms (normal ~0.5 ms),
+// decays the EWMA on each dropped call and still lets a probe through every 0.75 s, so drops can never latch.
+// hide/show/reset/loadHTML clear the EWMA and counters; status() reports send_ewma_ms, last_send_ms,
+// last_send_age_ms, last_drop_reason, last_drop_age_ms, backpressured, probe_sends and backpressure_drops.
 //
 // All functions must be called on rl_tweak_queue() (scripts and the MCP layer run there).
 #import <Foundation/Foundation.h>
