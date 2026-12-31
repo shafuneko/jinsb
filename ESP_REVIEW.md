@@ -316,6 +316,10 @@ CPython 3.13 ローカル実測・CPython 3.14 ヘッダ）のみで監査した
     IPA SHA256 `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`（3,491,706 bytes）。
   - `ae2a45e`（ESP_REVIEW 追加＋ScriptCanvas assembly 同期＋docs）: CI run は後続 push の concurrency で置換。
   - `cea7ded`（`overlay.show` 再試行 2 秒スロットル、dict キャッシュ上限と space 変更時クリア）: 上記最終ビルド。
+  - `d77a1a0`（本レポート/ESP.md のビルド記録更新のみ、コード差分なし）: CI run 52998392834 `success`。
+    **同じソースでも IPA の SHA256 は再ビルド毎に変わる**（同 run の IPA SHA256 は
+    `82d353702c25f45f7a2cf06b58f1c880131a6412c41543a908245994610ecf50`）。最新の IPA/SHA256 は Release ノートと
+    `esp` 最新 CI run を正とする（最終コード commit は `cea7ded`）。
   - **旧 IPA（`80848aa` / SHA `68c9e1f8…`）には今回の修正は入っていない。最終 IPA は未インストール（§8 待ち）。**
 
 ## 7. 修正一覧（commit `373f74e`）
@@ -384,7 +388,8 @@ CPython 3.13 ローカル実測・CPython 3.14 ヘッダ）のみで監査した
 
 1. **実機未検証**: 新 IPA の実機動作（viewport、向き、実試合描画、骨名、HP/名前、性能、thread 安定性）はすべて §8 待ち。
 2. **新 IPA のビルド/署名**: 旧 IPA（SHA 68c9e1f8…）には今回の修正は入っていない。Release `mcp-overlay-latest` の
-   `cea7ded` ビルド（SHA256 `cb1369ac…`）を署名・再インストールする必要がある（未署名 IPA のため署名ツール必須）。
+   最新 IPA（最終コード commit `cea7ded` 以降。ビルド毎に SHA256 は変わるため Release ノートの値を確認）を
+   署名・再インストールする必要がある（未署名 IPA のため署名ツール必須）。
 3. **`ScriptCanvas_ScriptCanvas.s`**: `ae2a45e` で CI artifact と同期済み（CI run 52997664419 の再生成物とも一致確認）。
    CI は毎回 `add_tweak.sh` で再生成してビルドする。
 4. **性能**: 骨 15 reads/描画体/tick と dict 更新時再走査は実機計測で必要なら更にバッチ化する。

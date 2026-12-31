@@ -373,11 +373,16 @@ espStatus()   // pid/base/cam/py/self/stats/drawnItems/orientation/render/loop/e
   （`ESP_REVIEW.md` の監査修正＋`overlay.show` スロットル＋キャッシュ上限。詳細は [ESP_REVIEW.md](ESP_REVIEW.md)）、
   CI run <https://github.com/shafuneko/jinsb/actions/runs/52997664419>（`success`、`macos-26-intel` / Xcode SDK 26.5）。
   ホストテスト step（生成物一致 + `node tools/test_knivesesp.js` 79 checks）も同 run で通過。
-  - **IPA**: Release **`mcp-overlay-latest`** の `jinsb-mcp-overlay-unsigned.ipa` を更新（3,491,914 bytes）、
+  - **IPA（コード commit `cea7ded` の run）**: Release **`mcp-overlay-latest`** の `jinsb-mcp-overlay-unsigned.ipa`（3,491,914 bytes）、
     SHA256 **`cb1369ac9f2071d76a2360e652ced5759b4c2c301601edf57af75ced05b9a5af`**。fat `arm64e + arm64e.x1`（cpusubtypes `[2, 12]`）、
     bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`（2 slices、13 シンボル）。
     **この IPA は未インストール（実機確認待ち）**。CI artifact から同期した `jinsb/Tweaks/ScriptCanvas/ScriptCanvas_ScriptCanvas.s` は
     リポジトリの内容と一致。署名ツール（arm64e / arm64e.x1 保持、LiveContainer 不可）で署名して直接インストールする。
+  - **注意（ビルドは非決定的）**: 同じソースでも CI を再実行すると IPA（zip タイムスタンプ等）の SHA256 は変わる
+    （例: docs/assembly commit `ae2a45e` の run は concurrency で置換、`d77a1a0` の run 52998392834 は
+    SHA256 `82d353702c25f45f7a2cf06b58f1c880131a6412c41543a908245994610ecf50`）。**最新の IPA/SHA256/run は
+    Release `mcp-overlay-latest` のノートと `esp` ブランチ最新の CI run を正とする**（ソースの最終コード commit は `cea7ded`、
+    以降の commit は docs と生成 assembly のみ）。
 - **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
   `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`）と、監査前 `80848aa`
   （run 52985513834、SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`）。
