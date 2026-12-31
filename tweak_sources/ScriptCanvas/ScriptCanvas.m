@@ -47,6 +47,12 @@ extern NSString *script_canvas_html(void);
 @property (nonatomic, readonly, strong) UIScrollView *scrollView;
 @end
 
+// preferredFrameRateRange is exposed by UIScrollView / WKWebView (and other UIKit views on newer SDKs) but is not
+// declared on UIView in every SDK, so declare the setter shape here and check respondsToSelector at runtime.
+@protocol SCPreferredFrameRateRange <NSObject>
+@property (nonatomic) CAFrameRateRange preferredFrameRateRange;
+@end
+
 // SpringBoard's private method (the same source MilkyWay/Atria use) and the FrontBoardServices observer.
 // Both return a UIInterfaceOrientation value (1..4).
 @interface UIApplication (ScriptCanvasActiveOrientation)
@@ -133,7 +139,8 @@ static void sc_apply_frame_rate_range(id view) {
     const float preferred = hi;
     @try {
         if ([view respondsToSelector:@selector(setPreferredFrameRateRange:)]) {
-            ((UIView *)view).preferredFrameRateRange = CAFrameRateRangeMake(lo, hi, preferred);
+            id<SCPreferredFrameRateRange> target = (id<SCPreferredFrameRateRange>)view;
+            target.preferredFrameRateRange = CAFrameRateRangeMake(lo, hi, preferred);
             gPrefFpsMin = lo; gPrefFpsMax = hi; gPrefFpsPreferred = preferred; gPrefFpsApplied = YES;
         }
     } @catch (id e) { gPrefFpsApplied = NO; }
