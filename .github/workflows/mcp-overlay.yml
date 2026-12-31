@@ -110,10 +110,13 @@ jobs:
 
       - name: Package and verify unsigned fat IPA
         run: |
-          set -e
+          set -eo pipefail
           chmod +x tools/make_unsigned_ipa.sh
           tools/make_unsigned_ipa.sh build/Build/Products/Release-iphoneos/jinsb.app build-artifacts jinsb-mcp-overlay-unsigned.ipa | tee build-artifacts/package.log
-          EXE=build/Build/Products/Release-iphoneos/jinsb.app/jinsb
+          IPA=build-artifacts/jinsb-mcp-overlay-unsigned.ipa
+          rm -rf build-artifacts/ipa-check && mkdir -p build-artifacts/ipa-check
+          unzip -q "$IPA" -d build-artifacts/ipa-check
+          EXE=build-artifacts/ipa-check/Payload/jinsb.app/jinsb
           lipo -archs "$EXE" | tee build-artifacts/lipo-archs.txt
           (lipo -detailed_info "$EXE" 2>&1 || xcrun lipo -detailed_info "$EXE" 2>&1) > build-artifacts/lipo-detailed.txt || true
           python3 - "$EXE" <<'PY' | tee build-artifacts/fat-check.txt
@@ -141,6 +144,7 @@ jobs:
           fi
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/Build/Products/Release-iphoneos/jinsb.app/Info.plist | tee build-artifacts/bundle-id.txt
           cat build-artifacts/jinsb-mcp-overlay-unsigned.ipa.sha256
+          rm -rf build-artifacts/ipa-check
 
       - name: Write job summary
         if: always()
