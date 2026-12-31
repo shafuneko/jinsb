@@ -857,7 +857,7 @@ static NSArray<NSDictionary *> *MEProcessListInternal(NSString *search, double t
     MEInit();
     if (error) *error = nil;
     if (!MESnapshotReady()) { MEFail(error, @"KRW session is not running; call run_exploit first"); return nil; }
-    const double deadlineMs = timeoutSeconds > 0 ? MENowMs() + timeoutSeconds * 1000.0 : 0;
+    const double deadlineMs = timeoutSeconds > 0 ? MEDoubleMs() + timeoutSeconds * 1000.0 : 0;
     BOOL timedOut = NO, stopRequested = NO;
     double listStart = MEDoubleMs();
     uint64_t listCalls0 = atomic_load_explicit(&gKreadCalls, memory_order_relaxed);
@@ -881,7 +881,7 @@ static NSArray<NSDictionary *> *MEProcessListInternal(NSString *search, double t
         NSMutableSet<NSString *> *seenPid = [NSMutableSet set];
         for (uint32_t step = 0; step < kMEProcMaxWalk && proc; ++step) {
             if (atomic_load(&gStopRequested)) { stopRequested = YES; break; }
-            if (deadlineMs > 0 && MENowMs() >= deadlineMs) { timedOut = YES; break; }
+            if (deadlineMs > 0 && MEDoubleMs() >= deadlineMs) { timedOut = YES; break; }
             if (!MEIsKernelPointer(proc, bits)) break;
             NSString *procKey = [NSString stringWithFormat:@"%llu", (unsigned long long)proc];
             if ([seenProc containsObject:procKey]) break;

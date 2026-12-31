@@ -438,7 +438,7 @@ check('MemoryEngine exposes bounded jinsb_engine_attach_game (8 s deadline, stop
     /MEProcessListInternal\(@"Game", kMEAttachGameTimeoutS, &listError\)/.test(meM) &&
     /process listing timed out after %\.1f s/.test(meM) && /auto-attach skipped/.test(meM) &&
     /if \(atomic_load\(&gStopRequested\)\) \{ stopRequested = YES; break; \}/.test(meM) &&
-    /if \(deadlineMs > 0 && MENowMs\(\) >= deadlineMs\) \{ timedOut = YES; break; \}/.test(meM) &&
+    /if \(deadlineMs > 0 && MEDoubleMs\(\) >= deadlineMs\) \{ timedOut = YES; break; \}/.test(meM) &&
     /\[n isEqualToString:@"Game"\]/.test(meM) && /jinsb_engine_attach\(@\{@"pid": match\[@"pid"\]\}, error\)/.test(meM) &&
     /jinsb_engine_carrier_name/.test(meM) && /ANE slow/.test(meM) &&
     meM.indexOf('MEProcessListInternal(@"Game", kMEAttachGameTimeoutS, &listError)') < meM.indexOf('jinsb_engine_attach(@{@"pid": match[@"pid"]}, error)'));
