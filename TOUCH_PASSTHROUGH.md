@@ -60,7 +60,7 @@
 
 ## 5. オーナー再テスト手順
 
-1. Release `mcp-overlay-latest` の IPA を arm64x/x1 保持署名で直接インストール（LiveContainer 不可）。
+1. Release `mcp-overlay-latest` の IPA を arm64e/x1 保持署名で直接インストール（LiveContainer 不可）。
    サイドロードツールの「メモリ制限バイパス」は OFF のまま。
 2. jinsb 起動 → Log タブで MCP URL/token 確認 → **Log タブの Inject**。
 3. `esp_demo {"enabled":true,"mode":"canvas","entities":50,"fps":60}` で起動。

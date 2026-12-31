@@ -364,7 +364,7 @@ static BOOL esp_ensure_window(void) {
     }
     @try {
         UIWindowScene *scene = esp_active_scene();
-        id window = nil;
+        UIWindow *window = nil;
         gWinIsPassive = NO;
         gWinForcedHitTestNil = NO;
         // SpringBoard's AXUIPassiveWindow has _ignoresHitTest = YES: WindowServer skips the whole window for
@@ -377,7 +377,7 @@ static BOOL esp_ensure_window(void) {
                 id w = [(id)passiveClass alloc];
                 if (scene) w = [(id)w initWithWindowScene:scene];
                 else w = [(id)w initWithFrame:[UIScreen mainScreen].bounds];
-                if (w) { window = w; gWinIsPassive = YES; }
+                if (w) { window = (UIWindow *)w; gWinIsPassive = YES; }
             } @catch (id e) {
                 rl_log(@"[espdemo] AXUIPassiveWindow creation failed: %@; using EspDemoWindow", e);
             }
