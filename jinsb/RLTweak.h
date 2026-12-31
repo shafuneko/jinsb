@@ -56,6 +56,9 @@ void rl_pref_changed(const char *tweak, void (^handler)(void));
 // before such a pointer goes into an array or is kept: as it is, it is an address in SpringBoard, not an object.
 id rl_object_for_pointer(const void *remote);
 NSArray *rl_find_views(const char *class_name);               // the views of that class in SpringBoard's windows
+// A second handle for a SpringBoard object that does not carry the tweak class's local overrides: a message
+// sent to it starts at the object's real class (for probing what SpringBoard itself will get from a method).
+id rl_plain_proxy(uint64_t remote);
 #define objc_getClass(name) rl_getClass(name)
 #define objc_lookUpClass(name) rl_getClass(name)
 #define NSClassFromString(name) rl_NSClassFromString(name)

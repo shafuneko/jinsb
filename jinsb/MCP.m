@@ -1052,7 +1052,7 @@ static NSDictionary *MCPToolEspDemoStatus(NSDictionary *arguments, BOOL *isError
     (void)arguments;
     if (!g_rl_ready) {
         return @{@"ok": @YES, @"injected": @NO, @"running": @NO, @"mode": @"",
-                 @"modes": @[@"canvas", @"layers", @"image", @"scene"], @"note": @"not injected"};
+        @"modes": @[@"canvas", @"layers", @"image", @"scene"], @"sceneImplemented": @NO, @"note": @"not injected"};
     }
     NSDictionary *r = MCPOnTweakQueue(^NSDictionary *{
         NSMutableDictionary *d = [esp_demo_status() mutableCopy];
@@ -1243,15 +1243,15 @@ static void MCPRegisterTools(void) {
 
         // ---- EspDemo (dummy-data ESP overlay, rendering-mode FPS comparison) ----
         MCPRegisterTool(@"esp_demo",
-            @"Start/stop/configure the dummy-data ESP overlay demo and switch its rendering mode for on-device FPS comparison. modes: canvas (SpringBoard WKWebView + HTML canvas; data pushed per frame with evaluateJavaScript; falls back to layers if WebKit cannot be loaded in SpringBoard), layers (one SpringBoard UIView/UILabel/CAShapeLayer set per entity updated through the RLTweak/Bridge pump every frame; remote-call baseline), image (app-side CoreGraphics bitmap -> PNG -> one CALayer.contents update per frame; Bridge NSData limit 256 KiB, auto-downscales), scene (investigation only). All modes are full-screen transparent and touch-through, draw moving dummy entities (box, snap line, name/distance, HP bar) plus an FPS/draw-ms/entity-count readout and log [espdemo] mode=.. fps=.. frame_ms=.. draw_ms=.. entities=.. every second. Requires Inject (bridge ready).",
+    @"Start/stop/configure the dummy-data ESP overlay demo and switch its rendering mode for on-device FPS comparison. modes: canvas (SpringBoard WKWebView + HTML canvas; data pushed per frame with evaluateJavaScript; falls back to layers if WebKit cannot be loaded in SpringBoard), layers (one SpringBoard UIView/UILabel/CAShapeLayer set per entity updated through the RLTweak/Bridge pump every frame; remote-call baseline), image (app-side CoreGraphics bitmap -> PNG -> one CALayer.contents update per frame; Bridge NSData limit 256 KiB, auto-downscales), scene (NOT IMPLEMENTED / 未実装: investigation-only stub, returns ok:false and unimplemented:true). canvas/layers/image are full-screen transparent and fully touch-through: the window is SpringBoard's AXUIPassiveWindow when available (else EspDemoWindow with remote hitTest/pointInside forced to nil/NO), and every subview/WKWebView/scrollView is recursively userInteractionEnabled=NO. They draw moving dummy entities (box, snap line, name/distance, HP bar) plus an FPS/draw-ms/entity-count readout and log [espdemo] mode=.. fps=.. frame_ms=.. draw_ms=.. entities=.. every second. Requires Inject (bridge ready).",
             @{@"enabled": @{@"type": @"boolean", @"description": @"true = start/keep running, false = stop. Omitted: keep current state (cmds with only mode/entities start when stopped)."},
-              @"mode": @{@"type": @"string", @"enum": @[@"canvas", @"layers", @"image", @"scene"], @"description": @"Rendering mode (default canvas; scene is investigation-only)"},
+  @"mode": @{@"type": @"string", @"enum": @[@"canvas", @"layers", @"image", @"scene"], @"description": @"Rendering mode (default canvas; scene is NOT IMPLEMENTED / investigation-only stub)"},
               @"entities": @{@"type": @"integer", @"description": @"Dummy entity count 1..200 (default 50)"},
               @"fps": @{@"type": @"integer", @"description": @"App-side target frame rate 5..120 (default 60)"},
               @"stats": @{@"type": @"boolean", @"description": @"Draw the small FPS/draw-ms/entity-count readout in the overlay corner (default true)"}},
             @[], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolEspDemo(a, e); });
         MCPRegisterTool(@"esp_demo_status",
-            @"EspDemo status: running, mode/requestedMode, entities, targetFps, fps, frame_ms, draw_ms, loop_fps, render_ms/encode_ms/xfer_ms/send_ms, js_fps/js_draw_ms, png_bytes/image_scale, canvas_ready/canvas_error/fallback, lastError, frames, overlay window info and mode availability.",
+  @"EspDemo status: running, mode/requestedMode, entities, targetFps, fps, frame_ms, draw_ms, loop_fps, render_ms/encode_ms/xfer_ms/send_ms, js_fps/js_draw_ms, png_bytes/image_scale, canvas_ready/canvas_error/fallback, lastError, frames, dropped_sends/send_ewma_ms/footprint_mb, sceneImplemented, overlay window touch-through verification (remoteClass, isAXUIPassiveWindow, forcedHitTestNil, hitTestRemoteNil, hitTestTarget, hitTestImpl/uiWindowHitTestImpl, ignoresHitTestIvar, root/webview/scroll interaction flags) and mode availability (scene unimplemented).",
             @{}, @[], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolEspDemoStatus(a, e); });
     });
 }

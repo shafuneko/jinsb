@@ -232,11 +232,13 @@ static twin_t *twin_nearest(Class c) { for (; c; c = class_getSuperclass(c)) { t
 static twin_t *twin_top(twin_t *t) { while (t->super_idx >= 0) t = &g_tw[t->super_idx]; return t; }
 static twin_t *twin_by_remote(uint64_t rc) { for (int i = 0; i < g_ntw; i++) if (g_tw[i].made && (g_tw[i].remote == rc || g_tw[i].rmeta == rc)) return &g_tw[i]; return NULL; }
 static void twin_methods(twin_t *t, Class lc, uint64_t rc, uint64_t rsuper, int meta) {
-    unsigned n = 0; Method *ms = class_copyMethodList(lc, &n);
+    unsigned n = 0; Method *ms = class_copyMethodList(lc, &n); int failed = 0, total = 0;
     for (unsigned i = 0; i < n; i++) { SEL s = method_getName(ms[i]); const char *sn = sel_getName(s);
         if (sn[0] == '.' || !strcmp(sn, "dealloc") || !strcmp(sn, "retain") || !strcmp(sn, "release") || !strcmp(sn, "autorelease")) continue;
         if (meta && (!strcmp(sn, "initialize") || !strcmp(sn, "load") || !strcmp(sn, "alloc") || !strcmp(sn, "allocWithZone:") || !strcmp(sn, "new"))) continue;
-        rl_method_add(rc, t->name, s, method_getImplementation(ms[i]), method_getTypeEncoding(ms[i]), rsuper); }
+        total++;
+        if (rl_method_add(rc, t->name, s, method_getImplementation(ms[i]), method_getTypeEncoding(ms[i]), rsuper) != 0) failed++; }
+    if (failed) rl_log(@"[TWEAK] class %s%s: %d of %d method(s) could not be installed in SpringBoard", t->name, meta ? " (class methods)" : "", failed, total);
     free(ms);
 }
 static int twin_make(twin_t *t) {
@@ -268,6 +270,12 @@ RLProxy *rl_as_proxy(id o) {
     static Class base; if (!base) base = RLProxy.class; if (!o) return nil;
     for (Class c = object_getClass(o); c; c = class_getSuperclass(c)) if (c == base) return (RLProxy *)o;
     return nil;
+}
+id rl_plain_proxy(uint64_t remote) {        // a non-shadow handle for remote: messages go to the real remote methods
+    if (!remote) return nil;
+    caches();
+    RLProxy *p = [RLProxy rl_rawAlloc]; p->_r = remote; p->_flags = F_NOOWN;
+    return p;
 }
 uint64_t rl_remote_class(Class c) {
     if (!c) return 0; twins_load(); RLProxy *p = rl_as_proxy((id)c); if (p) return p.remote;

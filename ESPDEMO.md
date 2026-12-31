@@ -4,7 +4,8 @@
 オーナー要望の「(1) オーバーレイ描画でどこまでフレームレートが出るか計測」「(2) オーバーレイが機能して下のアプリに入力が伝わるか確認」
 「描画方式を全種類つくって実機で比較」に対応します。
 
-> **実機計測の状態**: この作業環境には iOS 実機が無いため、**実機での FPS / draw_ms 実測値とタッチ貫通の実機確認は未実施**です。
+> **実機計測の状態**: この作業環境には iOS 実機が無いため、**実機での FPS / draw_ms 実測値とタッチ貫通の再確認は未実施**です
+> （オーナー実機テストで初回のタッチ貫通が不完全と判明したため、全モード全面貫通に修正しました。詳細は `TOUCH_PASSTHROUGH.md`）。
 > ビルド（arm64e + arm64e.x1 IPA）・シンボルのリンク・CI は検証済み、実機値はオーナーが下記手順で取得してください。
 > 計測結果の表は「未計測」のままにし、実機で得た数値をそのまま記入できる形式にしてあります。
 
@@ -98,11 +99,20 @@ mode / entities / fps / stats がライブ反映されます（既存のコン�
 
 ## 共通の仕組み
 
-- **透過・タッチ貫通**: `EspDemoWindow : UIWindow`（windowLevel = `UIWindowLevelAlert + 5`、`backgroundColor = clear`、
-  `opaque = NO`、`userInteractionEnabled = NO`）と `EspDemoRootView : UIView`（同様）を SpringBoard に作成。
-  両クラスは `-hitTest:withEvent:` が `nil`、`-pointInside:withEvent:` が `NO` を返します（MilkyWay の
-  `MWPassthroughWindow` と同じ方式）。追加する UIView / UILabel / CAShapeLayer / CALayer / WKWebView も
-  `userInteractionEnabled = NO`（WKWebView は `scrollView.scrollEnabled = NO`）です。
+- **透過・タッチ貫通（全面貫通）**: windowLevel = `UIWindowLevelAlert + 5`、`backgroundColor = clear`、`opaque = NO`。
+  オーバーレイ窓は SpringBoard の **`AXUIPassiveWindow`**（`_ignoresHitTest = YES`）を優先して使い、存在しない
+  場合のみ `EspDemoWindow : UIWindow` にフォールバックします。フォールバック時は SpringBoard 側の実クラスに対して
+  `-hitTest:withEvent:` / `-pointInside:withEvent:` を **戻り値 0 の SpringBoard 関数（`sched_yield`）へ
+  `class_replaceMethod` で強制差し替え**するため、アプリ側のローカル override に依存せず全面で `nil`/`NO` を返します
+  （`forcedHitTestNil`）。さらに `EspDemoWindow` / `EspDemoRootView` のローカル override も残し、
+  ウィンドウの `userInteractionEnabled = NO`、**全サブビュー（UIView / UILabel / WKWebView とその内部ビュー、
+  UIScrollView）を再帰的に `userInteractionEnabled = NO`**、WKWebView は `scrollView.scrollEnabled = NO` /
+  `userInteractionEnabled = NO` / `panGestureRecognizer.enabled = NO` にします（`esp_reinforce_passthrough` を
+  モード開始・entity 数変更時に実行）。CAShapeLayer / CALayer は UIView ではないためタッチを吸いません。
+- **hitTest 検証（pump 経由）**: `esp_demo_status.window` とログ
+  `[espdemo] passthrough verify: remoteClass=.. AXUIPassiveWindow=.. forcedHitTestNil=.. remoteHitTestNil=.. target=.. hitTestIMP=.. uiWindowIMP=.. ignoresHitTestIvar=..`
+  で、SpringBoard 側の実クラス名・実 IMP・**plain proxy（ローカル override を通らない実リモート呼び出し）による
+  `hitTest:withEvent:` の戻り値**を確認できます。
 - **アプリ側ループ**: `rl_tweak_queue()` 上の `dispatch_source_t` タイマー（目標 fps = 5..120、既定 60）で
   毎フレーム entity を更新して各モードの描画を実行。1 秒ごとに統計を集計しログを出します。
 - **ログ**（1 秒ごと、`[espdemo]` 行は既存の `[K]` 等と同じく fsync 対象外ですが通常の app ログに残ります）:
@@ -115,8 +125,11 @@ mode / entities / fps / stats がライブ反映されます（既存のコン�
 - **`esp_demo_status` の主なフィールド**:
   `running`, `mode`, `requestedMode`, `entities`, `targetFps`, `stats`, `fps`, `frame_ms`, `draw_ms`, `loop_fps`,
   `render_ms`, `encode_ms`, `xfer_ms`, `send_ms`, `js_fps`, `js_draw_ms`, `js_n`, `png_bytes`, `image_scale`,
-  `canvas_ready`, `canvas_error`, `fallback`, `lastError`, `frames`, `window`（id/class/level/hidden/
-  userInteractionEnabled/hitTestNil）, `modes`（各モードの available/note）。
+  `canvas_ready`, `canvas_error`, `fallback`, `lastError`, `frames`, `dropped_sends`, `send_ewma_ms`,
+  `footprint_mb`, `footprint_limit_mb`, `sceneImplemented`（常に false）, `window`（id/class/remoteClass/
+  isAXUIPassiveWindow/forcedHitTestNil/hitTestNil(実リモート検証)/hitTestRemoteNil/hitTestLocalNil/hitTestTarget/
+  hitTestImpl/uiWindowHitTestImpl/ignoresHitTestIvar/level/hidden/userInteractionEnabled/
+  rootUserInteractionEnabled/webviewUserInteractionEnabled/webviewScrollEnabled）, `modes`（available/implemented/note）。
 - 統計の定義:
   - `fps` / `frame_ms`: 表示上の実測フレームレートと平均フレーム間隔（`frame_ms = 1000/fps`）。
     `canvas` では WebContent の rAF 実測 `js_fps`（title 経由）を優先し、未取得時はアプリ送信ループ fps。
@@ -195,11 +208,14 @@ mode / entities / fps / stats がライブ反映されます（既存のコン�
     同様に `CVPixelBuffer` / `CGImage` ポインタを直接渡すこともできません（SpringBoard 側のポインタは
     アプリの `rl_export` で変換できないため、image モードは data 転送 + raw `rl_m` で実装）。
 
-### 4. `scene`（調査のみ）
+### 4. `scene`（**未実装（調査のみ）** / NOT IMPLEMENTED）
 
-MilkyWay 型（別アプリ/自アプリのシーンを透過フローティング窓として重ねる）方式の調査メモです。**実装はしていません**。
-`esp_demo {"mode":"scene","enabled":true}` は `{ok:false, error:"scene mode is investigation-only ...", investigation:true}`
-を返します。
+**このモードは未実装です（何も描画しません）**。MilkyWay 型（別アプリ/自アプリのシーンを透過フローティング窓として
+重ねる）方式の調査メモだけがあります。`esp_demo {"mode":"scene","enabled":true}` は
+`{ok:false, error:"scene mode is NOT IMPLEMENTED (未実装・調査のみ): ...", message:"未実装（調査のみ）: ...",
+investigation:true, unimplemented:true, implemented:false, status:"unimplemented", sceneImplemented:false}`
+を返し、ログにも `[espdemo] scene mode requested (not implemented / investigation-only): ...` を出します。
+`esp_demo_status.modes` の scene も `available:false, implemented:false, note:"未実装（調査のみ）..."` です。
 
 - MilkyWay の実装（`tweak_sources/MilkyWay/`）: `MWPassthroughWindow`（SpringBoard 側の透過 UIWindow）+
   `MWPassthroughWindow.contentHolder` に scene をホスト。`MWSceneHelper` が
@@ -217,6 +233,16 @@ MilkyWay 型（別アプリ/自アプリのシーンを透過フローティン�
 - 難所: 透過 scene の背景合成（SpringBoard が scene の背景を黒で埋める可能性）、scene のライフサイクル
   （バックグラウンド/サスペンド）/ assertion、メモリ消費（別プロセス + SpringBoard ホスト）、MilkyWay の
   既存ロジックとの競合。既存 MilkyWay を壊さないよう、まずは調査・別 tweak として実装するのが安全です。
+- scene 実装を始める場合に必要な追加 API / 資産:
+  1. 透過背景の scene をホストできる SpringBoard 側ホスト（`AXUIPassiveWindow` または `MWSceneHelper` 相当。
+     `FBSceneManager` / `_sceneManager` から対象 scene を取得し `createLayerHostView:` でホスト）。
+  2. 透過 scene を提供するプロセス（テストアプリまたは jinsb の別 scene）と、その scene へ ESP データを送る
+     loopback 経路（`MCP` の loopback WS は現状 app に閉じているため、scene 側クライアントに届ける経路の追加が必要）。
+  3. scene 側の背景透過設定と hitTest 無効化（`_ignoresHitTest` / `userInteractionEnabled=NO`）、
+     `CADisplayLink` による scene 側 FPS 計測、backgrounder assertion（MilkyWay の `MWBackgrounderManager` 相当）。
+  4. 既存 MilkyWay との競合を避けるための tweak 分離（scene ホストを MilkyWay と共有する場合は排他/参照カウント）。
+  現状の jinsb には 1 のホスト API 呼び出し口と 2 の loopback 経路が無いため、scene 実装には追加の
+  ホスト側 API 調査・実装が必要です（タッチ貫通修正ビルドのスコープ外）。
 
 ## 実機計測結果（オーナー記入用）
 
@@ -273,7 +299,13 @@ MilkyWay 型（別アプリ/自アプリのシーンを透過フローティン�
 ## タッチ貫通の確認方法（実機）
 
 1. `esp_demo` を `canvas` / `layers` / `image` のいずれかで起動し、ボックス等がアニメーション表示されることを確認。
-2. `esp_demo_status` の `window.hitTestNil` が `true`、`window.userInteractionEnabled` が `false` であることを確認
+2. `esp_demo_status` の `window` を確認:
+   - `isAXUIPassiveWindow` が `true`（`remoteClass: AXUIPassiveWindow`）または `forcedHitTestNil` が `true`
+   - `hitTestNil` / `hitTestRemoteNil` が `true`（plain proxy による実リモート `hitTest` の戻り値。ローカル
+     override の結果ではない）、`hitTestTarget` が `nil`
+   - `userInteractionEnabled`, `rootUserInteractionEnabled`, `webviewUserInteractionEnabled`,
+     `webviewScrollEnabled` がすべて `false`（該当モードのみ。`hidden` は `false`）
+   - ログに `[espdemo] passthrough verify: ... remoteHitTestNil=1 target=nil ...` が出る
    （`hud_status.esp_demo` でも同じ）。
 3. そのまま下のアプリを操作する:
    - ホーム画面: アイコンのタップ/長押し、ページスワイプ、Dock の操作が通常どおり効く
@@ -281,8 +313,8 @@ MilkyWay 型（別アプリ/自アプリのシーンを透過フローティン�
    - ゲームではタップ/スワイプ/スクロールが効き、ボックスは追従して動き続ける
 4. `screenshot` または `GET /screenshot.png` で、下のアプリの上に ESP が重なって見えることを目視確認。
    （HUD の座標はポイント、`screenshot` の width/height はピクセルです。`scale = screenshot.width / window.frame 幅`。）
-5. もしタッチが奪われる場合は、`EspDemoWindow` / `EspDemoRootView` の `hitTest` / `pointInside` と
-   `userInteractionEnabled`、WKWebView の `scrollView` 設定、`EspDemoStatus.window` の値をログとともに報告してください。
+5. もしタッチが奪われる場合は、`esp_demo_status.window` の上記フィールドと
+   `[espdemo] passthrough verify:` ログを含む `jinsb_log.txt` を報告してください。
 
 ## 既存 tweak・UI への影響
 
@@ -294,11 +326,13 @@ MilkyWay 型（別アプリ/自アプリのシーンを透過フローティン�
 
 ## 制約・未検証
 
-- 実機（iPhone18,3 / iOS 27.2.1 24B156）での **FPS / draw_ms / タッチ貫通 / WebKit の SpringBoard ロード** は未確認。
+- 実機（iPhone18,3 / iOS 27.2.1 24B156）での **FPS / draw_ms / WebKit の SpringBoard ロード** は未確認。
+  初回のタッチ貫通テストで canvas/image は全面吸収、layers は描画部分のみ吸収と判明したため、上記の
+  AXUIPassiveWindow / 強制リモート hitTest nil / 再帰的 userInteractionEnabled=NO に修正済み（修正後の実機再確認待ち）。
 - `canvas` の WebKit が SpringBoard で使えない場合は `layers` にフォールバックします（`fallback` / `canvas_error` を確認）。
 - `image` は Bridge の NSData 256 KiB 上限に合わせて 1x ビットマップ + 自動縮小を行います。フル解像度が必要な場合は
   IOSurface / 共有メモリの別実装が必要（調査メモ参照）。
-- `scene` は調査のみで実装していません。
+- `scene` は **未実装（調査のみ）** です。`esp_demo mode=scene` は `unimplemented:true` を返し、描画しません。
 - `layers` はベースライン計測用で、60fps を目指すものではありません。
 - ビルドは `macos-26-intel`（Xcode 26.6 / iOS 26.5 SDK）と `xcode-27`（Xcode 27.3 / iOS 27.3 SDK）で確認済み
   （CI）。`macos-26` / `macos-15-intel` はランナー取得待ちで未確認です。

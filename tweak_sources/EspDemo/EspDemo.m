@@ -13,11 +13,13 @@
 //            (snap line) per entity, updated individually through RLTweak/Bridge every frame (IPC cost baseline).
 //   image  : app-side CoreGraphics/UIGraphics bitmap (1x points, auto-downscaled if PNG > Bridge NSData limit),
 //            PNG-encoded and copied to SpringBoard as the contents of one CALayer (one layer update per frame).
-//   scene  : investigation only (returns a clear error / investigation note; see ESPDEMO.md).
+//   scene  : NOT IMPLEMENTED (investigation-only stub: returns ok:NO / unimplemented:YES; see ESPDEMO.md).
 //
-// The demo window is a full-screen transparent UIWindow (level Alert+5) in SpringBoard whose classes override
-// -hitTest:withEvent: (nil) / -pointInside:withEvent: (NO) and set userInteractionEnabled = NO, so touches pass
-// through to the app/game below. The app-side dispatch timer runs on rl_tweak_queue().
+// The demo window is a full-screen transparent window (level Alert+5) in SpringBoard: SpringBoard's own
+// AXUIPassiveWindow (_ignoresHitTest = YES) when present, else EspDemoWindow with its remote hitTest/pointInside
+// replaced by a nil/NO stub and userInteractionEnabled = NO. Every subview (including the WKWebView and its
+// scrollView) is recursively made non-interactive, so all touches pass through to the app/game below. The
+// app-side dispatch timer runs on rl_tweak_queue().
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import <CoreText/CoreText.h>
@@ -36,6 +38,9 @@ extern int jinsb_phys_footprint_mb(void);       // Kernel.m: physical footprint 
 extern uint64_t rl_c(const char *function, int nargs, ...);
 extern uint64_t rl_m(uint64_t obj, const char *sel, int nargs, ...);
 extern uint64_t rl_m_retained(uint64_t obj, const char *sel, int nargs, ...);
+extern uint64_t rl_fn(const char *name);
+extern uint64_t rl_sel(const char *name);
+extern NSString *rl_string(uint64_t remoteString);
 extern uint64_t rl_class(const char *name);
 extern uint64_t rl_export(id obj, NSMutableArray *owned);
 extern void rl_release_owned(NSMutableArray *owned);
@@ -102,6 +107,13 @@ static const double kEspPalette[6][3] = {
 // ---------------- state (tweak queue only) ----------------
 static EspDemoWindow *gWin;
 static EspDemoRootView *gRoot;
+static BOOL gWinIsPassive;              // the window is SpringBoard's AXUIPassiveWindow
+static BOOL gWinForcedHitTestNil;       // hitTest/pointInside were replaced by a remote zero-return stub
+static NSString *gWinRemoteClass;       // SpringBoard class name of the window object
+static uint64_t gWinHitTestIMP, gUIWindowHitTestIMP;
+static BOOL gWinHasIgnoresHitTestIvar;
+static BOOL gWinRemoteHitTestNil;
+static NSString *gWinHitTestTarget;
 static CGRect gBounds;
 static BOOL gRunning;
 static BOOL gShowStats;
@@ -232,6 +244,118 @@ static UIWindowScene *esp_active_scene(void) {
     }
 }
 
+// ---------------- touch passthrough enforcement / verification ----------------
+// Make every view in the overlay's subtree non-interactive (root, labels, boxes, WKWebView, its scroll view
+// and WebKit's internal content views). The window itself also refuses hit testing (see below), so this is the
+// second line of defence: even a view accidentally left interactive cannot take a touch.
+static void esp_disable_interaction_recursive(id view, int depth) {
+    if (!view || depth > 32) return;
+    @try { [(UIView *)view setUserInteractionEnabled:NO]; } @catch (id e) {}
+    NSArray *subs = nil;
+    @try { subs = [(UIView *)view subviews]; } @catch (id e) {}
+    for (id sub in subs) esp_disable_interaction_recursive(sub, depth + 1);
+}
+
+// Replace the remote window class's -hitTest:withEvent: and -pointInside:withEvent: with a SpringBoard
+// function that returns 0 (sched_yield). The method is executed inside SpringBoard itself, so it cannot be
+// bypassed by the local tweak class override and keeps working even if the app is slow or gone.
+static BOOL esp_force_remote_hit_test_nil(id window) {
+    RLProxy *wp = rl_as_proxy(window);
+    uint64_t remote = wp ? wp.remote : 0;
+    if (!remote) return NO;
+    uint64_t rcls = rl_c("object_getClass", 1, remote);
+    uint64_t zeroImp = rl_fn("sched_yield");        // int sched_yield(void) -> 0 in x0
+    if (!rcls || !zeroImp) {
+        rl_log(@"[espdemo] forced hitTest nil failed: class=0x%llx zeroIMP=0x%llx", (unsigned long long)rcls, (unsigned long long)zeroImp);
+        return NO;
+    }
+    uint64_t hitSel = rl_sel("hitTest:withEvent:");
+    uint64_t insideSel = rl_sel("pointInside:withEvent:");
+    uint64_t hitTypes = rl_cstr("@40@0:8{CGPoint=dd}16@32");
+    uint64_t oldHit = rl_c("class_replaceMethod", 4, rcls, hitSel, zeroImp, hitTypes);
+    uint64_t insideTypes = rl_cstr("B40@0:8{CGPoint=dd}16@32");
+    uint64_t oldInside = rl_c("class_replaceMethod", 4, rcls, insideSel, zeroImp, insideTypes);
+    rl_log(@"[espdemo] forced remote hitTest/pointInside -> 0 (class=0x%llx oldHit=0x%llx oldPointInside=0x%llx)",
+          (unsigned long long)rcls, (unsigned long long)oldHit, (unsigned long long)oldInside);
+    return YES;
+}
+
+// Probe the window's real remote -hitTest:withEvent: through a plain (non-shadow) proxy, so the local
+// EspDemoWindow override cannot hide what SpringBoard's UIKit actually receives.
+static BOOL esp_probe_remote_hit_test(id window, NSString **targetOut) {
+    RLProxy *wp = rl_as_proxy(window);
+    uint64_t remote = wp ? wp.remote : 0;
+    if (!remote) { if (targetOut) *targetOut = @"no-remote"; return YES; }
+    id plain = rl_plain_proxy(remote);
+    UIView *hit = nil;
+    @try {
+        double mx = gBounds.size.width > 1.0 ? CGRectGetMidX(gBounds) : 201.0;
+        double my = gBounds.size.height > 1.0 ? CGRectGetMidY(gBounds) : 437.0;
+        hit = (UIView *)[(id)plain hitTest:CGPointMake(mx, my) withEvent:nil];
+    } @catch (id e) {
+        if (targetOut) *targetOut = [NSString stringWithFormat:@"probe-exception: %@", e];
+        return YES;
+    }
+    if (!hit) { if (targetOut) *targetOut = @"nil"; return YES; }
+    RLProxy *hp = rl_as_proxy(hit);
+    const char *cn = rl_object_getClassName(hit);
+    if (targetOut) *targetOut = [NSString stringWithFormat:@"%s(0x%llx)", cn ?: "?", (unsigned long long)(hp ? hp.remote : 0)];
+    return NO;
+}
+
+static void esp_update_window_passthrough_report(id window) {
+    gWinRemoteClass = nil;
+    gWinHitTestIMP = gUIWindowHitTestIMP = 0;
+    gWinHasIgnoresHitTestIvar = NO;
+    RLProxy *wp = rl_as_proxy(window);
+    uint64_t remote = wp ? wp.remote : 0;
+    if (remote) {
+        uint64_t rcls = rl_c("object_getClass", 1, remote);
+        if (rcls) {
+            gWinRemoteClass = rl_string(rl_c("class_getName", 1, rcls));
+            uint64_t sel = rl_sel("hitTest:withEvent:");
+            uint64_t m = rl_c("class_getInstanceMethod", 2, rcls, sel);
+            gWinHitTestIMP = m ? rl_c("method_getImplementation", 1, m) : 0;
+            uint64_t ui = rl_class("UIWindow");
+            uint64_t um = ui ? rl_c("class_getInstanceMethod", 2, ui, sel) : 0;
+            gUIWindowHitTestIMP = um ? rl_c("method_getImplementation", 1, um) : 0;
+            gWinHasIgnoresHitTestIvar = rl_c("class_getInstanceVariable", 2, rcls, rl_cstr("_ignoresHitTest")) != 0;
+        }
+    }
+    NSString *target = @"?";
+    gWinRemoteHitTestNil = esp_probe_remote_hit_test(window, &target);
+    gWinHitTestTarget = target ?: @"?";
+    rl_log(@"[espdemo] passthrough verify: remoteClass=%@ AXUIPassiveWindow=%d forcedHitTestNil=%d remoteHitTestNil=%d target=%@ hitTestIMP=0x%llx uiWindowIMP=0x%llx ignoresHitTestIvar=%d",
+          gWinRemoteClass ?: @"?",
+          gWinIsPassive,
+          gWinForcedHitTestNil,
+          gWinRemoteHitTestNil,
+          gWinHitTestTarget,
+          (unsigned long long)gWinHitTestIMP,
+          (unsigned long long)gUIWindowHitTestIMP,
+          gWinHasIgnoresHitTestIvar);
+}
+
+// Re-apply the passthrough guarantees after views are added: window/root/subviews non-interactive, and the
+// WKWebView with its scroll view (scrollEnabled=NO, userInteractionEnabled=NO, pan gesture disabled).
+static void esp_reinforce_passthrough(void) {
+    if (!gWin || !gRoot) return;
+    @try { gWin.userInteractionEnabled = NO; } @catch (id e) {}
+    @try { gRoot.userInteractionEnabled = NO; } @catch (id e) {}
+    if (gCanvasWebView) {
+        @try { gCanvasWebView.userInteractionEnabled = NO; } @catch (id e) {}
+        @try {
+            UIScrollView *sv = gCanvasWebView.scrollView;
+            if (sv) {
+                sv.scrollEnabled = NO;
+                sv.userInteractionEnabled = NO;
+                sv.panGestureRecognizer.enabled = NO;
+            }
+        } @catch (id e) {}
+    }
+    esp_disable_interaction_recursive(gRoot, 0);
+}
+
 static BOOL esp_ensure_window(void) {
     if (gWin && gRoot) return YES;
     if (g_rl_ready == 0 || g_inj_ready == 0) {
@@ -240,9 +364,30 @@ static BOOL esp_ensure_window(void) {
     }
     @try {
         UIWindowScene *scene = esp_active_scene();
-        EspDemoWindow *window = nil;
-        if (scene) window = [[EspDemoWindow alloc] initWithWindowScene:scene];
-        if (!window) window = [[EspDemoWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
+        id window = nil;
+        gWinIsPassive = NO;
+        gWinForcedHitTestNil = NO;
+        // SpringBoard's AXUIPassiveWindow has _ignoresHitTest = YES: WindowServer skips the whole window for
+        // touch routing, so even a transparent WKWebView over the full screen cannot take a tap. Use it when
+        // this iOS version has it; otherwise fall back to the tweak's own UIWindow subclass and force its
+        // remote hitTest/pointInside to return nil/NO at the SpringBoard level.
+        Class passiveClass = NSClassFromString(@"AXUIPassiveWindow");
+        if (passiveClass) {
+            @try {
+                id w = [(id)passiveClass alloc];
+                if (scene) w = [(id)w initWithWindowScene:scene];
+                else w = [(id)w initWithFrame:[UIScreen mainScreen].bounds];
+                if (w) { window = w; gWinIsPassive = YES; }
+            } @catch (id e) {
+                rl_log(@"[espdemo] AXUIPassiveWindow creation failed: %@; using EspDemoWindow", e);
+            }
+        }
+        if (!window) {
+            EspDemoWindow *w = nil;
+            if (scene) w = [[EspDemoWindow alloc] initWithWindowScene:scene];
+            if (!w) w = [[EspDemoWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
+            window = w;
+        }
         if (!window) { esp_set_error(@"EspDemo overlay window could not be created"); return NO; }
         if (!gClearColor) gClearColor = [UIColor clearColor];
         window.backgroundColor = gClearColor;
@@ -250,6 +395,7 @@ static BOOL esp_ensure_window(void) {
         window.windowLevel = UIWindowLevelAlert + 5;
         window.userInteractionEnabled = NO;
         window.hidden = YES;
+        if (!gWinIsPassive) gWinForcedHitTestNil = esp_force_remote_hit_test_nil(window);
         EspDemoRootView *root = [[EspDemoRootView alloc] initWithFrame:window.bounds];
         if (!root) { esp_set_error(@"EspDemo root view could not be created"); return NO; }
         root.backgroundColor = gClearColor;
@@ -257,9 +403,11 @@ static BOOL esp_ensure_window(void) {
         root.userInteractionEnabled = NO;
         root.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         [window addSubview:root];
-        gWin = window;
+        gWin = (EspDemoWindow *)window;
         gRoot = root;
         gBounds = window.bounds;
+        esp_disable_interaction_recursive(root, 0);
+        esp_update_window_passthrough_report(window);
         return YES;
     } @catch (id e) {
         esp_set_error([NSString stringWithFormat:@"EspDemo window: %@", e]);
@@ -352,6 +500,7 @@ static void esp_layers_setup(void) {
     gLayerStatsLabel.hidden = !gShowStats;
     gLayerStatsLabel.text = [NSString stringWithFormat:@"ESP layers waiting... n=%d", gEntities];
     [gRoot addSubview:gLayerStatsLabel];
+    esp_reinforce_passthrough();
 }
 
 static UIView *esp_layer_box_view(int index) {
@@ -440,6 +589,7 @@ static void esp_layers_apply_count(void) {
     } @catch (id e) {
         esp_set_error([NSString stringWithFormat:@"layers setup: %@", e]);
     }
+    esp_reinforce_passthrough();
 }
 
 static void esp_layers_frame(void) {
@@ -542,6 +692,7 @@ static void esp_image_setup(void) {
     [gRoot.layer addSublayer:gImageLayer];
     RLProxy *p = rl_as_proxy(gImageLayer);
     gImageLayerRemote = p ? p.remote : 0;
+    esp_reinforce_passthrough();
 }
 
 static void esp_image_teardown(void) {
@@ -736,9 +887,11 @@ static BOOL esp_canvas_setup(void) {
                 sv.opaque = NO;
                 sv.scrollEnabled = NO;
                 sv.userInteractionEnabled = NO;
+                sv.panGestureRecognizer.enabled = NO;
             }
         } @catch (id e) { rl_log(@"[espdemo] canvas: scrollView setup: %@", e); }
         [gRoot addSubview:wv];
+        esp_reinforce_passthrough();
         gCanvasWebView = wv;
         RLProxy *p = rl_as_proxy(wv);
         gCanvasWebViewRemote = p ? p.remote : 0;
@@ -1049,16 +1202,40 @@ static NSMutableDictionary *esp_status_dict(void) {
     d[@"send_ewma_ms"] = @(gSendEwmaMs);
     d[@"footprint_mb"] = @(gFootprintMB);
     d[@"footprint_limit_mb"] = @(ESP_FOOTPRINT_LIMIT_MB);
+    d[@"sceneImplemented"] = @NO;
     if (gWin && gRoot) {
         @try {
             RLProxy *wp = rl_as_proxy(gWin);
+            NSString *probeTarget = nil;
+            BOOL remoteProbeNil = esp_probe_remote_hit_test(gWin, &probeTarget);
+            BOOL localProbeNil = YES;
+            @try {
+                localProbeNil = ([gWin hitTest:CGPointMake(CGRectGetMidX(gBounds), CGRectGetMidY(gBounds)) withEvent:nil] == nil);
+            } @catch (id e) {}
+            BOOL webviewInteraction = gCanvasWebView ? (BOOL)gCanvasWebView.userInteractionEnabled : NO;
+            BOOL webviewScrollEnabled = NO;
+            if (gCanvasWebView) {
+                @try { UIScrollView *sv = gCanvasWebView.scrollView; webviewScrollEnabled = sv ? (BOOL)sv.scrollEnabled : NO; } @catch (id e) {}
+            }
             d[@"window"] = @{
                 @"id": [NSString stringWithFormat:@"0x%llx", (unsigned long long)(wp ? wp.remote : 0)],
-                @"class": @"EspDemoWindow",
+                @"class": gWinRemoteClass ?: (gWinIsPassive ? @"AXUIPassiveWindow" : @"EspDemoWindow"),
+                @"remoteClass": gWinRemoteClass ?: @"",
+                @"isAXUIPassiveWindow": @(gWinIsPassive ? YES : NO),
+                @"forcedHitTestNil": @(gWinForcedHitTestNil ? YES : NO),
+                @"hitTestNil": @(remoteProbeNil ? YES : NO),
+                @"hitTestRemoteNil": @(remoteProbeNil ? YES : NO),
+                @"hitTestLocalNil": @(localProbeNil ? YES : NO),
+                @"hitTestTarget": probeTarget ?: @"?",
+                @"hitTestImpl": [NSString stringWithFormat:@"0x%llx", (unsigned long long)gWinHitTestIMP],
+                @"uiWindowHitTestImpl": [NSString stringWithFormat:@"0x%llx", (unsigned long long)gUIWindowHitTestIMP],
+                @"ignoresHitTestIvar": @(gWinHasIgnoresHitTestIvar ? YES : NO),
                 @"level": @((double)gWin.windowLevel),
                 @"hidden": @((BOOL)gWin.hidden),
                 @"userInteractionEnabled": @((BOOL)gWin.userInteractionEnabled),
-                @"hitTestNil": @(([gWin hitTest:CGPointMake(CGRectGetMidX(gBounds), CGRectGetMidY(gBounds)) withEvent:nil] == nil) ? YES : NO),
+                @"rootUserInteractionEnabled": @((BOOL)gRoot.userInteractionEnabled),
+                @"webviewUserInteractionEnabled": @(webviewInteraction),
+                @"webviewScrollEnabled": @(webviewScrollEnabled),
             };
         } @catch (id e) {
             d[@"window"] = @{};
@@ -1070,7 +1247,7 @@ static NSMutableDictionary *esp_status_dict(void) {
         @{@"name": @"canvas", @"available": @YES, @"note": @"WKWebView + HTML canvas; falls back to layers if WebKit cannot be loaded in SpringBoard"},
         @{@"name": @"layers", @"available": @YES, @"note": @"per-entity SpringBoard UIView/UILabel/CAShapeLayer updated via the pump every frame"},
         @{@"name": @"image", @"available": @YES, @"note": @"app-side CoreGraphics bitmap + PNG, one CALayer.contents update per frame (Bridge NSData limit 256 KiB; auto-downscales)"},
-        @{@"name": @"scene", @"available": @NO, @"note": @"investigation only (MilkyWay-type scene hosting; see ESPDEMO.md)"},
+        @{@"name": @"scene", @"available": @NO, @"implemented": @NO, @"note": @"未実装（調査のみ） / NOT IMPLEMENTED (investigation-only stub; MilkyWay-type scene hosting is planned; see ESPDEMO.md)"},
     ];
     return d;
 }
@@ -1178,19 +1355,23 @@ NSDictionary *esp_demo_handle(NSDictionary *arguments) {
         modeArg = [(NSString *)arguments[@"mode"] lowercaseString];
         if (![modeArg isEqualToString:@"canvas"] && ![modeArg isEqualToString:@"layers"] &&
             ![modeArg isEqualToString:@"image"] && ![modeArg isEqualToString:@"scene"]) {
-            return @{@"ok": @NO, @"error": @"mode must be one of: canvas, layers, image, scene", @"requestedMode": modeArg, @"running": @(gRunning ? YES : NO), @"mode": gMode ?: @""};
+        return @{@"ok": @NO, @"error": @"mode must be one of: canvas, layers, image, scene (scene is NOT IMPLEMENTED / investigation-only)", @"requestedMode": modeArg, @"running": @(gRunning ? YES : NO), @"mode": gMode ?: @""};
         }
-        if ([modeArg isEqualToString:@"scene"]) {
-            NSString *note = @"scene mode is investigation-only in this build (MilkyWay-type scene hosting: see ESPDEMO.md); use canvas, layers or image";
-            gLastError = note;
-            rl_log(@"[espdemo] scene mode requested: %@", note);
-            NSMutableDictionary *d = [esp_status_dict() mutableCopy];
-            d[@"ok"] = @NO;
-            d[@"error"] = note;
-            d[@"requestedMode"] = @"scene";
-            d[@"investigation"] = @YES;
-            return d;
-        }
+    if ([modeArg isEqualToString:@"scene"]) {
+        NSString *note = @"scene mode is NOT IMPLEMENTED (未実装・調査のみ): it is only an investigation stub in this build; use canvas, layers or image (MilkyWay-type scene hosting: see ESPDEMO.md)";
+        gLastError = note;
+        rl_log(@"[espdemo] scene mode requested (not implemented / investigation-only): %@", note);
+        NSMutableDictionary *d = [esp_status_dict() mutableCopy];
+        d[@"ok"] = @NO;
+        d[@"error"] = note;
+        d[@"message"] = @"未実装（調査のみ）: scene モードはまだ描画されません。canvas / layers / image を使ってください。";
+        d[@"requestedMode"] = @"scene";
+        d[@"investigation"] = @YES;
+        d[@"unimplemented"] = @YES;
+        d[@"implemented"] = @NO;
+        d[@"status"] = @"unimplemented";
+        return d;
+    }
     }
     BOOL haveEnabled = arguments[@"enabled"] != nil && ![arguments[@"enabled"] isKindOfClass:NSNull.class];
     BOOL haveConfig = modeArg.length || (arguments[@"entities"] != nil && ![arguments[@"entities"] isKindOfClass:NSNull.class]) ||

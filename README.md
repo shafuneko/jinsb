@@ -123,12 +123,17 @@ mode-specific breakdowns. Modes: `canvas` (SpringBoard WKWebView + HTML canvas, 
 `evaluateJavaScript`; falls back to layers if WebKit cannot be loaded or no WebContent title appears within 6 s),
 `layers` (one SpringBoard UIView/UILabel/CAShapeLayer set per entity updated through the pump every frame - the
 remote-call baseline), `image` (app-side CoreGraphics bitmap, PNG-encoded, copied to SpringBoard as the contents
-of one CALayer per frame; auto-downscales to fit Bridge's 256 KiB NSData limit), `scene` (investigation only).
+of one CALayer per frame; auto-downscales to fit Bridge's 256 KiB NSData limit), `scene` (**NOT IMPLEMENTED** /
+investigation-only stub: returns `ok:false, unimplemented:true, implemented:false` and draws nothing).
 `esp_demo {"enabled":false}` stops it. In the Tweaks tab, turning `EspDemo` on and injecting starts it with the
-saved prefs (`autoStart` default **off**). Touch-through is passive (`hitTest` nil, `pointInside` NO,
-`userInteractionEnabled` NO on the window, root view and every subview/WebView). Real-device FPS/draw_ms numbers
-are **not yet measured** (no device here); see [ESPDEMO.md](ESPDEMO.md) for the measurement table, bottleneck
-analysis, scene investigation memo and touch-through verification steps.
+saved prefs (`autoStart` default **off**). Full touch-through: the overlay window is SpringBoard's
+`AXUIPassiveWindow` (`_ignoresHitTest=YES`) when present, otherwise `EspDemoWindow` whose remote
+`hitTest:withEvent:`/`pointInside:withEvent:` are replaced in SpringBoard with a zero-return stub; every subview,
+the WKWebView and its scroll view are recursively `userInteractionEnabled=NO` (scroll/pan disabled).
+`esp_demo_status.window` and the `[espdemo] passthrough verify:` log prove the remote class, IMP and a plain-proxy
+remote `hitTest` result. Real-device FPS/draw_ms numbers are **not yet measured**; see
+[ESPDEMO.md](ESPDEMO.md) and [TOUCH_PASSTHROUGH.md](TOUCH_PASSTHROUGH.md) for the measurement table, touch report
+(including the initial incomplete-touch failure and fix), scene notes/required APIs and owner steps.
 
 ### Startup flow and safety (important)
 
@@ -199,7 +204,7 @@ analysis, scene investigation memo and touch-through verification steps.
 | `jinsb/pm_walk.h`, `jinsb/pm_walk.c` | 42-bit page-table walk (ported from krw-engine-v2 v3-clean) |
 | `jinsb/hud_stage.h`, `jinsb/hud_stage.c` | HUD primitive validation/staging (ported from v3-clean, + circles/fill) |
 | `jinsb/OverlayHUD.h`, `tweak_sources/OverlayHUD/OverlayHUD.m` | overlay window + HUD renderer tweak source & API |
-| `jinsb/EspDemo.h`, `tweak_sources/EspDemo/EspDemo.m` | EspDemo dummy ESP overlay tweak source & API (canvas / layers / image; scene investigation only) |
+| `jinsb/EspDemo.h`, `tweak_sources/EspDemo/EspDemo.m` | EspDemo dummy ESP overlay tweak source & API (canvas / layers / image; scene unimplemented stub); full touch-through via AXUIPassiveWindow / forced remote hitTest nil / recursive non-interactive subviews |
 | `jinsb/Tweaks/EspDemo/EspDemo_EspDemo.s` | generated arm64e assembly for EspDemo (committed for local builds; regenerated in CI) |
 | `jinsb/Prefs.m` | `EspDemo` section in the Tweaks tab (autoStart / mode / entities / fps / stats) |
 | `jinsb/Inject.h`, `jinsb/Inject.m` | `inj_status()` (bootstrap offsets/last failure) and `g_inj_fail` |

@@ -160,8 +160,8 @@ VA の機種のみ**対応（iPhone18,3 / 24B156 は v3-clean で検証済みの
 
 | tool | 引数 | 説明 |
 |---|---|---|
-| `esp_demo` | `{enabled?, mode?, entities?, fps?, stats?}` | ダミー entity（1..200、既定 50）を動かす ESP オーバーレイの起動/停止/設定変更。`mode`: `canvas`（SpringBoard の透過 WKWebView + HTML canvas。1 フレーム 1 回の `evaluateJavaScript` でデータを送り、描画は WebContent 内の rAF。WebKit が SpringBoard で使えない場合は `layers` に自動フォールバック）、`layers`（entity ごとの UIView/UILabel/CAShapeLayer を pump で毎フレーム更新する IPC ベースライン）、`image`（アプリ側 CoreGraphics ビットマップ → PNG → SpringBoard の 1 CALayer に毎フレーム反映。Bridge の NSData 256 KiB 上限に合わせ 1x + 自動縮小）、`scene`（調査のみ。要求すると `ok:false, investigation:true`）。全モード全画面透過・タッチ貫通（`hitTest` nil / `pointInside` NO / `userInteractionEnabled` NO）。左上に FPS/draw ms/entity 数の小さな表示（`stats`）。1 秒ごとに `[espdemo] mode=.. fps=.. frame_ms=.. draw_ms=.. entities=..` をログ出力。Inject 必須 |
-| `esp_demo_status` | `{}` | EspDemo の状態: `running`, `mode`, `requestedMode`, `entities`, `targetFps`, `stats`, `fps`, `frame_ms`, `draw_ms`, `loop_fps`, `render_ms`, `encode_ms`, `xfer_ms`, `send_ms`, `js_fps`, `js_draw_ms`, `png_bytes`, `image_scale`, `canvas_ready`, `canvas_error`, `fallback`, `lastError`, `frames`, `window`（`hitTestNil` 等）, `modes`。`hud_status.esp_demo` / `jinsb_status.esp_demo` にも同じ内容が入る |
+| `esp_demo` | `{enabled?, mode?, entities?, fps?, stats?}` | ダミー entity（1..200、既定 50）を動かす ESP オーバーレイの起動/停止/設定変更。`mode`: `canvas`（SpringBoard の透過 WKWebView + HTML canvas。1 フレーム 1 回の `evaluateJavaScript` でデータを送り、描画は WebContent 内の rAF。WebKit が SpringBoard で使えない場合は `layers` に自動フォールバック）、`layers`（entity ごとの UIView/UILabel/CAShapeLayer を pump で毎フレーム更新する IPC ベースライン）、`image`（アプリ側 CoreGraphics ビットマップ → PNG → SpringBoard の 1 CALayer に毎フレーム反映。Bridge の NSData 256 KiB 上限に合わせ 1x + 自動縮小）、`scene`（**未実装（調査のみ）**。要求すると `ok:false, unimplemented:true, investigation:true, implemented:false` を返し、何も描画しない）。`canvas`/`layers`/`image` は全画面透過・**全面タッチ貫通**: 窓は SpringBoard の `AXUIPassiveWindow`（`_ignoresHitTest=YES`）優先、無ければ `EspDemoWindow` の実 `hitTest:`/`pointInside:` を SpringBoard 内で `nil`/`NO` 固定に強制差し替え、全サブビューと WKWebView/scrollView を再帰的に `userInteractionEnabled=NO`。左上に FPS/draw ms/entity 数の小さな表示（`stats`）。1 秒ごとに `[espdemo] mode=.. fps=.. frame_ms=.. draw_ms=.. entities=..` をログ出力し、起動時に `[espdemo] passthrough verify: ...` をログ出力。Inject 必須 |
+| `esp_demo_status` | `{}` | EspDemo の状態: `running`, `mode`, `requestedMode`, `entities`, `targetFps`, `stats`, `fps`, `frame_ms`, `draw_ms`, `loop_fps`, `render_ms`, `encode_ms`, `xfer_ms`, `send_ms`, `js_fps`, `js_draw_ms`, `png_bytes`, `image_scale`, `canvas_ready`, `canvas_error`, `fallback`, `lastError`, `frames`, `dropped_sends`, `send_ewma_ms`, `footprint_mb`, `sceneImplemented`, `window`（`remoteClass`, `isAXUIPassiveWindow`, `forcedHitTestNil`, `hitTestNil`(plain proxy による実リモート検証), `hitTestRemoteNil`, `hitTestLocalNil`, `hitTestTarget`, `hitTestImpl`, `uiWindowHitTestImpl`, `ignoresHitTestIvar`, `rootUserInteractionEnabled`, `webviewUserInteractionEnabled`, `webviewScrollEnabled` 等）, `modes`（available/implemented/note）。`hud_status.esp_demo` / `jinsb_status.esp_demo` にも同じ内容が入る |
 
 ## 起動フローと安全上の注意（重要）
 
@@ -291,9 +291,12 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   6 秒で title が取れなければ `layers` に自動フォールバック）でのみ使用します。
 - `eval_js` はアプリ内 JSC の簡易評価（SpringBoard オブジェクトへのアクセスや `h5gg.*` 互換 API はなし）。
   timeout した評価スレッドは停止できないためバックグラウンドで残ることがあります（テスト用途向け）。
-- **EspDemo の実機 FPS / draw_ms / タッチ貫通 / canvas の WebKit 利用可否は未計測**（実機なし）。
-  すべてのモードを実機で比較した結果は [ESPDEMO.md](ESPDEMO.md) の計測表に記入してください。`scene` は調査のみで
-  未実装です（要求すると `ok:false, investigation:true` を返します）。
+- **EspDemo の実機 FPS / draw_ms / canvas の WebKit 利用可否は未計測**（実機なし）。
+  すべてのモードを実機で比較した結果は [ESPDEMO.md](ESPDEMO.md) の計測表に記入してください。`scene` は
+  **未実装（調査のみ）** です（要求すると `ok:false, unimplemented:true, investigation:true, implemented:false` を返し、
+  何も描画しません。実装に必要な追加 API は ESPDEMO.md と TOUCH_PASSTHROUGH.md 参照）。初回実機テストの
+  タッチ貫通不完全（canvas/image 全面吸収、layers 描画部分のみ吸収）は `AXUIPassiveWindow` 優先 + リモート
+  `hitTest:` 強制 nil + 再帰的 `userInteractionEnabled=NO` に修正済みです（詳細 [TOUCH_PASSTHROUGH.md](TOUCH_PASSTHROUGH.md)）。
 - macos-15-intel（Xcode 16.4 / 26.3、SDK 26.2）は deployment target を SDK に合わせて下げるワークフロー
   設定にしていますが、コードが iOS 26.2 SDK で通るかは未確認で、このセッションではランナーが取得
   できませんでした（queued のまま）。`macos-26`（arm64）も同様に未確認。`xcode-27` は今回取得成功
@@ -317,5 +320,5 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
 - [ ] `run_exploit` / `engine_status` / `list_processes` / `attach` / `list_regions` / `read_memory` / `get_value` / `scan_number` / `get_results`
 - [ ] `write_gate {enabled:true}` セルフテストと `set_value`
 - [ ] EspDemo: `esp_demo` を `canvas` / `layers` / `image` で各 10 秒動かし、`[espdemo]` ログと `esp_demo_status` の FPS / draw_ms を ESPDEMO.md の表へ記入
-- [ ] EspDemo: オーバーレイ表示中に下のアプリ/ゲームのタップ・スクロールが効くこと（`window.hitTestNil` / タッチ貫通）と `screenshot` の見た目を確認
+- [ ] EspDemo: オーバーレイ表示中に下のアプリ/ゲームのタップ・スクロールが効くこと（`esp_demo_status.window.hitTestRemoteNil` / `isAXUIPassiveWindow` / `forcedHitTestNil`、`[espdemo] passthrough verify:` ログ）と `screenshot` の見た目を確認
 - [ ] **Stop KRW** / `stop_exploit` 後に `krw_deinit=0` を確認（パニックなし）
