@@ -50,13 +50,15 @@ A source of your own: `source_template/`.
     TEAM=<team id> BID=<bundle id> ./build.sh
     tools/make_fat.sh build/Build/Products/Debug-iphoneos/jinsb.app out     # one app for every device
 
-## MCP server, memory reference, overlay HUD and screenshots (`mcp-overlay` branch)
+## MCP server, memory reference, overlay HUD, screenshots and EspDemo (`mcp-overlay` branch)
 
 The `mcp-overlay` branch adds a LAN **MCP server**, a persistent **Terminus KRW memory-reference engine**, a
-**SpringBoard overlay HUD** (with the existing jinsb RLTweak/Bridge runtime) and **screen capture** on top of
-upstream jinsb 2.0 (`83559cc1`). The existing tweaks (MilkyWay, NetHUD, 2nd, Atria, Dock5, DuoMirror, Cylinder,
+**SpringBoard overlay HUD** (with the existing jinsb RLTweak/Bridge runtime), **screen capture** and the
+**EspDemo** dummy-data ESP overlay (rendering-mode comparison: canvas / layers / image; FPS/ms readout and logs;
+touch-through) on top of upstream jinsb 2.0 (`83559cc1`). The existing tweaks (MilkyWay, NetHUD, 2nd, Atria, Dock5, DuoMirror, Cylinder,
 and the app tweaks) and the UI are kept as they are; the Log tab only gains a small header with the MCP URL/token
-and a **Stop KRW** button. See [MCP.md](MCP.md) for the detailed Japanese report, tool arguments and owner checklist.
+and a **Stop KRW** button, and the Tweaks tab gains an `EspDemo` entry. See [MCP.md](MCP.md) and
+[ESPDEMO.md](ESPDEMO.md) for the detailed Japanese reports, tool arguments, measurement table and owner checklist.
 
 ### Unsigned IPA, signing and direct install
 
@@ -108,6 +110,26 @@ Overlay / HUD: `overlay_show`, `overlay_hide`, `hud_clear`, `hud_rect`, `hud_box
 
 Screenshot: `screenshot`.
 
+EspDemo: `esp_demo`, `esp_demo_status` (also `run_action {"action":"esp_demo",...}`; `hud_status.esp_demo` /
+`jinsb_status.esp_demo` include the same status).
+
+### EspDemo (dummy ESP overlay for FPS / touch-passthrough measurement)
+
+`esp_demo {"enabled":true,"mode":"canvas","entities":50,"fps":60,"stats":true}` starts a full-screen transparent,
+touch-through overlay in SpringBoard with moving dummy entities (boxes, snap lines, name/distance text, HP bars)
+and a small FPS / draw-ms / entity-count readout. Every second it logs
+`[espdemo] mode=.. fps=.. frame_ms=.. draw_ms=.. entities=..`; `esp_demo_status` returns the same numbers plus
+mode-specific breakdowns. Modes: `canvas` (SpringBoard WKWebView + HTML canvas, data pushed once per frame with
+`evaluateJavaScript`; falls back to layers if WebKit cannot be loaded or no WebContent title appears within 6 s),
+`layers` (one SpringBoard UIView/UILabel/CAShapeLayer set per entity updated through the pump every frame - the
+remote-call baseline), `image` (app-side CoreGraphics bitmap, PNG-encoded, copied to SpringBoard as the contents
+of one CALayer per frame; auto-downscales to fit Bridge's 256 KiB NSData limit), `scene` (investigation only).
+`esp_demo {"enabled":false}` stops it. In the Tweaks tab, turning `EspDemo` on and injecting starts it with the
+saved prefs (`autoStart` default on). Touch-through is passive (`hitTest` nil, `pointInside` NO,
+`userInteractionEnabled` NO on the window, root view and every subview/WebView). Real-device FPS/draw_ms numbers
+are **not yet measured** (no device here); see [ESPDEMO.md](ESPDEMO.md) for the measurement table, bottleneck
+analysis, scene investigation memo and touch-through verification steps.
+
 ### Startup flow and safety (important)
 
 1. Launch jinsb; open the Log tab. The MCP URL and token are in the header (or `get_logs` from a PC once you have
@@ -148,7 +170,8 @@ Screenshot: `screenshot`.
   `tools/add_tweak.sh tweak_sources/OverlayHUD OverlayHUD`, which needs no Theos for `.m` sources). Future ESP tweak
   sources can include `OverlayHUD.h` and call `overlay_hud_*` directly on the tweak queue.
   `tools/mcp_smoke.py <url> <token> --full` exercises the HUD and screenshot tools and fetches
-  `GET /screenshot.png`; `--memory` exercises `run_exploit` / `list_processes` / `stop_exploit`.
+  `GET /screenshot.png`; add `--esp` to start EspDemo (canvas) for ~2 s and check `[espdemo]` logs;
+  `--memory` exercises `run_exploit` / `list_processes` / `stop_exploit`.
 - `screenshot` uses SpringBoard's `_UICreateScreenUIImage` + `UIImagePNGRepresentation` through jinsb's
   `rl_screenshot`; it returns width/height/bytes, a LAN URL (`GET /screenshot.png`) and base64 by default
   (`inline:false` omits base64; PNGs over 8 MiB omit base64 with a note). Optional `screen=<index>` and
@@ -164,6 +187,9 @@ Screenshot: `screenshot`.
 | `jinsb/pm_walk.h`, `jinsb/pm_walk.c` | 42-bit page-table walk (ported from krw-engine-v2 v3-clean) |
 | `jinsb/hud_stage.h`, `jinsb/hud_stage.c` | HUD primitive validation/staging (ported from v3-clean, + circles/fill) |
 | `jinsb/OverlayHUD.h`, `tweak_sources/OverlayHUD/OverlayHUD.m` | overlay window + HUD renderer tweak source & API |
+| `jinsb/EspDemo.h`, `tweak_sources/EspDemo/EspDemo.m` | EspDemo dummy ESP overlay tweak source & API (canvas / layers / image; scene investigation only) |
+| `jinsb/Tweaks/EspDemo/EspDemo_EspDemo.s` | generated arm64e assembly for EspDemo (committed for local builds; regenerated in CI) |
+| `jinsb/Prefs.m` | `EspDemo` section in the Tweaks tab (autoStart / mode / entities / fps / stats) |
 | `jinsb/Inject.h`, `jinsb/Inject.m` | `inj_status()` (bootstrap offsets/last failure) and `g_inj_fail` |
 | `jinsb/Kernel.h`, `jinsb/Kernel.m` | kernel session lock shared by bootstrap `kernel_run` and the persistent MCP session |
 | `jinsb/terminus/krw/krw_ext.*` | `krw_physical_aperture_globals` (runtime addresses of the 42-bit aperture globals) |
@@ -172,8 +198,9 @@ Screenshot: `screenshot`.
 | `jinsb/terminus/krw/{krw_internal.h,krw_bulk.m,krw_ane_read.m,krw_ext.m}` | `KRWHostVMInfo64Count=0x68` SDK workaround so Xcode 26.6/iOS 26.5 SDK builds the iOS 27 engine |
 | `tools/add_tweak.sh` | require `logos.pl` only when a `.x`/`.xm` source is present (plain ObjC tweaks need no Theos) |
 | `.github/workflows/mcp-overlay.yml` | unsigned arm64e + arm64e.x1 IPA CI, verification, Release `mcp-overlay-latest` |
-| `tools/mcp_smoke.py` | standard-library MCP smoke-test client (`--full` HUD/screenshot, `--memory` run_exploit) |
+| `tools/mcp_smoke.py` | standard-library MCP smoke-test client (`--full` HUD/screenshot, `--esp` EspDemo, `--memory` run_exploit) |
 | `MCP.md` | detailed report, tool reference, owner verification checklist, limitations |
+| `ESPDEMO.md` | EspDemo modes, implementation, scene investigation memo, measurement table, touch-through steps |
 
 ### Credits / licences
 

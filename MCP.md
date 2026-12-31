@@ -2,7 +2,8 @@
 
 `shafuneko/jinsb` の `main`（upstream 2.0 / `83559cc1`）から新しく切った **`mcp-overlay`** ブランチです。
 既存の jinsb の UI・tweak（MilkyWay / NetHUD / 2nd / Atria / Dock5 / DuoMirror / Cylinder / アプリ内 tweak）は
-そのまま維持し、次の 4 つを jinsb fork 内に追加しました。
+そのまま維持し、次の 4 つと、追加要望の **EspDemo（ダミーデータ ESP オーバーレイの描画方式比較・FPS 計測）** を
+jinsb fork 内に追加しました。
 
 1. **LAN MCP サーバ**（`POST /mcp`, Streamable HTTP / JSON-RPC 2.0, 起動ごとランダム Bearer トークン）
 2. **メモリ参照エンジン**（Terminus KRW セッションを保持するモード。allproc / attach / vm_map regions /
@@ -11,6 +12,8 @@
    `jinsb/OverlayHUD.h` の C API。新規自作 tweak ソースからも同じ API を呼べる）
 4. **スクリーンショット**（SpringBoard の `_UICreateScreenUIImage` + `UIImagePNGRepresentation` を
    jinsb の `rl_screenshot` で呼び、MCP `screenshot` と `GET /screenshot.png` で PNG を取得）
+5. **EspDemo**（ダミー entity を動かす ESP オーバーレイ。`canvas` / `layers` / `image` の描画方式を切替可能、
+   FPS / frame_ms / draw_ms を表示・ログ出力、透過・タッチ貫通。詳細は [ESPDEMO.md](ESPDEMO.md)）
 
 > **実機検証の状態**: この環境には Xcode / iOS 実機がないため、ビルドは GitHub Actions、実機での動作
 > （bootstrap、MCP 接続、HUD 描画、KRW メモリ参照、スクリーンショット）は **オーナーの実機確認待ち**です。
@@ -87,7 +90,7 @@ CI の最新実行 URL・IPA SHA256・`lipo -archs` は Release ノート / ジ�
     ツール内エラーは `{ok:false,error:"..."}` + `isError:true`、未知ツールは `isError:true` の
     `unknown tool: <name>`。プロトコルエラーは `-32700/-32600/-32601/-32602`。
 
-### ツール一覧（33 個）
+### ツール一覧（35 個）
 
 #### 基本
 
@@ -99,7 +102,7 @@ CI の最新実行 URL・IPA SHA256・`lipo -archs` は Release ノート / ジ�
 | `set_tweak` | `{name, enabled}` | コンパイル済み tweak は NSUserDefaults に保存（次回 Inject で反映）。script tweak は即時反映 |
 | `list_apps` | `{}` | SpringBoard が知るユーザーアプリ（bundle/name/executable）。Inject 必須 |
 | `inject_app` | `{bundle}` | Apps タブの Inject 相当（`app_inject`）。最大 100 秒待機。Inject 必須 |
-| `run_action` | `{action, args?}` | `inject`（bootstrap + bridge + tweaks、開始前に KRW セッションを閉じる）、`respring`、`keepalive`、`stop_engine`/`stop_exploit`/`stop_krw`、`run_exploit`/`start_engine`、`views {class}`、`screenshot` |
+| `run_action` | `{action, args?}` | `inject`（bootstrap + bridge + tweaks、開始前に KRW セッションを閉じる）、`respring`、`keepalive`、`stop_engine`/`stop_exploit`/`stop_krw`、`run_exploit`/`start_engine`、`views {class}`、`screenshot`、`esp_demo`（`mode`/`entities`/`fps`/`stats` をトップレベルまたは `args` で指定） |
 | `eval_js` | `{code, timeout_ms?}` | アプリ内に毎回新規作成する JavaScriptCore コンテキストで簡易評価。`log()`/`console.log()`/`print()` はログへ。結果は文字列/JSON、例外は `exception`/`stack`、timeout は `timedOut:true`（既定 5000 ms、50..60000 ms） |
 
 #### メモリ参照（KRW セッション保持）
@@ -153,6 +156,13 @@ VA の機種のみ**対応（iPhone18,3 / 24B156 は v3-clean で検証済みの
 
 `GET /screenshot.png`（Bearer / X-API-Key / `?token=`）でも最新のメイン画面 PNG を取得できます。
 
+#### EspDemo（ダミーデータ ESP オーバーレイ）
+
+| tool | 引数 | 説明 |
+|---|---|---|
+| `esp_demo` | `{enabled?, mode?, entities?, fps?, stats?}` | ダミー entity（1..200、既定 50）を動かす ESP オーバーレイの起動/停止/設定変更。`mode`: `canvas`（SpringBoard の透過 WKWebView + HTML canvas。1 フレーム 1 回の `evaluateJavaScript` でデータを送り、描画は WebContent 内の rAF。WebKit が SpringBoard で使えない場合は `layers` に自動フォールバック）、`layers`（entity ごとの UIView/UILabel/CAShapeLayer を pump で毎フレーム更新する IPC ベースライン）、`image`（アプリ側 CoreGraphics ビットマップ → PNG → SpringBoard の 1 CALayer に毎フレーム反映。Bridge の NSData 256 KiB 上限に合わせ 1x + 自動縮小）、`scene`（調査のみ。要求すると `ok:false, investigation:true`）。全モード全画面透過・タッチ貫通（`hitTest` nil / `pointInside` NO / `userInteractionEnabled` NO）。左上に FPS/draw ms/entity 数の小さな表示（`stats`）。1 秒ごとに `[espdemo] mode=.. fps=.. frame_ms=.. draw_ms=.. entities=..` をログ出力。Inject 必須 |
+| `esp_demo_status` | `{}` | EspDemo の状態: `running`, `mode`, `requestedMode`, `entities`, `targetFps`, `stats`, `fps`, `frame_ms`, `draw_ms`, `loop_fps`, `render_ms`, `encode_ms`, `xfer_ms`, `send_ms`, `js_fps`, `js_draw_ms`, `png_bytes`, `image_scale`, `canvas_ready`, `canvas_error`, `fallback`, `lastError`, `frames`, `window`（`hitTestNil` 等）, `modes`。`hud_status.esp_demo` / `jinsb_status.esp_demo` にも同じ内容が入る |
+
 ## 起動フローと安全上の注意（重要）
 
 1. jinsb を起動 → Log タブ上部に MCP URL とトークンが表示される（ログにも `[mcp] server listening ...`）。
@@ -180,6 +190,10 @@ VA の機種のみ**対応（iPhone18,3 / 24B156 は v3-clean で検証済みの
    （1 プロセス 1 Terminus セッション）。MCP の `run_exploit` と UI Inject は `kernel_session_lock` で直列化。
 7. 既存の注意（README 準拠）: 注入中はアプリを閉じない（閉じる/リスプリングでフックと tweak が外れる）。
    アプリをバックグラウンドで動かすため `rl_keepalive()` の RunningBoard アサーションを使用（既存 jinsb と同じ）。
+8. **EspDemo**: Inject 後に `esp_demo {"enabled":true,"mode":"canvas","entities":50,"fps":60}` で開始し、
+   `esp_demo_status` / `get_logs` で FPS を確認、`esp_demo {"enabled":false}` で停止。Tweaks タブの
+   EspDemo スイッチ + Inject（`autoStart` 既定 ON）でも開始できます。計測手順・方式の詳細・制約・scene 調査メモは
+   [ESPDEMO.md](ESPDEMO.md) を参照してください。
 
 ## 描画 API / オーバーレイの実装
 
@@ -263,16 +277,20 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   実機動作は未確認（v3-clean の 42-bit プロファイルを移植）。39-bit / 47-bit カーネルでは pm 系は非対応。
 - HUD 描画（twin クラス、`CAShapeLayer`/`CATextLayer` のリモート生成、ポンプ経由のプロパティ設定）と
   タッチ貫通、スクリーンショットの実機動作は未確認。SpringBoard のメインスレッド負荷や描画性能は未計測。
-- WKWebView ベースの HUD は使っていません（WKWebView canvas は feasibility の試作のみで
-  未検証だったため、UIKit/QuartzCore のレイヤー描画を採用）。
+- 汎用 HUD（`hud_*`）は UIKit/QuartzCore のレイヤー描画（`CAShapeLayer`/`CATextLayer`）です。WKWebView は
+  EspDemo の `canvas` モード（SpringBoard での WebKit dlopen・WebContent・評価 API の実機動作は未確認、
+  6 秒で title が取れなければ `layers` に自動フォールバック）でのみ使用します。
 - `eval_js` はアプリ内 JSC の簡易評価（SpringBoard オブジェクトへのアクセスや `h5gg.*` 互換 API はなし）。
   timeout した評価スレッドは停止できないためバックグラウンドで残ることがあります（テスト用途向け）。
+- **EspDemo の実機 FPS / draw_ms / タッチ貫通 / canvas の WebKit 利用可否は未計測**（実機なし）。
+  すべてのモードを実機で比較した結果は [ESPDEMO.md](ESPDEMO.md) の計測表に記入してください。`scene` は調査のみで
+  未実装です（要求すると `ok:false, investigation:true` を返します）。
 - macos-15-intel（Xcode 16.4 / 26.3、SDK 26.2）は deployment target を SDK に合わせて下げるワークフロー
   設定にしていますが、コードが iOS 26.2 SDK で通るかは未確認で、このセッションではランナーが取得
   できませんでした（queued のまま）。`macos-26`（arm64）も同様に未確認。`xcode-27` は今回取得成功
   （Xcode 27.3 / iOS 27.3 SDK）。既定はキューが安定して速い `macos-26-intel` にしています
   （`workflow_dispatch` で切替可）。
-- GPL-3.0: 新規ファイル（MCP.m / MemoryEngine.m / pm_walk.c / hud_stage.c / OverlayHUD.m）は
+- GPL-3.0: 新規ファイル（MCP.m / MemoryEngine.m / pm_walk.c / hud_stage.c / OverlayHUD.m / EspDemo.m）は
   krw-engine-v2 v3-clean（GPL-3.0、Terminus / KRW Engine 由来）からの移植を含みます。jinsb 本体の
   GPL-3.0 と各 tweak のライセンスを維持しています。
 
@@ -282,10 +300,12 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
 - [x] IPA SHA256: `d57a4e68611f159a1d13401f8aebda5b0b8e85bbfc441a64cee3723d68cfb84a` / `lipo -archs`: `arm64e unknown(16777228,12)`（fat cpusubtypes `[2, 12]`）
 - [ ] 署名・直接インストール成功（arm64e / arm64e.x1 保持、LiveContainer 不使用）
 - [ ] 起動時の `[mcp] server listening ...` と Log タブの URL/token 表示
-- [ ] `initialize` / `ping` / `tools/list`（33 tools）/ `jinsb_status` / `get_logs`
+- [ ] `initialize` / `ping` / `tools/list`（35 tools）/ `jinsb_status` / `get_logs`
 - [ ] Inject（UI または `run_action inject`）と `bootstrap.ready` / `offsets_found` / `last_failure` の記録
 - [ ] `eval_js`（結果・例外・timeout）
 - [ ] `overlay_show` / `hud_*` / `hud_commit` / `hud_status` / `screenshot` の目視確認とタッチ貫通
 - [ ] `run_exploit` / `engine_status` / `list_processes` / `attach` / `list_regions` / `read_memory` / `get_value` / `scan_number` / `get_results`
 - [ ] `write_gate {enabled:true}` セルフテストと `set_value`
+- [ ] EspDemo: `esp_demo` を `canvas` / `layers` / `image` で各 10 秒動かし、`[espdemo]` ログと `esp_demo_status` の FPS / draw_ms を ESPDEMO.md の表へ記入
+- [ ] EspDemo: オーバーレイ表示中に下のアプリ/ゲームのタップ・スクロールが効くこと（`window.hitTestNil` / タッチ貫通）と `screenshot` の見た目を確認
 - [ ] **Stop KRW** / `stop_exploit` 後に `krw_deinit=0` を確認（パニックなし）
