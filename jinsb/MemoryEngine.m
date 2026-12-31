@@ -96,6 +96,7 @@ static NSRecursiveLock *gOpLock;
 static pthread_mutex_t gStateLock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t gResultsLock = PTHREAD_MUTEX_INITIALIZER;
 static _Atomic BOOL gReady, gBulk, gSocket, gWriteGate, gBusy, gStopRequested, gApertureOK, gLayoutOK;
+static _Atomic uint64_t gSessionEpoch;      // bumped when the KRW session starts/stops: drops cached read contexts
 static KRWProcessLayout gLayout;
 static KRWInfo gInfo;
 static uint32_t gVaBits;
@@ -170,6 +171,11 @@ typedef struct {
     MEApertureRange ranges[64];
     KREWalkState walk;
 } MEContext;
+
+static MEContext gFastContext;              // jinsb_engine_read_fast: cached target context (guarded by gOpLock)
+static pid_t gFastContextPid;
+static uint64_t gFastContextEpoch;
+static BOOL gFastContextValid;
 
 static void MELog(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);
 static void MELog(NSString *format, ...) {
@@ -1034,6 +1040,50 @@ NSDictionary *jinsb_engine_target_status(void) {
     pthread_mutex_unlock(&gStateLock);
     if (pid <= 0) return @{ @"attached": @NO };
     return @{ @"attached": @YES, @"pid": @(pid), @"name": name ?: @"", @"uid": @(uid), @"gid": @(gid), @"kaddr": MEHex(kaddr) };
+}
+
+pid_t jinsb_engine_attached_pid(void) {
+    MEInit();
+    pthread_mutex_lock(&gStateLock);
+    pid_t pid = gAttachedPid;
+    pthread_mutex_unlock(&gStateLock);
+    return pid;
+}
+
+BOOL jinsb_engine_read_fast(pid_t pid, uint64_t address, void *output, size_t length, NSString **error) {
+    MEInit();
+    if (error) *error = nil;
+    if (!output && length) return MEFail(error, @"missing output buffer");
+    if (length == 0) return YES;
+    if (length > kMEMaxTransfer) return MEFail(error, @"length exceeds the 1 MiB transfer limit");
+    if (!MESnapshotReady()) return MEFail(error, @"KRW session is not running; call run_exploit first");
+    uint64_t end = 0;
+    if (__builtin_add_overflow(address, (uint64_t)length - 1, &end) || address < 0x1000 || end > kMEUserVAMax) {
+        return MEFail(error, @"address range is not a user virtual address");
+    }
+    [gOpLock lock];
+    @try {
+        if (!MESnapshotReady()) return MEFail(error, @"KRW session is not running; call run_exploit first");
+        pid_t target = 0;
+        if (!MEResolveTargetPid(pid, &target, error)) return NO;
+        uint64_t epoch = atomic_load_explicit(&gSessionEpoch, memory_order_acquire);
+        if (!gFastContextValid || gFastContextPid != target || gFastContextEpoch != epoch) {
+            gFastContextValid = NO;
+            MEContext context;
+            if (!MEResolveContext(target, &context, NULL, NULL, NULL, error)) return NO;
+            gFastContext = context;
+            gFastContextPid = target;
+            gFastContextEpoch = epoch;
+            gFastContextValid = YES;
+        }
+        if (!MEReadRangeWithContext(&gFastContext, address, length, output, error)) {
+            gFastContextValid = NO;         // the pmap may have changed: re-resolve on the next call
+            return NO;
+        }
+        return YES;
+    } @finally {
+        [gOpLock unlock];
+    }
 }
 
 #pragma mark - Regions and modules
@@ -2338,6 +2388,7 @@ int jinsb_engine_start(NSString **error) {
                         }
                     }
                     atomic_store(&gReady, YES);
+                    atomic_fetch_add_explicit(&gSessionEpoch, 1, memory_order_release);
                     rc = 0;
                     double sessionMs = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0;
                     pthread_mutex_lock(&gStateLock);
@@ -2415,6 +2466,8 @@ int jinsb_engine_stop(void) {
             MELog(@"[K] persistent KRW session closed (krw_deinit=%d, %.1f ms)", closed, stopMs);
             if (closed != KRWStatusOK) rc = -1;
             atomic_store(&gReady, NO);
+            atomic_fetch_add_explicit(&gSessionEpoch, 1, memory_order_release);
+            gFastContextValid = NO;
             atomic_store(&gWriteGate, NO);
             atomic_store(&gApertureOK, NO);
             atomic_store(&gPidHashDescriptorAddress, 0);

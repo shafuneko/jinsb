@@ -12,6 +12,7 @@
 #import "MemoryEngine.h"
 #import "OverlayHUD.h"
 #import "EspDemo.h"
+#import "ESP.h"
 #import "Sources.h"
 #import <JavaScriptCore/JavaScriptCore.h>
 #import <UIKit/UIKit.h>
@@ -367,13 +368,15 @@ static NSDictionary *MCPToolJinsbStatus(NSDictionary *arguments, BOOL *isError) 
     d[@"engine"] = jinsb_engine_status();
     if (g_rl_ready) {
         NSDictionary *combined = MCPOnTweakQueue(^NSDictionary *{
-            return @{@"overlay": overlay_hud_status() ?: @{}, @"esp_demo": esp_demo_status() ?: @{}};
+            return @{@"overlay": overlay_hud_status() ?: @{}, @"esp_demo": esp_demo_status() ?: @{}, @"esp": esp_status() ?: @{}};
         }, 2.0);
         d[@"overlay"] = combined[@"overlay"] ?: @{@"ok": @NO, @"error": @"overlay status unavailable"};
         d[@"esp_demo"] = combined[@"esp_demo"] ?: @{@"ok": @NO, @"error": @"esp_demo status unavailable"};
+        d[@"esp"] = combined[@"esp"] ?: @{@"ok": @NO, @"error": @"esp status unavailable"};
     } else {
         d[@"overlay"] = @{@"ok": @YES, @"injected": @NO, @"shown": @NO, @"note": @"not injected"};
         d[@"esp_demo"] = @{@"ok": @YES, @"injected": @NO, @"running": @NO, @"note": @"not injected"};
+        d[@"esp"] = @{@"ok": @YES, @"injected": @NO, @"running": @NO, @"mode": @"", @"note": @"not injected"};
     }
     JinsbMCP *server = [JinsbMCP shared];
     d[@"mcp"] = @{
@@ -486,6 +489,7 @@ static NSDictionary *MCPViewsAction(NSDictionary *arguments, BOOL *isError) {
 }
 
 static NSDictionary *MCPToolEspDemo(NSDictionary *arguments, BOOL *isError);
+static NSDictionary *MCPToolEsp(NSDictionary *arguments, BOOL *isError);
 static NSDictionary *MCPToolMemBench(NSDictionary *arguments, BOOL *isError);
 
 static NSDictionary *MCPToolRunAction(NSDictionary *arguments, BOOL *isError) {
@@ -554,6 +558,18 @@ static NSDictionary *MCPToolRunAction(NSDictionary *arguments, BOOL *isError) {
         out[@"action"] = @"esp_demo";
         return out;
     }
+    if ([action isEqualToString:@"esp"]) {
+        NSMutableDictionary *merged = [args mutableCopy] ?: [NSMutableDictionary dictionary];
+        // allow `run_action {"action":"esp","enabled":true,"demo":false,...}` as well as args:{...}
+        for (NSString *key in arguments) {
+            if ([key isEqualToString:@"action"] || [key isEqualToString:@"args"]) continue;
+            if (arguments[key] != nil && ![arguments[key] isKindOfClass:NSNull.class] && merged[key] == nil) merged[key] = arguments[key];
+        }
+        NSDictionary *r = MCPToolEsp(merged, isError);
+        NSMutableDictionary *out = [r mutableCopy] ?: [NSMutableDictionary dictionary];
+        out[@"action"] = @"esp";
+        return out;
+    }
     if ([action isEqualToString:@"mem_bench"] || [action isEqualToString:@"bench"]) {
         NSMutableDictionary *merged = [args mutableCopy] ?: [NSMutableDictionary dictionary];
         for (NSString *key in @[@"pid", @"reads", @"count", @"pages", @"pageReads", @"scanBytes", @"maxBytes"]) {
@@ -565,7 +581,7 @@ static NSDictionary *MCPToolRunAction(NSDictionary *arguments, BOOL *isError) {
         return out;
     }
     *isError = YES;
-    return MCPErrorDict([NSString stringWithFormat:@"unknown action: %@ (supported: inject, respring, keepalive, stop_engine, run_exploit, views, screenshot, esp_demo, mem_bench)", action]);
+    return MCPErrorDict([NSString stringWithFormat:@"unknown action: %@ (supported: inject, respring, keepalive, stop_engine, run_exploit, views, screenshot, esp_demo, esp, mem_bench)", action]);
 }
 
 static NSDictionary *MCPToolEvalJS(NSDictionary *arguments, BOOL *isError) {
@@ -1007,6 +1023,7 @@ static NSDictionary *MCPToolHudStatus(NSDictionary *arguments, BOOL *isError) {
         NSMutableDictionary *d = [overlay_hud_status() mutableCopy];
         d[@"ok"] = @YES;
         d[@"esp_demo"] = esp_demo_status() ?: @{};
+        d[@"esp"] = esp_status() ?: @{};
         return d;
     }, 5.0);
     if (![r[@"ok"] boolValue]) *isError = YES;
@@ -1081,6 +1098,48 @@ static NSDictionary *MCPToolEspDemoStatus(NSDictionary *arguments, BOOL *isError
     return r;
 }
 
+// ---- ESP (canvas ESP overlay for 荒野行動: real provider + orientation-following + Tweaks) ----
+static NSDictionary *MCPToolEsp(NSDictionary *arguments, BOOL *isError) {
+    if (!g_rl_ready) {
+        BOOL enabled = MCPBoolArg(arguments, @"enabled", NO);
+        if (!enabled) return @{@"ok": @YES, @"running": @NO, @"injected": @NO, @"note": @"not injected; nothing to stop"};
+        *isError = YES;
+        return MCPErrorDict(@"not injected: tap Inject on the Log tab first (or run_action {\"action\":\"inject\"})");
+    }
+    NSDictionary *r = MCPOnTweakQueue(^NSDictionary *{
+        return esp_handle(arguments ?: @{}) ?: MCPErrorDict(@"esp returned no result");
+    }, 15.0);
+    if (![r[@"ok"] boolValue]) *isError = YES;
+    return r;
+}
+
+static NSDictionary *MCPToolEspStatus(NSDictionary *arguments, BOOL *isError) {
+    (void)arguments;
+    if (!g_rl_ready) {
+        return @{@"ok": @YES, @"injected": @NO, @"running": @NO, @"mode": @"canvas", @"note": @"not injected"};
+    }
+    NSDictionary *r = MCPOnTweakQueue(^NSDictionary *{
+        NSMutableDictionary *d = [esp_status() mutableCopy];
+        d[@"ok"] = @YES;
+        return d;
+    }, 5.0);
+    if (![r[@"ok"] boolValue]) *isError = YES;
+    return r;
+}
+
+static NSDictionary *MCPToolEspDebug(NSDictionary *arguments, BOOL *isError) {
+    if (!g_rl_ready) {
+        return @{@"ok": @NO, @"injected": @NO, @"error": @"not injected: tap Inject on the Log tab first", @"engine": jinsb_engine_status()};
+    }
+    NSDictionary *r = MCPOnTweakQueue(^NSDictionary *{
+        NSMutableDictionary *d = [esp_debug(arguments ?: @{}) mutableCopy];
+        d[@"ok"] = @YES;
+        return d;
+    }, 15.0);
+    if (![r[@"ok"] boolValue]) *isError = YES;
+    return r;
+}
+
 #pragma mark - Tool registry
 
 typedef NSDictionary *(^MCPToolBlock)(NSDictionary *arguments, BOOL *isError);
@@ -1135,7 +1194,7 @@ static void MCPRegisterTools(void) {
             @[@"bundle"], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolInjectApp(a, e); });
         MCPRegisterTool(@"run_action",
             @"Run a jinsb action: inject (bootstrap + bridge + tweaks; stops an open KRW memory session first), respring, keepalive, stop_engine (alias stop_exploit), run_exploit, views {class}, screenshot, mem_bench (alias bench; memory-engine benchmark).",
-            @{@"action": @{@"type": @"string", @"enum": @[@"inject", @"respring", @"keepalive", @"stop_engine", @"stop_exploit", @"stop_krw", @"stop", @"run_exploit", @"start_engine", @"views", @"screenshot", @"esp_demo", @"mem_bench", @"bench"]},
+            @{@"action": @{@"type": @"string", @"enum": @[@"inject", @"respring", @"keepalive", @"stop_engine", @"stop_exploit", @"stop_krw", @"stop", @"run_exploit", @"start_engine", @"views", @"screenshot", @"esp_demo", @"esp", @"mem_bench", @"bench"]},
               @"enabled": @{@"type": @"boolean"}, @"mode": @{@"type": @"string"}, @"entities": @{@"type": @"integer"},
               @"fps": @{@"type": @"integer"}, @"stats": @{@"type": @"boolean"},
               @"pid": @{@"type": @"integer"}, @"reads": @{@"type": @"integer"},
@@ -1282,6 +1341,38 @@ static void MCPRegisterTools(void) {
         MCPRegisterTool(@"esp_demo_status",
   @"EspDemo status: running, mode/requestedMode, entities, targetFps, fps, frame_ms, draw_ms, loop_fps, render_ms/encode_ms/xfer_ms/send_ms, js_fps/js_draw_ms, png_bytes/image_scale, canvas_ready/canvas_error/fallback, lastError, frames, dropped_sends/send_ewma_ms/footprint_mb, sceneImplemented, overlay window touch-through verification (remoteClass, isAXUIPassiveWindow, forcedHitTestNil, hitTestRemoteNil, hitTestTarget, hitTestImpl/uiWindowHitTestImpl, ignoresHitTestIvar, root/webview/scroll interaction flags) and mode availability (scene unimplemented).",
             @{}, @[], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolEspDemoStatus(a, e); });
+
+        // ---- ESP (荒野行動 canvas ESP overlay: real read-only provider, orientation-following, Tweaks) ----
+        MCPRegisterTool(@"esp",
+            @"Start/stop/configure the 荒野行動 ESP overlay (canvas-only: SpringBoard WKWebView + HTML canvas on AXUIPassiveWindow, touch-through; same infrastructure as EspDemo but with real game data read read-only inside the app through the persistent KRW engine). The overlay follows the game screen orientation (portrait / landscape-left / landscape-right / upside-down) and draws thin boxes/corner brackets, bones, HP bars, snap lines from the physical top centre, optional names/nearest-N distances, teammates green / enemies white / bots dashed+translucent, a small top stats header (players + FPS + team/enemy/bot breakdown) and a progress line at the physical screen edge (engine / cam / pos / avatars ...). Config args persist only for this run unless save=true (then written to the Tweaks prefs). Requires Inject; game data needs the KRW session (run_exploit) open. Also available as run_action {\"action\":\"esp\",...}.",
+            @{@"enabled": @{@"type": @"boolean", @"description": @"true = start/keep running, false = stop (omitted: keep running state; config-only changes apply without starting)"},
+              @"demo": @{@"type": @"boolean", @"description": @"true = dummy entities for renderer/orientation tests (no game memory needed)"},
+              @"rotation": @{@"type": @"string", @"description": @"auto (default, device/status bar orientation) or fixed 0 / 90 / 180 / 270 (clockwise rotation of the logical upright frame in the portrait canvas)"},
+              @"boxStyle": @{@"type": @"string", @"enum": @[@"corners", @"box"], @"description": @"corner brackets (default) or a thin box"},
+              @"showBox": @{@"type": @"boolean"}, @"showBones": @{@"type": @"boolean"}, @"showHpBar": @{@"type": @"boolean"},
+              @"showSnapline": @{@"type": @"boolean", @"description": @"thin snap line from the physical top centre to each target"},
+              @"showNames": @{@"type": @"boolean", @"description": @"names above boxes (default false)"},
+              @"showDistance": @{@"type": @"boolean", @"description": @"distance text for the nearest distanceTopN targets (default false)"},
+              @"hideBots": @{@"type": @"boolean", @"description": @"hide bots"},
+              @"showStats": @{@"type": @"boolean"}, @"showBreakdown": @{@"type": @"boolean"}, @"showProgress": @{@"type": @"boolean"},
+              @"useTeamPalette": @{@"type": @"boolean", @"description": @"colour enemies/teammates by team id using palette"},
+              @"enemyColor": @{@"type": @"string", @"description": @"#RRGGBB[AA] (default #FFFFFF)"},
+              @"teammateColor": @{@"type": @"string", @"description": @"#RRGGBB[AA] (default #30D158)"},
+              @"botColor": @{@"type": @"string", @"description": @"#RRGGBB[AA] (default #FFD60A)"},
+              @"palette": @{@"type": @"string", @"description": @"comma separated team palette colours"},
+              @"maxEntities": @{@"type": @"integer", @"description": @"1..64 (default 24)"},
+              @"maxDistance": @{@"type": @"integer", @"description": @"metres, 0 = no limit (default 500)"},
+              @"distanceTopN": @{@"type": @"integer", @"description": @"nearest N targets get distance text (1..32, default 5)"},
+              @"updateHz": @{@"type": @"integer", @"description": @"data/provider update rate 10..60 Hz (default 30); the canvas itself draws on requestAnimationFrame"},
+              @"save": @{@"type": @"boolean", @"description": @"also store the provided config keys (and enabled) in the Tweaks prefs"}},
+            @[], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolEsp(a, e); });
+        MCPRegisterTool(@"esp_status",
+            @"ESP overlay status: running, canvas_ready/canvas_error, fps/js_fps/draw_ms/update_ms/send_ms/dropped_sends, updateHz, detected/team/enemy/bot/rendered counts, orientation (rotation 0/90/180/270, requested, source, raw device/status bar/scene orientation, logical size, JS viewport innerWidth/innerHeight/dpr/visualViewport), provider summary (engineReady, targetFound, pid, base, camOK/camValid/camW/camH/camFov, genvOK, posOK, spaceOK, avatarsOK, stage, progress, lastError, updateMs, reads, readFailures), config (colours/toggles/limits), window touch-through verification (AXUIPassiveWindow, hitTest nil, webview flags), footprint.",
+            @{}, @[], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolEspStatus(a, e); });
+        MCPRegisterTool(@"esp_debug",
+            @"Detailed ESP debug snapshot (read-only): esp_status plus raw provider pointers (engine/gameplay/clientPlayer/camera, runtime/interp/builtins/genv/player/combatPlayer/space/avatars dict), camera origin/matrix/fov/w/h/flag430, local position, and every entity with id/typeName/kind/isSelf/isTeammate/isEnemy/isBot/isInTeam/team/name/oriName/world position/distance/screen box/HP/bones/attrMask/attrNames/modelPtr. Args: probe (alias refresh) = clear provider caches and re-resolve once; update (default true) = run one provider update before reporting.",
+            @{@"probe": @{@"type": @"boolean"}, @"refresh": @{@"type": @"boolean"}, @"update": @{@"type": @"boolean"}},
+            @[], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolEspDebug(a, e); });
     });
 }
 
@@ -1334,7 +1425,7 @@ static NSString *MCPHandleOneRequest(NSDictionary *request) {
             @"protocolVersion": protocol,
             @"capabilities": @{@"tools": @{@"listChanged": @NO}},
             @"serverInfo": @{@"name": @"jinsb", @"version": [NSString stringWithFormat:@"%@-mcp", version]},
-            @"instructions": @"jinsb MCP server (iOS SpringBoard injection + persistent Terminus KRW memory reference + overlay HUD + screenshots). Call jinsb_status first. Inject/tweaks/overlay/screenshot need the bridge (run_action inject or the Log tab's Inject button); memory tools need run_exploit (stop with stop_exploit before closing the app). Write gate is OFF by default (write_gate {enabled:true} runs a self-test). HUD: overlay_show, hud_clear, hud_rect/hud_line/hud_text/hud_circle, hud_commit, hud_status, screenshot. Memory: list_processes, attach, list_regions, read_memory, get_value, scan_number, get_results, clear_results, write_gate, set_value.",
+            @"instructions": @"jinsb MCP server (iOS SpringBoard injection + persistent Terminus KRW memory reference + overlay HUD + screenshots + EspDemo + ESP). Call jinsb_status first. Inject/tweaks/overlay/screenshot/esp need the bridge (run_action inject or the Log tab's Inject button); memory tools need run_exploit (stop with stop_exploit before closing the app). Write gate is OFF by default (write_gate {enabled:true} runs a self-test). HUD: overlay_show, hud_clear, hud_rect/hud_line/hud_text/hud_circle, hud_commit, hud_status, screenshot. Memory: list_processes, attach, list_regions, read_memory, get_value, scan_number, get_results, clear_results, write_gate, set_value. EspDemo (dummy): esp_demo, esp_demo_status. ESP (real, orientation-following, Tweaks settings): esp, esp_status, esp_debug.",
         };
     } else if ([method isEqualToString:@"ping"]) {
         result = @{};

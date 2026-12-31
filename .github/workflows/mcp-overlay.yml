@@ -6,14 +6,16 @@ name: mcp-overlay-build
 # `mcp-overlay-latest` (IPA + SHA256 + generated tweak assembly).
 on:
   push:
-    branches: [mcp-overlay]
+    branches: [mcp-overlay, esp]
     paths-ignore:
       - 'MCP.md'
       - 'README.md'
       - 'ESPDEMO.md'
+      - 'ESP.md'
       - 'JETSAM_INVESTIGATION.md'
       - 'TOUCH_PASSTHROUGH.md'
       - 'jinsb/Tweaks/EspDemo/EspDemo_EspDemo.s'
+      - 'jinsb/Tweaks/ESP/*'
   workflow_dispatch:
     inputs:
       runner:
@@ -80,7 +82,7 @@ jobs:
           echo "deploy=$DEPLOY" >> "$GITHUB_OUTPUT"
           echo "runner=${RUNNER_NAME:-unknown}"
 
-      - name: Generate built-in source and tweak assembly (OverlayHUD, EspDemo)
+      - name: Generate built-in source and tweak assembly (OverlayHUD, EspDemo, ESP)
         run: |
           set -e
           python3 tools/make_source.py source --inline jinsb/default_source.json
@@ -96,8 +98,13 @@ jobs:
           else
             echo "tweak_sources/EspDemo not present yet"
           fi
+          if [ -d tweak_sources/ESP ]; then
+            tools/add_tweak.sh tweak_sources/ESP ESP
+          else
+            echo "tweak_sources/ESP not present yet"
+          fi
           mkdir -p build-artifacts
-          tar -czf build-artifacts/generated-tweaks.tar.gz jinsb/Tweaks/OverlayHUD jinsb/Tweaks/EspDemo 2>/dev/null || true
+          tar -czf build-artifacts/generated-tweaks.tar.gz jinsb/Tweaks/OverlayHUD jinsb/Tweaks/EspDemo jinsb/Tweaks/ESP 2>/dev/null || true
 
       - name: Build app (unsigned, arm64e)
         env:
@@ -148,7 +155,7 @@ jobs:
           PY
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/Build/Products/Release-iphoneos/jinsb.app/Info.plist | tee build-artifacts/bundle-id.txt
           cat build-artifacts/jinsb-mcp-overlay-unsigned.ipa.sha256
-          python3 tools/check_symbols.py "$EXE" _overlay_hud_show _overlay_hud_commit _esp_demo_handle _esp_demo_status | tee build-artifacts/symbols-check.txt
+          python3 tools/check_symbols.py "$EXE" _overlay_hud_show _overlay_hud_commit _esp_demo_handle _esp_demo_status _esp_handle _esp_status _esp_debug _esp_provider_update | tee build-artifacts/symbols-check.txt
           rm -rf build-artifacts/ipa-check
 
       - name: Write job summary
@@ -175,6 +182,7 @@ jobs:
             build/xcodebuild.log
             jinsb/Tweaks/OverlayHUD/*
             jinsb/Tweaks/EspDemo/*
+            jinsb/Tweaks/ESP/*
           if-no-files-found: ignore
           retention-days: 30
 
@@ -198,6 +206,7 @@ jobs:
             "- IPA executable: fat arm64e + arm64e.x1 (arm64e cpusubtypes 2 and 12); lipo -archs: ${ARCHS}; ${FAT}" \
             "- SHA256 of ${IPA}: ${SHA}" \
             "- Includes dummy-data EspDemo overlay (modes: canvas / layers / image; scene is investigation-only): MCP esp_demo / esp_demo_status, log tag [espdemo]." \
+            "- Includes the 荒野行動 ESP overlay (canvas-only, orientation-following, real read-only provider in the app, Tweaks settings, progress/stats overlays): MCP esp / esp_status / esp_debug (run_action esp), log tag [esp]. Needs the KRW session (run_exploit) for game data." \
             "- Sign with a signing tool that keeps arm64e / arm64e.x1 and install directly. Do NOT use LiveContainer." \
             "- MCP endpoint: http://<LAN-IP>:8765/mcp (POST, JSON-RPC 2.0, Authorization: Bearer <token> or X-API-Key)." \
             "  The URL and the per-launch token are shown on the app's Log tab and in the log line \"[mcp] server listening ...\"." \

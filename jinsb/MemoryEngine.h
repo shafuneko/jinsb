@@ -30,6 +30,15 @@ NSArray<NSDictionary *> * _Nullable jinsb_engine_process_list(NSString * _Nullab
                                                               NSString * _Nullable * _Nullable error);
 NSDictionary * _Nullable jinsb_engine_attach(NSDictionary *arguments, NSString * _Nullable * _Nullable error);
 NSDictionary *jinsb_engine_target_status(void);
+pid_t jinsb_engine_attached_pid(void);
+
+// ---- fast read-only helper for in-process consumers (ESP) ----
+// Reads raw bytes from a process's user address space through the same page-table walk and carrier as
+// read_memory, but with the target's pmap context cached between calls and without the hex/base64 result
+// dictionary or the per-read log line. Caller supplies the buffer; pid <= 0 uses the attached target.
+// Read-only: never writes. Thread-safe (serialized by the engine lock). Never call from a signal handler.
+BOOL jinsb_engine_read_fast(pid_t pid, uint64_t address, void *output, size_t length,
+                            NSString * _Nullable * _Nullable error);
 
 // ---- memory of the attached / given process (pid <= 0 uses the attached target) ----
 NSDictionary * _Nullable jinsb_engine_regions(pid_t pid, NSString * _Nullable * _Nullable error);
