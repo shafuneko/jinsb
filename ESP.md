@@ -538,6 +538,20 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   **3,666,733 bytes**、SHA256 **`6c7d3fd918abfa8707e14e07a0749e57a433c1e8dcb7e1a432d0b6e4232b8fd3`**
   （fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。生成 assembly は CI artifact と
   全件一致。変更点・実機確認手順は [ESP_FIXES5.md](ESP_FIXES5.md) を参照。**実機確認は Breaker が実施（未検証）**。
+- **ESP 修正第6弾 / ProMotion 120Hz + updateHz 5〜120 + M1 iPad ANE carrier（KnivesESP v1.0.9、2027-01-01）**:
+  branch `esp` commit `e84a48a`（親 `c1088b5` / `8ec306a`、ベース `69049e4`）。
+  C) 42-bit 非MTE iPad（M1/M2、bits 59:56 が PAC）は `socketCompatible=NO` で **ANE carrier（ane+bulk）固定**
+  （socket carrier 残骸による終了時 `sbflush` パニック防止、MTE iPhone 17 と 39-bit は socket 維持、carrier 選択ログに
+  `kernelUsesMTE`、終了フックのログ追加）。A) ProMotion 120Hz: Info.plist `CADisableMinimumFrameDurationOnPhone=YES`、
+  ScriptCanvas の `preferredFrameRateRange` 適用（overlay window/root/WKWebView/scrollView）+ status 診断
+  （`maximumFramesPerSecond`/`preferredFrameRateRange`/`fps`/`drawFps`/`targetFps`）、renderer の `targetFps` 描画スロットル、
+  `renderFps` pref（自動/60/90/120、既定 自動、端末最大で cap）。B) `updateHz` を 5〜120（既定 30）に拡張、
+  `Script.m every()` の下限を 0.02s→0.004s、loop/diag に requested/actual Hz・reads/tick・skel reads を追加。
+  CI run <https://github.com/shafuneko/jinsb/actions/runs/53026988556>（`success`、2m26s、`macos-26-intel` / Xcode SDK 26.5、
+  ホストテスト **212 checks PASS**）。Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は
+  **3,671,486 bytes**、SHA256 **`546172a1b27a689039f3a09c79414aef2d48b2aa4cffed701515c4adc8ed86c9`**
+  （fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。ScriptCanvas の生成 assembly は
+  CI artifact から同期済み。変更点・実機確認手順は [ESP_FIXES6.md](ESP_FIXES6.md) を参照。**実機確認は Breaker が実施（未検証）**。
 - **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
   `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`）と、監査前 `80848aa`
   （run 52985513834、SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`）。

@@ -74,7 +74,9 @@ configured.socketCompatible =
   - `sc_device_max_fps()`: `UIScreen.mainScreen.maximumFramesPerSecond`（ProMotion iPad/iPhone は 120、60Hz 端末は 60）。
   - `sc_apply_frame_rate_range(view)`: iOS 15+ の `UIView.preferredFrameRateRange` に
     `CAFrameRateRangeMake(maxFps > 60 ? 60 : maxFps, maxFps, maxFps)` を設定（例: 60/120/120）。
-    overlay ウィンドウ、ルートビュー、WKWebView、WKWebView.scrollView に適用（`respondsToSelector:` + `@try` で安全に）。
+    overlay ウィンドウ、ルートビュー、WKWebView、WKWebView.scrollView に適用（`respondsToSelector:` + `@try` で安全に。
+    UIKit SDK の UIView ヘッダに `preferredFrameRateRange` の宣言がないため、同 setter を持つプロトコルへキャストして
+    設定し、応答したビューがあれば `applied=true` とする）。
   - WKWebView 作成ログに `frame rate deviceMax=%d preferredFrameRateRange=%.0f/%.0f/%.0f applied=%d` を追加。
   - renderer の `document.title` から `dfps`（実測描画 fps）と `tfps`（renderer に適用された targetFps）を
     `sc_poll_title` で解析。
@@ -156,7 +158,26 @@ ALL KNIVESESP HOST TESTS PASSED
 
 ## E) CI / Release / IPA
 
-（CI 完了後に追記）
+- コード commit: **`e84a48adbc89bfe45bccec05b74a56e15033c6cf`**（`esp`、親 `c1088b5`。ベースは Fixes5 の docs `69049e4`、
+  途中に C 単体の `8ec306a`、A/B/C 統合の `c1088b5`、ScriptCanvas の `preferredFrameRateRange` コンパイル修正の
+  `e84a48a`）。`c1088b5` の初回 CI（run 53026806589）は `UIView` に `preferredFrameRateRange` プロパティが
+  ない SDK でコンパイルエラーになったため、`e84a48a` で `respondsToSelector:` + プロトコル経由の実行時 setter に修正した。
+- CI run: <https://github.com/shafuneko/jinsb/actions/runs/53026988556>（`success`、2m26s、`macos-26-intel` / Xcode SDK 26.5、
+  build job 2m21s）
+  - `Generate built-in source and tweak assembly` 通過（OverlayHUD / EspDemo / ScriptCanvas を CI で再生成）
+  - `Host tests` 通過（生成物差分なし、`node tools/test_knivesesp.js` **212 checks PASS**）
+  - `Build app`: `BUILD SUCCEEDED`
+  - `Package and verify unsigned fat IPA`: `FAT CHECK OK: arm64e + arm64e.x1`、`SYMBOL CHECK OK`
+- Release **`mcp-overlay-latest`** 更新済み（ノートにビルド元 `e84a48a` を記載）:
+  - `jinsb-mcp-overlay-unsigned.ipa`: **3,671,486 bytes**
+  - SHA256: **`546172a1b27a689039f3a09c79414aef2d48b2aa4cffed701515c4adc8ed86c9`**
+  - fat `arm64e + arm64e.x1`（cpusubtypes `[2, 12]`）、bundle id `com.shafuneko.jinsb.mcp`
+  - `generated-tweaks.tar.gz`: 159,942 bytes（SHA256 `15974c14c0caf3b5db83d21c804c6a989953a138836bc0fdc6f23199ea9999b3`）
+- CI artifact の生成 assembly 比較: `OverlayHUD_OverlayHUD.s` / `EspDemo_EspDemo.s` はリポジトリと SHA256 一致。
+  `ScriptCanvas_ScriptCanvas.s` / `ScriptCanvas_ScriptCanvasHtml.s` は今回の ProMotion / renderFps 変更で再生成されたため
+  CI artifact の内容（SHA256 `c75897ae7679...` / `62af24ca2e13...`）に同期した（本 `[skip ci]` コミットに同梱。
+  リリース IPA はこの同期済み assembly をコンパイルしたものと同一）。
+- この CI/Release 値の追記と assembly 同期は `[skip ci]` のドキュメントコミットで行う（ビルド対象コードは `e84a48a` と同一）。
 
 ## F) 実機確認手順（Breaker 向け）
 
