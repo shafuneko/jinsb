@@ -190,10 +190,18 @@ VA の機種のみ**対応（iPhone18,3 / 24B156 は v3-clean で検証済みの
    （1 プロセス 1 Terminus セッション）。MCP の `run_exploit` と UI Inject は `kernel_session_lock` で直列化。
 7. 既存の注意（README 準拠）: 注入中はアプリを閉じない（閉じる/リスプリングでフックと tweak が外れる）。
    アプリをバックグラウンドで動かすため `rl_keepalive()` の RunningBoard アサーションを使用（既存 jinsb と同じ）。
-8. **EspDemo**: Inject 後に `esp_demo {"enabled":true,"mode":"canvas","entities":50,"fps":60}` で開始し、
+8. **EspDemo**: 既定では OFF（Tweaks タブの EspDemo スイッチも `autoStart` も OFF）。Inject 後に
+   `esp_demo {"enabled":true,"mode":"canvas","entities":50,"fps":60}` で開始し、
    `esp_demo_status` / `get_logs` で FPS を確認、`esp_demo {"enabled":false}` で停止。Tweaks タブの
-   EspDemo スイッチ + Inject（`autoStart` 既定 ON）でも開始できます。計測手順・方式の詳細・制約・scene 調査メモは
+   EspDemo スイッチと `autoStart` を両方 ON にして Inject でも開始できます。計測手順・方式の詳細・制約・scene 調査メモは
    [ESPDEMO.md](ESPDEMO.md) を参照してください。
+
+> **既知の注意（Inject で Jetsam になる場合）**: サイドロードツールの **「メモリ制限バイパス」系機能を ON**
+> にしていると、Log タブの Inject で jinsb が `bug_type 298 / vm-pageshortage`（数 GB の `rpages`）として
+> Jetsam されることがあります。オーナー実機で **この機能を OFF にすると Inject が通る**ことを確認済みで、
+> jinsb fork 側の不具合ではありません（KASLR スライド解決が意図的にメモリ圧力を利用するため）。
+> 切り分け用に、Inject は `[INJ] Inject started ... footprint N MB` → `[KS]`（KASLR/squeeze の進行・メモリ保持）→
+> `[K] ... footprint N MB` → `[TWEAK] ... constructors` → `[INJ] bridge ready ...` とログを出します。
 
 ## 描画 API / オーバーレイの実装
 
@@ -302,6 +310,7 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
 - [ ] 起動時の `[mcp] server listening ...` と Log タブの URL/token 表示
 - [ ] `initialize` / `ping` / `tools/list`（35 tools）/ `jinsb_status` / `get_logs`
 - [ ] Inject（UI または `run_action inject`）と `bootstrap.ready` / `offsets_found` / `last_failure` の記録
+- [ ] サイドロードツールのメモリ制限バイパス系機能を OFF にして Inject（ON だと Jetsam になることがある）。`[INJ]`/`[KS]`/`[K]` ログと footprint を記録
 - [ ] `eval_js`（結果・例外・timeout）
 - [ ] `overlay_show` / `hud_*` / `hud_commit` / `hud_status` / `screenshot` の目視確認とタッチ貫通
 - [ ] `run_exploit` / `engine_status` / `list_processes` / `attach` / `list_regions` / `read_memory` / `get_value` / `scan_number` / `get_results`

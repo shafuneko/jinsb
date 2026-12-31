@@ -8,6 +8,13 @@
 > ビルド（arm64e + arm64e.x1 IPA）・シンボルのリンク・CI は検証済み、実機値はオーナーが下記手順で取得してください。
 > 計測結果の表は「未計測」のままにし、実機で得た数値をそのまま記入できる形式にしてあります。
 
+> **既知の注意（Inject と Jetsam）**: サイドロードツール（署名/インストールツール）の **「メモリ制限バイパス」
+> (memory limit bypass) 系の機能が ON** だと、jinsb が Inject 時に Jetsam（`vm-pageshortage`）で落ちることが
+> あります。オーナー実機で **OFF にすると Inject が正常に通る**ことを確認済みで、jinsb 本体のコードの問題では
+> ありません（KASLR のスライド解決は意図的に一時的なメモリ圧力をかけるため、この種のツール機能と競合します）。
+> まず OFF で試してください。Inject の切り分けログは `[INJ]` / `[K]` / `[KS]`（KASLR 進行状況・
+> 各段階の `footprint N MB`）として Log タブと `Documents/jinsb_log.txt` に出ます。
+
 ## 追加物
 
 | ファイル | 内容 |
@@ -63,14 +70,15 @@ Tweaks タブに **EspDemo** が追加されます（設計は既存の Tweaks �
 
 | 設定 | 既定 | 内容 |
 |---|---|---|
-| Start dummy ESP demo at Inject | ON | EspDemo スイッチ ON で Inject したとき、保存された設定でデモを自動開始 |
+| Start dummy ESP demo at Inject | OFF | 既定 OFF（EspDemo 自体も既定 OFF）。ON にすると EspDemo スイッチ ON + Inject 時に保存設定で自動開始。通常は MCP `esp_demo` で明示的に開始する |
 | Render mode | `canvas` | `canvas` / `layers` / `image` / `scene` |
 | Entities | 50 | 5..150（MCP からは 1..200 まで指定可） |
 | Target FPS | 60 | 15..120（MCP からは 5..120） |
 | Show FPS / draw-ms readout | ON | オーバーレイ左上の統計表示 |
 
-Tweaks タブのスイッチを ON にして jinsb を再起動 → Inject すると、EspDemo のコンストラクタが走り、
-`autoStart` が ON なら `esp_demo` を自動開始します。実行中に設定を変えると `rl_pref_changed` 経由で
+EspDemo は既定 OFF（Tweaks タブのスイッチ OFF、`autoStart` も OFF）です。MCP `esp_demo` で明示的に
+開始するのが通常の使い方です。EspDemo スイッチを ON にして Inject するとコンストラクタが走りますが、
+`autoStart` が ON のときだけ保存設定で自動開始します。実行中に設定を変えると `rl_pref_changed` 経由で
 mode / entities / fps / stats がライブ反映されます（既存のコンパイル済み tweak のスイッチと同様、スイッチ自体の
 反映は次回 Inject から）。
 
@@ -152,6 +160,19 @@ mode / entities / fps / stats がライブ反映されます（既存のコン�
 - 統計表示は `UILabel` 1 個を 1 秒ごとに更新。
 - 制約: pump 呼び出し回数に比例して重くなるため、60fps は期待できません（実測値は下記の表へ）。
   entity 数を 5..150 で変えて `fps` の傾きから 1 リモート呼び出しあたりのコストを見積もれます。
+
+### メモリ・キュー安全策（全モード共通）
+
+- `esp_tick` は毎フレーム `@autoreleasepool` で囲み、`image` モードのビットマップ/PNG や
+  `canvas` の JS 文字列などの一時オブジェクトをフレームごとに解放します。
+- `canvas`: フレーム送信の `evaluateJavaScript` 呼び出し時間を EWMA で監視し、フレーム間隔の 50% を
+  超えたらそのフレームの送信を捨てます（`dropped_sends`、`send_ewma_ms`）。1 フレームの JS ペイロードは
+  64 KiB 上限（超過フレームは送信せずドロップ）。WebKit に未完了キューを溜め込まないためのバックプレッシャーです。
+- 1 秒ごとの統計更新時に `jinsb_phys_footprint_mb()`（`task_info` の `phys_footprint`）を確認し、
+  **1024 MB を超えたら EspDemo を自動停止**してログに理由を出します（`footprint_mb` / `footprint_limit_mb`）。
+- MCP サーバは同時接続を 16 本、`eval_js` の実行中スレッド（timeout で残ったものを含む）を 2 本に制限します。
+- `hud_status` / `esp_demo_status` / `jinsb_status` の `esp_demo` から `dropped_sends`, `send_ewma_ms`,
+  `footprint_mb`, `canvas_title_age_ms` を確認できます。
 
 ### 3. `image`（アプリ側 CoreGraphics ビットマップ → 1 レイヤーに 1 フレーム 1 回反映）
 

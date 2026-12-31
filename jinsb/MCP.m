@@ -8,6 +8,7 @@
 #import "AppInject.h"
 #import "Bridge.h"
 #import "Inject.h"
+#import "Kernel.h"
 #import "MemoryEngine.h"
 #import "OverlayHUD.h"
 #import "EspDemo.h"
@@ -43,6 +44,9 @@ extern NSString *rl_NSStringFromClass(Class cls);
 static const size_t kMCPMaxHeaderBytes = 64 * 1024;
 static const size_t kMCPMaxBodyBytes = 8 * 1024 * 1024;
 static const NSUInteger kMCPMaxReadLength = 65536;
+static const int kMCPMaxClients = 16;
+static _Atomic int gMCPClients;
+static _Atomic int gMCPEvalRunning;
 
 #pragma mark - Small helpers
 
@@ -379,6 +383,7 @@ static NSDictionary *MCPToolJinsbStatus(NSDictionary *arguments, BOOL *isError) 
         @"urls": server.urls ?: @[],
         @"screenshotUrl": server.screenshotURL ?: @"",
     };
+    d[@"memory"] = @{@"footprint_mb": @(jinsb_phys_footprint_mb()), @"eval_busy": @(atomic_load(&gMCPEvalRunning)), @"clients": @(atomic_load(&gMCPClients))};
     return d;
 }
 
@@ -560,6 +565,13 @@ static NSDictionary *MCPToolEvalJS(NSDictionary *arguments, BOOL *isError) {
     if (timeoutMs <= 0) timeoutMs = 5000;
     if (timeoutMs < 50) timeoutMs = 50;
     if (timeoutMs > 60000) timeoutMs = 60000;
+    // Bound the number of abandoned timed-out evaluations: a runaway JS loop cannot be killed, so each
+    // one keeps its thread and context; refuse new evaluations while two are still running.
+    if (atomic_fetch_add(&gMCPEvalRunning, 1) >= 2) {
+        atomic_fetch_sub(&gMCPEvalRunning, 1);
+        *isError = YES;
+        return MCPErrorDict(@"eval_js busy: two earlier evaluations (probably timed out) are still running");
+    }
     dispatch_semaphore_t sem = dispatch_semaphore_create(0);
     __block NSDictionary *result = nil;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -638,6 +650,7 @@ static NSDictionary *MCPToolEvalJS(NSDictionary *arguments, BOOL *isError) {
             result = [r copy];
         }
         dispatch_semaphore_signal(sem);
+        atomic_fetch_sub(&gMCPEvalRunning, 1);
     });
     if (dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)timeoutMs * NSEC_PER_MSEC)) != 0) {
         *isError = YES;
@@ -1429,6 +1442,7 @@ static void *MCPClientThreadMain(void *arg) {
         free(context);
         [server handleClient:fd];
         close(fd);
+        atomic_fetch_sub(&gMCPClients, 1);
     }
     return NULL;
 }
@@ -1662,8 +1676,13 @@ static NSArray<NSString *> *MCPLocalIPv4Addresses(void) {
             setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, sizeof(noSigPipe));
             setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &recvTimeout, sizeof(recvTimeout));
             setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &sendTimeout, sizeof(sendTimeout));
+            if (atomic_fetch_add(&gMCPClients, 1) >= kMCPMaxClients) {
+                atomic_fetch_sub(&gMCPClients, 1);
+                close(client);
+                continue;
+            }
             MCPClientArgs *args = (MCPClientArgs *)malloc(sizeof(*args));
-            if (!args) { close(client); continue; }
+            if (!args) { atomic_fetch_sub(&gMCPClients, 1); close(client); continue; }
             args->fd = client;
             args->server = self;
             pthread_attr_t attributes;
@@ -1672,7 +1691,7 @@ static NSArray<NSString *> *MCPLocalIPv4Addresses(void) {
             pthread_t thread;
             int created = pthread_create(&thread, &attributes, MCPClientThreadMain, args);
             pthread_attr_destroy(&attributes);
-            if (created != 0) { free(args); close(client); }
+            if (created != 0) { free(args); atomic_fetch_sub(&gMCPClients, 1); close(client); }
         }
     }
 }

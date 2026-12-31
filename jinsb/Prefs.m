@@ -52,12 +52,12 @@ static NSDictionary<NSString *, NSArray<NSDictionary *> *> *Schema(void) {
             NOTE(@"Swipe between home screen pages. The effect is recorded for your icon layout and recorded again when the layout changes; it stays until a respring. Effects by the authors of Cylinder and Cylinder Reborn."),
         ],
         @"EspDemo": @[
-            SW(@"autoStart", @"Start dummy ESP demo at Inject", YES),
+            SW(@"autoStart", @"Start dummy ESP demo at Inject", NO),
             CH(@"mode", @"Render mode", @"canvas", @"canvas", @"layers", @"image", @"scene"),
             SL(@"entities", @"Entities", 50, 5, 150, 1),
             SL(@"fps", @"Target FPS", 60, 15, 120, 1),
             SW(@"stats", @"Show FPS / draw-ms readout", YES),
-            NOTE(@"Dummy-data ESP overlay for measuring overlay FPS and touch passthrough. canvas: SpringBoard WKWebView + HTML canvas (falls back to layers if WebKit cannot be loaded). layers: one SpringBoard UIView/UILabel/CAShapeLayer set per entity through the pump (IPC baseline). image: app-side CoreGraphics bitmap, one CALayer update per frame. scene: investigation only. The orange/green/blue/purple boxes move; the small readout shows FPS, draw ms and entity count. Touches pass through to the app below. MCP: esp_demo / esp_demo_status (or run_action esp_demo)."),
+            NOTE(@"Dummy-data ESP overlay for measuring overlay FPS and touch passthrough. Off by default; autoStart is off by default too (start it explicitly with MCP esp_demo; turn autoStart on to launch it at Inject with the EspDemo switch on). canvas: SpringBoard WKWebView + HTML canvas (falls back to layers if WebKit cannot be loaded). layers: one SpringBoard UIView/UILabel/CAShapeLayer set per entity through the pump (IPC baseline). image: app-side CoreGraphics bitmap, one CALayer update per frame. scene: investigation only. The orange/green/blue/purple boxes move; the small readout shows FPS, draw ms and entity count. Touches pass through to the app below. MCP: esp_demo / esp_demo_status (or run_action esp_demo)."),
         ],
     }; });
     return schema;

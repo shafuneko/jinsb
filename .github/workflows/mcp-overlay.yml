@@ -10,6 +10,9 @@ on:
     paths-ignore:
       - 'MCP.md'
       - 'README.md'
+      - 'ESPDEMO.md'
+      - 'JETSAM_INVESTIGATION.md'
+      - 'jinsb/Tweaks/EspDemo/EspDemo_EspDemo.s'
   workflow_dispatch:
     inputs:
       runner:

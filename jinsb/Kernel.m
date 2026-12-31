@@ -3,6 +3,8 @@
 #import "krw_ext.h"
 #import "sandbox_token.h"
 #import <UIKit/UIKit.h>
+#include <mach/mach.h>
+#include <mach/task_info.h>
 #include <unistd.h>
 #include <pthread.h>
 
@@ -14,6 +16,14 @@ static KRWProcessLayout gLayout; static KRWInfo gInfo; static uint64_t gProc, gT
 static pthread_mutex_t gKrwLock = PTHREAD_MUTEX_INITIALIZER;
 void kernel_session_lock(void) { pthread_mutex_lock(&gKrwLock); }
 void kernel_session_unlock(void) { pthread_mutex_unlock(&gKrwLock); }
+
+// Physical footprint of this app in MB (for the [INJ]/[K] stage logs and the EspDemo/MCP memory guards).
+int jinsb_phys_footprint_mb(void) {
+    task_vm_info_data_t info; mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    memset(&info, 0, sizeof info);
+    if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) != KERN_SUCCESS) return -1;
+    return (int)(info.phys_footprint >> 20);
+}
 
 uint64_t fc_strip(uint64_t pointer) {
     register uint64_t x0 __asm__("x0") = pointer; __asm__(".long 0xdac147e0" : "+r"(x0));      // xpacd x0
@@ -85,9 +95,17 @@ int kernel_run(void (*hook)(void)) {
         if ([line hasPrefix:@"KASLR DISCLOSURE"]) return;
         if ([line hasPrefix:@"KASLR downloading"]) L(@"[K] downloading the kernelcache of this iOS version (about 25 MB, only the first time), please wait");
         NSString *text = [NSString stringWithFormat:@"[K] %6.2f %@", CFAbsoluteTimeGetCurrent() - gT0, line];
-        if (live) app_log(text.UTF8String); else @synchronized (tail) { [tail addObject:text]; if (tail.count > 30) [tail removeObjectAtIndex:0]; }
+        if (live) app_log(text.UTF8String);
+        else {
+            @synchronized (tail) { [tail addObject:text]; if (tail.count > 30) [tail removeObjectAtIndex:0]; }
+            // keep the engine's progress visible in the app log (KASLR/squeeze steps, memory holds) without fsync
+            NSString *shortLine = [line stringByTrimmingCharactersInSet:[NSCharacterSet newlineCharacterSet]];
+            if (shortLine.length > 500) shortLine = [shortLine substringToIndex:500];
+            app_log([[NSString stringWithFormat:@"[KS] %@", shortLine] UTF8String]);
+        }
     };
     double t0 = CFAbsoluteTimeGetCurrent(); int rc = -1; gT0 = t0;
+    L(@"[K] memory before KASLR/krw_init: footprint %d MB", jinsb_phys_footprint_mb());
     // A session must be closed by the process that opened it: the fast read path stays redirected otherwise, and the
     // next session hangs until a reboot. Ask for background time so that leaving the app does not suspend it half-way.
     UIApplication *app = UIApplication.sharedApplication; __block UIBackgroundTaskIdentifier task = UIBackgroundTaskInvalid;
@@ -102,30 +120,33 @@ int kernel_run(void (*hook)(void)) {
     }
     if (s != KRWStatusOK) {
         NSArray *lines; @synchronized (tail) { lines = [tail copy]; } for (NSString *line in lines) app_log(line.UTF8String);
-        L(@"[K] RESULT: kernel read/write not available (%d): %@", s, krw_last_error());
+        L(@"[K] RESULT: kernel read/write not available (%d): %@ (footprint %d MB)", s, krw_last_error(), jinsb_phys_footprint_mb());
         if (task != UIBackgroundTaskInvalid) [app endBackgroundTask:task];
         kernel_session_unlock();
         return -1; }
     gInfo = krw_info(); gSocket = krw_ext_socket_carrier();
-    L(@"[K] %.1f s: kernel read/write ready (slide 0x%llx, %s carrier)", CFAbsoluteTimeGetCurrent() - t0, gInfo.kernelSlide, gSocket ? "socket" : "ANE");
+    L(@"[K] %.1f s: kernel read/write ready (slide 0x%llx, %s carrier, footprint %d MB)", CFAbsoluteTimeGetCurrent() - t0, gInfo.kernelSlide, gSocket ? "socket" : "ANE", jinsb_phys_footprint_mb());
     do {
         if (!krw_process_layout(&gLayout)) { L(@"[K] RESULT: no process layout for this kernel (%@)", krw_ext_last_error()); break; }
+        L(@"[K] %.1f s: process layout ready (footprint %d MB)", CFAbsoluteTimeGetCurrent() - t0, jinsb_phys_footprint_mb());
         NSString *why = nil; NSDictionary<NSString *, NSString *> *tokens = krw_sandbox_issue_tokens(@[@"/private/var", @"/"], logger, &why);
         int used = 0; for (NSString *path in tokens) if (sandbox_extension_consume(tokens[path].UTF8String) >= 0) used++;
         if (!used) { L(@"[K] RESULT: no sandbox extension for the data volume (%@)", why); break; }
         L(@"[K] %.1f s: read-write sandbox extensions: %d", CFAbsoluteTimeGetCurrent() - t0, used);
+        L(@"[K] %.1f s: sandbox ready (footprint %d MB)", CFAbsoluteTimeGetCurrent() - t0, jinsb_phys_footprint_mb());
         // ANE carrier: a bulk session makes reads 16-byte copies. The socket carrier reads directly.
         if (!gSocket) { if (krw_kread_bulk_session_begin() != KRWStatusOK) { L(@"[K] RESULT: fast kernel reads are not available on this device (%@)", krw_last_error()); break; } gBulk = 1; }
+        L(@"[K] %.1f s: bulk reads ready (footprint %d MB)", CFAbsoluteTimeGetCurrent() - t0, jinsb_phys_footprint_mb());
         uint64_t ro = 0, back = 0, task = 0;
         // The list changes while it is walked (a process that starts or ends): a walk that did not get here is repeated.
         gProc = find_proc(); for (int i = 0; i < 4 && !gProc; i++) { usleep(300000); gProc = find_proc(); }
         if (!gProc || fc_kread(gProc + gLayout.procROOffset, &ro, 8) || fc_kread(fc_strip(ro), &back, 8) || fc_kread(fc_strip(ro) + 8, &task, 8) ||
             ((fc_strip(back) ^ gProc) & 0x00ffffffffffffffull) || !kptr(fc_strip(task))) { L(@"[K] RESULT: own proc / task not found (proc 0x%llx ro 0x%llx task 0x%llx)", gProc, ro, task); }
-        else { gTask = fc_strip(task); L(@"[K] %.1f s: proc 0x%llx task 0x%llx", CFAbsoluteTimeGetCurrent() - t0, gProc, gTask); hook(); rc = 0; }
+        else { gTask = fc_strip(task); L(@"[K] %.1f s: proc 0x%llx task 0x%llx (footprint %d MB)", CFAbsoluteTimeGetCurrent() - t0, gProc, gTask, jinsb_phys_footprint_mb()); hook(); rc = 0; }
     } while (0);
     if (gBulk) { krw_kread_bulk_session_end(); gBulk = 0; }
     int closed = krw_deinit();
-    L(@"[K] %.1f s: kernel session closed (%d)", CFAbsoluteTimeGetCurrent() - t0, closed);
+    L(@"[K] %.1f s: kernel session closed (%d, footprint %d MB)", CFAbsoluteTimeGetCurrent() - t0, closed, jinsb_phys_footprint_mb());
     if (task != UIBackgroundTaskInvalid) [app endBackgroundTask:task];
     kernel_session_unlock();
     return rc;

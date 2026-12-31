@@ -30,6 +30,7 @@
 extern int g_rl_ready;
 extern int g_inj_ready;
 extern dispatch_queue_t rl_tweak_queue(void);
+extern int jinsb_phys_footprint_mb(void);       // Kernel.m: physical footprint of this app in MB
 
 // Bridge helpers used directly (raw remote calls / data copies); the rest of the tweak uses RLTweak proxies.
 extern uint64_t rl_c(const char *function, int nargs, ...);
@@ -80,6 +81,8 @@ extern RLProxy *rl_as_proxy(id object);
 #define ESP_DEFAULT_ENTITIES 50
 #define ESP_DEFAULT_FPS 60
 #define ESP_MAX_PNG_BYTES 0x3E000u      // Bridge exports NSData up to 0x40000 bytes through its scratch ring
+#define ESP_MAX_JS_BYTES 65536u         // per-frame canvas payload cap
+#define ESP_FOOTPRINT_LIMIT_MB 1024     // safety: stop the demo if the app footprint grows past this
 
 typedef struct {
     double x, y, w, h;          // box frame in screen points (top-left origin)
@@ -126,6 +129,10 @@ static BOOL gCanvasReady;
 static BOOL gCanvasTitleSeen;
 static double gCanvasStartTime;
 static double gLastTitlePoll;
+static double gLastTitleChange;
+static double gSendEwmaMs;
+static unsigned long gDroppedSends;
+static int gFootprintMB;
 
 // layers mode pools (SpringBoard proxies)
 static NSMutableArray *gLayerBoxes;
@@ -670,6 +677,7 @@ static void esp_canvas_poll_title(void) {
     }
     if (gTitleLast && [t isEqualToString:gTitleLast]) return;
     gTitleLast = [t copy];
+    gLastTitleChange = CACurrentMediaTime();
     double fps = 0, draw = 0, n = 0;
     for (NSString *part in [t componentsSeparatedByString:@";"]) {
         NSArray<NSString *> *kv = [part componentsSeparatedByString:@"="];
@@ -690,6 +698,7 @@ static BOOL esp_canvas_setup(void) {
     gCanvasReady = NO;
     gCanvasTitleSeen = NO;
     gTitleLast = nil;
+    gLastTitleChange = 0;
     gJsFps = 0;
     gJsDrawMs = 0;
     gJsN = 0;
@@ -771,6 +780,14 @@ static void esp_canvas_frame(double *sendMs) {
             e->x, e->y, e->w, e->h, esp_dist(e, i), e->hp];
     }
     [js appendString:@"]);"];
+    // Backpressure: never pile frame pushes on a WebKit that is not keeping up. If the enqueue itself
+    // starts taking a noticeable part of the frame time, or a payload would be oversized, drop this frame.
+    double frameIntervalMs = 1000.0 / (double)(gTargetFPS > 0 ? gTargetFPS : 60);
+    if (gSendEwmaMs > frameIntervalMs * 0.5 || js.length > ESP_MAX_JS_BYTES) {
+        gDroppedSends++;
+        if (sendMs) *sendMs = 0.0;
+        return;
+    }
     double t0 = CACurrentMediaTime();
     @try {
         [gCanvasWebView evaluateJavaScript:js completionHandler:nil];
@@ -780,7 +797,9 @@ static void esp_canvas_frame(double *sendMs) {
             rl_log(@"[espdemo] canvas: %@", gCanvasError);
         }
     }
-    if (sendMs) *sendMs = (CACurrentMediaTime() - t0) * 1000.0;
+    double send = (CACurrentMediaTime() - t0) * 1000.0;
+    gSendEwmaMs = gSendEwmaMs > 0 ? gSendEwmaMs * 0.8 + send * 0.2 : send;
+    if (sendMs) *sendMs = send;
 }
 
 static void esp_canvas_teardown(void) {
@@ -795,11 +814,13 @@ static void esp_canvas_teardown(void) {
     gCanvasReady = NO;
     gCanvasTitleSeen = NO;
     gTitleLast = nil;
+    gLastTitleChange = 0;
 }
 
 static void esp_mode_cleanup(void);
 static BOOL esp_mode_start(NSString *requested, BOOL *usedFallback);
 static void esp_reset_stats(void);
+static void esp_stop_internal(void);
 
 static void esp_canvas_fallback_now(void) {
     NSString *why = @"canvas WebContent did not report a title/ready state within 6 s (WebKit/WebContent may be unavailable in SpringBoard)";
@@ -898,6 +919,8 @@ static void esp_reset_stats(void) {
     gFPS = 0; gFrameMs = 0; gDrawMs = 0; gLoopFps = 0;
     gRenderMs = 0; gEncodeMs = 0; gXferMs = 0; gSendMs = 0;
     gJsFps = 0; gJsDrawMs = 0; gJsN = 0;
+    gSendEwmaMs = 0; gDroppedSends = 0;
+    gLastTitleChange = 0;
     gFrames = 0;
     gSimTime = 0;
 }
@@ -913,6 +936,7 @@ static void esp_layers_update_stats_label(void) {
 
 static void esp_tick(void) {
     if (!gRunning) return;
+    @autoreleasepool {
     double now = CACurrentMediaTime();
     if ([gMode isEqualToString:@"canvas"] && !gCanvasTitleSeen && (now - gCanvasStartTime) > 6.0) {
         esp_canvas_fallback_now();
@@ -942,6 +966,12 @@ static void esp_tick(void) {
     gFrames++;
     double window = now - gStatStart;
     if (window >= 1.0) {
+        gFootprintMB = jinsb_phys_footprint_mb();
+        if (gFootprintMB > ESP_FOOTPRINT_LIMIT_MB) {
+            rl_log(@"[espdemo] memory footprint %d MB exceeds safety limit %d MB: stopping demo", gFootprintMB, ESP_FOOTPRINT_LIMIT_MB);
+            esp_stop_internal();
+            return;
+        }
         double measuredFps = gStatFrames / window;
         if (measuredFps <= 0) measuredFps = 0.001;
         if ([modeNow isEqualToString:@"canvas"]) {
@@ -972,8 +1002,8 @@ static void esp_tick(void) {
             rl_log(@"[espdemo] mode=image fps=%.1f frame_ms=%.2f draw_ms=%.2f entities=%d render_ms=%.2f encode_ms=%.2f xfer_ms=%.2f png_bytes=%lu scale=%.2f",
                   gFPS, gFrameMs, gDrawMs, gEntities, gRenderMs, gEncodeMs, gXferMs, gLastPNGBytes, gImageScale);
         } else {
-            rl_log(@"[espdemo] mode=canvas fps=%.1f frame_ms=%.2f draw_ms=%.2f entities=%d loop_fps=%.1f js_fps=%.1f js_draw_ms=%.2f send_ms=%.2f",
-                  gFPS, gFrameMs, gDrawMs, gEntities, gLoopFps, gJsFps, gJsDrawMs, gSendMs);
+            rl_log(@"[espdemo] mode=canvas fps=%.1f frame_ms=%.2f draw_ms=%.2f entities=%d loop_fps=%.1f js_fps=%.1f js_draw_ms=%.2f send_ms=%.2f dropped_sends=%lu",
+                  gFPS, gFrameMs, gDrawMs, gEntities, gLoopFps, gJsFps, gJsDrawMs, gSendMs, gDroppedSends);
         }
         gStatStart = now;
         gStatFrames = 0;
@@ -982,6 +1012,7 @@ static void esp_tick(void) {
         gStatEncodeSum = 0;
         gStatXferSum = 0;
         gStatSendSum = 0;
+    }
     }
 }
 
@@ -1009,10 +1040,15 @@ static NSMutableDictionary *esp_status_dict(void) {
     d[@"png_bytes"] = @(gLastPNGBytes);
     d[@"image_scale"] = @(gImageScale);
     d[@"canvas_ready"] = @(gCanvasReady ? YES : NO);
+    d[@"canvas_title_age_ms"] = gLastTitleChange > 0 ? @((CACurrentMediaTime() - gLastTitleChange) * 1000.0) : @(-1);
     d[@"canvas_error"] = gCanvasError ?: @"";
     d[@"fallback"] = gFallbackNote ?: @"";
     d[@"lastError"] = gLastError ?: @"";
     d[@"frames"] = @(gFrames);
+    d[@"dropped_sends"] = @(gDroppedSends);
+    d[@"send_ewma_ms"] = @(gSendEwmaMs);
+    d[@"footprint_mb"] = @(gFootprintMB);
+    d[@"footprint_limit_mb"] = @(ESP_FOOTPRINT_LIMIT_MB);
     if (gWin && gRoot) {
         @try {
             RLProxy *wp = rl_as_proxy(gWin);

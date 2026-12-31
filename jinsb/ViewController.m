@@ -50,11 +50,15 @@ int jinsb_inject_now(void) {
     if (g_rl_ready) return 1;
     if (atomic_exchange(&busy, 1)) return -2;
     int rc = -1;
+    app_log([[NSString stringWithFormat:@"[INJ] Inject started (Log tab / MCP): footprint %d MB", jinsb_phys_footprint_mb()] UTF8String]);
     jinsb_engine_stop_if_running();
     kernel_run(inject_hook);
+    app_log([[NSString stringWithFormat:@"[INJ] kernel_run finished: footprint %d MB", jinsb_phys_footprint_mb()] UTF8String]);
     { extern int g_inj_armed, inject_target_phase2(void); if (g_inj_armed) inject_target_phase2(); }       // target mode (an ordinary app), see Inject.m
+    app_log([[NSString stringWithFormat:@"[INJ] bootstrap done, starting bridge (footprint %d MB)", jinsb_phys_footprint_mb()] UTF8String]);
     // hooks go in only after the kernel session has been closed
     if (g_inj_ready && !rl_start()) { rl_keepalive(); rc = 0; }
+    app_log([[NSString stringWithFormat:@"[INJ] bridge %s (footprint %d MB)", rc == 0 ? "ready" : "failed", jinsb_phys_footprint_mb()] UTF8String]);
     atomic_store(&busy, 0);
     return rc;
 }

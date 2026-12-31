@@ -125,12 +125,23 @@ mode-specific breakdowns. Modes: `canvas` (SpringBoard WKWebView + HTML canvas, 
 remote-call baseline), `image` (app-side CoreGraphics bitmap, PNG-encoded, copied to SpringBoard as the contents
 of one CALayer per frame; auto-downscales to fit Bridge's 256 KiB NSData limit), `scene` (investigation only).
 `esp_demo {"enabled":false}` stops it. In the Tweaks tab, turning `EspDemo` on and injecting starts it with the
-saved prefs (`autoStart` default on). Touch-through is passive (`hitTest` nil, `pointInside` NO,
+saved prefs (`autoStart` default **off**). Touch-through is passive (`hitTest` nil, `pointInside` NO,
 `userInteractionEnabled` NO on the window, root view and every subview/WebView). Real-device FPS/draw_ms numbers
 are **not yet measured** (no device here); see [ESPDEMO.md](ESPDEMO.md) for the measurement table, bottleneck
 analysis, scene investigation memo and touch-through verification steps.
 
 ### Startup flow and safety (important)
+
+> **Known pitfall — Inject killed by Jetsam (bug_type 298, vm-pageshortage):** if the sideload/signing tool's
+> **memory-limit-bypass** feature is enabled, Inject can be killed by Jetsam with a multi-GB footprint (observed on
+> iPhone18,3 / iOS 27.2.1: the app held ~5 GB and got `vm-pageshortage`). Turning that tool feature **OFF** makes
+> Inject complete normally; it is not a jinsb bug (the KASLR slide resolver deliberately creates temporary memory
+> pressure, which conflicts with that tool feature). Inject and the bootstrap log their stages and memory footprint
+> as `[INJ] ... footprint N MB`, `[KS]` (KASLR/squeeze progress) and `[K] ... footprint N MB` lines in the Log tab
+> and `Documents/jinsb_log.txt`. This build also keeps small safety guards in EspDemo/MCP: per-frame
+> `@autoreleasepool`, canvas `evaluateJavaScript` backpressure (`dropped_sends` / `send_ewma_ms`, 64 KiB payload cap),
+> a 1024 MB demo footprint auto-stop, at most 16 HTTP clients and at most 2 concurrent `eval_js` evaluations.
+> `EspDemo` and its `autoStart` preference are **OFF by default** (start it explicitly with MCP `esp_demo`).
 
 1. Launch jinsb; open the Log tab. The MCP URL and token are in the header (or `get_logs` from a PC once you have
    the token).
