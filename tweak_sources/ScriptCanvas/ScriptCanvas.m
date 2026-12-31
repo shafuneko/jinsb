@@ -444,7 +444,6 @@ static BOOL sc_render_scene(NSDictionary *scene) {
     NSArray *ops = [scene[@"ops"] isKindOfClass:NSArray.class] ? scene[@"ops"] : @[];
     double W = gBufW / SC_RENDER_SCALE, H = gBufH / SC_RENDER_SCALE;
     CGContextSaveGState(ctx);
-    CGContextSetCTM(ctx, CGAffineTransformIdentity);
     CGContextClearRect(ctx, CGRectMake(0, 0, gBufW, gBufH));
     CGContextSetShouldAntialias(ctx, true);
     CGContextSetAllowsAntialiasing(ctx, true);
