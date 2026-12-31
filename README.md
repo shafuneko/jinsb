@@ -126,11 +126,15 @@ Persistent scripts (mem + overlay APIs; the ESP is a script): `script_load`, `sc
 ### Script engine and Knives Out ESP
 
 Scripts in the persistent engine (Sources script tweaks, MCP `script_load`, `script_eval` console) get two extra objects:
-`mem` (read-only memory through the KRW engine: `pid/attachedPid/attachedName/module/u8/u16/u32/s32/u64/s64/f32/f64/vec3f/readBytes/readHex/readCString/status`)
+`mem` (read-only memory through the KRW engine: `pid/attachedPid/attachedName/module/u8/u16/u32/s32/u64/s64/f32/f64/vec3f/readBytes/readHex/readCString/status`;
+**all reads and module lookups are restricted to the MCP-attached target process**, other pids return null)
 and `overlay` (generic touch-through SpringBoard canvas overlay: `show/hide/shown/draw(scene)/loadHTML/eval/title/orientation/status`,
 built-in primitive renderer for `rect/corners/line/poly/circle/text` in logical upright screen coordinates + `rotation`).
-`overlay.orientation()` follows the device/status-bar/scene orientation; the measured landscape transform is
-`rotation 90 = translate(W,0) rotate(+π/2)` (home button right) and `270` for the other side.
+`overlay.orientation()` follows SpringBoard's `activeInterfaceOrientation` first, then `UIDevice`, `FBSOrientationObserver`,
+the window scene and the last value (statusBarOrientation is reported but not used); both UIDeviceOrientation and
+UIInterfaceOrientation map 3 -> 90 (home button right) and 4 -> 270; the measured landscape transform is
+`rotation 90 = translate(W,0) rotate(+π/2)` and `270` for the other side. `ESP_REVIEW.md` records the 2026-12-31
+implementation audit (orientation mapping fix, data-chain hardening, host fixture tests, device-check list).
 
 `com.34306.knivesesp` is a JS implementation of the ESP (entity enumeration from `space.entities` / `space.avatars`,
 camera + W2S, native IEntity transform `+0x7C/+0x18C`, 321-bone skeleton `_skeleton` → head/limb points,

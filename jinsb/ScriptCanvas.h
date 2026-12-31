@@ -9,12 +9,16 @@
 //     overlay.loadHTML(html)     optional custom renderer HTML ("" resets to the built-in renderer)
 //     overlay.eval(js)           evaluate JavaScript in the renderer page
 //     overlay.title()            document.title of the renderer (the built-in renderer reports ready/fps/draw)
-//     overlay.orientation()      { deviceOrientation, statusBarOrientation, sceneOrientation, rotation, source,
+//     overlay.orientation()      { deviceOrientation, statusBarOrientation, sceneOrientation,
+//                                  activeInterfaceOrientation, fbsOrientation, rotation, source,
 //                                  windowWidth, windowHeight, logicalWidth, logicalHeight }
 //     overlay.status()           shown/ready/title/stats/window touch-through verification
 // The built-in renderer draws `ops` (rect / corners / line / poly / circle / text) in logical upright screen
 // points (874x402 landscape, 402x874 portrait) and applies `rotation` (0/90/180/270, clockwise rotation of the
 // logical frame inside the natural portrait buffer; 90 is the owner's measured landscape-left orientation).
+// Rotation source order: active (SpringBoard activeInterfaceOrientation) -> device -> fbs -> scene -> last;
+// UIInterfaceOrientation and UIDeviceOrientation share the numeric values 1..4 (3 = home button right = 90,
+// 4 = home button left = 270).
 //
 // All functions must be called on rl_tweak_queue() (scripts and the MCP layer run there).
 #import <Foundation/Foundation.h>

@@ -375,6 +375,14 @@ static pid_t script_pid(JSValue *v) {
     return jinsb_engine_attached_pid();
 }
 
+// mem.* / overlay.* read helpers only ever touch the MCP-attached target process (Game or another user app
+// attached explicitly with the attach tool). Without this guard a script could pass any pid (SpringBoard,
+// system daemons) to the kernel read primitive; reads of other pids return null instead.
+static BOOL mem_pid_is_target(pid_t pid) {
+    pid_t attached = jinsb_engine_attached_pid();
+    return pid > 0 && attached > 0 && pid == attached;
+}
+
 static NSString *script_hex_encode(const uint8_t *bytes, NSUInteger n) {
     static const char hex[] = "0123456789abcdef";
     char *buf = (char *)malloc(n * 2 + 1);
@@ -403,7 +411,7 @@ static pid_t script_mem_pid_lookup(NSString *name) {
 
 static NSDictionary *script_mem_module_lookup(pid_t pid, NSString *name) {
     if (pid <= 0) pid = jinsb_engine_attached_pid();
-    if (pid <= 0 || !name.length) return nil;
+    if (!mem_pid_is_target(pid) || !name.length) return nil;
     static NSMutableDictionary *cache; static dispatch_once_t once; dispatch_once(&once, ^{ cache = [NSMutableDictionary dictionary]; });
     NSString *key = [NSString stringWithFormat:@"%d|%@", (int)pid, name];
     NSTimeInterval now = NSDate.date.timeIntervalSince1970;
@@ -484,7 +492,7 @@ static void script_bind_mem_overlay(JSContext *c, NSString *identifier) {
     #define SCRIPT_MEM_NUM(key, T, EXPR) mem[key] = ^JSValue *(JSValue *pidV, JSValue *addrV) { \
         JSContext *mc = [JSContext currentContext]; \
         SCRIPT_MEM_ARGS(pid, addr) \
-        if (pid <= 0 || !addr) return [JSValue valueWithNullInContext:mc]; \
+        if (!mem_pid_is_target(pid) || !addr) return [JSValue valueWithNullInContext:mc]; \
         T v = 0; \
         if (!jinsb_engine_read_fast(pid, addr, &v, sizeof v, NULL)) return [JSValue valueWithNullInContext:mc]; \
         return [JSValue valueWithDouble:(double)(EXPR) inContext:mc]; };
@@ -501,7 +509,7 @@ static void script_bind_mem_overlay(JSContext *c, NSString *identifier) {
         JSContext *mc = [JSContext currentContext];
         SCRIPT_MEM_ARGS(pid, addr)
         float v[3] = {0, 0, 0};
-        if (pid <= 0 || !addr || !jinsb_engine_read_fast(pid, addr, v, sizeof v, NULL)) return [JSValue valueWithNullInContext:mc];
+        if (!mem_pid_is_target(pid) || !addr || !jinsb_engine_read_fast(pid, addr, v, sizeof v, NULL)) return [JSValue valueWithNullInContext:mc];
         JSValue *a = [JSValue valueWithNewArrayInContext:mc];
         a[0] = @((double)v[0]); a[1] = @((double)v[1]); a[2] = @((double)v[2]);
         return a;
@@ -513,7 +521,7 @@ static void script_bind_mem_overlay(JSContext *c, NSString *identifier) {
             pid = jinsb_engine_attached_pid(); addr = script_addr(pidV);
             lenD = (addrV && addrV.isNumber) ? addrV.toDouble : -1;
         } else { pid = script_pid(pidV); addr = script_addr(addrV); lenD = lenV.toDouble; }
-        if (pid <= 0 || !addr || lenD < 0 || lenD > 65536) return [JSValue valueWithNullInContext:mc];
+        if (!mem_pid_is_target(pid) || !addr || lenD < 0 || lenD > 65536) return [JSValue valueWithNullInContext:mc];
         NSUInteger len = (NSUInteger)lenD;
         if (!len) return [JSValue valueWithNewArrayInContext:mc];
         uint8_t *buf = (uint8_t *)malloc(len);
@@ -531,7 +539,7 @@ static void script_bind_mem_overlay(JSContext *c, NSString *identifier) {
             pid = jinsb_engine_attached_pid(); addr = script_addr(pidV);
             lenD = (addrV && addrV.isNumber) ? addrV.toDouble : -1;
         } else { pid = script_pid(pidV); addr = script_addr(addrV); lenD = lenV.toDouble; }
-        if (pid <= 0 || !addr || lenD < 0 || lenD > 524288) return nil;
+        if (!mem_pid_is_target(pid) || !addr || lenD < 0 || lenD > 524288) return nil;
         NSUInteger len = (NSUInteger)lenD;
         if (!len) return @"";
         uint8_t *buf = (uint8_t *)malloc(len);
@@ -548,7 +556,7 @@ static void script_bind_mem_overlay(JSContext *c, NSString *identifier) {
             if (addrV && addrV.isNumber) maxD = addrV.toDouble;
         } else { pid = script_pid(pidV); addr = script_addr(addrV); maxD = maxV.toDouble; }
         NSUInteger maxLen = (maxD > 0 && maxD <= 4096) ? (NSUInteger)maxD : 256;
-        if (pid <= 0 || !addr) return nil;
+        if (!mem_pid_is_target(pid) || !addr) return nil;
         uint8_t *buf = (uint8_t *)malloc(maxLen + 1);
         if (!buf) return nil;
         NSString *out = nil;
@@ -822,10 +830,18 @@ void script_stop_instance(NSString *identifier) {
     script_sync_on_queue(^{ script_stop_on_queue(identifier); }, 10.0);
 }
 
-BOOL script_reload(NSString *identifier, NSString *script) {
+// Stops the old instance (timers cancelled, overlay reset if owned, always() restored), evaluates the new source
+// in a fresh JSContext. A syntax/runtime error during the top-level evaluation is reported through errorOut and
+// the broken instance is stopped again instead of staying registered as active with no timer.
+static BOOL reload_script_checked(NSString *identifier, NSString *script, NSString **errorOut) {
     once();
-    if (!identifier.length || !script.length || !g_rl_ready) return NO;
+    if (errorOut) *errorOut = nil;
+    if (!identifier.length || !script.length || !g_rl_ready) {
+        if (errorOut) *errorOut = !g_rl_ready ? @"the bridge is not ready (Inject first)" : @"empty script";
+        return NO;
+    }
     __block BOOL ok = NO;
+    __block NSString *failure = nil;
     if (!script_sync_on_queue(^{
         script_stop_on_queue(identifier);
         ScriptTweak *tw = make_tweak(identifier);
@@ -835,13 +851,32 @@ BOOL script_reload(NSString *identifier, NSString *script) {
         run_guarded(tw, @"start", ^{
             [tw.context evaluateScript:script withSourceURL:[NSURL URLWithString:[NSString stringWithFormat:@"jinsb://%@/tweak.js", identifier]]];
         });
-        rl_log(@"[JS %@] started (%lu chars)", identifier, (unsigned long)script.length);
-        ok = YES;
+        if (tw.lastError.length) {
+            failure = tw.lastError;
+            script_stop_on_queue(identifier);
+            rl_log(@"[JS %@] start failed: %@", identifier, failure);
+        } else {
+            rl_log(@"[JS %@] started (%lu chars)", identifier, (unsigned long)script.length);
+            ok = YES;
+        }
     }, 15.0)) {
+        if (errorOut) *errorOut = @"timeout waiting for the script queue";
         rl_log(@"[JS %@] reload: timeout waiting for the script queue", identifier);
         return NO;
     }
+    if (!ok && errorOut) *errorOut = failure ?: @"start failed";
     return ok;
+}
+
+BOOL script_reload(NSString *identifier, NSString *script) {
+    return reload_script_checked(identifier, script, NULL);
+}
+
+// tw.keep also holds timers, switch handlers and prefs callbacks; report only real hook registrations.
+static long hook_count_of(ScriptTweak *tw) {
+    long n = 0;
+    for (id o in tw.keep) if ([o isKindOfClass:ScriptHook.class]) n++;
+    return n;
 }
 
 static NSDictionary *script_status_on_queue(void) {
@@ -859,7 +894,7 @@ static NSDictionary *script_status_on_queue(void) {
             @"installed": @YES, @"enabled": @(rl_tweak_on(sid) ? YES : NO),
             @"active": @((tw && tw.active) ? YES : NO), @"running": @((tw && tw.active) ? YES : NO),
             @"script_bytes": @((unsigned long)(tw ? tw.scriptLength : [p[@"script"] length])),
-            @"hooks": @(tw ? (long)tw.keep.count : 0L), @"fixed": @(tw ? (long)tw.fixed.count : 0L),
+            @"hooks": @(tw ? hook_count_of(tw) : 0L), @"fixed": @(tw ? (long)tw.fixed.count : 0L),
             @"timers": @(tw ? (long)tw.timers.count : 0L), @"switches": @(tw ? (long)tw.switches.count : 0L),
             @"lastError": (tw && tw.lastError) ? tw.lastError : @"",
             @"startedAt": @(tw ? tw.startedAt : 0.0), @"mcp": @([p[@"mcp"] boolValue] ? YES : NO),
@@ -877,7 +912,7 @@ static NSDictionary *script_status_on_queue(void) {
             @"enabled": @(rl_tweak_on(sid) ? YES : NO),
             @"active": @(tw.active ? YES : NO), @"running": @(tw.active ? YES : NO),
             @"script_bytes": @((unsigned long)tw.scriptLength),
-            @"hooks": @((long)tw.keep.count), @"fixed": @((long)tw.fixed.count),
+            @"hooks": @(hook_count_of(tw)), @"fixed": @((long)tw.fixed.count),
             @"timers": @((long)tw.timers.count), @"switches": @((long)tw.switches.count),
             @"lastError": tw.lastError ?: @"", @"startedAt": @(tw.startedAt), @"mcp": @NO,
         }];
@@ -1039,10 +1074,14 @@ NSDictionary *script_control_load(NSDictionary *arguments, NSString **error) {
     }
     BOOL started = NO;
     if (enabled) {
-        started = script_reload(identifier, source);
+        NSString *startError = nil;
+        started = reload_script_checked(identifier, source, &startError);
         if (!started) {
-            if (error) *error = @"script could not be started (timeout or bridge not ready)";
-            return @{@"ok": @NO, @"id": identifier, @"installed": @(installed ? YES : NO), @"error": error && *error ? *error : @"start failed"};
+            // Do not leave a broken package switched on (it would be retried and fail at every Inject).
+            if (installed) rl_tweak_set(identifier, NO);
+            NSString *message = [NSString stringWithFormat:@"script could not be started: %@", startError ?: @"unknown error"];
+            if (error) *error = message;
+            return @{@"ok": @NO, @"id": identifier, @"installed": @(installed ? YES : NO), @"enabled": @NO, @"started": @NO, @"error": message};
         }
     } else {
         script_stop_instance(identifier);

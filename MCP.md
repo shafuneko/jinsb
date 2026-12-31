@@ -340,6 +340,8 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   - `script_load {source|code|script | url, name|id, title?, enabled?/start?, install? (既定 true), version?, prefs?, description?, author?}`:
     永続 Script.m エンジンで JS を即時ロード/差し替え。既定 id は `com.34306.knivesesp`。install=true なら
     Sources のインストール済みパッケージにも保存（Tweaks タブに出る・再起動後も有効）。`install:false` は実行時のみ。
+    トップレベル評価が例外を投げた場合は `ok:false` + `error`（壊れたインスタンスは停止し、インストールしたパッケージの
+    スイッチは OFF に戻す）。Sources からの更新で実行中スクリプトの再ロードに失敗した場合も同様にスイッチを OFF にしてログする。
   - `script_eval {code, name?|id?}`: 既存の永続 JSContext で評価（`name` 省略時は永続 `console`）。fresh JSContext の
     `eval_js` と違い、`mem` / `overlay` とスクリプトのグローバル（例 `espStatus()`）が使える。
   - `script_status {}`: スクリプト一覧（enabled/active/running, script_bytes, hooks/fixed/timers/switches, lastError, startedAt, mcp）と
@@ -349,6 +351,8 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   - `mem.engineReady() / attachedPid() / attachedName() / pid(name) / module(pid, name) / status() /
     u8,u16,u32,s32,u64,s64,f32,f64(pid,addr) / vec3f(pid,addr) / readBytes(pid,addr,len) / readHex(pid,addr,len) / readCString(pid,addr,maxLen)`。
     read-only（書き込み API なし）、`jinsb_engine_read_fast` 経由、**per-read ログなし**。
+    読み取り系と `module`/`moduleBase` は **MCP で attach 済みの pid のみ**許可（別 pid は null / 0 を返す）。
+    ユーザーメモリ空間（0x1000..0x7fffffffff）のみ、1 回の読み取りは最大 512 KiB（`readBytes` は 64 KiB）。
   - `overlay.show() / hide() / reset() / shown() / draw(scene) / loadHTML(html) / eval(js) / title() / orientation() / status()`。
     内蔵レンダラは `{rotation, ops:[rect/corners/line/poly/circle/text]}` を論理正立座標で描画し、`rotation` で
     portrait キャンバスへ回転（90/270/180/0）。`AXUIPassiveWindow` + タッチ貫通 + safe-area inset 無効化。

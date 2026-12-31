@@ -7,8 +7,10 @@
 // inset disabled so the page origin is the window origin. Scripts push generic scenes (rect / corners / line /
 // poly / circle / text) in logical screen points plus a rotation; the built-in renderer (ScriptCanvasHtml.m)
 // applies the rotation transform and redraws on requestAnimationFrame. Scripts can also load their own HTML
-// renderer and evaluate JS in it. Orientation follows the device (UIDevice/status bar/scene orientation) with
-// the measured landscape mapping (UIDeviceOrientationLandscapeLeft = home button right -> rotation 90).
+// renderer and evaluate JS in it. Orientation follows SpringBoard's activeInterfaceOrientation (the foreground
+// app's real interface orientation), then UIDevice, FBSOrientationObserver, the window scene and the last known
+// value. Both UIDeviceOrientation and UIInterfaceOrientation use the same numbers here: 1 portrait -> 0,
+// 2 upside down -> 180, 3 (home button right) -> 90, 4 (home button left) -> 270.
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import <math.h>
@@ -43,6 +45,15 @@ extern NSString *script_canvas_html(void);
 - (void)evaluateJavaScript:(NSString *)javaScriptString completionHandler:(void (^ _Nullable)(id _Nullable result, NSError * _Nullable error))completionHandler;
 @property (nonatomic, readonly, copy) NSString *title;
 @property (nonatomic, readonly, strong) UIScrollView *scrollView;
+@end
+
+// SpringBoard's private method (the same source MilkyWay/Atria use) and the FrontBoardServices observer.
+// Both return a UIInterfaceOrientation value (1..4).
+@interface UIApplication (ScriptCanvasActiveOrientation)
+- (NSInteger)activeInterfaceOrientation;
+@end
+@interface FBSOrientationObserver : NSObject
+- (NSInteger)activeInterfaceOrientation;
 @end
 
 @interface ScriptCanvasWindow : UIWindow
@@ -86,7 +97,8 @@ static long gLastBytes;
 static double gFps, gDrawMs, gViewW, gViewH, gDpr, gOffTop, gOffLeft, gVH;
 static int gOpsCount, gRenderRot;
 static int gLastRotation, gRotationSource;
-static int gDevOrientRaw, gStatusBarOrientRaw, gSceneOrientRaw;
+static BOOL gHaveRotation, gOrientNotifStarted;
+static int gDevOrientRaw, gStatusBarOrientRaw, gSceneOrientRaw, gActiveOrientRaw, gFbsOrientRaw;
 static double gLastOrientPoll;
 static BOOL gTitleReady;
 
@@ -265,6 +277,9 @@ static BOOL sc_ensure_window(void) {
 }
 
 // ---------------- orientation ----------------
+// Apple UIKit/UIOrientation.h: both UIDeviceOrientation and UIInterfaceOrientation use the same numbers for the
+// orientations we draw for: 1 portrait -> 0, 2 upside down -> 180, 3 (home button right) -> 90 clockwise in the
+// portrait buffer, 4 (home button left) -> 270. Unknown(0), FaceUp(5) and FaceDown(6) map to -1.
 static int sc_map_device_orientation(int dev) {
     switch (dev) {
         case 1: return 0;
@@ -278,40 +293,65 @@ static int sc_map_ui_orientation(int ui) {
     switch (ui) {
         case 1: return 0;
         case 2: return 180;
-        case 3: return 270;     // UIInterfaceOrientationLandscapeLeft = home button left
-        case 4: return 90;      // UIInterfaceOrientationLandscapeRight = home button right
+        case 3: return 90;      // UIInterfaceOrientationLandscapeRight == UIDeviceOrientationLandscapeLeft: home button right
+        case 4: return 270;     // UIInterfaceOrientationLandscapeLeft == UIDeviceOrientationLandscapeRight: home button left
         default: return -1;
     }
 }
 static int sc_detect_rotation(double now) {
     if (now - gLastOrientPoll >= 0.25) {
         gLastOrientPoll = now;
-        int dev = 0, sb = 0, scene = 0;
+        if (!gOrientNotifStarted) {
+            gOrientNotifStarted = YES;
+            // Without this -[UIDevice orientation] is documented to stay Unknown(0). Nestable.
+            @try { [[UIDevice currentDevice] beginGeneratingDeviceOrientationNotifications]; } @catch (id e) {}
+        }
+        int dev = 0, sb = 0, scene = 0, active = 0, fbs = 0;
         @try { dev = (int)[UIDevice currentDevice].orientation; } @catch (id e) { dev = 0; }
         @try { sb = (int)[UIApplication sharedApplication].statusBarOrientation; } @catch (id e) { sb = 0; }
+        @try {
+            UIApplication *app = [UIApplication sharedApplication];
+            if (app && [app respondsToSelector:@selector(activeInterfaceOrientation)]) active = (int)[app activeInterfaceOrientation];
+        } @catch (id e) { active = 0; }
+        @try {
+            Class fbsClass = NSClassFromString(@"FBSOrientationObserver");
+            if (fbsClass) {
+                FBSOrientationObserver *obs = [[fbsClass alloc] init];
+                if (obs && [obs respondsToSelector:@selector(activeInterfaceOrientation)]) fbs = (int)[obs activeInterfaceOrientation];
+            }
+        } @catch (id e) { fbs = 0; }
+        @try { UIWindowScene *sc = sc_active_scene(); if (sc) scene = (int)sc.interfaceOrientation; } @catch (id e) { scene = 0; }
         gDevOrientRaw = dev;
         gStatusBarOrientRaw = sb;
-        int r = sc_map_device_orientation(dev);
-        int src = 1;
-        if (r < 0) { r = sc_map_ui_orientation(sb); src = 2; }
-        if (r < 0) {
-            @try { UIWindowScene *sc = sc_active_scene(); if (sc) scene = (int)sc.interfaceOrientation; } @catch (id e) { scene = 0; }
-            gSceneOrientRaw = scene;
-            r = sc_map_ui_orientation(scene);
-            src = 3;
-        }
-        if (r < 0) { r = (gLastRotation == 90 || gLastRotation == 180 || gLastRotation == 270) ? gLastRotation : 0; src = 4; }
+        gSceneOrientRaw = scene;
+        gActiveOrientRaw = active;
+        gFbsOrientRaw = fbs;
+        // 1. SpringBoard's activeInterfaceOrientation: what the foreground app really shows (also correct when
+        //    the phone lies flat, where UIDevice reports FaceUp/FaceDown).
+        int r = sc_map_ui_orientation(active), src = 1;
+        // 2. Physical device orientation (1..4 only; 0/5/6 fall through).
+        if (r < 0) { r = sc_map_device_orientation(dev); src = 3; }
+        // 3. FrontBoardServices observer (UIInterfaceOrientation).
+        if (r < 0) { r = sc_map_ui_orientation(fbs); src = 2; }
+        // 4. Active window scene's interfaceOrientation (may lag / stay portrait on SpringBoard).
+        if (r < 0) { r = sc_map_ui_orientation(scene); src = 4; }
+        // 5. Keep the last known rotation. statusBarOrientation is deliberately NOT used: in SpringBoard it is
+        //    SpringBoard's own portrait-sized status bar and can stay 1 while a landscape game is foreground.
+        if (r < 0 && gHaveRotation) { r = gLastRotation; src = 5; }
+        if (r < 0) { r = 0; src = 0; }
         gLastRotation = r;
         gRotationSource = src;
+        gHaveRotation = YES;
     }
     return gLastRotation;
 }
 static NSString *sc_rotation_source(void) {
     switch (gRotationSource) {
-        case 1: return @"device";
-        case 2: return @"statusbar";
-        case 3: return @"scene";
-        case 4: return @"last";
+        case 1: return @"active";
+        case 2: return @"fbs";
+        case 3: return @"device";
+        case 4: return @"scene";
+        case 5: return @"last";
         default: return @"none";
     }
 }
@@ -548,6 +588,8 @@ NSDictionary *script_canvas_orientation(void) {
         @"deviceOrientation": @(gDevOrientRaw),
         @"statusBarOrientation": @(gStatusBarOrientRaw),
         @"sceneOrientation": @(gSceneOrientRaw),
+        @"activeInterfaceOrientation": @(gActiveOrientRaw),
+        @"fbsOrientation": @(gFbsOrientRaw),
         @"rotation": @(rot),
         @"source": sc_rotation_source(),
         @"windowWidth": @(w),
@@ -616,6 +658,8 @@ NSDictionary *script_canvas_status(void) {
             @"rotation": @(rot), @"source": sc_rotation_source(),
             @"deviceOrientation": @(gDevOrientRaw), @"statusBarOrientation": @(gStatusBarOrientRaw),
             @"sceneOrientation": @(gSceneOrientRaw),
+            @"activeInterfaceOrientation": @(gActiveOrientRaw),
+            @"fbsOrientation": @(gFbsOrientRaw),
             @"windowWidth": @(w), @"windowHeight": @(h),
             @"logicalWidth": @(lw),
             @"logicalHeight": @(lh),

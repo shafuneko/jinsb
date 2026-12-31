@@ -178,7 +178,12 @@ void sources_install(NSDictionary *package, void (^done)(NSString *error)) {
             BOOL appScript = text(package[@"app"]).length > 0;
             dispatch_async(rl_tweak_queue(), ^{
                 if (appScript) { if (!tweak_script_is_running(identifier)) tweak_script_set_active(identifier, YES); }
-                else if (script_is_running(identifier)) script_reload(identifier, scriptText);
+                else if (script_is_running(identifier)) {
+                    if (!script_reload(identifier, scriptText)) {
+                        rl_tweak_set(identifier, NO);
+                        rl_log(@"[SOURCES] %@ could not be reloaded; its switch is turned off", identifier);
+                    }
+                }
                 else if (!tweak_script_is_running(identifier)) tweak_script_set_active(identifier, YES);
             });
         }

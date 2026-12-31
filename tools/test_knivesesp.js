@@ -44,16 +44,21 @@ if (scriptMatch) {
     let parseOk = true;
     try { new vm.Script(scriptMatch[1]); } catch (e) { parseOk = false; console.log(String(e)); }
     check('renderer JS parses', parseOk, scriptMatch[1].length + ' chars');
+    const rjs = scriptMatch[1];
+    check('renderer rotation 90 = translate(W,0) rotate(+PI/2)', /rot===90\)\{LW=H;LH=W;g\.translate\(W,0\);g\.rotate\(Math\.PI\/2\);/.test(rjs));
+    check('renderer rotation 270 = translate(0,H) rotate(-PI/2)', /rot===270\)\{LW=H;LH=W;g\.translate\(0,H\);g\.rotate\(-Math\.PI\/2\);/.test(rjs));
+    check('renderer sizes the canvas from innerWidth/innerHeight * DPR and reports viewport in the title', /c\.width=Math\.max\(1,Math\.floor\(W\*DPR\)\)/.test(rjs) && /vw='\+W\+';vh='\+H\+';dpr='\+DPR/.test(rjs));
 }
 
 // 2. Run the ESP script in a mock script engine (pref/every/onPrefs/onSwitch/log/overlay/mem).
 const tweakPath = path.join(root, 'source/tweaks/KnivesESP/tweak.js');
-const tweakCode = fs.readFileSync(tweakPath, 'utf8');
+// Normalise CRLF so a Windows checkout with core.autocrlf=true compares equal to the generated JSON (LF).
+const tweakCode = fs.readFileSync(tweakPath, 'utf8').replace(/\r\n/g, '\n');
 let parsed = true;
 try { new vm.Script(tweakCode); } catch (e) { parsed = false; console.log(String(e)); }
 check('tweak.js parses', parsed, tweakCode.length + ' chars');
 
-function makeSandbox(prefs) {
+function makeSandbox(prefs, extra) {
     const draws = [], logs = [];
     let tickFn = null;
     const prefValues = prefs || {};
@@ -85,6 +90,7 @@ function makeSandbox(prefs) {
         },
     };
     sandbox.globalThis = sandbox;
+    if (extra) Object.assign(sandbox, extra);
     vm.createContext(sandbox);
     vm.runInContext(tweakCode, sandbox, { filename: 'tweak.js' });
     return { sandbox, draws, logs, tick: () => tickFn && tickFn() };
@@ -139,6 +145,25 @@ const rs = real.draws[real.draws.length - 1];
 check('no-engine real path draws progress with engine NO', rs && rs.ops.filter(o => o.t === 'text').some(o => o.s.indexOf('ESP: engine NO') === 0));
 check('demo override turns the renderer test back on', real.sandbox.espDemo(true).demo === true);
 
+// Attached-target errors (mem reads are restricted to the attached process; the script asks for a Game target).
+function memStub(over) {
+    return Object.assign({
+        engineReady() { return true; }, attachedPid() { return 0; }, attachedName() { return ''; },
+        pid() { return 0; }, module() { return null; }, status() { return { engineReady: true }; },
+        u8() { return null; }, u16() { return null; }, u32() { return null; }, s32() { return null; },
+        u64() { return null; }, s64() { return null; }, f32() { return null; }, f64() { return null; },
+        vec3f() { return null; }, readHex() { return null; }, readBytes() { return null; }, readCString() { return null; },
+    }, over || {});
+}
+const noAttach = makeSandbox({}, { mem: memStub({}) });
+noAttach.tick(); noAttach.tick();
+const noAttachTexts = noAttach.draws[noAttach.draws.length - 1].ops.filter(o => o.t === 'text').map(o => o.s);
+check('script reports no attached target when the KRW engine has no attached pid', noAttachTexts.some(s => s.indexOf('ESP: engine NO') === 0 && s.indexOf('[no attached target (MCP attach Game)]') > 0), noAttachTexts.filter(s => s.indexOf('ESP:') === 0)[0]);
+const wrongAttach = makeSandbox({}, { mem: memStub({ attachedPid() { return 7; }, attachedName() { return 'Foo'; } }) });
+wrongAttach.tick(); wrongAttach.tick();
+const wrongTexts = wrongAttach.draws[wrongAttach.draws.length - 1].ops.filter(o => o.t === 'text').map(o => o.s);
+check('script refuses to read when the attached target is not Game', wrongTexts.some(s => s.indexOf('[attached target is Foo, not Game]') > 0), wrongTexts.filter(s => s.indexOf('ESP:') === 0)[0]);
+
 // 3. Package / Sources consistency: built-in source and esp-repo package must carry the same tweak.js.
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'source/tweaks/KnivesESP/package.json'), 'utf8'));
 const builtin = JSON.parse(fs.readFileSync(path.join(root, 'jinsb/default_source.json'), 'utf8'));
@@ -153,6 +178,33 @@ const prefKeys = pkg.prefs.filter(r => r.key).map(r => r.key);
 const missingPrefs = prefKeys.filter(k => tweakCode.indexOf("'" + k + "'") < 0);
 check('all package prefs keys are referenced by tweak.js', missingPrefs.length === 0, missingPrefs.join(','));
 check('package has the ESP prefs (colors, toggles, limits)', ['showBox', 'showBones', 'showHpBar', 'showSnapline', 'showNames', 'showDistance', 'hideBots', 'showProgress', 'enemyColor', 'teammateColor', 'botColor', 'palette', 'useTeamPalette', 'maxEntities', 'maxDistance', 'updateHz'].every(k => prefKeys.includes(k)));
+
+// 4. Native ScriptCanvas orientation mapping (both UIDeviceOrientation and UIInterfaceOrientation use numeric
+//    1->0, 2->180, 3->90 (home button right), 4->270 (home button left); nursehound calibration).
+const canvasM = fs.readFileSync(path.join(root, 'tweak_sources/ScriptCanvas/ScriptCanvas.m'), 'utf8');
+function mapFunction(name) {
+    const m = canvasM.match(new RegExp('static int ' + name + '\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\}'));
+    return m ? m[1] : '';
+}
+for (const fn of ['sc_map_device_orientation', 'sc_map_ui_orientation']) {
+    const body = mapFunction(fn);
+    const cases = {};
+    for (const cm of body.matchAll(/case\s+(\d+)\s*:\s*return\s+(-?\d+)\s*;/g)) cases[cm[1]] = Number(cm[2]);
+    check(fn + ' maps 1->0, 2->180, 3->90, 4->270', cases['1'] === 0 && cases['2'] === 180 && cases['3'] === 90 && cases['4'] === 270, JSON.stringify(cases));
+}
+check('orientation detection uses SpringBoard activeInterfaceOrientation first', /sc_map_ui_orientation\(active\),\s*src\s*=\s*1/.test(canvasM) && /activeInterfaceOrientation/.test(canvasM));
+check('orientation detection enables UIDevice orientation notifications', canvasM.indexOf('beginGeneratingDeviceOrientationNotifications') >= 0);
+check('orientation detection has FBSOrientationObserver and device/scene/last fallbacks', canvasM.indexOf('FBSOrientationObserver') >= 0 && /sc_map_device_orientation\(dev\)/.test(canvasM) && /gHaveRotation/.test(canvasM));
+check('ScriptCanvas disables safe-area insets and keeps touch pass-through', canvasM.indexOf('UIScrollViewContentInsetAdjustmentNever') >= 0 && canvasM.indexOf('AXUIPassiveWindow') >= 0 && canvasM.indexOf('hitTest:withEvent:') >= 0);
+
+// 5. Native mem bindings are read-only and restricted to the attached target process.
+const scriptM = fs.readFileSync(path.join(root, 'jinsb/Script.m'), 'utf8');
+check('mem bindings read through jinsb_engine_read_fast only', (scriptM.match(/jinsb_engine_read_fast\(/g) || []).length >= 5 && !/jinsb_engine_read_memory/.test(scriptM));
+check('mem read helpers guard the pid with mem_pid_is_target', (scriptM.match(/mem_pid_is_target\(pid\)/g) || []).length >= 6 && /pid == attached/.test(scriptM));
+check('Script.m binds no memory write primitive', !/jinsb_engine_(set_value|write_memory|write_bytes|pm_write)/.test(scriptM));
+
+// 6. Synthetic memory-image fixture test of the KnivesESP Python-heap / camera / IEntity / skeleton chains.
+require('./test_knivesesp_mem.js').runMemoryTests(tweakCode, check);
 
 if (failed) { console.log(failed + ' test(s) FAILED'); process.exit(1); }
 console.log('ALL KNIVESESP HOST TESTS PASSED');

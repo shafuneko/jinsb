@@ -1,7 +1,7 @@
 # ESP (荒野行動) — スクリプト方式・汎用ネイティブ API・ログ軽量化
 
 対象: `shafuneko/jinsb` ブランチ **`esp`**（`mem-fast` f55012a + docs 0dfc9a6 から分岐）。
-関連: [README.md](README.md), [MCP.md](MCP.md), [ESPDEMO.md](ESPDEMO.md), [TOUCH_PASSTHROUGH.md](TOUCH_PASSTHROUGH.md)
+関連: [ESP_REVIEW.md](ESP_REVIEW.md)（2026-12-31 実装監査・修正・ホストテスト）, [README.md](README.md), [MCP.md](MCP.md), [ESPDEMO.md](ESPDEMO.md), [TOUCH_PASSTHROUGH.md](TOUCH_PASSTHROUGH.md)
 
 > **方針（2026-12-31 22:55 オーナー判断）**: ESP 本体はネイティブに閉じず、**JS スクリプト**として実装し、
 > IPA を入れ直さずに **MCP (`script_load` / `script_eval`) または Sources (`repo.json`)** で更新できるようにした。
@@ -15,15 +15,16 @@
 | ファイル | 内容 |
 |---|---|
 | `jinsb/MemoryEngine.h/.m` | `jinsb_engine_read_fast(pid, addr, buf, len, &err)` 追加（read-only・pmap コンテキストキャッシュ・ログなし）。`read_memory` / `get_value` の per-call ログを削除し、呼び出し回数/失敗回数/高速読み回数・バイト数を `engine_status.timings` に集計追加。 |
-| `jinsb/Script.h/.m` | 全スクリプト JSContext に **`mem`**（読み取り専用メモリ API）と **`overlay`**（canvas オーバーレイ API）を追加。永続スクリプト制御 `script_control_load/eval/status/stop`, `script_reload`, `script_stop_instance` を追加。 |
-| `jinsb/ScriptCanvas.h` + `tweak_sources/ScriptCanvas/*` | 汎用 SpringBoard canvas オーバーレイ（`AXUIPassiveWindow` + 透過 WKWebView + タッチ貫通、safe-area inset 無効化、向き検出、内蔵プリミティブレンダラ）。`tools/add_tweak.sh tweak_sources/ScriptCanvas ScriptCanvas` で `jinsb/Tweaks/ScriptCanvas/ScriptCanvas_*.s` を生成。 |
+| `jinsb/Script.h/.m` | 全スクリプト JSContext に **`mem`**（読み取り専用メモリ API、**MCP attach 済みターゲット pid のみ**）と **`overlay`**（canvas オーバーレイ API）を追加。永続スクリプト制御 `script_control_load/eval/status/stop`, `script_reload`, `script_stop_instance` を追加（トップレベル評価エラー時は `script_load` が `ok:false` + エラーを返し、壊れたパッケージはスイッチ OFF）。 |
+| `jinsb/ScriptCanvas.h` + `tweak_sources/ScriptCanvas/*` | 汎用 SpringBoard canvas オーバーレイ（`AXUIPassiveWindow` + 透過 WKWebView + タッチ貫通、safe-area inset 無効化、向き検出、内蔵プリミティブレンダラ）。向きは `activeInterfaceOrientation`（SpringBoard）→ `UIDevice` → `FBSOrientationObserver` → scene → 前回値。**両 orientation enum とも 3→90 / 4→270**（監査で修正）。`tools/add_tweak.sh tweak_sources/ScriptCanvas ScriptCanvas` で `jinsb/Tweaks/ScriptCanvas/ScriptCanvas_*.s` を生成。 |
 | `jinsb/Sources.h/.m` | `sources_store_script_package(package, enable, &err)` 追加（MCP `script_load` の永続インストール用）。`ready_made()` が `"auto": true` の built-in パッケージ（KnivesESP）を自動インストール（スイッチは既定 OFF、`"mcp": true` のインストール済みは上書きしない）。 |
 | `jinsb/AppLog.h` + `jinsb/ViewController.m` + `jinsb/AppDelegate.m` | ログをリングバッファ即時 + **ファイルは非同期バッチ書き込み**（0.35 秒、クリティカル行のみ即時 fsync）、UI 通知を 4Hz に間引き、ログレベル `0 quiet / 1 info(既定) / 2 debug` と `run_action loglevel`。 |
 | `jinsb/MCP.m` | `script_load` / `script_eval` / `script_status` / `script_stop` ツール追加（計 40 tools）。`run_action {"action":"loglevel","level":"quiet\|info\|debug"}` 追加。`tools/call` ログは既定で抑止（成功は debug のみ、エラーは 1 秒 1 行にレート制限）。`get_logs` / `jinsb_status` に log level / dropped / MCP 呼び出し回数・エラー数を追加。 |
-| `source/tweaks/KnivesESP/package.json` + `tweak.js` | **ESP 本体（JS）**。Tweaks 設定スキーマ（色・トグル・上限・更新 Hz）、`espStatus()` / `espSetConfig()` / `espResetConfig()` / `espDemo()` を公開。 |
+| `source/tweaks/KnivesESP/package.json` + `tweak.js` | **ESP 本体（JS）**。Tweaks 設定スキーマ（色・トグル・上限・更新 Hz）、`espStatus()` / `espSetConfig()` / `espResetConfig()` / `espDemo()` を公開。監査修正: `space.lookup_entities` 索引、model 型検証と再試行、スロット再収集、カメラ/エンティティ int3・1 read 化、骨格再検証、`FACIAL_head` 別名、class dict の bot フラグ、消えたアバターのゴースト除去。 |
 | `jinsb/default_source.json` | 上記 KnivesESP を同梱（`auto: true`）。`tools/make_source.py source --inline` で再生成。 |
 | `esp-repo/` | KnivesESP だけの配布用ソース（`repo.json` + `packages/com.34306.knivesesp-1.0.0.json` + `icon.png`）。`tools/make_source.py source --only com.34306.knivesesp -o esp-repo` で再生成。GitHub raw の URL を jinsb の Sources に追加すれば、以後はアプリ内 Sources から更新可能。 |
 | `.github/workflows/mcp-overlay.yml` | `esp` ブランチでもビルド。ScriptCanvas の assembly 生成、`esp-repo` 再生成、シンボル検査（`_script_canvas_*` / `_script_control_*`）、artifact 追加、Release ノート更新。 |
+| `tools/test_knivesesp.js` + `tools/test_knivesesp_mem.js` | ホストテスト（CI でも実行）。レンダラ HTML/向き写像/ネイティブソースの静的検査、モックエンジン上のデモ描画、生成物一致に加え、**合成プロセスメモリ画像**（CPython 3.14 互換の managed/split dict・unicode・bool/int・class dict MRO、Game カメラ/IEntity/骨格レイアウト）で `tweak.js` の全チェーンを実走査。 |
 
 ※ 初期実装のネイティブ ESP（`jinsb/ESP.h`, `EspProvider.*`, `tweak_sources/ESP/*`）は同ブランチ内で削除した（履歴 commit `076cd35` に参考として残る）。ネイティブ Prefs の ESP セクションも撤去し、設定は **KnivesESP の package.json prefs**（Tweaks タブのスクリプト設定ページ）に移した。
 
@@ -55,6 +56,11 @@ mem.readCString(pid, addr, maxLen) // UTF-8/ISO-8859-1 文字列 or null（最�
   `mem.u64(addr)` / `mem.vec3f(addr)` / `mem.readBytes(addr, len)` / `mem.readHex(addr, len)` / `mem.readCString(addr, maxLen)`。
   KnivesESP は明示的に pid を渡す。
 
+- **対象プロセス制限（監査で追加）**: 読み取り系（`u8..f64/vec3f/readBytes/readHex/readCString`）と
+  `module`/`moduleBase` は **MCP で attach 済みの pid だけ**を読む。別 pid を渡した場合は `null`（`module` は `null` / 0）を返し、
+  カーネル読み取りプリミティブには到達しない。`mem.pid(name)` はプロセス一覧照会のみでメモリを読まない。
+  KnivesESP は `attachedPid()` が `Game` でない場合（未 attach / 別アプリ attach）は読み取りを諦め、progress に
+  `[no attached target (MCP attach Game)]` / `[attached target is <name>, not Game]` を出す。
 - すべて `jinsb_engine_read_fast()`（既存 Terminus エンジン、carrier=socket、read-only、pmap コンテキストキャッシュ）を通る。
 - **per-read ログは一切出さない**。読み回数・失敗・バイト数は `engine_status.timings` の
   `fastReadCalls / fastReadFailures / fastReadBytes`、`readMemoryCalls / readMemoryFailures`、`getValueCalls / getValueFailures`、
@@ -104,24 +110,42 @@ overlay.status()             // shown/ready/htmlMode/owner/title/fps/draw_ms/ops
 
 ### 2.3 向き検出（`overlay.orientation()`）
 
-`UIDevice.currentDevice.orientation`（SpringBoard 経由）を第一に、statusBarOrientation → active window scene の
-interfaceOrientation → 直前の値の順でフォールバックし、0.25 秒キャッシュで返す:
+検出順（監査で nursehound キャリブレーション準拠に修正、0.25 秒キャッシュ）:
+
+1. SpringBoard の `activeInterfaceOrientation`（foreground app の実際の interface orientation。机に置いた FaceUp でも正しい）
+2. `UIDevice.currentDevice.orientation`（1..4 のみ。開始時に `beginGeneratingDeviceOrientationNotifications` を 1 回呼ぶ。0/5/6 はスキップ）
+3. `FBSOrientationObserver.activeInterfaceOrientation`（取れれば）
+4. active window scene の `interfaceOrientation`（SpringBoard では遅れることがある）
+5. 直前の有効値（`last`）
+
+`statusBarOrientation` は SpringBoard 自身の status bar 由来で landscape ゲーム中も portrait (1) のままのことがあるため
+**検出チェーンからは外し**、生値の報告のみ行う。返り値:
 
 ```json
-{ "deviceOrientation": 3, "statusBarOrientation": 4, "sceneOrientation": 0,
-  "rotation": 90, "source": "device",
+{ "deviceOrientation": 3, "statusBarOrientation": 1, "sceneOrientation": 1,
+  "activeInterfaceOrientation": 3, "fbsOrientation": 0,
+  "rotation": 90, "source": "active",
   "windowWidth": 402, "windowHeight": 874, "logicalWidth": 874, "logicalHeight": 402 }
 ```
 
+- 対応表（**両 enum 共通の数値**: Apple `UIKit/UIOrientation.h`、nursehound 実測）:
+  `1→0`, `2→180`, `3→90`（home button 右。`UIDeviceOrientationLandscapeLeft` == `UIInterfaceOrientationLandscapeRight` == 3）,
+  `4→270`（home button 左。`UIDeviceOrientationLandscapeRight` == `UIInterfaceOrientationLandscapeLeft` == 4）。
+  `source` は `active` / `device` / `fbs` / `scene` / `last` / `none`。
+  ※ 監査前の `ScriptCanvas.m` は `sc_map_ui_orientation` が 3→270 / 4→90 と左右逆だった（`statusBarOrientation`/scene
+  フォールバック時に 180° 反転）。監査で 3→90 / 4→270 に修正し、ホストテストで写像を検査している。
+
 - 実機キャリブレーション（2026-12-31, iPhone 18,3 / iOS 27.2.1、HUD マーカー実測）:
   - overlay window/HUD 座標 `(px,py)` pt は raw screenshot `1206×2622` の `(3px, 3py)` に 1:1 対応（回転なし）。
-  - オーナーの横持ち（home button 右 = `UIDeviceOrientationLandscapeLeft` = 3）では、raw を 90° CCW 回転したものが
-    正立したゲーム画面。raw 内ではゲームが 90° CW 回転で描かれている → **logical 正立 → portrait は +90° 回転**。
+  - オーナーの横持ち（home button 右 = `UIDeviceOrientationLandscapeLeft` = 3 = `UIInterfaceOrientationLandscapeRight` = 3）では、
+    raw を 90° CCW 回転したものが正立したゲーム画面。raw 内ではゲームが 90° CW 回転で描かれている → **logical 正立 → portrait は +90° 回転**。
     HUD マーカー実測: portrait (0,0)-(40,20) magenta → raw px (0..120, 0..60)。portrait→正立 landscape は `(UX=py, UY=402-px)`。
-  - `UIDeviceOrientationLandscapeRight`（home button 左 = 4）は 270°。portrait 1 → 0、upside-down 2 → 180。
-  - `UIInterfaceOrientation`/`statusBarOrientation` は左右が UIDevice と逆（UI 3 = home button 左 → 270、UI 4 → 90）。
+  - `UIDeviceOrientationLandscapeRight`（home button 左 = 4 = `UIInterfaceOrientationLandscapeLeft` = 4）は 270°。portrait 1 → 0、upside-down 2 → 180。
 - KnivesESP は `auto` のとき、カメラ w/h（2348×1080 = landscape）と検出回転が食い違えば補正する
   （端末が FaceUp 等で回転不明のときは直前の landscape 回転を維持、無ければ 90 を既定に）。
+- viewport は `script_status.overlay.viewport`（`innerWidth/innerHeight/dpr/visualViewport offset`）で実機確認する
+  （期待: 402 / 874 / 3 / 0,0）。`scrollView.contentInsetAdjustmentBehavior = Never` + 明示 canvas サイズで旧 EspDemo の
+  safe-area 縦 1.1234 倍ストレッチを避けている。
 
 ---
 
@@ -131,9 +155,9 @@ interfaceOrientation → 直前の値の順でフォールバックし、0.25 �
 
 | tool | 説明 |
 |---|---|
-| `script_load` | スクリプトを **永続エンジン**で即時ロード/差し替え。`source`/`code`/`script` か `url`（http(s) から取得）を渡す。既定で Sources のインストール済みパッケージにも保存（`install:false` で一時スクリプト）。`id`/`name` 既定は `com.34306.knivesesp`。`enabled`（別名 `start`）既定 true、false で停止のみ。`prefs` で Tweaks 設定スキーマ、`version` 省略時は `99.<unix>.<n>`。 |
+| `script_load` | スクリプトを **永続エンジン**で即時ロード/差し替え。`source`/`code`/`script` か `url`（http(s) から取得）を渡す。既定で Sources のインストール済みパッケージにも保存（`install:false` で一時スクリプト）。`id`/`name` 既定は `com.34306.knivesesp`。`enabled`（別名 `start`）既定 true、false で停止のみ。`prefs` で Tweaks 設定スキーマ、`version` 省略時は `99.<unix>.<n>`。**トップレベル評価（構文/実行時エラー）が失敗した場合は `ok:false` + `error` を返し、旧インスタンスは停止済み、インストールしたパッケージのスイッチは OFF に戻す**（`script_status` の `lastError` にも残る）。 |
 | `script_eval` | 既存の**永続 JSContext** でコード評価。`name` 省略時は永続 `console` コンテキスト（`mem`/`overlay` あり）。戻り値は JSON/文字列。fresh JSContext の `eval_js` とは別物。 |
-| `script_status` | bridge/engine 状態、インストール済みスクリプト（enabled/active/running, script_bytes, hooks/fixed/timers/switches, lastError, startedAt, mcp）、`overlay` の状態（shown/ready/htmlMode/owner/title/fps/draw_ms/ops/pushes/dropped/viewport/orientation/window 検証）。 |
+| `script_status` | bridge/engine 状態、インストール済みスクリプト（enabled/active/running, script_bytes, hooks（実際の Hook 登録数のみ）/fixed/timers/switches, lastError, startedAt, mcp）、`overlay` の状態（shown/ready/htmlMode/owner/title/fps/draw_ms/ops/pushes/dropped/viewport/orientation/window 検証）。 |
 | `script_stop` | スクリプト停止（JSContext 破棄、タイマー cancel、`always()` 復元、owner なら overlay 非表示、tweak スイッチも OFF にして次回 Inject での自動再開を防ぐ）。`uninstall:true` で Sources からも削除。 |
 
 例:
@@ -156,6 +180,11 @@ script_stop    {"name":"com.34306.knivesesp"}
 - `prefs` を省略した再ロードでは既存パッケージの prefs を引き継ぐ。
 - スクリプトは `mcp_scripts` 等の別フォルダではなく既存 Sources の仕組みに乗るため、**Sources タブから HTTP(S) の repo.json を追加**
   しても更新できる。
+- 再ロード（`script_load` / Sources 更新）は旧 JSContext を停止（タイマー cancel・owner なら overlay reset）してから
+  新 JSContext でトップレベルを評価する。評価が例外を投げた場合は壊れたインスタンスを登録したままにせず停止し、
+  `script_load` は `ok:false` / `error` を返す（Sources 更新は `[SOURCES] <id> could not be reloaded` をログしスイッチを OFF）。
+- すべての JS 実行・`script_*` 制御は `rl_tweak_queue()` 上で直列化される。`script_eval` は 10 秒でタイムアウトを返すが、
+  スクリプト内の無限ループ自体は JSContext 側で中断できない（既知の制限）。
 
 ### 3.2 Sources 配布
 
@@ -176,22 +205,31 @@ script_stop    {"name":"com.34306.knivesesp"}
 ### 4.1 データ経路（2026-12-31 実機で確定したもの）
 
 - `/Game` base: `mem.module(pid, "/Game").start`（ASLR; 2 秒毎に `_PyRuntime` cookie で検証）。
-- カメラ: `base+0x6E6C968 → +0x40 → +0x58 → +0x248 = ICamera`。行列 f32[12] `+0x434`、fov `+0x46C`、
-  w/h u16 `+0x420/+0x422`、origin f32[3] `+0x7C`。W2S は grampus report 66 / `knives_esp_core.js` の式:
+- カメラ: `base+0x6E6C968 → +0x40 → +0x58 → +0x248 = ICamera`。1 read（`+0x7C` から `0x3F8` bytes）で
+  origin f32[3] `+0x7C` + int3 補正 `+0x18C`（`0x7fffffff` sentinel→0、monkfish 実測式）、w/h u16 `+0x420/+0x422`、
+  flag `+0x430`、行列 f32[12] `+0x434`、fov `+0x46C` を取得する。`flag430 == 1`（identity 特殊状態）は cam 無効扱い。
+  W2S は grampus report 66 / `knives_esp_core.js` の式:
   `v = M·(w-origin)`（`vx=lx*m0+ly*m3+lz*m6`, …）、`u = 0.5 + 0.5*(h/w)*(vx/|vz|)*cot`, `v = 0.5 - 0.5*(vy/|vz|)*cot`,
   `inFront = vz < 0`。正規化 (u,v) を論理画面 pt に `x=u*LW, y=v*LH`。
 - Python 3.14 ヒープ: `_PyRuntime base+0x6CDB9C0`（`"xdebugpy"`, version `0x030E00F0`）→ `+0x28` headOff →
   interp → `+0x70` builtinsOff の builtins dict → `builtins['genv']`（ClientEnv）→ `genv.space` / `genv.combat_player`。
-  CPython 3.14 の managed dict / inline values / legacy dict / split dict / unicode / int (lv_tag) を JS で実装。
-  属性スロットは `keyObj/keySlot/valSlot` をキャッシュして検証付きで読む。dict は `ma_version_tag` で
-  エントリ一覧をキャッシュし、変更時だけ再走査。型名は type pointer ごとにキャッシュ。
-- エンティティ列挙（AOI）: `space.entities` と `space.avatars` の両 dict から型名が
-  `CombatAvatar` / `PlayerCombatAvatar` / `PlayerAvatar` / `*Avatar*` / `*Robot*` のオブジェクトを拾う
-  （`space.lookup_entities` は将来用に参照）。同一 ptr は dedupe。新規レコードは 1 tick に最大 2 体ずつ属性スキャン（初期スパイク回避）。
+  CPython 3.14 の managed dict / inline values / legacy dict / split dict / unicode / int (lv_tag) を JS で実装
+  （ホストテストは実 CPython 3.13/3.14 のレイアウトと一致する合成メモリ画像で検証）。
+  属性スロット `keyObj/keySlot/valSlot` は **1〜2 秒毎に再収集**する（dict resize / inline values の `__dict__` 実体化で
+  スロットが移動しても stale 値を読まない）。dict のエントリ一覧は `ma_version_tag` + keys/values/used でキャッシュ
+  （時間 TTL なし。変化時のみ再走査）。候補 dict の再スキャンでは既知の (value ptr, key ptr) の型を再利用し、
+  新規エントリだけ `ob_type` を 1 read して読む。型名キャッシュは type pointer 単位、オブジェクトの型は毎回 `ob_type` を読む
+  （Python ヒープのアドレス再利用対策）。
+- エンティティ列挙（AOI）: `space.entities`、`space.avatars`（動的サブセット）、`space.lookup_entities[typeName]`
+  （`CombatAvatar` / `PlayerCombatAvatar` / `PlayerAvatar` / `*Avatar*` / `*Robot*` の dict）の 3 経路を統合し、
+  同一 ptr は dedupe。新規レコードは 1 tick に最大 2 体ずつ属性スキャン（初期スパイク回避）。`avatar.model` は
+  **毎回 Python 型が `BattleRoyaleModel` か確認**し、GObject / NoneType のプレースホルダ個体は描画も人数カウントもせず
+  `unresolved` として 1 秒毎に再試行する（モデルが差し替わったら再解決）。ハッシュセル再利用に備え、
+  entity キャッシュは dict キー ptr / 型名が変わったら作り直す。
 - ワールド座標: `avatar.model`（BattleRoyaleModel）→ attr `model` = IEntity Python wrapper(48B) →
-  `wrapper+0x20` = PyIEntity → `+0x18` = native Messiah::IEntity →
-  `float3 @+0x7C..+0x87` + `int32[3] @+0x18C..+0x197`（全 `0x7fffffff` は 0、それ以外は符号付き加算）、
-  回転 3×3 row-major f32 `+0x58..+0x7B`。`PlayerAvatar.position`（Python list）は使わない。
+  `wrapper+0x20` = PyIEntity → `+0x18` = native Messiah::IEntity。1 read（native `+0x58` から `0x140` bytes）で
+  回転 3×3 **列優先** f32 `+0x58..+0x7B`、`float3 @+0x7C..+0x87`、`int32[3] @+0x18C..+0x197`（`0x7fffffff` sentinel→0、
+  それ以外は符号付き加算）を取得する。`PlayerAvatar.position`（Python list）は使わない。
 - ボーン: `model._skeleton`（ActorComponent wrapper 48B）→ `+0x20` PyActorComponent → `+0x18` native
   ActorComponent → `+0xD0` poseCtx → `+0xA8` boneholder → `+0x10` begin / `+0x18` end（entry stride `0xA0`）。
   `+0x30..+0x5F` = float[12]（回転 3×3 + local translation `+0x54/+0x58/+0x5C`）、`+0x88` = binfo（stride `0x88`）、
@@ -202,29 +240,42 @@ script_stop    {"name":"com.34306.knivesesp"}
   骨の index はキャラクタモデルごとに異なる（同一試合でも head idx = 8 / 11 / 26、本数 309〜321）ので、
   名前→index を **binfo 配列ポインタ単位**でキャッシュする（`boneMapCache`）。描画対象
   （距離順・最大 `maxEntities`・画面内）だけ 15 本の local translation を読む。
-  名前は `biped Head/Neck/Pelvis/L|R UpperArm/ForeArm?/Hand/Thigh/Calf/Foot` を大文字小文字無視＋部分一致 fallback で解決
+  名前は `biped Head/Neck/Pelvis/L|R UpperArm/Forearm/Hand/Thigh/Calf/Foot`（実リグの頭骨は `FACIAL_head` のことがあるため別名、
+  `biped RUpperArm` のような連結名は side 文字で判定）を大文字小文字無視＋部分一致 fallback で解決
   （前腕名が無い場合は肩と手の中点で補間）。最初の skeleton で見つけた `biped*` 名前一覧を `[KnivesESP] skeleton ...` ログに出す。
-- チーム/敵/bot: リモート `CombatAvatar` の `is_in_team` bool（true=味方, false=敵）。自分は
-  `PlayerCombatAvatar`/`PlayerAvatar` 型 or `genv.combat_player` と同一 ptr で除外。bot は型名に
-  `Robot`/`bot` を含む（例 `HelenBattleRoyaleRobot`）または `is_robot/IsRobot/robot/is_bot/IsBot` 属性が真。
+  **スケルトン再生成対策**: 描画対象ごとに 1 秒毎に `_skeleton` スロット・poseCtx・holder begin/end を再検証し、変化していれば
+  index 表を再解決する。bone local の NaN/Inf/|値|>256 は不採用とし、15 本中 8 本以上が壊れていればキャッシュを破棄して
+  次回再解決（箱は足元投影フォールバック）。解決失敗時は `boneResolved` を立てず 1 秒後に再試行する。
+- チーム/敵/bot: リモート `CombatAvatar` の `is_in_team` bool（true=味方, false=敵、読めない場合は `inTeamKnown=false` で
+  ステータスに残し敵扱い）。自分は `PlayerCombatAvatar`/`PlayerAvatar` 型 or `genv.combat_player` と同一 ptr で除外。
+  bot は型名に `Robot`/`bot` を含む（例 `HelenBattleRoyaleRobot`）、`is_robot/IsRobot/robot/is_bot/IsBot` の instance 属性、
+  または **型 MRO の class dict の bool 定数** `IsRobot`/`IsBattleRoyalRobot`（`tp_base` を辿る。`is_human_robot` は
+  property なので外部からは評価しない）が真なら bot。プレースホルダを除いた有効モデル個体だけを人数に数える。
 - HP/名前/チームID: `health`/`hp`/`max_health`/`max_hp`、`name`/`player_name`/`nickname`/`ori_name`、
   `team`/`team_id`/`faction` の候補属性を instance dict から走査する best-effort。未確定フィールドが分かったら
-  **この JS を書き換えるだけ**（MCP `script_load` / Sources）で反映できる。現状は属性が無ければ HP バー非表示・名前は `id`/`ori_name`・
-  チームは `hasTeam=false`（パレットは白既定のまま）。
+  **この JS を書き換えるだけ**（MCP `script_load` / Sources）で反映できる。現状、実機の CombatAvatar には HP/名前が
+  instance dict に無いため **HP バーは非表示**（`hp<=0` 単独か `hp`+`max_health` が取れた時だけ表示）、名前は
+  `name/player_name/nickname/ori_name` が取れた時だけ表示（`id` は status/drawnItems 用で表示には使わない）、
+  チームは `hasTeam=false`（チームパレットは実質未適用）。
 - 単位: IEntity の座標はメートル相当（lobby 実測: camera-foot ≈ 3 units、head-foot ≈ 1.35 units）とみなし
   `WORLD_TO_M = 1.0`, `ENTITY_HEIGHT = 1.8`。ボーンが取れない場合は足元投影 + 距離から箱を推定。
 - ローカル状態: `genv.combat_player.model` の IEntity 位置を `pos` として読む（progress の pos OK/NO）。
+  combat_player が None（試合終了後）でも毎秒の再解決ループに陥らない。
+- ゴースト対策: 候補 dict から消えたアバターは `lastSeen` から 1.2 秒で描画対象から外し、3 秒で entity キャッシュから削除する。
+  進捗行には `avatars N (...)` に加えて未解決（プレースホルダ等）がいれば ` / unresolved M` を出す。
 
 ### 4.2 描画（すべて JS 側）
 
 - 上中央 stats: `N players  FPS`（＋内訳 `team T | enemy E | bot B`、`showBreakdown`）。FPS は内蔵レンダラの
   `document.title`（rAF fps / draw ms）を `overlay.title()` から 0.5 秒毎に取得。取れない間はループ Hz。
 - 下端（物理的な画面端）の progress: `ESP: engine OK / cam OK / pos OK / avatars N (team T, enemy E, bot B)`
-  失敗時は `[reason]` 付き。`showProgress` で切替。論理座標で描くので landscape では物理下端、portrait では物理下端に来る。
+  （未解決のプレースホルダ等がいれば ` / unresolved M`）、失敗時は `[reason]` 付き。`showProgress` で切替。
+  論理座標で描くので landscape では物理下端、portrait では物理下端に来る。
 - エンティティ: 生存者のみ（HP 既知で 0 は除外）、自分除外、`hideBots`、`showTeam`、`maxDistance` (m, 0=無制限)、
   距離昇順で `maxEntities` 体まで、画面外（margin 20%）除外。
   - スナップライン: 論理上端中央 `(LW/2, 0)` → 箱の下端中央。細線 0.8、チーム色、遠いほど薄い。
-  - 箱: `corners`（既定、細いコーナーブラケット）または `box`（細枠）。ボーンがあれば骨格の投影範囲から箱を算出。
+  - 箱: `corners`（既定、細いコーナーブラケット）または `box`（細枠）。ボーンがあれば骨格の投影範囲から箱を算出
+    （骨が読めない/壊れている個体は足元投影 + 距離ベースの箱にフォールバック）。
   - ボーン: 関節 polyline（neck-spine, shoulders-neck, arms, hips-legs）+ 頭の小丸（circle）。近いほど太く/濃く、遠いほど細く/薄く。
   - HP バー: 箱のすぐ下、高さ 3pt、割合で長さ、`>0.5 緑 / >0.25 黄 / それ以下 赤`。数値なし。既定 ON（HP が取れる場合のみ表示）。
   - 名前: 箱上 15pt、既定 OFF（`showNames`）。
@@ -336,22 +387,40 @@ espStatus()   // pid/base/cam/py/self/stats/drawnItems/orientation/render/loop/e
 
 ## 8. 既知の制限・未解決点
 
+- **実機未確認（2026-12-31 時点）**: 本ブランチの IPA はまだ端末に未インストール。監査・修正・ホストテストは
+  実機なしで行っており、`ESP_REVIEW.md` の「実機確認待ち」項目（viewport 402×874×3、`overlay.orientation()` の
+  `source`/向き、実試合の描画位置、HP/名前、チームパレット等）はオーナー帰宅後の Breaker が確認する。
+  特に旧 `ScriptCanvas.m` の UI orientation 写像の左右反転は監査で修正済みだが、修正後 IPA での実機確認は未実施。
 - **HP / 名前 / チーム ID / bot フラグの正確なフィールドは未確定**（並行 RE の結果待ち）。KnivesESP は候補属性を
   best-effort で読む。確定したら `tweak.js` の `entityStaticUpdate()`（または C++ チェーン）を更新して
   `script_load` するだけで反映できる（IPA 不要）。
+  bot は型名と class dict の `IsRobot`/`IsBattleRoyalRobot` で判定するが、`is_human_robot` は property のため
+  外部読みでは評価しない。`is_in_team` が読めない個体は `inTeamKnown=false` として敵扱いで表示する。
 - **ワールド単位はメートル相当と仮定**（`WORLD_TO_M=1.0`）。実機の距離表示・`maxDistance` が合わない場合は定数を修正して
   MCP/Sources で更新。
-- **ボーン名の対応**は `biped Head/Neck/Pelvis/UpperArm/ForeArm/Hand/Thigh/Calf/Foot` を想定。実機の初回 skeleton で
-  `[KnivesESP] skeleton bones=... biped=[...]` ログを確認し、名前が違えば `pickBones()` を更新する。
+- **ボーン名の対応**は `biped Head/Neck/Pelvis/UpperArm/ForeArm/Hand/Thigh/Calf/Foot` + 頭の `FACIAL_head` 別名を想定。
+  実機の初回 skeleton で `[KnivesESP] skeleton bones=... biped=[...]` ログを確認し、名前が違えば `pickBones()` を更新する。
   回転行列は列優先（`R*local+pos`、fluke 実機検証済み）。骨の index はキャラクタごとに違うため名前解決必須
   （実装済み、`boneMapCache` で binfo ptr ごとにキャッシュ）。
 - `space.entities` の AOI 仕様上、遠距離の敵はクライアントに存在しない（表示されないのが正常）。
+- **オーバーレイ/スクリプトのスレッド**: JS 実行・ScriptCanvas の WKWebView 操作・UIKit 呼び出しは既存 jinsb の
+  流儀どおり `rl_tweak_queue()`（メインキューではない）上で行う。`overlay.title()` は WKWebView の
+  `title` を tweak queue から読む（従来 EspDemo/OverlayHUD と同様のパターンだが、実機での安定性は要確認）。
+- **`mem.*` は attach 済みターゲットのみ**: Breaker が Game 以外を attach している間は KnivesESP は読み取りを拒否する
+  （progress に `[attached target is ..., not Game]`）。`attach` を Game に切り替えること。
+- **`script_reload` の旧 hook**: 既存スクリプトエンジンの制約で、`hook()` を登録したスクリプトは停止後も
+  パススルー用の JSContext を `retired` 配列に保持する（KnivesESP は hook を使わないため解放される）。
+  また `onPrefs` ハンドラは `Prefs` 側に identifier 単位で追加されるため、同じ ID を多数回リロードすると
+  弱参照が nil の旧ハンドラが残る（動作には影響しないが配列は増える）。
+- **アプリ対象スクリプト（`"app"` 付き）には `mem`/`overlay` は公開されない**: `script_bind_mem_overlay` は
+  SpringBoard ビルド（`#ifndef RL_APP_ENGINE`）のみ。KnivesESP は SpringBoard 対象。
 - `overlay.draw(scene)` は 64 KiB 上限・backpressure drop あり（`script_status.overlay.dropped`）。`maxEntities` 24 体 +
   ボーン 6 polyline/体で約 10〜25 KiB。64 体近く設定するとドロップし得る。
 - スクリプトの無限ループは JSContext 側で中断できない（`script_eval` は 10 秒でタイムアウトを返すが JS は走り続ける）。
   `script_load` で別スクリプトに差し替えると旧コンテキストは破棄される。
-- ゲームプロセスが再起動した場合は `mem.pid("Game")` が 2 秒キャッシュで追従し、`_PyRuntime` cookie 検証で
-  base を再解決する。KRW セッション自体は Breaker の `run_exploit` が必要。
+- ゲームプロセスが再起動した場合は MCP の attach をやり直す（KnivesESP は `attachedPid`/`attachedName` を 2 秒毎に確認し、
+  `_PyRuntime` cookie 検証と `mem.module(pid, "/Game")`（5 秒キャッシュ）で base を再解決する）。
+  KRW セッション自体は Breaker の `run_exploit` が必要。
 - スリープ/バックグラウンドではタイマーが止まり、復帰後に再開（`onSwitch`/tick で overlay 表示を再確認）。
 - `ready_made()` は KnivesESP を既定 OFF でインストールする。既存 `mcp:true` のインストール済みは上書きしない。
 - `overlay.loadHTML()` を使うカスタムレンダラはスクリプト側で `overlay.eval()` により描画する（内蔵プリミティブは不要）。

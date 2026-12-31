@@ -9,18 +9,23 @@
 //   Python heap           _PyRuntime base+0x6CDB9C0 ("xdebugpy", version 0x030E00F0) -> headOff +0x28 ->
 //                         interp -> builtins (+builtinsOff) dict -> ['genv'] (ClientEnv) -> space / combat_player.
 //   entities (AOI)        space.entities (CombatAvatar / PlayerCombatAvatar / PlayerAvatar / robots) and
-//                         space.avatars (self + teammates); space.lookup_entities as fallback.
+//                         space.avatars (dynamic subset) + space.lookup_entities[typeName] index; duplicate
+//                         pointers are merged. Avatar models whose Python type is not BattleRoyaleModel
+//                         (GObject/NoneType placeholders) are skipped and retried.
 //   world position        avatar.model (BattleRoyaleModel) -> attr 'model' (IEntity Python wrapper 48B) ->
 //                         wrapper+0x20 = PyIEntity -> +0x18 = native Messiah::IEntity ->
 //                         float3 pos @+0x7C + int3 correction @+0x18C (all 0x7fffffff = 0), rotation 3x3
-//                         row-major f32 @+0x58..+0x7B.
+//                         column-major f32 @+0x58..+0x7B.
 //   bones                 model -> attr '_skeleton' (ActorComponent wrapper 48B) -> wrapper+0x20 =
 //                         PyActorComponent -> +0x18 = native ActorComponent -> +0xD0 poseCtx -> +0xA8
 //                         boneholder -> +0x10 begin / +0x18 end; bone entry stride 0xA0; local translation
 //                         f32[3] @entry+0x54; binfo @entry+0x88 (stride 0x88); binfo+0x58 = name record
 //                         (stride 0x40; length = u32 @+0x0C (upper 32 bits of +0x08), chars @+0x18).
 //                         bone world = R_entity * local_translation + entity world position.
-//   team                  remote CombatAvatar attr is_in_team (bool); bots: type name / is_robot flags.
+//                         Bone indices differ per rig -> resolve by name (FACIAL_head alias included); re-validate
+//                         the skeleton chain and retry after a skeleton regeneration or unreadable pose.
+//   team                  remote CombatAvatar attr is_in_team (bool); bots: type name, class dict flags
+//                         (IsRobot/IsBattleRoyalRobot via the type MRO) and instance robot flags.
 //   HP / names / team id  best-effort candidate attributes (health/hp/max_health/name/player_name/nickname/
 //                         team/team_id/faction); patched here later without reinstalling the IPA.
 //
@@ -112,7 +117,8 @@ function typeInfoAt(tp) {
     var flags = u64(tp + 0xA8); if (flags === null) return null;
     var basicsize = s64(tp + 0x20); if (basicsize === null) basicsize = 0;
     var dictoffset = s64(tp + 0x120); if (dictoffset === null) dictoffset = 0;
-    var tpDict = u64(tp + 0x108) || 0;
+    var tpDictRaw = u64(tp + 0x108); if (tpDictRaw === null) return null;   // do not cache a half-read type
+    var tpDict = tpDictRaw || 0;
     var htKeys = 0;
     if ((flags & 0x10) && (flags & 0x200)) htKeys = u64(tp + 0x370) || 0;
     t = { tp: tp, name: name, flags: flags, basicsize: basicsize, dictoffset: dictoffset, tpDict: tpDict, htKeys: htKeys };
@@ -232,7 +238,7 @@ function scanDictEntries(keysPtr, valuesPtr, wanted, slots) {
     var kh = blob(keysPtr + 0x08, 0x20);
     if (!kh) return 0;
     var log2Index = kh[1], kind = kh[2], nentries = le64(kh, 0x10);
-    if (log2Index > 20 || nentries < 0 || nentries > 4096) return 0;
+    if (log2Index > 20 || nentries < 0 || nentries > 8192) return 0;
     var entriesAddr = keysPtr + 0x20 + Math.pow(2, log2Index);
     var wi = {};
     for (var w = 0; w < wanted.length; w++) wi[wanted[w]] = true;
@@ -243,7 +249,7 @@ function scanDictEntries(keysPtr, valuesPtr, wanted, slots) {
         var vh = blob(valuesPtr, 4);
         if (vh) { capacity = vh[0]; valid = vh[3]; }
     }
-    var n = Math.min(nentries, 2048);
+    var n = Math.min(nentries, 8192);
     if (!split) {
         var stride = kind === 0 ? 24 : 16, keyOff = kind === 0 ? 8 : 0, valOff = kind === 0 ? 16 : 8;
         var eb = blob(entriesAddr, n * stride);
@@ -312,15 +318,17 @@ function slotGet(slot) {
     return u64(slot.valSlot);
 }
 
-// All live values of a dict (cached by PyDictObject ma_version_tag + keys + values pointers).
+// All live values of a dict (cached by PyDictObject ma_version_tag + keys + values pointers). Entries cannot change
+// while version/keys/values/used stay the same, so no time-based expiry is needed (and none is used: rescans only
+// happen when the game mutates the dict).
 function dictEntries(dictPtr) {
     if (!isPtr(dictPtr)) return null;
     var hdr = blob(dictPtr + 0x10, 0x20);
     if (!hdr) return null;
     var used = le64(hdr, 0), version = le64(hdr, 8), keys = le64(hdr, 0x10), values = le64(hdr, 0x18);
     var cached = dictScanCache.get(dictPtr);
-    if (cached && cached.version === version && cached.keys === keys && cached.values === values && cached.used === used && (Date.now() - (cached.at || 0)) < 1000) return cached;
-    var out = { used: used, version: version, keys: keys, values: values, nentries: 0, kind: 0, entries: [], at: Date.now() };
+    if (cached && cached.version === version && cached.keys === keys && cached.values === values && cached.used === used) return cached;
+    var out = { used: used, version: version, keys: keys, values: values, nentries: 0, kind: 0, entries: [] };
     if (isPtr(keys)) {
         var kh = blob(keys + 0x08, 0x20);
         if (kh) {
@@ -461,19 +469,19 @@ function loadConfig() {
 // ---------------------------------------------------------------------------------------------------------
 var cam = { valid: false, w: 0, h: 0, fov: 0, ox: 0, oy: 0, oz: 0, m: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], flag430: 0 };
 var camPtr = 0, camChainAt = 0;
-var py = { ok: false, runtime: 0, interp: 0, builtins: 0, genv: 0, slots: null, lastTry: 0, lastError: '' };
+var py = { ok: false, runtime: 0, interp: 0, builtins: 0, genv: 0, slots: null, lastTry: 0, lastCollect: 0, lastError: '' };
 var spaceState = { obj: 0, slots: null, avatarsDict: 0, entitiesDict: 0, lookupDict: 0, lastCollectAt: 0 };
-var selfState = { obj: 0, slots: null, modelObj: 0, native: 0, world: null, ok: false, lastScan: 0 };
+var selfState = { obj: 0, slots: null, modelObj: 0, native: 0, world: null, ok: false, lastScan: 0, lastResolve: 0 };
 var entityCache = new Map();
 var candidateCache = new Map();
-var objTypeCache = new Map();
+var typeMetaCache = new Map();
 var boneMapCache = new Map();
 var skeletonLogged = false;
 var lastPidCheck = 0, lastBaseCheck = 0, lastPid = 0;
 var lastErrors = { engine: '', cam: '', py: '', entity: '' };
 var rotationState = { rot: 90, lastLandscape: 90, logicalW: 874, logicalH: 402, windowW: 402, windowH: 874, source: 'none', device: 0, statusBar: 0 };
 var lastOri = null;
-var entityStats = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0 };
+var entityStats = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0, unresolved: 0 };
 var renderInfo = { fps: 0, draw: 0, ops: 0, title: '', lastTitleAt: 0 };
 var lastLogAt = 0, tickCount = 0, loopMsAvg = 0, loopFps = 0, progressText = '';
 var lastTickTime = 0, timerStop = null, started = false, lastTickError = '';
@@ -483,13 +491,13 @@ function resetAllCaches() {
     typeCache = {};
     keyNameCache = new Map();
     dictScanCache = new Map();
-    objTypeCache = new Map();
+    typeMetaCache = new Map();
     candidateCache = new Map();
     boneMapCache = new Map();
     entityCache = new Map();
-    py = { ok: false, runtime: 0, interp: 0, builtins: 0, genv: 0, slots: null, lastTry: 0, lastError: '' };
+    py = { ok: false, runtime: 0, interp: 0, builtins: 0, genv: 0, slots: null, lastTry: 0, lastCollect: 0, lastError: '' };
     spaceState = { obj: 0, slots: null, avatarsDict: 0, entitiesDict: 0, lookupDict: 0, lastCollectAt: 0 };
-    selfState = { obj: 0, slots: null, modelObj: 0, native: 0, world: null, ok: false, lastScan: 0 };
+    selfState = { obj: 0, slots: null, modelObj: 0, native: 0, world: null, ok: false, lastScan: 0, lastResolve: 0 };
     camPtr = 0;
     camChainAt = 0;
     cam.valid = false;
@@ -510,10 +518,11 @@ function ensureTarget(now) {
         var name = mem.attachedName();
         var p = 0;
         if (att > 0 && name === 'Game') p = att;
-        else p = mem.pid('Game');
+        else if (att > 0) lastErrors.engine = 'attached target is ' + (name || '?') + ', not Game';
+        else lastErrors.engine = 'no attached target (MCP attach Game)';
         if (p !== PID) { PID = p; BASE = 0; resetAllCaches(); }
     }
-    if (!PID) { lastErrors.engine = 'Game process not found'; return false; }
+    if (!PID) { if (!lastErrors.engine) lastErrors.engine = 'Game process not found'; return false; }
     if (!BASE || now - lastBaseCheck > 2000) {
         lastBaseCheck = now;
         if (BASE) {
@@ -542,20 +551,32 @@ function updateCamera(now) {
         camPtr = isPtr(cptr) ? cptr : 0;
         if (!camPtr) { lastErrors.cam = 'camera chain NULL'; return; }
     }
-    var buf = blob(camPtr + 0x420, 0x58);
-    var org = vec3f(camPtr + 0x7C);
-    if (!buf || !org) { camPtr = 0; lastErrors.cam = 'camera fields unreadable'; return; }
-    var w = buf[0] | (buf[1] << 8), h = buf[2] | (buf[3] << 8);
-    var mat = f32sAt(buf, 0x14, 12);
-    var fov = f32sAt(buf, 0x4C, 1)[0];
-    var flag = buf[0x10];
+    // One read covers origin f32[3] @+0x7C, int3 correction @+0x18C (0x7fffffff = 0), w/h u16 @+0x420/+0x422,
+    // flag @+0x430, matrix f32[12] @+0x434, fov @+0x46C (same layout as the native ICamera transform).
+    var buf = blob(camPtr + 0x7C, 0x3F8);
+    if (!buf) { camPtr = 0; lastErrors.cam = 'camera fields unreadable'; return; }
+    var org = addInt3(f32sAt(buf, 0, 3), le32(buf, 0x110), le32(buf, 0x114), le32(buf, 0x118));
+    var w = buf[0x3A4] | (buf[0x3A5] << 8), h = buf[0x3A6] | (buf[0x3A7] << 8);
+    var flag = buf[0x3B4];
+    var mat = f32sAt(buf, 0x3B8, 12);
+    var fov = f32sAt(buf, 0x3F0, 1)[0];
     var ok = w > 0 && h > 0 && w <= 8192 && h <= 8192 && fov > 1 && fov < 179 && fin(org[0]) && fin(org[1]) && fin(org[2]);
+    if (ok && (Math.abs(org[0]) > 1e7 || Math.abs(org[1]) > 1e7 || Math.abs(org[2]) > 1e7)) ok = false;
     for (var i = 0; i < 12 && ok; i++) if (!fin(mat[i])) ok = false;
     if (!ok) { lastErrors.cam = 'camera fields out of range'; return; }
+    if (flag === 1) { lastErrors.cam = 'camera identity state (flag430=1)'; return; }
     cam.valid = true;
     cam.w = w; cam.h = h; cam.fov = fov;
     cam.ox = org[0]; cam.oy = org[1]; cam.oz = org[2];
     cam.m = mat; cam.flag430 = flag;
+}
+
+function addInt3(f, ix, iy, iz) {
+    // int32 world-position integer part (float3 + int3); each 0x7fffffff component is a "not set" sentinel.
+    var sx = ix === 0x7fffffff ? 0 : (ix | 0);
+    var sy = iy === 0x7fffffff ? 0 : (iy | 0);
+    var sz = iz === 0x7fffffff ? 0 : (iz | 0);
+    return [f[0] + sx, f[1] + sy, f[2] + sz];
 }
 
 function w2s(wx, wy, wz) {
@@ -597,23 +618,38 @@ function resolvePython(now) {
     var slots = {};
     instanceCollect(genv, GENV_ATTRS, slots);
     if (!slots['space'] && !slots['combat_player']) { lastErrors.py = 'genv attrs missing'; return false; }
-    py.ok = true; py.runtime = rt; py.interp = interp; py.builtins = builtins; py.genv = genv; py.slots = slots;
+    py.ok = true; py.runtime = rt; py.interp = interp; py.builtins = builtins; py.genv = genv; py.slots = slots; py.lastCollect = now;
     return true;
 }
 
-function readGenvPointers() {
+function readGenvPointers(now) {
     if (!py.ok || !py.slots) return;
+    // Attribute slots are (key object ptr, value slot) pairs inside the instance's dict; a dict resize or
+    // materialisation of inline values can move them. Refresh them every 2 s so values never go stale.
+    if (now - (py.lastCollect || 0) > 2000 && isPtr(py.genv)) {
+        py.lastCollect = now;
+        var fresh = {};
+        instanceCollect(py.genv, GENV_ATTRS, fresh);
+        if (fresh['space'] || fresh['combat_player']) py.slots = fresh;
+    }
     if (py.slots['combat_player']) {
         var v = slotGet(py.slots['combat_player']);
-        if (v === null) py.slots['combat_player'].valid = false;
-        else if (v !== selfState.obj) {
-            selfState.obj = isPtr(v) ? v : 0; selfState.slots = null; selfState.modelObj = 0; selfState.native = 0; selfState.world = null;
+        if (v === null) {
+            if (py.slots['combat_player'].valid === false) { /* py.ok is cleared by the loop below */ }
+            else if (selfState.obj) { selfState.obj = 0; selfState.slots = null; selfState.modelObj = 0; selfState.native = 0; selfState.world = null; selfState.ok = false; }
+        } else if (v !== selfState.obj) {
+            selfState.obj = isPtr(v) ? v : 0; selfState.slots = null; selfState.modelObj = 0; selfState.native = 0; selfState.world = null; selfState.lastResolve = 0;
         }
     }
     if (py.slots['space']) {
         var s = slotGet(py.slots['space']);
-        if (s === null) py.slots['space'].valid = false;
-        else if (s !== spaceState.obj) {
+        if (s === null) {
+            if (py.slots['space'].valid === false) { /* py.ok is cleared by the loop below */ }
+            else if (spaceState.obj) {
+                spaceState.obj = 0; spaceState.slots = null; spaceState.avatarsDict = 0; spaceState.entitiesDict = 0;
+                spaceState.lookupDict = 0; spaceState.lastCollectAt = 0;
+            }
+        } else if (s !== spaceState.obj) {
             spaceState.obj = isPtr(s) ? s : 0;
             spaceState.slots = null; spaceState.avatarsDict = 0; spaceState.entitiesDict = 0; spaceState.lookupDict = 0; spaceState.lastCollectAt = 0;
             candidateCache = new Map();
@@ -629,56 +665,66 @@ function readGenvPointers() {
 var SPACE_ATTRS = ['avatars', 'entities', 'lookup_entities'];
 function updateSpace(now) {
     if (!isPtr(spaceState.obj)) return;
-    if (!spaceState.slots) {
-        if (now - spaceState.lastCollectAt < 250) return;
+    if (!spaceState.slots || now - spaceState.lastCollectAt > 1000) {
+        if (!spaceState.slots && now - spaceState.lastCollectAt < 250) return;
         spaceState.lastCollectAt = now;
-        spaceState.slots = {};
-        instanceCollect(spaceState.obj, SPACE_ATTRS, spaceState.slots);
+        var fresh = {};
+        instanceCollect(spaceState.obj, SPACE_ATTRS, fresh);
+        spaceState.slots = fresh;
     }
-    var v;
-    if (spaceState.slots['avatars']) {
-        v = slotGet(spaceState.slots['avatars']);
-        if (v === null) spaceState.slots['avatars'].valid = false;
-        spaceState.avatarsDict = isPtr(v) ? v : 0;
-    }
-    if (spaceState.slots['entities']) {
-        v = slotGet(spaceState.slots['entities']);
-        if (v === null) spaceState.slots['entities'].valid = false;
-        spaceState.entitiesDict = isPtr(v) ? v : 0;
-    }
-    if (spaceState.slots['lookup_entities']) {
-        v = slotGet(spaceState.slots['lookup_entities']);
-        if (v === null) spaceState.slots['lookup_entities'].valid = false;
-        spaceState.lookupDict = isPtr(v) ? v : 0;
+    var names = ['avatars', 'entities', 'lookup_entities'];
+    var props = ['avatarsDict', 'entitiesDict', 'lookupDict'];
+    for (var i = 0; i < names.length; i++) {
+        var slot = spaceState.slots[names[i]];
+        if (!slot) { spaceState[props[i]] = 0; continue; }
+        var v = slotGet(slot);
+        if (v === null) {
+            if (slot.valid === false) { spaceState[props[i]] = 0; spaceState.lastCollectAt = 0; }
+            // A NULL value in a still-valid slot: keep the previous pointer (the attribute is just unset).
+            continue;
+        }
+        spaceState[props[i]] = isPtr(v) ? v : 0;
     }
 }
 
 function updateSelf(now) {
     selfState.ok = false;
     if (!py.ok || !isPtr(selfState.obj)) { selfState.world = null; return; }
-    if (!selfState.slots) {
-        if (now - selfState.lastScan < 250) return;
+    if (!selfState.slots || now - selfState.lastScan > 1000) {
+        if (!selfState.slots && now - selfState.lastScan < 250) return;
         selfState.lastScan = now;
-        selfState.slots = {};
-        instanceCollect(selfState.obj, ['model', 'id', 'name', 'ori_name'], selfState.slots);
+        var fresh = {};
+        instanceCollect(selfState.obj, ['model', 'id', 'name', 'ori_name'], fresh);
+        selfState.slots = fresh;
     }
-    var mo = selfState.slots['model'] ? slotGet(selfState.slots['model']) : null;
+    var mslot = selfState.slots['model'];
+    var mo = mslot ? slotGet(mslot) : null;
     if (mo === null) {
-        if (selfState.slots['model']) { selfState.slots['model'].valid = false; selfState.slots = null; }
+        if (mslot && mslot.valid === false) { selfState.slots = null; selfState.lastScan = 0; }
         selfState.world = null;
         return;
     }
     if (!isPtr(mo)) { selfState.world = null; return; }
-    if (mo !== selfState.modelObj || !isPtr(selfState.native)) {
+    if (mo !== selfState.modelObj) {
         selfState.modelObj = mo;
+        selfState.native = 0;
+        selfState.lastResolve = 0;
+        selfState.world = null;
+    }
+    if (!isPtr(selfState.native)) {
+        if (now - selfState.lastResolve < 1000) { selfState.world = null; return; }
+        selfState.lastResolve = now;
+        if (objTypeName(mo) !== 'BattleRoyaleModel') { selfState.world = null; return; }
         var mslots = {};
         instanceCollect(mo, ['model'], mslots);
         var wrapper = mslots['model'] ? slotGet(mslots['model']) : null;
-        selfState.native = isPtr(wrapper) ? resolveNativeFromWrapper(wrapper) : 0;
+        var native = isPtr(wrapper) ? resolveNativeFromWrapper(wrapper) : 0;
+        if (!isPtr(native)) { selfState.world = null; return; }
+        selfState.native = native;
     }
-    if (!isPtr(selfState.native)) { selfState.world = null; return; }
     var tr = readEntityWorld(selfState.native);
     if (tr) { selfState.world = tr.pos; selfState.ok = true; }
+    else selfState.world = null;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -693,16 +739,15 @@ function resolveNativeFromWrapper(wrapper) {
 }
 
 function readEntityWorld(native) {
-    var b = blob(native + 0x58, 0x30);
-    var ib = blob(native + 0x18C, 12);
-    if (!b || !ib) return null;
+    // One read covers rotation float[9] @+0x58..+0x7B, position float3 @+0x7C..+0x87 and the int3 correction
+    // @+0x18C..+0x197 (0x7fffffff sentinel = 0).
+    var b = blob(native + 0x58, 0x140);
+    if (!b) return null;
     var f = f32sAt(b, 0, 12);
-    var ix = le32(ib, 0), iy = le32(ib, 4), iz = le32(ib, 8);
-    var sx = ix === 0x7fffffff ? 0 : (ix | 0);
-    var sy = iy === 0x7fffffff ? 0 : (iy | 0);
-    var sz = iz === 0x7fffffff ? 0 : (iz | 0);
-    var x = f[9] + sx, y = f[10] + sy, z = f[11] + sz;
+    var pos = addInt3([f[9], f[10], f[11]], le32(b, 0x134), le32(b, 0x138), le32(b, 0x13C));
+    var x = pos[0], y = pos[1], z = pos[2];
     if (!fin(x) || !fin(y) || !fin(z)) return null;
+    for (var i = 0; i < 9; i++) if (!fin(f[i])) return null;
     if (Math.abs(x) > 1e7 || Math.abs(y) > 1e7 || Math.abs(z) > 1e7) return null;
     return { pos: [x, y, z], rot: [f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8]] };
 }
@@ -717,16 +762,26 @@ function boneWorld(rot, pos, local) {
     ];
 }
 
+function sideMatchesKey(key, word, side) {
+    if (side !== 'l' && side !== 'r') return true;
+    var sideWords = side === 'l' ? [' l ', 'left', '_l_', '.l.'] : [' r ', 'right', '_r_', '.r.'];
+    for (var s = 0; s < sideWords.length; s++) if (key.indexOf(sideWords[s]) >= 0) return true;
+    // Rig names may also run the side letter into the joint ("biped rupperarm", "biped lupperarm").
+    var wi = key.indexOf(word);
+    if (wi > 0) {
+        var prefix = key.slice(0, wi).replace(/[\s_.-]+$/, '');
+        var m = prefix.match(/(?:^|[^a-z])(left|right|l|r)$/);
+        if (m && ((side === 'l' && (m[1] === 'l' || m[1] === 'left')) || (side === 'r' && (m[1] === 'r' || m[1] === 'right')))) return true;
+    }
+    return false;
+}
+
 function pickBone(map, names, word, side) {
     for (var i = 0; i < names.length; i++) if (map.hasOwnProperty(names[i])) return map[names[i]];
     if (word) {
-        var sideWords = side === 'l' ? [' l ', 'left', '_l_', '.l.'] : (side === 'r' ? [' r ', 'right', '_r_', '.r.'] : []);
         for (var key in map) {
             if (!map.hasOwnProperty(key) || key.indexOf(word) < 0) continue;
-            if (!sideWords.length) return map[key];
-            for (var s = 0; s < sideWords.length; s++) {
-                if (key.indexOf(sideWords[s]) >= 0) return map[key];
-            }
+            if (sideMatchesKey(key, word, side)) return map[key];
         }
     }
     return -1;
@@ -734,65 +789,125 @@ function pickBone(map, names, word, side) {
 
 function pickBones(m) {
     var b = {};
-    b.head = pickBone(m, ['biped head'], 'head', '');
-    b.neck = pickBone(m, ['biped neck'], 'neck', '');
-    b.pelvis = pickBone(m, ['biped pelvis'], 'pelvis', '');
-    b.lsh = pickBone(m, ['biped l upperarm', 'biped left upperarm', 'biped l shoulder'], 'upperarm', 'l');
-    if (b.lsh < 0) b.lsh = pickBone(m, ['biped l shoulder'], 'shoulder', 'l');
-    b.rsh = pickBone(m, ['biped r upperarm', 'biped right upperarm', 'biped r shoulder'], 'upperarm', 'r');
-    if (b.rsh < 0) b.rsh = pickBone(m, ['biped r shoulder'], 'shoulder', 'r');
-    b.lel = pickBone(m, ['biped l forearm', 'biped l forearms', 'biped l lowerarm', 'biped l elbow'], 'forearm', 'l');
-    if (b.lel < 0) b.lel = pickBone(m, ['biped l lowerarm'], 'lowerarm', 'l');
-    b.rel = pickBone(m, ['biped r forearm', 'biped r forearms', 'biped r lowerarm', 'biped r elbow'], 'forearm', 'r');
-    if (b.rel < 0) b.rel = pickBone(m, ['biped r lowerarm'], 'lowerarm', 'r');
-    b.lhand = pickBone(m, ['biped l hand', 'biped l wrist'], 'hand', 'l');
-    b.rhand = pickBone(m, ['biped r hand', 'biped r wrist'], 'hand', 'r');
-    b.lhip = pickBone(m, ['biped l thigh', 'biped l upperleg', 'biped l hip'], 'thigh', 'l');
-    if (b.lhip < 0) b.lhip = pickBone(m, ['biped l hip'], 'hip', 'l');
-    b.rhip = pickBone(m, ['biped r thigh', 'biped r upperleg', 'biped r hip'], 'thigh', 'r');
-    if (b.rhip < 0) b.rhip = pickBone(m, ['biped r hip'], 'hip', 'r');
-    b.lknee = pickBone(m, ['biped l calf', 'biped l shin', 'biped l knee', 'biped l lowerleg'], 'calf', 'l');
-    if (b.lknee < 0) b.lknee = pickBone(m, ['biped l lowerleg'], 'lowerleg', 'l');
-    b.rknee = pickBone(m, ['biped r calf', 'biped r shin', 'biped r knee', 'biped r lowerleg'], 'calf', 'r');
-    if (b.rknee < 0) b.rknee = pickBone(m, ['biped r lowerleg'], 'lowerleg', 'r');
-    b.lfoot = pickBone(m, ['biped l foot', 'biped l ankle'], 'foot', 'l');
-    b.rfoot = pickBone(m, ['biped r foot', 'biped r ankle'], 'foot', 'r');
+    // Real match rigs call the head bone FACIAL_head on some models and biped Head on others (monkfish F).
+    b.head = pickBone(m, ['biped head', 'facial_head', 'biped_head'], 'head', '');
+    b.neck = pickBone(m, ['biped neck', 'facial_neck'], 'neck', '');
+    b.pelvis = pickBone(m, ['biped pelvis', 'pelvis'], 'pelvis', '');
+    b.lsh = pickBone(m, ['biped l upperarm', 'biped left upperarm', 'biped lupperarm', 'biped l shoulder', 'biped l clavicle', 'biped lclavicle'], 'upperarm', 'l');
+    if (b.lsh < 0) b.lsh = pickBone(m, ['biped l shoulder', 'biped l clavicle'], 'shoulder', 'l');
+    b.rsh = pickBone(m, ['biped r upperarm', 'biped right upperarm', 'biped rupperarm', 'biped r shoulder', 'biped r clavicle', 'biped rclavicle'], 'upperarm', 'r');
+    if (b.rsh < 0) b.rsh = pickBone(m, ['biped r shoulder', 'biped r clavicle'], 'shoulder', 'r');
+    b.lel = pickBone(m, ['biped l forearm', 'biped lforearm', 'biped l forearms', 'biped l lowerarm', 'biped l elbow'], 'forearm', 'l');
+    if (b.lel < 0) b.lel = pickBone(m, ['biped l lowerarm', 'biped l elbow'], 'lowerarm', 'l');
+    b.rel = pickBone(m, ['biped r forearm', 'biped rforearm', 'biped r forearms', 'biped r lowerarm', 'biped r elbow'], 'forearm', 'r');
+    if (b.rel < 0) b.rel = pickBone(m, ['biped r lowerarm', 'biped r elbow'], 'lowerarm', 'r');
+    b.lhand = pickBone(m, ['biped l hand', 'biped lhand', 'biped l wrist'], 'hand', 'l');
+    b.rhand = pickBone(m, ['biped r hand', 'biped rhand', 'biped r wrist'], 'hand', 'r');
+    b.lhip = pickBone(m, ['biped l thigh', 'biped lthigh', 'biped l upperleg', 'biped l hip'], 'thigh', 'l');
+    if (b.lhip < 0) b.lhip = pickBone(m, ['biped l hip', 'biped l upperleg'], 'hip', 'l');
+    b.rhip = pickBone(m, ['biped r thigh', 'biped rthigh', 'biped r upperleg', 'biped r hip'], 'thigh', 'r');
+    if (b.rhip < 0) b.rhip = pickBone(m, ['biped r hip', 'biped r upperleg'], 'hip', 'r');
+    b.lknee = pickBone(m, ['biped l calf', 'biped lcalf', 'biped l shin', 'biped l knee', 'biped l lowerleg'], 'calf', 'l');
+    if (b.lknee < 0) b.lknee = pickBone(m, ['biped l lowerleg', 'biped l shin', 'biped l knee'], 'lowerleg', 'l');
+    b.rknee = pickBone(m, ['biped r calf', 'biped rcalf', 'biped r shin', 'biped r knee', 'biped r lowerleg'], 'calf', 'r');
+    if (b.rknee < 0) b.rknee = pickBone(m, ['biped r lowerleg', 'biped r shin', 'biped r knee'], 'lowerleg', 'r');
+    b.lfoot = pickBone(m, ['biped l foot', 'biped lfoot', 'biped l ankle'], 'foot', 'l');
+    b.rfoot = pickBone(m, ['biped r foot', 'biped rfoot', 'biped r ankle'], 'foot', 'r');
     return b;
 }
 
-function resolveSkeleton(rec) {
-    if (rec.boneResolved) return;
-    rec.boneResolved = true;
-    if (!isPtr(rec.skeletonNative)) return;
+// poseCtx (+0xD0) -> bone holder (+0xA8) -> begin/end (+0x10/+0x18), stride 0xA0.
+function skeletonChain(rec) {
+    if (!isPtr(rec.skeletonNative)) return null;
     var pose = u64(rec.skeletonNative + 0xD0);
-    if (!isPtr(pose)) return;
+    if (!isPtr(pose)) return null;
     var holder = u64(pose + 0xA8);
-    if (!isPtr(holder)) return;
+    if (!isPtr(holder)) return null;
     var begin = u64(holder + 0x10), end = u64(holder + 0x18);
-    if (!isPtr(begin) || !isPtr(end) || end <= begin) return;
+    if (!isPtr(begin) || !isPtr(end) || end <= begin) return null;
     var count = Math.floor((end - begin) / 0xA0);
-    if (count < 5 || count > 512) return;
-    rec.boneBegin = begin;
-    rec.boneCount = count;
+    if (count < 5 || count > 512) return null;
+    return { begin: begin, count: count };
+}
+
+// The _skeleton attribute or the ActorComponent behind it can be recreated; re-read it from the cached model
+// dict slots when the chain is missing or when validateSkeleton asks (throttled).
+function refreshSkeletonNative(rec, now) {
+    if (!isPtr(rec.modelObj)) return;
+    if (!rec.modelSlots) {
+        if (now - (rec.lastModelSlots || 0) < 1000) return;
+        rec.lastModelSlots = now;
+        rec.modelSlots = {};
+        instanceCollect(rec.modelObj, ['model', '_skeleton'], rec.modelSlots);
+    }
+    var slot = rec.modelSlots['_skeleton'];
+    if (!slot) {
+        if (now - (rec.lastModelSlots || 0) < 1000) return;
+        rec.lastModelSlots = now;
+        var fresh = {};
+        instanceCollect(rec.modelObj, ['model', '_skeleton'], fresh);
+        rec.modelSlots = fresh;
+        slot = fresh['_skeleton'];
+        if (!slot) return;
+    }
+    var sw = slotGet(slot);
+    if (sw === null) {
+        if (slot.valid === false) rec.modelSlots = null;
+        return;
+    }
+    if (isPtr(sw) && sw !== rec.skeletonWrapper) {
+        rec.skeletonWrapper = sw;
+        rec.skeletonNative = resolveNativeFromWrapper(sw);
+        rec.boneResolved = false; rec.boneBegin = 0; rec.boneCount = 0; rec.boneIdx = null; rec.boneMap = null;
+    }
+}
+
+function invalidateSkeleton(rec) {
+    rec.boneResolved = false;
+    rec.boneBegin = 0; rec.boneCount = 0;
+    rec.boneIdx = null; rec.boneMap = null;
+    rec.lastSkelTry = 0; rec.lastSkelCheck = 0;
+}
+
+// Skeletons are regenerated during a match (holder/bones move, old pointers become invalid). Re-validate the
+// chain once a second and drop the cached pointers when the holder or count changed.
+function validateSkeleton(rec, now) {
+    if (now - (rec.lastSkelCheck || 0) < 1000) return;
+    rec.lastSkelCheck = now;
+    refreshSkeletonNative(rec, now);
+    if (!isPtr(rec.skeletonNative) || !rec.boneResolved) return;
+    var ch = skeletonChain(rec);
+    if (!ch || ch.begin !== rec.boneBegin || ch.count !== rec.boneCount) invalidateSkeleton(rec);
+}
+
+function resolveSkeleton(rec, now) {
+    if (rec.boneResolved) return true;
+    if (!isPtr(rec.skeletonNative)) refreshSkeletonNative(rec, now);
+    if (!isPtr(rec.skeletonNative)) return false;
+    if (now - (rec.lastSkelTry || 0) < 1000) return false;
+    rec.lastSkelTry = now;
+    var ch = skeletonChain(rec);
+    if (!ch) return false;
+    var begin = ch.begin, count = ch.count;
     // bone indices differ per skeleton asset even in the same match (head idx 8/11/26 ...): resolve by name and
     // cache the result by the binfo array pointer (shared by skeletons of the same character model).
     var binfo0 = u64(begin + 0x88);
-    if (!isPtr(binfo0)) return;
+    if (!isPtr(binfo0)) return false;
     var cached = boneMapCache.get(binfo0);
-    if (cached) {
-        rec.boneMap = cached.map;
-        rec.boneIdx = cached.idx;
-        return;
+    if (cached && cached.count === count) {
+        rec.boneBegin = begin; rec.boneCount = count;
+        rec.boneMap = cached.map; rec.boneIdx = cached.idx;
+        rec.boneResolved = true;
+        return true;
     }
     var binfo = blob(binfo0, count * 0x88);
-    if (!binfo) return;
+    if (!binfo) return false;
     var name0 = le64(binfo, 0x58);
-    if (!isPtr(name0)) return;
+    if (!isPtr(name0)) return false;
     var namesBlob = blob(name0, count * 0x40);
-    if (!namesBlob) return;
+    if (!namesBlob) return false;
     var map = {}, all = [];
-    var maxN = Math.min(count, 512);
-    for (var i = 0; i < maxN; i++) {
+    for (var i = 0; i < count; i++) {
         var np = le64(binfo, i * 0x88 + 0x58);
         if (!isPtr(np) || np < name0) continue;
         var off = np - name0;
@@ -801,32 +916,37 @@ function resolveSkeleton(rec) {
         if (len <= 0 || len > 0x28) continue;
         var s = '';
         for (var c = 0; c < len; c++) {
-            var ch = namesBlob[off + 0x18 + c];
-            if (!ch) break;
-            s += String.fromCharCode(ch);
+            var chc = namesBlob[off + 0x18 + c];
+            if (!chc) break;
+            s += String.fromCharCode(chc);
         }
         s = s.replace(/^\s+|\s+$/g, '');
         if (!s.length) continue;
         map[s.toLowerCase()] = i;
         if (all.length < 400) all.push(s);
     }
-    if (!all.length) return;
+    if (!all.length) return false;
+    rec.boneBegin = begin; rec.boneCount = count;
     rec.boneMap = map;
     rec.boneIdx = pickBones(map);
     boneMapCache.set(binfo0, { map: map, idx: rec.boneIdx, count: count });
+    rec.boneResolved = true;
     if (boneMapCache.size <= 3) {
         var biped = [];
         for (var q = 0; q < all.length; q++) if (all[q].toLowerCase().indexOf('biped') >= 0) biped.push(all[q]);
         log('[KnivesESP] skeleton bones=' + count + ' binfo=0x' + binfo0.toString(16) + ' biped=[' + biped.join(', ') + ']');
     }
+    return true;
 }
 
 function readBoneLocal(rec, idx) {
-    if (idx < 0 || !isPtr(rec.boneBegin)) return null;
+    if (idx < 0 || !isPtr(rec.boneBegin) || idx >= rec.boneCount) return null;
     var b = blob(rec.boneBegin + idx * 0xA0 + 0x54, 12);
     if (!b) return null;
     var f = f32sAt(b, 0, 3);
+    // A regenerated skeleton can leave NaN/absurd values in the old bone array: reject them.
     if (!fin(f[0]) || !fin(f[1]) || !fin(f[2])) return null;
+    if (Math.abs(f[0]) > 256 || Math.abs(f[1]) > 256 || Math.abs(f[2]) > 256) return null;
     return f;
 }
 
@@ -848,11 +968,60 @@ function isAvatarTypeName(n) {
 
 function objTypeName(obj) {
     if (!isPtr(obj)) return '';
-    var hit = objTypeCache.get(obj);
-    if (hit !== undefined) return hit;
-    var n = typeName(obj);
-    objTypeCache.set(obj, n);
-    return n;
+    // Read ob_type every time: Python recycles heap addresses, so caching a type name by object address can
+    // return a stale type for a new object at the same address (type names themselves stay cached by type ptr).
+    var tp = u64(obj + 8);
+    if (!isPtr(tp)) return '';
+    var t = typeInfoAt(tp);
+    return t ? t.name : '';
+}
+
+// Class-level boolean flags (CombatAvatar: IsAvatar True / IsRobot False, HelenBattleRoyaleRobot: IsRobot True,
+// IsBattleRoyalRobot True, ...). They live in the type dicts, not in the instance dict, so walk the type MRO
+// (tp_base @+0x100) once per type and cache the booleans. is_human_robot is a property (not a plain bool) and
+// cannot be evaluated without calling into the game, so it is ignored here.
+var META_ATTRS = ['IsRobot', 'IsBattleRoyalRobot', 'IsAvatar', 'IsPlayer', 'is_human_robot', 'IsCombatAvatar'];
+function typeMetaForType(tp) {
+    if (!isPtr(tp)) return null;
+    if (typeMetaCache.has(tp)) return typeMetaCache.get(tp);
+    var found = {};
+    var cur = tp;
+    var classesRead = 0;
+    for (var depth = 0; isPtr(cur) && depth < 8; depth++) {
+        var t = typeInfoAt(cur);
+        if (!t || !isPtr(t.tpDict)) break;
+        var slots = {};
+        var got = dictCollect(t.tpDict, META_ATTRS, slots);
+        if (got > 0) classesRead++;
+        for (var i = 0; i < META_ATTRS.length; i++) {
+            var k = META_ATTRS[i];
+            if (found.hasOwnProperty(k) || k === 'is_human_robot') continue;
+            var slot = slots[k];
+            if (!slot) continue;
+            var v = slotGet(slot);
+            if (!isPtr(v)) continue;
+            var vt = typeInfo(v);
+            if (!vt || vt.name !== 'bool') continue;      // a property/getset descriptor: not a constant flag
+            var b = pyTruthy(v);
+            if (b !== null) found[k] = !!b;
+        }
+        var base = u64(cur + 0x100);
+        if (!isPtr(base) || base === cur) break;
+        cur = base;
+    }
+    var meta = {
+        isRobot: found.IsRobot === true,
+        isBattleRobot: found.IsBattleRoyalRobot === true,
+        isAvatar: found.hasOwnProperty('IsAvatar') ? found.IsAvatar : null,
+        isPlayer: found.IsPlayer === true
+    };
+    if (classesRead > 0) typeMetaCache.set(tp, meta);   // only cache when a class dict was actually read
+    return meta;
+}
+function typeMetaFor(obj) {
+    if (!isPtr(obj)) return null;
+    var tp = u64(obj + 8);
+    return isPtr(tp) ? typeMetaForType(tp) : null;
 }
 
 function avatarCandidatesFromDict(dictPtr, maxEntries) {
@@ -860,18 +1029,23 @@ function avatarCandidatesFromDict(dictPtr, maxEntries) {
     var entries = dictEntries(dictPtr);
     if (!entries) return [];
     var hit = candidateCache.get(dictPtr);
-    if (hit && hit.version === entries.version && hit.keys === entries.keys && hit.values === entries.values && hit.used === entries.used && (Date.now() - (hit.at || 0)) < 1000) return hit.avatars;
+    if (hit && hit.version === entries.version && hit.keys === entries.keys && hit.values === entries.values && hit.used === entries.used) return hit.avatars;
     var arr = [];
+    var byVal = new Map();
+    var prev = hit && hit.byVal ? hit.byVal : null;
     var n = Math.min(entries.entries.length, maxEntries);
     for (var i = 0; i < n; i++) {
         var e = entries.entries[i];
         if (!isPtr(e.val)) continue;
-        var rec = entityCache.get(e.val);
-        var tn = rec ? rec.typeName : objTypeName(e.val);
+        // The same value pointer + key object in the dict means the same live object, so its type is unchanged
+        // and need not be re-read. New/changed entries read ob_type (one fast read) to detect recycled addresses.
+        var old = prev ? prev.get(e.val) : null;
+        var tn = (old && old.key === e.key) ? old.tn : objTypeName(e.val);
+        byVal.set(e.val, { key: e.key, tn: tn });
         if (!isAvatarTypeName(tn)) continue;
         arr.push({ ptr: e.val, key: e.key, typeName: tn });
     }
-    candidateCache.set(dictPtr, { version: entries.version, keys: entries.keys, values: entries.values, used: entries.used, avatars: arr, at: Date.now() });
+    candidateCache.set(dictPtr, { version: entries.version, keys: entries.keys, values: entries.values, used: entries.used, avatars: arr, byVal: byVal });
     return arr;
 }
 
@@ -887,6 +1061,19 @@ function gatherCandidates() {
     }
     add(avatarCandidatesFromDict(spaceState.avatarsDict, 64));
     add(avatarCandidatesFromDict(spaceState.entitiesDict, 1024));
+    // space.lookup_entities is a defaultdict(type name -> {id: entity}) index of the same AOI entities. Use it
+    // as an additional index (space.avatars is only a dynamic subset and entities may lag).
+    if (isPtr(spaceState.lookupDict)) {
+        var lk = dictEntries(spaceState.lookupDict);
+        if (lk) {
+            for (var i = 0; i < lk.entries.length; i++) {
+                var e = lk.entries[i];
+                if (!isPtr(e.val)) continue;
+                var kn = keyNameOf(e.key);
+                if (kn && isAvatarTypeName(kn)) add(avatarCandidatesFromDict(e.val, 1024));
+            }
+        }
+    }
     return out;
 }
 
@@ -898,15 +1085,21 @@ function isSelfAvatar(ptr, tn) {
 
 function initRecord(cand) {
     var tn = cand.typeName || objTypeName(cand.ptr);
+    // Self types are never drawn or classified, so skip scanning their (very large) class dicts.
+    var meta = (tn === 'PlayerCombatAvatar' || tn === 'PlayerAvatar') ? null : typeMetaFor(cand.ptr);
+    var nameRobot = (tn.indexOf('Robot') >= 0 || tn.indexOf('robot') >= 0 || tn.indexOf('Bot') >= 0);
+    var metaRobot = !!(meta && (meta.isRobot || meta.isBattleRobot));
     var rec = {
         ptr: cand.ptr, key: cand.key || 0, typeName: tn, id: '',
         slots: {}, resolved: false, initAt: Date.now(),
         isSelf: isSelfAvatar(cand.ptr, tn),
-        isBot: (tn.indexOf('Robot') >= 0 || tn.indexOf('robot') >= 0 || tn.indexOf('Bot') >= 0),
-        isTeammate: false, isEnemy: false, robotFlag: false, inTeamKnown: false, isInTeam: false,
+        baseBot: nameRobot || metaRobot, robotFlag: false, isBot: nameRobot || metaRobot,
+        isTeammate: false, isEnemy: false, inTeamKnown: false, isInTeam: false,
         hasTeam: false, team: 0, name: '', oriName: '', hasHp: false, hp: 0, alive: true,
-        modelObj: 0, modelSlots: null, modelResolved: false, wrapperPtr: 0, native: 0, rot: null,
-        skeletonWrapper: 0, skeletonNative: 0, boneBegin: 0, boneCount: 0, boneIdx: null, boneResolved: false, boneMap: null,
+        modelRaw: 0, modelObj: 0, modelSlots: null, modelResolved: false, lastModelTry: 0, lastModelSlots: 0,
+        wrapperPtr: 0, native: 0, rot: null,
+        skeletonWrapper: 0, skeletonNative: 0, boneBegin: 0, boneCount: 0, boneIdx: null, boneResolved: false,
+        boneMap: null, lastSkelTry: 0, lastSkelCheck: 0,
         lastStatic: 0, hasWorld: false, world: null, dist: 0, proj: null, inFront: false, onScreen: false, onScreenMargin: false,
         lastSeen: Date.now()
     };
@@ -919,16 +1112,35 @@ function initRecord(cand) {
     return rec;
 }
 
+function resetModelResolution(rec) {
+    rec.modelResolved = false;
+    rec.modelObj = 0; rec.modelSlots = null;
+    rec.wrapperPtr = 0; rec.native = 0;
+    rec.skeletonWrapper = 0; rec.skeletonNative = 0;
+    invalidateSkeleton(rec);
+}
+
 function entityStaticUpdate(rec, now) {
     if (now - rec.lastStatic < 1000) return;
     rec.lastStatic = now;
+    // Re-collect the attribute slots once a second. The instance dict can resize or turn inline values into a
+    // materialised __dict__, which moves the value slots; a cached (key pointer, value slot) pair would then
+    // silently return stale values or fail forever.
+    rec.slots = {};
+    instanceCollect(rec.ptr, ENT_ATTRS, rec.slots);
     var slots = rec.slots;
     function sv(name) { return slots[name] ? slotGet(slots[name]) : null; }
+    rec.inTeamKnown = false; rec.isInTeam = false; rec.robotFlag = false;
     var v = sv('is_in_team');
     if (v !== null && isPtr(v)) {
         var b = pyTruthy(v);
         if (b !== null) { rec.inTeamKnown = true; rec.isInTeam = b; }
-    } else if (v === null && slots['is_in_team']) slots['is_in_team'].valid = false;
+    }
+    // Re-read the model attribute every second: placeholders (GObject/NoneType) or a swapped model must trigger a
+    // fresh resolution; the Python type is verified again in entityResolveModel.
+    v = sv('model');
+    var mv = isPtr(v) ? v : 0;
+    if (mv !== rec.modelRaw) { resetModelResolution(rec); rec.modelRaw = mv; }
     v = sv('ori_name');
     if (v !== null && isPtr(v)) {
         if (typeName(v) === 'str') {
@@ -966,7 +1178,7 @@ function entityStaticUpdate(rec, now) {
         var rb = pyTruthy(v);
         if (rb !== null) { rec.robotFlag = rb; if (rb) rec.isBot = true; }
     }
-    if (rec.typeName && (rec.typeName.indexOf('Robot') >= 0 || rec.typeName.indexOf('robot') >= 0)) rec.isBot = true;
+    rec.isBot = rec.baseBot || rec.robotFlag;
     var hp = null, mhp = null;
     v = sv('health'); if (v === null) v = sv('hp');
     if (v !== null && isPtr(v)) { var hv = pyNumber(v); if (hv !== null) hp = hv; }
@@ -986,56 +1198,68 @@ function entityStaticUpdate(rec, now) {
     rec.isEnemy = !rec.isSelf && !rec.isBot && !rec.isTeammate;
 }
 
-function entityResolveModel(rec) {
+function entityResolveModel(rec, now) {
     if (rec.modelResolved) return;
-    rec.modelResolved = true;
+    if (now - (rec.lastModelTry || 0) < 1000) return;
+    rec.lastModelTry = now;
     var mo = rec.slots['model'] ? slotGet(rec.slots['model']) : null;
     if (!isPtr(mo)) return;
-    rec.modelObj = mo;
+    // Placeholder CombatAvatar entries carry a GObject/NoneType model until synchronised: skip and retry later.
+    if (objTypeName(mo) !== 'BattleRoyaleModel') return;
     var mslots = {};
     instanceCollect(mo, ['model', '_skeleton'], mslots);
     rec.modelSlots = mslots;
     var wrapper = mslots['model'] ? slotGet(mslots['model']) : null;
-    if (isPtr(wrapper)) {
-        rec.wrapperPtr = wrapper;
-        rec.native = resolveNativeFromWrapper(wrapper);
-    }
+    if (!isPtr(wrapper)) return;
+    var native = resolveNativeFromWrapper(wrapper);
+    if (!isPtr(native)) return;
+    rec.modelObj = mo;
+    rec.modelRaw = mo;
+    rec.wrapperPtr = wrapper;
+    rec.native = native;
     var sw = mslots['_skeleton'] ? slotGet(mslots['_skeleton']) : null;
-    if (isPtr(sw)) {
-        rec.skeletonWrapper = sw;
-        rec.skeletonNative = resolveNativeFromWrapper(sw);
-    }
-    rec.boneResolved = false;
-    rec.boneIdx = null;
+    rec.skeletonWrapper = isPtr(sw) ? sw : 0;
+    rec.skeletonNative = isPtr(sw) ? resolveNativeFromWrapper(sw) : 0;
+    invalidateSkeleton(rec);
+    rec.modelResolved = true;
 }
 
 var NEW_RECORD_BUDGET = 2;
 function updateEntities(now) {
     var cands = gatherCandidates();
     var budget = NEW_RECORD_BUDGET;
-    var st = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0 };
+    var st = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0, unresolved: 0 };
     var seen = new Map();
     for (var i = 0; i < cands.length; i++) {
         var c = cands[i];
         var rec = entityCache.get(c.ptr);
+        if (rec && (rec.key !== (c.key || 0) || rec.typeName !== c.typeName)) {
+            // Same heap address, different dict entry/type: Python recycled the object pointer.
+            if (rec.key) keyNameCache.delete(rec.key);
+            entityCache.delete(c.ptr);
+            rec = null;
+        }
         if (!rec) {
             if (budget <= 0) { st.pending++; continue; }
             budget--;
             rec = initRecord(c);
             rec.resolved = true;
             rec.slots = {};
-            instanceCollect(rec.ptr, ENT_ATTRS, rec.slots);
         }
         if (!rec.resolved) { st.pending++; continue; }
         seen.set(rec.ptr, 1);
         rec.lastSeen = now;
         entityStaticUpdate(rec, now);
-        if (!rec.modelResolved) entityResolveModel(rec);
-        if (isPtr(rec.native)) {
-            var tr = readEntityWorld(rec.native);
-            if (tr) { rec.world = tr.pos; rec.rot = tr.rot; rec.hasWorld = true; }
-            else rec.hasWorld = false;
-        } else rec.hasWorld = false;
+        if (!rec.modelResolved) entityResolveModel(rec, now);
+        if (!rec.modelResolved || !isPtr(rec.native)) {
+            // Not a BattleRoyaleModel yet (placeholder) or the wrapper has not resolved: never count or draw it.
+            rec.hasWorld = false; rec.proj = null; rec.inFront = false; rec.onScreen = false; rec.onScreenMargin = false;
+            st.unresolved++;
+            continue;
+        }
+        var tr = readEntityWorld(rec.native);
+        if (tr) { rec.world = tr.pos; rec.rot = tr.rot; rec.hasWorld = true; }
+        else rec.hasWorld = false;
         if (rec.hasWorld && cam.valid) {
             rec.proj = w2s(rec.world[0], rec.world[1], rec.world[2]);
             if (rec.proj) {
@@ -1058,32 +1282,47 @@ function updateEntities(now) {
     entityStats = st;
     var dead = [];
     entityCache.forEach(function (r, k) {
-        if (!seen.has(k) && now - (r.lastSeen || 0) > 5000) dead.push(k);
+        if (!seen.has(k) && now - (r.lastSeen || 0) > 3000) dead.push(k);
     });
-    for (var d = 0; d < dead.length; d++) entityCache.delete(dead[d]);
+    for (var d = 0; d < dead.length; d++) {
+        var deadRec = entityCache.get(dead[d]);
+        if (deadRec && deadRec.key) keyNameCache.delete(deadRec.key);
+        entityCache.delete(dead[d]);
+    }
 }
 
 // Compute the screen box and projected skeleton points (logical upright screen coordinates).
-function buildEntityVisual(rec) {
+function buildEntityVisual(rec, now) {
     if (!rec.proj || !rec.world) return null;
     var LW = rotationState.logicalW, LH = rotationState.logicalH;
     var p = rec.proj;
     var feetX = p.u * LW, feetY = p.v * LH;
     var box = null, bonePts = null;
-    if (cfg.showBones || true) {
-        if (isPtr(rec.skeletonNative) && !rec.boneResolved) resolveSkeleton(rec);
+    // The skeleton is always used for the box (not only when bones are drawn); validate its chain once a second
+    // so a regenerated skeleton or a recycled pose pointer is re-resolved instead of drawing garbage.
+    {
+        validateSkeleton(rec, now);
+        if (isPtr(rec.skeletonNative) && !rec.boneResolved) resolveSkeleton(rec, now);
         if (rec.boneResolved && rec.boneIdx && isPtr(rec.boneBegin) && rec.rot) {
             var idx = rec.boneIdx;
             var order = [idx.head, idx.neck, idx.pelvis, idx.lsh, idx.lel, idx.lhand, idx.rsh, idx.rel, idx.rhand,
                 idx.lhip, idx.lknee, idx.lfoot, idx.rhip, idx.rknee, idx.rfoot];
-            var screen = [], okAny = false;
+            var screen = [], okAny = false, badLocals = 0;
             for (var i = 0; i < order.length; i++) {
                 var loc = readBoneLocal(rec, order[i]);
-                if (!loc) { screen.push(null); continue; }
+                if (!loc) {
+                    if (order[i] >= 0) badLocals++;
+                    screen.push(null); continue;
+                }
                 var w = boneWorld(rec.rot, rec.world, loc);
                 var pr = w2s(w[0], w[1], w[2]);
                 if (pr && pr.inFront) { screen.push({ x: pr.u * LW, y: pr.v * LH }); okAny = true; }
                 else screen.push(null);
+            }
+            if (badLocals >= 8) {
+                // Most bone reads were unreadable/NaN/absurd: the bone array or pose context is stale.
+                invalidateSkeleton(rec);
+                okAny = false;
             }
             if (!screen[4] && screen[3] && screen[5]) screen[4] = { x: (screen[3].x + screen[5].x) / 2, y: (screen[3].y + screen[5].y) / 2 };
             if (!screen[7] && screen[6] && screen[8]) screen[7] = { x: (screen[6].x + screen[8].x) / 2, y: (screen[6].y + screen[8].y) / 2 };
@@ -1273,7 +1512,7 @@ function buildOps(now) {
             filtered.push(demos[df]);
         }
         demos = filtered;
-        var st = { avatars: demos.length + 1, team: 0, enemy: 0, bot: 0, detected: 0, drawn: demos.length, inFront: demos.length, onScreen: demos.length, self: 1, pending: 0 };
+        var st = { avatars: demos.length + 1, team: 0, enemy: 0, bot: 0, detected: 0, drawn: demos.length, inFront: demos.length, onScreen: demos.length, self: 1, pending: 0, unresolved: 0 };
         for (var d = 0; d < demos.length; d++) {
             if (demos[d].isBot) st.bot++;
             else if (demos[d].isTeammate) st.team++;
@@ -1289,6 +1528,9 @@ function buildOps(now) {
     var candidates = [];
     entityCache.forEach(function (r) {
         if (!r.resolved || !r.hasWorld || !r.proj || !r.proj.inFront || !r.onScreenMargin) return;
+        // Avatars that left the AOI dicts keep their last projection for a short cache lifetime; never draw a
+        // stale ghost after they disappeared from the candidate lists.
+        if (!r.lastSeen || now - r.lastSeen > 1200) return;
         if (r.isSelf) return;
         if (!r.alive) return;
         if (cfg.hideBots && r.isBot) return;
@@ -1301,7 +1543,7 @@ function buildOps(now) {
     var items = [];
     for (var i = 0; i < maxN; i++) {
         var rr = candidates[i];
-        var vis = buildEntityVisual(rr);
+        var vis = buildEntityVisual(rr, now);
         if (!vis || !vis.box) continue;
         items.push({
             isBot: rr.isBot, isTeammate: rr.isTeammate, isEnemy: rr.isEnemy, hasTeam: rr.hasTeam, team: rr.team,
@@ -1321,6 +1563,7 @@ function buildOps(now) {
     var posOk = selfState.ok;
     var prog = 'ESP: engine ' + (engOk ? 'OK' : 'NO') + ' / cam ' + (camOk ? 'OK' : 'NO') + ' / pos ' + (posOk ? 'OK' : (selfState.obj ? 'NO' : '-'))
         + ' / avatars ' + (avOk ? (entityStats.avatars + ' (team ' + entityStats.team + ', enemy ' + entityStats.enemy + ', bot ' + entityStats.bot + ')') : '?');
+    if (entityStats.unresolved > 0) prog += ' / unresolved ' + entityStats.unresolved;
     if (lastErrors.engine) prog += ' [' + lastErrors.engine + ']';
     else if (lastErrors.py) prog += ' [' + lastErrors.py + ']';
     else if (lastErrors.cam) prog += ' [' + lastErrors.cam + ']';
@@ -1374,15 +1617,15 @@ function tick() {
         } else if (ensureTarget(now)) {
             updateCamera(now);
             if (resolvePython(now)) {
-                readGenvPointers();
+                readGenvPointers(now);
                 updateSpace(now);
                 updateSelf(now);
                 updateEntities(now);
             } else {
-                entityStats = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0 };
+                entityStats = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0, unresolved: 0 };
             }
         } else {
-            entityStats = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0 };
+            entityStats = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0, unresolved: 0 };
         }
         var ops = buildOps(now);
         var scene = { rotation: rotationState.rot, ops: ops };
@@ -1400,7 +1643,7 @@ function tick() {
             log('[KnivesESP] engine=' + (mem.engineReady() ? 'OK' : 'NO') + ' cam=' + (cam.valid ? 'OK' : 'NO')
                 + ' pos=' + (selfState.ok ? 'OK' : '-') + ' avatars=' + entityStats.avatars + ' team=' + entityStats.team
                 + ' enemy=' + entityStats.enemy + ' bot=' + entityStats.bot + ' drawn=' + entityStats.drawn
-                + ' pending=' + entityStats.pending + ' fps=' + (renderInfo.fps || 0).toFixed(1)
+                + ' pending=' + entityStats.pending + ' unresolved=' + (entityStats.unresolved || 0) + ' fps=' + (renderInfo.fps || 0).toFixed(1)
                 + ' loop=' + loopFps.toFixed(1) + ' rot=' + rotationState.rot + ' demo=' + (cfg.demo ? 1 : 0)
                 + (lastErrors.engine ? ' err=' + lastErrors.engine : '') + (lastErrors.py ? ' pyerr=' + lastErrors.py : '')
                 + (lastErrors.cam ? ' camerr=' + lastErrors.cam : ''));
@@ -1444,7 +1687,9 @@ function buildStatus() {
             world: r.world ? [Math.round(r.world[0] * 10) / 10, Math.round(r.world[1] * 10) / 10, Math.round(r.world[2] * 10) / 10] : null,
             dist: r.dist ? Math.round(r.dist * 10) / 10 : 0, inFront: !!r.inFront, onScreen: !!r.onScreen,
             hasModel: isPtr(r.native), hasSkeleton: isPtr(r.skeletonNative), boneCount: r.boneCount || 0,
-            boneIdx: r.boneIdx || null, hasHp: r.hasHp, hp: r.hasHp ? Math.round(r.hp * 1000) / 1000 : -1, alive: r.alive
+            boneIdx: r.boneIdx || null, hasHp: r.hasHp, hp: r.hasHp ? Math.round(r.hp * 1000) / 1000 : -1, alive: r.alive,
+            modelResolved: !!r.modelResolved, lastSeenAgeMs: r.lastSeen ? Math.max(0, Date.now() - r.lastSeen) : -1,
+            baseBot: !!r.baseBot, robotFlag: !!r.robotFlag
         });
     });
     return {
