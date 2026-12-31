@@ -383,6 +383,11 @@ espStatus()   // pid/base/cam/py/self/stats/drawnItems/orientation/render/loop/e
     SHA256 `82d353702c25f45f7a2cf06b58f1c880131a6412c41543a908245994610ecf50`）。**最新の IPA/SHA256/run は
     Release `mcp-overlay-latest` のノートと `esp` ブランチ最新の CI run を正とする**（ソースの最終コード commit は `cea7ded`、
     以降の commit は docs と生成 assembly のみ）。
+- **上流 2.2.1 取り込みビルド（2026-12-31）**: branch `esp` merge commit `6259f3f`（upstream `ef64bc1` をマージ）＋ tools `cc23f32` ＋ AppDelegate 修正 `9c19bbb`。
+  CI run <https://github.com/shafuneko/jinsb/actions/runs/53001689323>（`success`、3m10s、`macos-26-intel` / Xcode SDK 26.5、ホストテスト 79 checks）。
+  Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は **3,603,634 bytes**、SHA256 **`701f1e3843a1d5b4955f519cede5d02af2134612aac66fec868c634c2d9fe000`**
+  （fat `arm64e + arm64e.x1`、cpusubtypes `[2, 12]`、bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK` 2 slices / 13 シンボル）。
+  競合解決・取り込み内容・テスト・注意点は [ESP_UPSTREAM_MERGE.md](ESP_UPSTREAM_MERGE.md) を参照。
 - **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
   `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`）と、監査前 `80848aa`
   （run 52985513834、SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`）。
