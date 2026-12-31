@@ -667,7 +667,7 @@ static ScriptTweak *make_tweak(NSString *identifier) {
     c[@"__gone"] = ^(JSValue *target, NSString *sel, double arg) { id o = js_to_obj(target); if (o) rl_when_app_gone(o, sel_registerName(sel.UTF8String), (NSUInteger)arg); };
     c[@"__after"] = ^JSValue *(double seconds, JSValue *fn, BOOL repeat) {
         JSContext *cc = [JSContext currentContext]; ScriptTweak *t = weak; if (!t || !fn.isObject) return [JSValue valueWithUndefinedInContext:cc];
-        if (seconds < 0.02) seconds = 0.02;
+        if (seconds < 0.004) seconds = 0.004;       // up to 250 Hz (the old 20 ms floor capped every() at 50 Hz)
         if (!repeat) { dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), rl_tweak_queue(), ^{ ScriptTweak *t2 = weak; if (t2.active && g_rl_ready) run_guarded(t2, @"after", ^{ [fn callWithArguments:@[]]; }); }); return [JSValue valueWithUndefinedInContext:cc]; }
         dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, rl_tweak_queue());
         dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), (uint64_t)(seconds * NSEC_PER_SEC), (uint64_t)(seconds * NSEC_PER_SEC / 10));
@@ -680,7 +680,7 @@ static ScriptTweak *make_tweak(NSString *identifier) {
         [t.timers addObject:timer];
         return [JSValue valueWithObject:^{ dispatch_source_cancel(timer); } inContext:cc]; };
     struct utsname u; uname(&u); CGRect b = UIScreen.mainScreen.bounds;
-    c[@"device"] = @{ @"model": @(u.machine), @"system": UIDevice.currentDevice.systemVersion ?: @"", @"width": @(b.size.width), @"height": @(b.size.height), @"scale": @(UIScreen.mainScreen.scale), @"duo": rl_device_is_duo() ? @YES : @NO };
+    c[@"device"] = @{ @"model": @(u.machine), @"system": UIDevice.currentDevice.systemVersion ?: @"", @"width": @(b.size.width), @"height": @(b.size.height), @"scale": @(UIScreen.mainScreen.scale), @"maxFps": @((double)UIScreen.mainScreen.maximumFramesPerSecond), @"duo": rl_device_is_duo() ? @YES : @NO };
 #ifndef RL_APP_ENGINE
     script_bind_mem_overlay(c, identifier);
 #endif

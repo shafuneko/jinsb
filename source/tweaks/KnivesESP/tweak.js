@@ -47,12 +47,19 @@
 //                         shoulders/arms, hips/legs; alpha 0.85, 0.7-1.0 pt, no head circle); default updateHz 30;
 //                         one-line stats (players + FPS + breakdown) at statsPosition (topLeft default / topRight /
 //                         topCenter), size 9. Prefs titles/options are Japanese; old English values stay accepted.
+//   render rate           renderFps (auto = device maximum refresh rate / 60 / 90 / 120, capped to the device's
+//                         maximumFramesPerSecond) is sent as scene.targetFps; the ScriptCanvas renderer keeps
+//                         requestAnimationFrame at the display rate (120 Hz ProMotion with Info.plist
+//                         CADisableMinimumFrameDurationOnPhone + preferredFrameRateRange) and throttles canvas
+//                         draws to targetFps. updateHz (data/read rate) is 5..120, default 30; boneHz stays 20.
 //   update cost           camera/positions/boxes/snap lines every tick; bone local reads are cached per entity
 //                         and refreshed at boneHz (default 20 Hz, <= 15 Hz at updateHz 30); cached locals are
 //                         re-transformed with the latest entity pos/rot every tick. Identical scenes (non-demo,
 //                         static/lobby) skip overlay.draw. espStatus().diag exposes readCalls/tick, skelReads,
-//                         skelCached, skelRefreshed, draws/drawSkipped and loop ms; espStatus().engine exposes
-//                         the KRW carrier (socket / ane+bulk) and recommendedUpdateHz (15 on ANE, 30 on socket).
+//                         skelCached, skelRefreshed, draws/drawSkipped, requested/actual Hz and loop ms;
+//                         espStatus().render exposes rAF fps, drawFps, targetFps, requested renderFps and
+//                         maximumFramesPerSecond; espStatus().engine exposes the KRW carrier (socket / ane+bulk)
+//                         and recommendedUpdateHz (15 on ANE, 30 on socket).
 //   skeleton validation   only full biped rigs are adopted (>= 128 bones + Pelvis/Neck/Spine + limb markers);
 //                         small/other component skeletons (50/80 bones) are rejected, retried after 1 s and
 //                         fall back to the box meanwhile.
@@ -418,7 +425,7 @@ var CONFIG_DEFAULTS = {
     showStats: true, showBreakdown: true, showProgress: true, useTeamPalette: false,
     enemyColor: '#FFFFFF', teammateColor: '#30D158', botColor: '#FF2D95',
     palette: '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA',
-    maxEntities: 24, maxDistance: 500, distanceTopN: 5, updateHz: 30,
+    maxEntities: 24, maxDistance: 500, distanceTopN: 5, updateHz: 30, renderFps: 'auto',
     boneHz: 20, statsPosition: 'topLeft'
 };
 var cfg = {};
@@ -481,6 +488,18 @@ function normStatsPosition(v) {
     if (v === 'topLeft' || v === '左上') return 'topLeft';
     return 'topLeft';
 }
+// renderFps: 'auto' (device maximum refresh rate) or an explicit fps (15..240; capped to the display maximum
+// when the scene is built). Japanese label 自動 and numeric overrides are accepted; old values stay valid.
+function normRenderFps(v) {
+    if (typeof v === 'number') v = String(v);
+    if (v === undefined || v === null || v === '' || v === 'auto' || v === '自動') return 'auto';
+    var n = parseFloat(v);
+    if (!isFinite(n) || n <= 0) return 'auto';
+    n = Math.round(n);
+    if (n < 15) n = 15;
+    if (n > 240) n = 240;
+    return String(n);
+}
 function loadConfig() {
     var c = {};
     c.demo = pbool('demo', CONFIG_DEFAULTS.demo);
@@ -505,7 +524,8 @@ function loadConfig() {
     c.maxEntities = clamp(Math.round(pnum('maxEntities', CONFIG_DEFAULTS.maxEntities)), 1, 64);
     c.maxDistance = clamp(Math.round(pnum('maxDistance', CONFIG_DEFAULTS.maxDistance)), 0, 5000);
     c.distanceTopN = clamp(Math.round(pnum('distanceTopN', CONFIG_DEFAULTS.distanceTopN)), 1, 32);
-    c.updateHz = clamp(Math.round(pnum('updateHz', CONFIG_DEFAULTS.updateHz)), 5, 60);
+    c.updateHz = clamp(Math.round(pnum('updateHz', CONFIG_DEFAULTS.updateHz)), 5, 120);
+    c.renderFps = normRenderFps(pref('renderFps'));
     c.boneHz = clamp(Math.round(pnum('boneHz', CONFIG_DEFAULTS.boneHz)), 1, 60);
     c.statsPosition = normStatsPosition(pstr('statsPosition', CONFIG_DEFAULTS.statsPosition));
     for (var k in overrides) {
@@ -519,7 +539,8 @@ function loadConfig() {
     c.maxEntities = clamp(Math.round(c.maxEntities || 24), 1, 64);
     c.maxDistance = clamp(Math.round(c.maxDistance || 0), 0, 5000);
     c.distanceTopN = clamp(Math.round(c.distanceTopN || 5), 1, 32);
-    c.updateHz = clamp(Math.round(c.updateHz || 30), 5, 60);
+    c.updateHz = clamp(Math.round(c.updateHz || 30), 5, 120);
+    c.renderFps = normRenderFps(c.renderFps);
     c.boneHz = clamp(Math.round(c.boneHz || 20), 1, 60);
     c.statsPosition = normStatsPosition(c.statsPosition);
     palette = parsePalette(c.palette, CONFIG_DEFAULTS.palette);
@@ -543,10 +564,10 @@ var skeletonLogged = false;
 var lastPidCheck = 0, lastBaseCheck = 0, lastPid = 0;
 var lastErrors = { engine: '', cam: '', py: '', entity: '' };
 var engineInfo = { carrier: '', socket: false, bulk: false, lastPollAt: 0 };
-var rotationState = { rot: 90, lastLandscape: 90, logicalW: 874, logicalH: 402, windowW: 402, windowH: 874, source: 'none', device: 0, statusBar: 0 };
+var rotationState = { rot: 90, lastLandscape: 90, logicalW: 874, logicalH: 402, windowW: 402, windowH: 874, source: 'none', device: 0, statusBar: 0, deviceMaxFps: 60 };
 var lastOri = null;
 var entityStats = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0, unresolved: 0 };
-var renderInfo = { fps: 0, draw: 0, ops: 0, title: '', lastTitleAt: 0 };
+var renderInfo = { fps: 0, draw: 0, ops: 0, title: '', lastTitleAt: 0, drawFps: 0, targetFps: 0 };
 var lastLogAt = 0, tickCount = 0, loopMsAvg = 0, loopFps = 0, progressText = '';
 var lastTickTime = 0, timerStop = null, started = false, lastTickError = '';
 var readStats = { lastReads: 0, lastSkelReads: 0, readsAvg: 0, readsMax: 0, skelReadsAvg: 0, skelReadsMax: 0,
@@ -2082,6 +2103,8 @@ function pollRenderTitle(now) {
         if (kv.length < 2) continue;
         var k = kv[0], v = parseFloat(kv[1]);
         if (k === 'fps' && isFinite(v)) renderInfo.fps = v;
+        else if (k === 'dfps' && isFinite(v)) renderInfo.drawFps = v;
+        else if (k === 'tfps' && isFinite(v)) renderInfo.targetFps = v;
         else if (k === 'draw' && isFinite(v)) renderInfo.draw = v;
         else if (k === 'ops' && isFinite(v)) renderInfo.ops = v;
     }
@@ -2206,6 +2229,7 @@ function buildOps(now) {
     if (lastErrors.engine) prog += ' [' + lastErrors.engine + ']';
     else if (lastErrors.py) prog += ' [' + lastErrors.py + ']';
     else if (lastErrors.cam) prog += ' [' + lastErrors.cam + ']';
+    prog += ' / loop ' + (loopFps > 0 ? loopFps.toFixed(0) : '?') + 'Hz';
     addChromeOps(ops, LW, LH, prog, now);
     return ops;
 }
@@ -2241,6 +2265,24 @@ function updateOrientation() {
     rotationState.source = o ? o.source : 'none';
     rotationState.device = o ? o.deviceOrientation : 0;
     rotationState.statusBar = o ? o.statusBarOrientation : 0;
+    var maxFps = (o && typeof o.maximumFramesPerSecond === 'number' && o.maximumFramesPerSecond > 0) ? Math.round(o.maximumFramesPerSecond) : 60;
+    rotationState.deviceMaxFps = maxFps > 0 ? maxFps : 60;
+}
+// Draw-rate target for the ScriptCanvas renderer: renderFps 'auto' = display maximum; explicit 15..240 capped to
+// the device maximumFramesPerSecond (a 60 Hz display stays at 60 even when 90/120 is selected).
+function resolveRenderFps() {
+    var maxFps = rotationState.deviceMaxFps > 0 ? rotationState.deviceMaxFps : 60;
+    var want = cfg.renderFps;
+    var target;
+    if (want === undefined || want === null || want === '' || want === 'auto' || want === '自動') target = maxFps;
+    else {
+        target = parseFloat(want);
+        if (!isFinite(target) || target <= 0) target = maxFps;
+        else target = Math.round(target);
+    }
+    if (target > maxFps) target = maxFps;
+    if (target < 15) target = 15;
+    return target;
 }
 
 var lastErrLogAt = 0, lastDropLogAt = 0, dropLogSuppressed = 0, lastShowTryAt = 0;
@@ -2317,7 +2359,7 @@ function tick() {
             entityStats = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0, unresolved: 0 };
         }
         var ops = buildOps(now);
-        var scene = { rotation: rotationState.rot, ops: ops };
+        var scene = { rotation: rotationState.rot, ops: ops, targetFps: resolveRenderFps() };
         var sceneKey = JSON.stringify(scene);
         if (!lastDrawOkAt) lastDrawOkAt = now;
         var paused = now < recoverPauseUntil;
@@ -2384,7 +2426,7 @@ function tick() {
                 + ' pos=' + (selfState.ok ? 'OK' : '-') + ' avatars=' + entityStats.avatars + ' team=' + entityStats.team
                 + ' enemy=' + entityStats.enemy + ' bot=' + entityStats.bot + ' drawn=' + entityStats.drawn
                 + ' pending=' + entityStats.pending + ' unresolved=' + (entityStats.unresolved || 0) + ' fps=' + (renderInfo.fps || 0).toFixed(1)
-                + ' loop=' + loopFps.toFixed(1) + ' reads=' + readStats.lastReads + ' skel=' + readStats.lastSkelReads
+                + ' loop=' + loopFps.toFixed(1) + ' reqHz=' + cfg.updateHz + ' reads=' + readStats.lastReads + ' skel=' + readStats.lastSkelReads
                 + ' draws=' + drawCount + ' skipped=' + drawSkipped + ' carrier=' + (engineInfo.carrier || '?')
                 + ' rot=' + rotationState.rot + ' demo=' + (cfg.demo ? 1 : 0)
                 + ' recovers=' + recoverCount + (lastRecoverWhy ? ' [' + lastRecoverWhy + ']' : '')
@@ -2403,7 +2445,7 @@ function tick() {
 
 function scheduleTimer() {
     if (timerStop) { try { timerStop(); } catch (e) {} timerStop = null; }
-    var hz = clamp(Math.round(cfg.updateHz || 30), 5, 60);
+    var hz = clamp(Math.round(cfg.updateHz || 30), 5, 120);
     timerStop = every(1 / hz, tick);
 }
 
@@ -2415,7 +2457,7 @@ function cfgSummary() {
         showStats: cfg.showStats, showBreakdown: cfg.showBreakdown, showProgress: cfg.showProgress, useTeamPalette: cfg.useTeamPalette,
         enemyColor: cfg.enemyColor, teammateColor: cfg.teammateColor, botColor: cfg.botColor, palette: palette,
         maxEntities: cfg.maxEntities, maxDistance: cfg.maxDistance, distanceTopN: cfg.distanceTopN, updateHz: cfg.updateHz,
-        boneHz: cfg.boneHz, statsPosition: cfg.statsPosition,
+        renderFps: cfg.renderFps, boneHz: cfg.boneHz, statsPosition: cfg.statsPosition,
         overrides: overrides
     };
 }
@@ -2480,15 +2522,22 @@ function buildStatus() {
             skelRefreshed: readStats.lastSkelRefresh, skelCached: readStats.lastSkelCached,
             skelRefreshes: readStats.refreshes, skelCacheHits: readStats.cacheHits,
             boneHz: cfg.boneHz, boneIntervalMs: Math.round(boneIntervalMs() * 100) / 100,
+            requestedHz: cfg.updateHz, actualHz: Math.round(loopFps * 10) / 10, loopMs: Math.round(loopMsAvg * 100) / 100,
             drawSkipped: drawSkipped, draws: drawCount, readTotal: readCounter, skelReadTotal: skelReadCounter
         },
         drawnItems: lastDrawnItems.slice(0, 32),
         orientation: {
             rot: rotationState.rot, rotation: rotationState.rot, logicalW: rotationState.logicalW, logicalH: rotationState.logicalH,
             windowW: rotationState.windowW, windowH: rotationState.windowH, source: rotationState.source,
-            device: rotationState.device, statusBar: rotationState.statusBar, lastOrientation: lastOri
+            device: rotationState.device, statusBar: rotationState.statusBar, lastOrientation: lastOri,
+            maximumFramesPerSecond: rotationState.deviceMaxFps
         },
-        render: renderInfo, loop: { fps: Math.round(loopFps * 10) / 10, ms: Math.round(loopMsAvg * 100) / 100, ticks: tickCount },
+        render: {
+            fps: renderInfo.fps, draw: renderInfo.draw, ops: renderInfo.ops, title: renderInfo.title, lastTitleAt: renderInfo.lastTitleAt,
+            drawFps: renderInfo.drawFps, rendererTargetFps: renderInfo.targetFps,
+            targetFps: resolveRenderFps(), requestedFps: cfg.renderFps, maximumFramesPerSecond: rotationState.deviceMaxFps
+        },
+        loop: { fps: Math.round(loopFps * 10) / 10, ms: Math.round(loopMsAvg * 100) / 100, ticks: tickCount, requestedHz: cfg.updateHz, actualHz: Math.round(loopFps * 10) / 10 },
         engine: {
             carrier: engineInfo.carrier || '',
             socketCarrier: !!engineInfo.socket,

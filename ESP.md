@@ -334,6 +334,20 @@ script_stop    {"name":"com.34306.knivesesp"}
   42-bit 非MTE の M1/M2 iPad は Fixes6 で **ANE carrier（`ane+bulk`）固定**（socket carrier を残して kill されると
   `sbflush` パニックになるため）。ANE は socket より読みが遅いので、重い場合は `updateHz` を 15〜20 程度に下げる
   （既定は 30 のまま、自動変更はしない）。
+- **ProMotion / 120fps 描画（v1.0.9）**: `jinsb/Info.plist` に `CADisableMinimumFrameDurationOnPhone=YES` を追加。
+  ScriptCanvas が overlay ウィンドウ/ルート/WKWebView/scrollView に
+  `preferredFrameRateRange = CAFrameRateRangeMake(60, UIScreen.maximumFramesPerSecond, 最大)` を設定し、
+  `overlay.status()` / `script_status.overlay` / `overlay.orientation()` に `maximumFramesPerSecond`,
+  `preferredFrameRateRange`（min/max/preferred/applied）, `fps`（実測 rAF）, `drawFps`（実測描画）, `targetFps` を出す。
+  ログは `[scriptcanvas] WKWebView created ...; frame rate deviceMax=120 preferredFrameRateRange=60/120/120 applied=1`。
+  内蔵 renderer JS は `requestAnimationFrame` をディスプレイレートのまま回し、`scene.targetFps` があるときは
+  `1000/targetFps` 経過時のみキャンバスを再描画する（title に `fps`/`dfps`/`tfps` を報告）。
+  新 pref `renderFps`（`自動`/`60`/`90`/`120`、既定 `自動` = 端末最大で cap、60Hz 端末は 60 が上限）。
+  `espStatus().render` に `{fps, drawFps, rendererTargetFps, targetFps, requestedFps, maximumFramesPerSecond}`。
+- **updateHz 5〜120（v1.0.9）**: `updateHz` の clamp と prefs スライダーを 5..120（既定 30）に拡張。`Script.m` の
+  `every()` タイマー下限を 0.02s（50Hz 上限）→ **0.004s（250Hz）** に変更（GCD timer は詰まった tick を積み上げず合流）。
+  `espStatus().loop` に `requestedHz`/`actualHz`/`ms`、`diag` に `requestedHz`/`actualHz`/`loopMs` を追加し、
+  5 秒ログに `reqHz=`、進捗行末尾に ` / loop <実測>Hz` を出す。骨は `boneHz`（既定 20）キャッシュのまま。
 
 ### 4.3 Tweaks 設定（KnivesESP の package.json prefs → スクリプト設定画面）
 
@@ -364,7 +378,8 @@ script_stop    {"name":"com.34306.knivesesp"}
 | `maxEntities` | 最大表示数 | 1..64 | 24 |
 | `maxDistance` | 最大距離(m) | 0..1000（10 刻み、0=無制限） | 500 |
 | `distanceTopN` | 距離表示：近い順N体 | 1..32 | 5 |
-| `updateHz` | 更新レート(Hz) | 5..60（ANE 接続時は 15〜20 推奨、`espStatus().engine.recommendedUpdateHz`） | 30 |
+| `renderFps` | 描画FPS（リフレッシュレート） | `自動`/`60`/`90`/`120` → `auto`/`60`/`90`/`120`（端末の `maximumFramesPerSecond` で cap） | `自動` |
+| `updateHz` | 更新レート(Hz) | 5..120（ANE 接続時は 15〜20 推奨、`espStatus().engine.recommendedUpdateHz`） | 30 |
 
 `boneHz` は prefs に出さず実行時上書きのみ（既定 20、clamp 1..60）。
 
@@ -378,8 +393,9 @@ package.json に 9 個の NOTE を追加し、フッターに次の順で表示�
 5. スナップライン: 「画面上端の中央から各対象へ細い線を引きます。」
 6. HP/名前/距離: 「HPは取得できた対象のみバー表示。名前/距離は既定OFF（ONで表示、距離は近い順N体まで）。」
 7. 統計/進捗: 「上部に検出人数とFPS、必要なら内訳。画面端に取得状況の進捗を表示。統計の位置は左上/中央上/右上から選べます。」
-8. 更新レート: 「30推奨。上げるほど滑らかだがメモリ読み回数が増える（5〜60）。ANE接続（M1 iPad等）では15〜20程度がおすすめです（espStatus().engineで接続方式を確認できます）。」
-9. デモ: 「ダミー8体で枠・ボーン・色・スナップライン・HPバー・統計の実際の見え方を確認できます。」
+8. 更新レート(Hz): 「30推奨（5〜120）。上げるほど滑らかになるがメモリ読み回数・発熱・電池が増える。60〜120は特に負荷が大きい。ANE carrier の iPad では読み速度の上限で実測が頭打ちになる場合がある。実際の loop fps はログ/進捗/espStatus().loopで確認（ANE接続のM1 iPad等では15〜20程度がおすすめ。接続方式はespStatus().engineで確認）。」
+9. 描画FPS: 「端末の最大リフレッシュレート（iPad ProMotion等）まで。自動/60/90/120から選べ、60Hz端末では60が上限になります。120にしてもデータ更新Hz（更新レート）が低いと動きは増えません。高くすると発熱・電池消費が増えます。実測は overlay.status() の fps / espStatus().render で確認できます。」
+10. デモ: 「ダミー8体で枠・ボーン・色・スナップライン・HPバー・統計の実際の見え方を確認できます。」
 
 スクリプト内の実行時上書き（prefs は変更しない、テスト/自動検証用）:
 

@@ -1,10 +1,12 @@
-# ESP 修正第6弾（M1 iPad: 42-bit 非MTE は ANE carrier 固定 — 終了時 sbflush パニック回避 + carrier 診断）
+# ESP 修正第6弾（M1 iPad ANE carrier 固定 + ProMotion 120Hz / 描画FPS・更新Hz 拡張 + KnivesESP v1.0.9）
 
-対象: `shafuneko/jinsb` の `esp` ブランチ（ベース `69049e4`、Fixes5 / KnivesESP v1.0.7 / 上流 2.3.0 マージ済み）。
-本修正は **read-only**（ゲームへの注入・書き込みなし）。既存の Fixes5 の PAC canonicalize、MTE 判定、
-MCP、ScriptCanvas、KnivesESP の機能は維持。
+対象: `shafuneko/jinsb` の `esp` ブランチ（ベース `69049e4`、Fixes5 / 上流 2.3.0 マージ済み）。
+本修正も **read-only**（ゲームへの注入・書き込みなし）。Fixes5 の PAC canonicalize、既存の MCP / ScriptCanvas /
+EspDemo / 上流 2.3.0 は維持。
 
-## 1. 実機検証結果と原因（M1 iPad13,4 / 24B119）
+## C) 42-bit 非MTE iPad は socket carrier をやめ ANE carrier 固定（sbflush 残骸パニック防止）
+
+### C.1 実機検証結果と原因（M1 iPad13,4 / 24B119）
 
 - Fixes5 で Inject / Start KRW / Game 自動 attach / ESP は動作した（`/Game module found`、ESP 描画中）。
 - しかし **ゲームプレイ中に jinsb が勝手に終了**し、その終了処理で KRW socket carrier が残していたソケットを
@@ -13,19 +15,16 @@ MCP、ScriptCanvas、KnivesESP の機能は維持。
   - panic: `sbflush: sb 0xfffffe83ffe87760 so ... cc 8 mbcnt 0 mb ... @uipc_socket2.c:1768`
   - `Panicked task: pid 421: jinsb (0 pages, 1 threads = 終了処理中)`
 - 原因: **42-bit socket carrier はアプリ所有ページをソケットの mbuf ヘッダに差し込む**ため、セッションを開いたまま
-  jinsb がクラッシュ / OS に kill / 終了すると、カーネルがソケット後始末（`sbflush`）でその残骸を触ってパニックする
-  （既知の残骸パニック）。jinsb 自体がなぜ終了したかは不明（クラッシュ or バックグラウンド kill）。
-- 一方、**上流 jinsb 2.3.0 は同じ iPad13,4 で Inject 成功**しており、上流の `socketCompatible` は
-  `staticKernelBase >> 40 == 0xffffff`（39-bit）のときだけ socket を使い、42-bit（`0xfffffe`）の iPad では
-  **ANE carrier にフォールバック**して動く（＝この iPad での ANE carrier は実績あり）。
+  jinsb がクラッシュ / OS に kill / 終了すると、カーネルがソケット後始末（`sbflush`）でその残骸を触ってパニックする。
+  jinsb 自体がなぜ終了したかは不明（クラッシュ or バックグラウンド kill）。
+- **上流 jinsb 2.3.0 は同じ iPad13,4 で Inject 成功**しており、上流の `socketCompatible` は 39-bit（`0xffffff`）の
+  ときだけ socket を使い、42-bit（`0xfffffe`）の iPad では **ANE carrier にフォールバック**して動く（実績あり）。
   42-bit socket carrier は fork が MTE 機（iPhone 17）向けに追加した経路。
 
-## 2. 修正内容
+### C.2 修正内容
 
-### 2.1 42-bit 非MTE（M1/M2 iPad）は socket carrier を使わず ANE 固定（`jinsb/terminus/krw/target.m`）
-
-- `KRWTargetConfigure` で `const BOOL kernelUsesMTE = KRWKernelUsesMTE(NULL, NULL);` を 1 回だけ判定し、
-  `socketCompatible` を次のように変更:
+- `jinsb/terminus/krw/target.m`: `KRWTargetConfigure` で `const BOOL kernelUsesMTE = KRWKernelUsesMTE(NULL, NULL);`
+  を 1 回だけ判定し、`socketCompatible` を次のように変更:
 
 ```objc
 configured.socketCompatible =
@@ -35,156 +34,215 @@ configured.socketCompatible =
      (addressPrefix == 0xfffffe && kernelUsesMTE));
 ```
 
-- 42-bit（`0xfffffe`）で `kernelUsesMTE == NO`（M1/M2 iPad: bits 59:56 は PAC 署名）→ **socketCompatible = NO**。
-  `supportsStableSocketCarrier` が NO になり、`activatePrimitiveWithError:` は socket を試みずに
-  `selectRuntimePrimitives` で **ANE carrier** を選ぶ。`socketOptional` は従来どおり
-  `!legacyGeometry || addressPrefix == 0xfffffe`（42-bit は YES のまま。MTE 機で socket setup がクリーンに失敗した
-  場合の ANE フォールバックは維持）。
-- 42-bit MTE（`kernelUsesMTE == YES`: iPhone A19/A20 = iPhone 17 等）は従来どおり socket carrier。
-  39-bit（`0xffffff`）も従来どおり（A13 27.0.x のフォールバック含む）。
-- `configured.kernelUsesMTE = kernelUsesMTE;`（判定を共有）。
+  - 42-bit（`0xfffffe`）で `kernelUsesMTE == NO`（M1/M2 iPad: bits 59:56 は PAC 署名）→ **socketCompatible = NO**。
+    `supportsStableSocketCarrier` が NO になり、`activatePrimitiveWithError:` は socket を試みずに **ANE carrier** を
+    選ぶ。`socketOptional` は従来どおり `!legacyGeometry || addressPrefix == 0xfffffe`（42-bit は YES のまま、
+    MTE 機で socket setup が失敗した場合の ANE フォールバックは維持）。
+  - 42-bit MTE（`kernelUsesMTE == YES`: iPhone A19/A20 = iPhone 17 等）は従来どおり socket carrier。
+    39-bit（`0xffffff`）も従来どおり。
+  - `configured.kernelUsesMTE = kernelUsesMTE;`（判定を共有）。
+- `jinsb/terminus/krw/krw.m`: `activatePrimitiveWithError:` の carrier 選択ログに carrier と `kernelUsesMTE` を出力:
+  - `KRW carrier selected: ANE (kernelUsesMTE=%d, socketCompatible=%d)`
+  - `KRW carrier selected: ANE (socket unavailable, kernelUsesMTE=%d)`
+  - `KRW carrier selected: socket (kernelUsesMTE=%d)`
+  既存の `KRW target derived: ... kernelUsesMTE=%d (detected=%d, FEAT_MTE=%@, source=%@)` と
+  MemoryEngine の `[K] persistent KRW session ready: ... %s carrier`（`ane+bulk` / `socket`）、
+  `engine_status.carrier` で確認できる。
+- ANE 経路の PAC canonicalize: Fixes5 の `KRWCanonicalizeKernelAddress` は `readAtAddress:` / `writeAtAddress:`、
+  `aneReadAtAddress:` / `aneWriteAtAddress:`、`aneRead64AtAddress:`、ANE 書き込み系（`zero64` / `write64Max` /
+  `composed` / `write64Exact`）、bulk `observedWrite64AtAddress:`、socket carrier 入口に適用済みなので、
+  ANE carrier でも PAC ビットが落ちて読み書きできる（追加変更なし）。`0xfffffd...` 物理 aperture エイリアスは不変。
+- 終了時フック（保険）: `AppDelegate.m` は元々 `applicationWillTerminate:` と SIGTERM ハンドラで
+  `jinsb_engine_stop()` をベストエフォートで呼んでいた。実機ログで追えるよう以下を追加:
+  - `[mng] applicationWillTerminate: closing the open persistent KRW session`（+ 失敗/残存時ログ）
+  - `[mng] SIGTERM: closing the open persistent KRW session`（+ 失敗/残存時ログ）
+  - SIGKILL / クラッシュ / Jetsam では実行されないが、42-bit 非MTE iPad は socket carrier を使わないため
+    ソケット残骸が残らず `sbflush` パニックは起きない。今後 jinsb が落ちた場合は `.ips` / JetsamEvent / ログが残る。
+- ESP 側診断（KnivesESP v1.0.8 で追加、v1.0.9 でも維持）: `Script.m` の `mem.status()` が `carrier` /
+  `socketCarrier` / `bulkRead` を返し、`espStatus().engine` に `carrier`, `socketCarrier`, `bulkRead`, `ane`,
+  `recommendedUpdateHz`（ANE 時 15、socket 時 30）を出す。5 秒定期ログに `carrier=...`。
+- **カーネルパニック回避**: mutable な socket carrier を使わないため、jinsb が kill/終了してもソケット残骸が残らない。
 
-### 2.2 carrier 選択ログに carrier と kernelUsesMTE を出す（`jinsb/terminus/krw/krw.m`）
+## A) 描画 FPS を 120 まで（ProMotion 対応）＋ `renderFps` 設定
 
-- `activatePrimitiveWithError:` の 3 箇所を拡張:
-  - socket 非対応で ANE: `KRW carrier selected: ANE (kernelUsesMTE=%d, socketCompatible=%d)`
-  - socket setup 失敗で ANE フォールバック: `KRW carrier selected: ANE (socket unavailable, kernelUsesMTE=%d)`
-  - socket 成功: `KRW carrier selected: socket (kernelUsesMTE=%d)`
-- これと既存の
-  `KRW target derived: ANE subtype %u (%@/%@), kernelUsesMTE=%d (detected=%d, FEAT_MTE=%@, source=%@)`、
-  MemoryEngine の `[K] persistent KRW session ready: ... %s carrier ...`（`socket` / `ane+bulk` / `ane`）、
-  `engine_status.carrier` / `socketCarrier` / `bulkRead` で、実機ログ・MCP の両方から選択 carrier を確認できる。
+### A.1 Info.plist / ScriptCanvas / renderer
 
-### 2.3 ANE 経路でも Fixes5 の PAC canonicalize が効くこと
+- `jinsb/Info.plist`: **`CADisableMinimumFrameDurationOnPhone = YES`** を追加（iOS 15+ で ProMotion の
+  高フレームレートを許可する Info.plist キー。プロジェクトは `GENERATE_INFOPLIST_FILE=YES` +
+  `INFOPLIST_FILE=jinsb/Info.plist` なのでこのファイルに追記）。
+- `tweak_sources/ScriptCanvas/ScriptCanvas.m`:
+  - `sc_device_max_fps()`: `UIScreen.mainScreen.maximumFramesPerSecond`（ProMotion iPad/iPhone は 120、60Hz 端末は 60）。
+  - `sc_apply_frame_rate_range(view)`: iOS 15+ の `UIView.preferredFrameRateRange` に
+    `CAFrameRateRangeMake(maxFps > 60 ? 60 : maxFps, maxFps, maxFps)` を設定（例: 60/120/120）。
+    overlay ウィンドウ、ルートビュー、WKWebView、WKWebView.scrollView に適用（`respondsToSelector:` + `@try` で安全に）。
+  - WKWebView 作成ログに `frame rate deviceMax=%d preferredFrameRateRange=%.0f/%.0f/%.0f applied=%d` を追加。
+  - renderer の `document.title` から `dfps`（実測描画 fps）と `tfps`（renderer に適用された targetFps）を
+    `sc_poll_title` で解析。
+  - `script_canvas_orientation()` に `maximumFramesPerSecond` を追加。
+  - `script_canvas_status()` に `maximumFramesPerSecond`, `preferredFrameRateRange` (`min`/`max`/`preferred`/`applied`),
+    `targetFps`, `drawFps` を追加（既存の `fps`, `draw_ms`, backpressure 等は維持）。
+- `tweak_sources/ScriptCanvas/ScriptCanvasHtml.m`（内蔵 renderer JS）:
+  - `requestAnimationFrame(frame)` は毎フレーム再アーム（rAF はディスプレイレート 60/120Hz で回り続ける）。
+  - シーンに `targetFps` があれば `(t - lastDraw) < (1000/targetFps - 0.25)` の間はキャンバス描画（clear + ops）を
+    スキップ。`targetFps` が 0/未指定なら毎 rAF 描画（従来動作）。60Hz 端末では target が 120 でも rAF が 60 のため
+    実測上限は 60。
+  - 実測 rAF fps (`fps`)、実測描画 fps (`dfps`)、適用 target (`tfps`)、`draw`, `ops`, `rot`, `vw/vh/dpr`, `vvo/vvh`
+    を 500ms 毎に `document.title` へ出力（title 更新は描画スキップ中も実施。既存の `vw=W;vh=H;dpr=DPR` 形式は維持）。
+- `jinsb/ScriptCanvas.h`: 仕様コメント更新（`targetFps`, `maximumFramesPerSecond`, `preferredFrameRateRange`,
+  `fps`/`drawFps`/`targetFps`, Info.plist キー）。
+- `source/tweaks/KnivesESP/tweak.js` / `package.json`:
+  - 新 pref **`renderFps`**（choice: `自動` / `60` / `90` / `120`、既定 `自動`、タイトル「描画FPS（リフレッシュレート）」）。
+    内部正規値は `'auto'` または数字文字列。`normRenderFps` が日本語 `自動` と旧値/数値上書きを正規化。
+  - `overlay.orientation().maximumFramesPerSecond` を `rotationState.deviceMaxFps` に保存し、`resolveRenderFps()` で
+    `targetFps` を決定（`auto` → 端末最大、明示値は 15..240 に clamp 後、端末最大で cap）。
+    例: 120Hz iPad で `自動`/`120` → 120、`60` → 60、`90` → 90、60Hz 端末で `120` → 60。
+  - tick で scene に `targetFps` を含めて `overlay.draw(scene)` へ送る。
+  - `overlay.title()` の `dfps` / `tfps` / `fps` を `renderInfo` に取り込み、`espStatus().render` に
+    `{ fps, drawFps, rendererTargetFps, targetFps, requestedFps, maximumFramesPerSecond, ... }` を出す。
+    `espStatus().orientation.maximumFramesPerSecond` も追加。
+  - 日本語 NOTE を追加: 「描画FPS: 端末の最大リフレッシュレート（iPad ProMotion等）まで。…120にしてもデータ更新Hzが
+    低いと動きは増えません。高くすると発熱・電池消費が増えます。実測は overlay.status() の fps / espStatus().render で
+    確認できます。」
 
-- Fixes5 で `KRWCanonicalizeKernelAddress` を `readAtAddress:` / `writeAtAddress:`、`aneReadAtAddress:` /
-  `aneWriteAtAddress:`、`aneRead64AtAddress:`、ANE 書き込み系（`zero64` / `write64Max` / `composed` /
-  `write64Exact`）、bulk `observedWrite64AtAddress:`、socket carrier 入口に適用済み。
-- 42-bit 非MTE iPad が ANE carrier になった場合も、`krw_kreadbuf` / `krw_kwritebuf` → `readAtAddress:` /
-  `writeAtAddress:` の入口で PAC ビット（bits 59:56）が落とされ、ANE の `aneRead64AtAddress:` / 書き込み系も
-  入口で同様に正規化する。`0xfffffd...` の物理 aperture エイリアスは Fixes5 で保護済み（ANE+bulk の
-  fast read / write gate で使う）。
-- 追加変更は不要（既存の修正がそのまま ANE 経路をカバー）。
+### A.2 120fps が出ない場合の診断
 
-### 2.4 終了時フック（保険）
+- `overlay.status()` / `script_status.overlay` に `maximumFramesPerSecond`、`preferredFrameRateRange`（設定値と
+  applied）、`fps`（実測 rAF）、`drawFps`（実測描画）、`targetFps`（renderer が受けた target）、`draw_ms`、
+  `title` を出す。ログには `[scriptcanvas] WKWebView created ...; frame rate deviceMax=... preferredFrameRateRange=... applied=...`
+  が出る。実機で `deviceMax=120` / `applied=1` なのに `fps` が 60 付近のままなら、WKWebView/WebContent 側の
+  rAF 制限（SpringBoard プロセス側の制約）が原因と切り分けできる。数値は `script_status` と
+  `espStatus().render` の両方で確認可能。
 
-- 既存の `AppDelegate.m` は `applicationWillTerminate:` と SIGTERM ハンドラで `jinsb_engine_stop()` を
-  ベストエフォートで呼んでいた（Fixes6 前から存在）。今回、実機ログで終了原因・処理を追えるようログを追加:
-  - `[mng] applicationWillTerminate: closing the open persistent KRW session`
-  - `[mng] SIGTERM: closing the open persistent KRW session`
-  - 停止失敗/残存時: `[mng] applicationWillTerminate: KRW session close reported a failure` /
-    `[mng] SIGTERM: KRW session close reported a failure`
-- SIGKILL / クラッシュ / Jetsam ではこれらは実行されないが、**42-bit 非MTE iPad は socket carrier を使わない**ので
-  終了時にソケット残骸が残らず `sbflush` パニックは起きない。今後 jinsb が再び落ちた場合は panic に隠されず
-  `.ips` / JetsamEvent / ログが残るので真因を追える。
+## B) `updateHz` の上限を 120 に拡張（5〜120、既定 30 のまま）
 
-### 2.5 ESP 側の carrier 診断と推奨 updateHz（KnivesESP v1.0.8）
+- `source/tweaks/KnivesESP/package.json`: `updateHz` スライダーを `min 5 / max 120 / step 1 / default 30` に拡張
+  （タイトル「更新レート(Hz)」は維持）。
+- `tweak.js`: `loadConfig` と `scheduleTimer` の clamp を 5..120 に変更（`clamp(..., 5, 120)`）。
+  `boneHz` は既存の 20 のまま（`min(boneHz, updateHz)` で上限）。位置/カメラは毎 tick、骨 local は `boneHz` キャッシュのまま。
+- **ネイティブタイマー**: `jinsb/Script.m` の `__after`（`every()` の実装）が `seconds < 0.02` を 0.02 に丸めており、
+  60Hz（16.7ms）・120Hz（8.3ms）の指定が **50Hz 上限**に潰れていた。下限を **0.004 s（250Hz）** に変更。
+  実装は GCD `dispatch_source` タイマー（`rl_tweak_queue()` 上、`seconds` 間隔・leeway `seconds/10`）で、
+  詰まった tick は積み上がらず次回発火に合流する（自己補正の実測 loop fps は JS 側で計測）。
+  `device.maxFps` も JS から参照可能に追加。
+- **診断の拡張**: `espStatus().loop` に `requestedHz`, `actualHz`（＝実測 fps）, `ms`, `fps`, `ticks`、
+  `espStatus().diag` に `requestedHz`, `actualHz`, `loopMs`, `readsPerTick`（`readCalls`）, `skelReads` 等を追加。
+  5 秒定期ログに `reqHz=<要求Hz> loop=<実測fps> reads=<reads/tick> skel=<skelReads/tick>` を出力。
+  進捗行の末尾にも ` / loop <実測Hz>Hz` を追加。要求 Hz に届かない場合は実測 loop fps / ms がそのまま見える。
+- 日本語 NOTE 更新: 「更新レート(Hz): 30推奨（5〜120）。…60〜120は…メモリ読み回数・発熱・電池が増える。
+  ANE carrier の iPad では読み速度の上限で実測が頭打ちになる場合がある。実際の loop fps はログ/進捗/espStatus().loopで
+  確認（ANE接続のM1 iPad等では15〜20程度がおすすめ。接続方式はespStatus().engineで確認）。」
+- `package.json` version **1.0.9**（生成物 `default_source.json` / `esp-repo` 再生成、旧 1.0.8 package 削除）。
 
-- `jinsb/Script.m` の `mem.status()` に KRW エンジン状態から `carrier` / `socketCarrier` / `bulkRead` を追加
-  （`script_status.engineCarrier` と同じ値）。
-- `source/tweaks/KnivesESP/tweak.js`:
-  - 2 秒毎に `mem.status()` をポーリングし、`espStatus().engine` を追加:
-    `{ carrier, socketCarrier, bulkRead, ane, recommendedUpdateHz }`
-    （ANE (`ane` / `ane+bulk`) のとき `recommendedUpdateHz: 15`、それ以外 30）。
-  - 5 秒定期ステータスログに `carrier=...` を追加（`carrier=socket` / `carrier=ane+bulk`）。
-  - 既定 `updateHz` は 30 のまま（自動変更しない）。日本語設定の「更新レート」NOTE に
-    「ANE接続（M1 iPad等）では15〜20程度がおすすめです（espStatus().engineで接続方式を確認できます）。」を追記。
-  - `package.json` version **1.0.8**（生成物 `default_source.json` / `esp-repo` 再生成、旧 1.0.7 package 削除）。
-- `jinsb/terminus/krw/krw.m` の `KRW carrier selected:` と合わせ、実機では
-  `[K] ... KRW carrier selected: ANE (kernelUsesMTE=0, socketCompatible=0)`、
-  `[K] persistent KRW session ready: ... ane+bulk carrier, 42-bit VA ...`、ESP の `espStatus().engine.carrier === 'ane+bulk'`
-  が確認できる。
-
-## 3. ホストテスト
+## D) ホストテスト
 
 ```
 $ node --check source/tweaks/KnivesESP/tweak.js
 $ node tools/test_knivesesp.js
-197 checks PASS / 0 FAIL
+212 checks PASS / 0 FAIL
 ALL KNIVESESP HOST TESTS PASSED
 ```
 
-- 旧 191 checks から **6 checks 追加**（197 checks）。
-- 追加（`tools/test_knivesesp.js` §5b3 / §2b）:
-  - `target.m`: 42-bit（`0xfffffe`）の socket 有効化が `kernelUsesMTE` 必須であること、旧 `addressPrefix == 0xfffffe);`
-    の単独条件が消えていること、`socketOptional` が 42-bit で YES のままであること、`kernelUsesMTE` 判定を共有。
-  - `krw.m`: 3 つの `KRW carrier selected:` ログ全てに `kernelUsesMTE` が含まれること（旧 2 引数なし文字列の消滅）。
-  - `AppDelegate.m`: `applicationWillTerminate` / SIGTERM の両方で `jinsb_engine_stop()` を呼び、終了ログを出すこと。
-  - `Script.m`: `mem.status()` が `carrier` / `socketCarrier` / `bulkRead` を返すこと。
-  - tweak.js: `espStatus().engine` が ANE (`ane+bulk`) で `recommendedUpdateHz=15`、socket で 30 を返し、
-    ステータスログに `carrier=` が入ること（2 checks）。
-  - prefs NOTE に `ANE接続` の文言、package version 1.0.8。
-- 既存 191 checks（棒人間ボーン、日本語 prefs、MTE 判定、Fixes5 canonicalize 等）は維持。
+- 旧 197 checks から **15 checks 追加**（212 checks）。
+- 追加: Info.plist `CADisableMinimumFrameDurationOnPhone`、ScriptCanvas の `preferredFrameRateRange` /
+  `maximumFramesPerSecond` / `UIScreen` / status keys / title の `dfps`/`tfps` 解析・frame rate ログ、
+  renderer JS の rAF 維持 + `targetFps` 描画スロットル + title の `fps`/`dfps`/`tfps`、
+  `Script.m every()` 下限 0.004s と `device.maxFps`、`renderFps` の自動/60/90/120・数値上書き・日本語 `自動`・
+  未知値フォールバック・60Hz 端末での上限 60・`espStatus().render` の fps/dfps/tfps 解析、
+  `updateHz` 90/120 のタイマー間隔と clamp 5..120、`loop`/`diag` の requested/actual Hz、
+  package v1.0.9 / renderFps pref / updateHz slider 5..120 / 新しい NOTE 文面（描画FPS・更新レート・ANE carrier 頭打ち）。
+- 既存 197 checks（C の ANE carrier 固定 / carrier ログ / 終了フック / mem.status / engine 診断、Fixes5 canonicalize、
+  棒人間ボーン、日本語 prefs、上流 2.3.0 取り込み等）は維持。
+- 生成物: `default_source.json` / `esp-repo` を v1.0.9 で再生成。AppEngine は変更なし。
 
-## 4. CI / Release / IPA
+## E) CI / Release / IPA
 
 （CI 完了後に追記）
 
-## 5. 実機確認手順（Breaker 向け）
+## F) 実機確認手順（Breaker 向け）
 
 前提: 新 IPA を署名・インストール。**本修正は read-only のみ**（ゲームへの注入・書き込みなし）。
 
-1. **M1 iPad（iPad13,4 / iPadOS 27.2 24B119 等）— carrier が ANE になること**
+1. **M1 iPad（iPad13,4 / iPadOS 27.2 24B119 等）— ANE carrier 固定 / パニック回避**
    - jinsb を開き **Inject** → パニックなしで `RESULT: SpringBoard call channel ready`。
-   - ログで `KRW target derived: ... kernelUsesMTE=0 (... FEAT_MTE=0, source=sysctl)`。
+     ログ: `KRW target derived: ... kernelUsesMTE=0 (... FEAT_MTE=0, source=sysctl)`。
    - 荒野行動（`Game`）を起動して Log タブ **Start KRW**:
-     - ログに `KRW carrier selected: ANE (kernelUsesMTE=0, socketCompatible=0)` が出ること
-       （`KRW carrier selected: socket` が**出ない**こと）。
-     - 続いて `[K] persistent KRW session ready: ... ane+bulk carrier, 42-bit VA, ... aperture ok ...`、
-       `attach pid=... name=Game`、`KRW 42-bit non-MTE kernel address canonicalized for the carrier (...)`（1 回）。
-     - `engine_status` で `carrier="ane+bulk"`, `socketCarrier=false`, `bulkRead=true`, `attachedName="Game"`。
-   - `list_regions` が成功し `/Game` モジュールが見つかること。KnivesESP 有効化後:
-     `espStatus().engine` が `carrier:"ane+bulk"`, `ane:true`, `bulkRead:true`, `recommendedUpdateHz:15` を返し、
-     ESP の進捗が `ESP: engine OK / cam OK / pos OK / avatars N ...`、試合で枠・棒人間ボーン・HP バー等が表示されること。
-     `espStatus().loop.ms` / `diag.readCallsAvg` で速度を確認（重い場合は prefs の更新レートを 15〜20 に下げる。
-     既定は 30 のまま）。
-   - **パニック回避の確認（重要）**: ゲームプレイ中（ESP 動作中、KRW セッション OPEN のまま）に
-     jinsb を通常終了（アプリスイッチャーからスワイプ終了）→ `applicationWillTerminate` が走る場合は
-     `[mng] applicationWillTerminate: closing the open persistent KRW session` と `krw_deinit` ログ、
-     **`sbflush` パニックが起きないこと**。
-     さらに jinsb を強制終了（SIGKILL / クラッシュ相当、例: 端末再起動なしで `kill -9` 相当の操作）しても
-     **カーネルパニックが起きないこと**（ANE carrier はソケットを残さない）。
-     もし jinsb が再び勝手に落ちる場合は、今度は panic に隠されず `.ips` / JetsamEvent / `jinsb_log.txt` が残るので保存する。
-   - 終了時は従来どおり **Stop KRW**（`krw_deinit=0`、`[K] persistent KRW session closed (krw_deinit=0, ... ms)`）→
-     アプリを閉じる。
-2. **iPhone 17（MTE、既存機）の回帰**
+     - `KRW carrier selected: ANE (kernelUsesMTE=0, socketCompatible=0)`（`carrier selected: socket` が**出ない**）。
+     - `[K] persistent KRW session ready: ... ane+bulk carrier, 42-bit VA, ... aperture ok ...`、`attach pid=... name=Game`、
+       `KRW 42-bit non-MTE kernel address canonicalized for the carrier (...)`（1 回）。
+     - `engine_status`: `carrier="ane+bulk"`, `socketCarrier=false`, `bulkRead=true`, `attachedName="Game"`。
+   - `list_regions` 成功・`/Game` モジュール発見・KnivesESP 有効化後 `espStatus().engine.carrier === 'ane+bulk'`、
+     ESP 描画（枠・棒人間ボーン・HP バー等）を確認。重い場合は prefs の更新レートを 15〜20 に下げる（既定 30）。
+   - **パニック回避**: ゲームプレイ中（KRW セッション OPEN のまま）に jinsb を通常終了 →
+     `[mng] applicationWillTerminate: closing the open persistent KRW session` と `krw_deinit=0`、
+     **`sbflush` パニックが起きないこと**。さらに jinsb を強制終了（SIGKILL 相当）しても **カーネルパニックが
+     起きないこと**（ANE carrier はソケットを残さない）。再び jinsb が落ちる場合は `.ips` / JetsamEvent / ログを保存。
+   - 終了時は従来どおり **Stop KRW**（`krw_deinit=0`）→ アプリを閉じる。
+2. **ProMotion / 120Hz 描画（M1 iPad13,4 は 120Hz）**
+   - `script_eval {"name":"com.34306.knivesesp","code":"overlay.status()"}` または `script_status.overlay` で
+     `maximumFramesPerSecond=120`、`preferredFrameRateRange`（min 60 / max 120 / preferred 120 / applied true）、
+     `fps`（実測 rAF）が 120 近く（例 115〜120）、`drawFps`、`targetFps`、`draw_ms` を確認。
+     ログに `[scriptcanvas] WKWebView created ...; frame rate deviceMax=120 preferredFrameRateRange=60/120/120 applied=1`。
+   - `espStatus().render`: 既定 `requestedFps:"auto"` で `targetFps:120`、`fps` が 120 近く、`drawFps` が target 付近。
+     `renderFps` を 60 にすると scene の `targetFps:60`、`drawFps` が 60 前後（rAF の `fps` は 120 のまま）。
+     90 では 90 前後（120Hz では半端な値になる場合は実測表示を優先）。60Hz 端末（iPhone 等）では 120 を選んでも
+     上限 60（`maximumFramesPerSecond=60`, `targetFps=60`）。
+   - 120fps が出ない場合: `maximumFramesPerSecond` / `preferredFrameRateRange.applied` / `fps` / `drawFps` / `title` と
+     `[scriptcanvas] frame rate ...` ログを保存して報告（WebContent 側の rAF 制限の切り分け用）。
+3. **updateHz 5〜120**
+   - prefs の「更新レート(Hz)」スライダーが 5〜120（既定 30）。`espSetConfig({updateHz:120})` または prefs で 120 に設定。
+   - `espStatus().loop` に `requestedHz:120`, `actualHz`, `fps`, `ms`、`espStatus().diag` に `requestedHz`/`actualHz`/`loopMs`/
+     `reads`/`skelReads` が出る。5 秒ログに `reqHz=120 loop=<実測> reads=N skel=N`、進捗行末尾に ` / loop <実測>Hz`。
+   - 要求 Hz に届かない場合（ANE carrier の読み上限等）は `actualHz`/`loop`/`ms` の実測値が表示される。
+     高 Hz で発熱・電池・読み回数が増えるため、通常は 30 推奨。ANE 接続の iPad は 15〜20 程度がおすすめ。
+   - 60Hz 端末では 60 以上を指定しても実測 loop fps は 60 程度が上限（タイマー下限 4ms は 120Hz 以上を許容）。
+4. **iPhone 17（MTE / socket carrier / 60〜120Hz）の回帰**
    - ログ: `kernelUsesMTE=1`、`KRW carrier selected: socket (kernelUsesMTE=1)`。
-   - `engine_status.carrier="socket"`, `socketCarrier=true`, `bulkRead=false`、`espStatus().engine.carrier==='socket'`,
-     `recommendedUpdateHz===30`。
+     `engine_status.carrier="socket"`, `socketCarrier=true`, `bulkRead=false`、`espStatus().engine.carrier==='socket'`。
    - Inject → Start KRW → attach Game → `list_regions` / `/Game` モジュール取得 / ESP 表示が従来どおり。
      `KRW 42-bit non-MTE kernel address canonicalized...` は出ないこと。`mem_bench` の性能が従来並みであること。
-3. **共通回帰**
-   - MCP の `engine_status` / `list_processes` / `attach` / `list_regions` / `read_memory` / `scan_number` /
-     `write_gate`、Stop KRW（`krw_deinit=0`）。
-   - KnivesESP v1.0.8（棒人間ボーン・日本語設定・NOTE 説明・新 NOTE 文面）、Start KRW / Game 自動 attach、
-     上流 2.3.0 の Fonts / KeyboardStyle、ScriptCanvas / EspDemo / HUD が従来どおり。
+   - ProMotion iPhone（120Hz）では `overlay.status().maximumFramesPerSecond=120`、`fps`/`drawFps` を確認。
+     60Hz iPhone では上限 60。
+5. **共通回帰**
+   - MCP の `engine_status` / `list_processes` / `attach` / `list_regions` / `read_memory` / `scan_number` / `write_gate`、
+     Stop KRW（`krw_deinit=0`）。
+   - KnivesESP v1.0.9（描画FPS・更新レート・棒人間ボーン・日本語設定・NOTE 説明）、Start KRW / Game 自動 attach、
+     上流 2.3.0 の Fonts / KeyboardStyle、ScriptCanvas / EspDemo / HUD、既存 tweak。
 
-## 6. 変更ファイル
+## G) 変更ファイル
 
-- `jinsb/terminus/krw/target.m` — 42-bit 非MTE（`kernelUsesMTE=NO`）は `socketCompatible=NO`（ANE carrier 固定）、
-  `kernelUsesMTE` 判定を `configured.kernelUsesMTE` と共有、コメント更新
+- `jinsb/terminus/krw/target.m` — 42-bit 非MTE は `socketCompatible=NO`（ANE carrier 固定）、`kernelUsesMTE` 判定共有
 - `jinsb/terminus/krw/krw.m` — `KRW carrier selected: ANE|socket (... kernelUsesMTE ...)` ログ
-- `jinsb/AppDelegate.m` — `applicationWillTerminate` / SIGTERM の KRW 停止ログ（既存の停止フックは維持）
-- `jinsb/Script.m` — `mem.status()` に `carrier` / `socketCarrier` / `bulkRead`
-- `source/tweaks/KnivesESP/tweak.js` — `engineInfo` ポーリング、`espStatus().engine`、定期ログの `carrier=`
-- `source/tweaks/KnivesESP/package.json` — version 1.0.8、更新レート NOTE に ANE 推奨を追記
-- `jinsb/default_source.json`, `esp-repo/repo.json`, `esp-repo/packages/com.34306.knivesesp-1.0.8.json`（旧 1.0.7 削除）— 生成物
-- `tools/test_knivesesp.js` — fixes6 テスト 6 checks 追加（197 checks）
-- `.github/workflows/mcp-overlay.yml` — `ESP_FIXES6.md` を paths-ignore、Release ノートに Fixes6 / v1.0.8 追記
-- `MCP.md`, `ESP.md` — ANE carrier 固定（Fixes6）、carrier ログ、ESP 診断、NOTE 文面を反映
+- `jinsb/AppDelegate.m` — `applicationWillTerminate` / SIGTERM の KRW 停止ログ（既存の停止フック維持）
+- `jinsb/Script.m` — `__after` タイマー下限 0.02s → 0.004s、`device.maxFps`、`mem.status()` の carrier 情報（v1.0.8）
+- `jinsb/ScriptCanvas.h` — ProMotion / 120Hz、`targetFps`、status フィールドの仕様コメント
+- `jinsb/Info.plist` — `CADisableMinimumFrameDurationOnPhone = YES`
+- `tweak_sources/ScriptCanvas/ScriptCanvas.m` — `preferredFrameRateRange`、`maximumFramesPerSecond`、
+  `targetFps`/`drawFps` 解析、status/orientation 診断、frame rate ログ
+- `tweak_sources/ScriptCanvas/ScriptCanvasHtml.m` — rAF 維持 + `scene.targetFps` 描画スロットル、`fps`/`dfps`/`tfps` title 出力
+- `source/tweaks/KnivesESP/tweak.js` — `renderFps`（automatic/60/90/120、端末最大で cap）、scene.targetFps、
+  `espStatus().render` 診断、updateHz clamp 5..120、loop/diag の requested/actual Hz、進捗の loop Hz、NOTE/ログ更新
+- `source/tweaks/KnivesESP/package.json` — version 1.0.9、`renderFps` pref、updateHz slider 5..120、NOTE 追加/更新
+- `jinsb/default_source.json`, `esp-repo/repo.json`, `esp-repo/packages/com.34306.knivesesp-1.0.9.json`（旧 1.0.8 削除）— 生成物
+- `tools/test_knivesesp.js`, `tools/test_knivesesp_mem.js` — テスト 212 checks
+- `.github/workflows/mcp-overlay.yml` — `ESP_FIXES6.md` を paths-ignore、Release ノートに Fixes6 / v1.0.9 / ProMotion を追記
+- `MCP.md`, `ESP.md` — ANE carrier 固定、carrier ログ、描画 FPS / updateHz 5〜120、診断を反映
 - `ESP_FIXES6.md` — 本レポート
 
-## 7. 注意・残課題
+## H) 注意・残課題
 
-- 実機確認は新 IPA で Breaker が実施する（実機 MCP は未操作）。まず M1 iPad13,4 / 24B119 で
-  `KRW carrier selected: ANE (kernelUsesMTE=0, socketCompatible=0)` と `carrier="ane+bulk"` を確認し、
-  ゲーム中に jinsb を落としてもパニックしないことを確認。
-- ANE carrier は socket より読みが遅い（`ane+bulk`）。ESP の既定 updateHz は 30 のまま。重い場合は
-  `espStatus().engine.recommendedUpdateHz`（ANE 時 15）を目安に設定を下げる。
-- 42-bit 非MTE iPad で socket carrier を使う選択肢は残していない（`socketCompatible=NO` 固定）。
-  将来 MTE/PAC 判定が変わった場合はログの `kernelUsesMTE` / `FEAT_MTE` / `source` で確認できる。
+- 実機確認は新 IPA で Breaker が実施する（実機 MCP は未操作）。最優先は M1 iPad13,4 / 24B119 での
+  `KRW carrier selected: ANE (kernelUsesMTE=0, socketCompatible=0)`、`carrier="ane+bulk"`、ゲーム中に jinsb を
+  落としても `sbflush` パニックが起きないこと。
+- ANE carrier は socket より読みが遅い。ESP の既定 updateHz は 30 のまま、重い場合は 15〜20 を目安に下げる
+  （`espStatus().engine.recommendedUpdateHz` は ANE 時 15）。高 updateHz（60〜120）は発熱・電池・読み回数が増える。
+- 120fps の rAF は Info.plist キー + `preferredFrameRateRange` で解禁する設計。実機で `maximumFramesPerSecond=120` /
+  `preferredFrameRateRange.applied=true` でも `fps` が 60 のままなら WebContent（SpringBoard プロセス）側の制約が
+  残っている。その場合は `overlay.status()` の `fps`/`drawFps`/`title` とログを保存して報告（`renderFps` の
+  描画スロットル自体は rAF 60 でも target を守る）。
+- `renderFps` の既定は `自動`（端末の最大リフレッシュレート。ProMotion iPad では 120）。電池を気にする場合は 60 を選ぶ。
+- 90fps は 120Hz ディスプレイでは 8.3ms 間隔に対して 11.1ms のため、実測は 60fps 前後になることがある
+  （`drawFps` に実測が出る）。
 - SIGKILL / Jetsam / クラッシュでは `applicationWillTerminate` / SIGTERM は実行されない（停止フックは正常終了時の
-  ベストエフォート）。ただし 42-bit 非MTE は socket carrier を使わないため、終了時にソケット残骸による
-  `sbflush` パニックは起きない。
-- jinsb 自体が終了した真因（クラッシュ or バックグラウンド kill）は未特定。今回の修正でパニックに隠されなくなるため、
-  再発時は `.ips` / JetsamEvent / ログを確認する。
+  ベストエフォート）。ただし 42-bit 非MTE は socket carrier を使わないため、終了時の `sbflush` パニックは起きない。
+- jinsb 自体が終了した真因（クラッシュ or バックグラウンド kill）は未特定。再発時は `.ips` / JetsamEvent / ログを確認する。
+*** End Patch

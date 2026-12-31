@@ -11,11 +11,21 @@
 //     overlay.title()            document.title of the renderer (the built-in renderer reports ready/fps/draw)
 //     overlay.orientation()      { deviceOrientation, statusBarOrientation, sceneOrientation,
 //                                  activeInterfaceOrientation, fbsOrientation, rotation, source,
-//                                  windowWidth, windowHeight, logicalWidth, logicalHeight }
+//                                  windowWidth, windowHeight, logicalWidth, logicalHeight,
+//                                  maximumFramesPerSecond }
 //     overlay.status()           shown/ready/title/stats/backpressure/window touch-through verification
 // The built-in renderer draws `ops` (rect / corners / line / poly / circle / text) in logical upright screen
 // points (874x402 landscape, 402x874 portrait) and applies `rotation` (0/90/180/270, clockwise rotation of the
 // logical frame inside the natural portrait buffer; 90 is the owner's measured landscape-left orientation).
+// ProMotion / 120 Hz (iOS 15+): the scene may carry `targetFps`; the renderer keeps requestAnimationFrame at
+// the display rate and only redraws the canvas when 1000/targetFps elapsed since the last draw (0 = every
+// frame; a 60 Hz display stays capped at 60). ScriptCanvas applies
+// preferredFrameRateRange = CAFrameRateRangeMake(60, maximumFramesPerSecond, maximumFramesPerSecond) to the
+// overlay window/root/WKWebView/scroll view (UIScreen.maximumFramesPerSecond) and logs "frame rate:
+// deviceMax=... preferredFrameRateRange=min/max/preferred applied=...". The jinsb Info.plist carries
+// CADisableMinimumFrameDurationOnPhone=YES. The renderer's document.title reports fps (measured rAF rate),
+// dfps (measured canvas draw rate), tfps (applied targetFps), draw, ops, rot, vw/vh/dpr; overlay.status()
+// exposes fps, drawFps, targetFps, maximumFramesPerSecond and preferredFrameRateRange.
 // Rotation source order: active (SpringBoard activeInterfaceOrientation) -> device -> fbs -> scene -> last;
 // UIInterfaceOrientation and UIDeviceOrientation share the numeric values 1..4 (3 = home button right = 90,
 // 4 = home button left = 270).

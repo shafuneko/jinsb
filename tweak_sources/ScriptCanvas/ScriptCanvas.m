@@ -106,10 +106,37 @@ static BOOL gHaveRotation, gOrientNotifStarted;
 static int gDevOrientRaw, gStatusBarOrientRaw, gSceneOrientRaw, gActiveOrientRaw, gFbsOrientRaw;
 static double gLastOrientPoll;
 static BOOL gTitleReady;
+static int gDeviceMaxFps = 60;
+static float gPrefFpsMin, gPrefFpsMax, gPrefFpsPreferred;
+static BOOL gPrefFpsApplied;
+static double gTargetFps, gDrawFps;
 
 static void sc_error(NSString *message) {
     gLastError = [message copy];
     if (message.length) rl_log(@"[scriptcanvas] error: %@", message);
+}
+
+// ProMotion / 120 Hz: the device's maximum refresh rate (UIScreen.maximumFramesPerSecond) drives the
+// preferredFrameRateRange applied to the overlay window and WKWebView (iOS 15+). The scene's targetFps is
+// enforced in the renderer JS (draw throttle) and reported back through document.title (tfps/dfps).
+static int sc_device_max_fps(void) {
+    int value = 60;
+    @try { NSInteger m = [UIScreen mainScreen].maximumFramesPerSecond; if (m > 0) value = (int)m; } @catch (id e) {}
+    return value > 0 ? value : 60;
+}
+static void sc_apply_frame_rate_range(id view) {
+    if (!view) return;
+    const int maxFps = sc_device_max_fps();
+    gDeviceMaxFps = maxFps;
+    const float lo = maxFps > 60 ? 60.0f : (float)maxFps;
+    const float hi = (float)maxFps;
+    const float preferred = hi;
+    @try {
+        if ([view respondsToSelector:@selector(setPreferredFrameRateRange:)]) {
+            ((UIView *)view).preferredFrameRateRange = CAFrameRateRangeMake(lo, hi, preferred);
+            gPrefFpsMin = lo; gPrefFpsMax = hi; gPrefFpsPreferred = preferred; gPrefFpsApplied = YES;
+        }
+    } @catch (id e) { gPrefFpsApplied = NO; }
 }
 
 // Backpressure state is reset whenever the WebView/page is replaced or the overlay is hidden/shown, so an
@@ -291,6 +318,8 @@ static BOOL sc_ensure_window(void) {
         gWin = (ScriptCanvasWindow *)window;
         gRoot = root;
         gBounds = window.bounds;
+        sc_apply_frame_rate_range(window);
+        sc_apply_frame_rate_range(root);
         sc_disable_interaction_recursive(root, 0);
         sc_update_passthrough_report(window);
         return YES;
@@ -407,6 +436,8 @@ static void sc_poll_title(void) {
         NSString *val = kv[1];
         if ([k isEqualToString:@"rdy"]) gTitleReady = [val integerValue] != 0;
         else if ([k isEqualToString:@"fps"]) gFps = [val doubleValue];
+        else if ([k isEqualToString:@"dfps"]) gDrawFps = [val doubleValue];
+        else if ([k isEqualToString:@"tfps"]) gTargetFps = [val doubleValue];
         else if ([k isEqualToString:@"draw"]) gDrawMs = [val doubleValue];
         else if ([k isEqualToString:@"ops"]) gOpsCount = [val intValue];
         else if ([k isEqualToString:@"rot"]) gRenderRot = [val intValue];
@@ -472,6 +503,11 @@ static BOOL sc_setup_webview(NSString **error) {
         } @catch (id e) { rl_log(@"[scriptcanvas] scrollView setup: %@", e); }
         [gRoot addSubview:wv];
         gWebView = wv;
+        gDeviceMaxFps = sc_device_max_fps();
+        sc_apply_frame_rate_range(gWin);
+        sc_apply_frame_rate_range(gRoot);
+        sc_apply_frame_rate_range(wv);
+        @try { sc_apply_frame_rate_range(wv.scrollView); } @catch (id e) {}
         RLProxy *p = rl_as_proxy(wv);
         gWebViewRemote = p ? p.remote : 0;
         gStartTime = CACurrentMediaTime();
@@ -479,14 +515,16 @@ static BOOL sc_setup_webview(NSString **error) {
         gTitleReady = NO;
         gTitleLast = nil;
         gLastTitleChange = 0;
+        gTargetFps = 0; gDrawFps = 0;
         sc_reset_backpressure(YES);
         // owned HTML for the string lifetime
         NSString *html = gCustomHTML.length ? gCustomHTML : script_canvas_html();
         [wv loadHTMLString:html baseURL:nil];
         sc_reinforce_passthrough();
-        rl_log(@"[scriptcanvas] WKWebView created id=0x%llx bounds=%.0fx%.0f html=%s chars",
+        rl_log(@"[scriptcanvas] WKWebView created id=0x%llx bounds=%.0fx%.0f html=%s chars; frame rate deviceMax=%d preferredFrameRateRange=%.0f/%.0f/%.0f applied=%d",
               (unsigned long long)gWebViewRemote, (double)gBounds.size.width, (double)gBounds.size.height,
-              gCustomHTML.length ? "custom" : "default");
+              gCustomHTML.length ? "custom" : "default", gDeviceMaxFps,
+              (double)gPrefFpsMin, (double)gPrefFpsMax, (double)gPrefFpsPreferred, gPrefFpsApplied ? 1 : 0);
         return YES;
     } @catch (id e) {
         if (error) *error = [NSString stringWithFormat:@"canvas setup exception: %@", e];
@@ -537,7 +575,8 @@ void script_canvas_reset(void) {
     sc_teardown_webview();
     gCustomHTML = nil;
     sc_reset_backpressure(YES);
-    gFps = 0; gDrawMs = 0; gOpsCount = 0; gRenderRot = 0;
+    gFps = 0; gDrawMs = 0; gOpsCount = 0; gRenderRot = 0; gTargetFps = 0; gDrawFps = 0;
+    gPrefFpsMin = gPrefFpsMax = gPrefFpsPreferred = 0; gPrefFpsApplied = NO;
     gLastError = nil;
     gOwner = nil;
 }
@@ -605,6 +644,7 @@ BOOL script_canvas_load_html(NSString *html, NSString **error) {
             gTitleReady = NO;
             gTitleLast = nil;
             gLastTitleChange = 0;
+            gTargetFps = 0; gDrawFps = 0;
             sc_reset_backpressure(YES);
         } @catch (id e) {
             if (error) *error = [NSString stringWithFormat:@"loadHTMLString: %@", e];
@@ -650,6 +690,7 @@ NSDictionary *script_canvas_orientation(void) {
         @"windowHeight": @(h),
         @"logicalWidth": @(lw),
         @"logicalHeight": @(lh),
+        @"maximumFramesPerSecond": @(sc_device_max_fps()),
     };
 }
 
@@ -694,6 +735,13 @@ NSDictionary *script_canvas_status(void) {
         @"owner": gOwner ?: @"",
         @"title": gTitleLast ?: @"",
         @"fps": @(gFps),
+        @"drawFps": @(gDrawFps),
+        @"targetFps": @(gTargetFps),
+        @"maximumFramesPerSecond": @(sc_device_max_fps()),
+        @"preferredFrameRateRange": @{
+            @"min": @(gPrefFpsMin), @"max": @(gPrefFpsMax), @"preferred": @(gPrefFpsPreferred),
+            @"applied": @(gPrefFpsApplied ? YES : NO),
+        },
         @"draw_ms": @(gDrawMs),
         @"ops": @(gOpsCount),
         @"renderRotation": @(gRenderRot),

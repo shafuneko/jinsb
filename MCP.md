@@ -394,7 +394,9 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   - `script_eval {code, name?|id?}`: 既存の永続 JSContext で評価（`name` 省略時は永続 `console`）。fresh JSContext の
     `eval_js` と違い、`mem` / `overlay` とスクリプトのグローバル（例 `espStatus()`）が使える。
   - `script_status {}`: スクリプト一覧（enabled/active/running, script_bytes, hooks/fixed/timers/switches, lastError, startedAt, mcp）と
-    `overlay` の状態（shown/ready/htmlMode/owner/title/fps/draw_ms/ops/pushes/dropped/send_ewma_ms/viewport/orientation/window 検証）。
+    `overlay` の状態（shown/ready/htmlMode/owner/title/fps/draw_ms/ops/pushes/dropped/send_ewma_ms/viewport/orientation/window 検証、
+    および ProMotion 用の `maximumFramesPerSecond`, `preferredFrameRateRange`（min/max/preferred/applied）, `targetFps`,
+    `drawFps`）。`orientation` にも `maximumFramesPerSecond` が入る（例: iPad13,4 は 120）。
   - `script_stop {name|id, uninstall?}`: 停止（JSContext 破棄・タイマー cancel・`always()` 復元・owner なら overlay 非表示）。
 - **スクリプト API 追加**:
   - `mem.engineReady() / attachedPid() / attachedName() / pid(name) / module(pid, name) / status() /
@@ -403,11 +405,20 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
     読み取り系と `module`/`moduleBase` は **MCP で attach 済みの pid のみ**許可（別 pid は null / 0 を返す）。
     ユーザーメモリ空間（0x1000..0x7fffffffff）のみ、1 回の読み取りは最大 512 KiB（`readBytes` は 64 KiB）。
   - `overlay.show() / hide() / reset() / shown() / draw(scene) / loadHTML(html) / eval(js) / title() / orientation() / status()`。
-    内蔵レンダラは `{rotation, ops:[rect/corners/line/poly/circle/text]}` を論理正立座標で描画し、`rotation` で
+    内蔵レンダラは `{rotation, targetFps?, ops:[rect/corners/line/poly/circle/text]}` を論理正立座標で描画し、`rotation` で
     portrait キャンバスへ回転（90/270/180/0）。`AXUIPassiveWindow` + タッチ貫通 + safe-area inset 無効化。
+    **ProMotion / 120Hz**: Info.plist `CADisableMinimumFrameDurationOnPhone=YES`、ScriptCanvas が overlay
+    ウィンドウ/ルート/WKWebView/scrollView に `preferredFrameRateRange = CAFrameRateRangeMake(60, 最大, 最大)` を設定
+    （`UIScreen.maximumFramesPerSecond`）。renderer JS は rAF をディスプレイレートのまま回し、`scene.targetFps` が
+    あれば `1000/targetFps` 経過時のみ描画。`document.title` は `fps`（実測 rAF）, `dfps`（実測描画）, `tfps`（適用 target）を
+    含む。`overlay.status()` の `fps`/`drawFps`/`targetFps`/`maximumFramesPerSecond`/`preferredFrameRateRange` で実機確認できる。
 - **KnivesESP スクリプト**: `com.34306.knivesesp`（built-in source に `auto:true` で同梱、スイッチ既定 OFF）。
   `tweak.js` は `space.entities`/`space.avatars` 列挙、カメラ/W2S、IEntity 座標、_skeleton ボーン、is_in_team 味方/敵、
   bot 型/フラグ、枠/ボーン/HPバー/上中央スナップライン/色/統計/進捗、`demo` データを実装。
+  v1.0.9: `renderFps`（自動/60/90/120、端末の最大リフレッシュレートで cap、既定 自動）と `updateHz`（5〜120、既定 30、
+  スライダーも 5〜120）を追加。`espStatus().render` に `fps`/`drawFps`/`targetFps`/`requestedFps`/`maximumFramesPerSecond`、
+  `espStatus().loop` に `requestedHz`/`actualHz`/`ms`、`espStatus().diag` に reads/tick・skelReads・requested/actual Hz、
+  `espStatus().engine` に carrier（socket / ane+bulk）を出す。5 秒ログに `reqHz=` / `loop=` / `reads=` / `skel=` / `carrier=`。
   `script_eval {"name":"com.34306.knivesesp","code":"espStatus()"}` でデバッグ、`espSetConfig({...})` / `espDemo(true)` で実行時切替。
   更新は `script_load {url|source,...}` か Sources（`esp-repo/` の repo.json）。IPA 再インストール不要。
 - **ログ軽量化**:

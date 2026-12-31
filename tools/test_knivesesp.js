@@ -48,6 +48,10 @@ if (scriptMatch) {
     check('renderer rotation 90 = translate(W,0) rotate(+PI/2)', /rot===90\)\{LW=H;LH=W;g\.translate\(W,0\);g\.rotate\(Math\.PI\/2\);/.test(rjs));
     check('renderer rotation 270 = translate(0,H) rotate(-PI/2)', /rot===270\)\{LW=H;LH=W;g\.translate\(0,H\);g\.rotate\(-Math\.PI\/2\);/.test(rjs));
     check('renderer sizes the canvas from innerWidth/innerHeight * DPR and reports viewport in the title', /c\.width=Math\.max\(1,Math\.floor\(W\*DPR\)\)/.test(rjs) && /vw='\+W\+';vh='\+H\+';dpr='\+DPR/.test(rjs));
+    check('renderer keeps requestAnimationFrame running and throttles canvas draws to scene.targetFps',
+        /requestAnimationFrame\(frame\);/.test(rjs) && /S\.targetFps/.test(rjs) && /1000\/tf/.test(rjs) && /lastDraw/.test(rjs) && /report\(t,tf\)/.test(rjs));
+    check('renderer title reports rAF fps, draw fps and applied targetFps (dfps/tfps)',
+        /'rdy=1;fps='\+raf\.toFixed\(1\)\+';dfps='\+drawFps\.toFixed\(1\)\+';tfps='\+tf/.test(rjs) && /drawAcc/.test(rjs));
 }
 
 // 2. Run the ESP script in a mock script engine (pref/every/onPrefs/onSwitch/log/overlay/mem).
@@ -76,7 +80,7 @@ function makeSandbox(prefs, extra) {
             hide() { this._shown = false; },
             reset() { this._shown = false; },
             shown() { return this._shown; },
-            orientation() { return { rotation: 90, source: 'device', deviceOrientation: 3, statusBarOrientation: 4, windowWidth: 402, windowHeight: 874, logicalWidth: 874, logicalHeight: 402 }; },
+            orientation() { return { rotation: 90, source: 'device', deviceOrientation: 3, statusBarOrientation: 4, windowWidth: 402, windowHeight: 874, logicalWidth: 874, logicalHeight: 402, maximumFramesPerSecond: 120 }; },
             title() { return 'rdy=1;fps=59.8;draw=0.3;ops=40;rot=90;vw=402;vh=874;dpr=3'; },
             draw(scene) { const s = typeof scene === 'string' ? JSON.parse(scene) : scene; draws.push(s); return true; },
             status() { return { shown: this._shown }; },
@@ -233,15 +237,57 @@ hzS.sandbox.espSetConfig({ updateHz: 60 });
 check('updateHz 60 schedules a 1/60 s timer', Math.abs(hzS.sandbox._everySec - 1 / 60) < 1e-9, String(hzS.sandbox._everySec));
 hzS.sandbox.espSetConfig({ updateHz: 5 });
 check('updateHz 5 schedules a 1/5 s timer', Math.abs(hzS.sandbox._everySec - 1 / 5) < 1e-9, String(hzS.sandbox._everySec));
+hzS.sandbox.espSetConfig({ updateHz: 90 });
+check('updateHz 90 schedules a 1/90 s timer', Math.abs(hzS.sandbox._everySec - 1 / 90) < 1e-9, String(hzS.sandbox._everySec));
+hzS.sandbox.espSetConfig({ updateHz: 120 });
+check('updateHz 120 schedules a 1/120 s timer and reports requestedHz', Math.abs(hzS.sandbox._everySec - 1 / 120) < 1e-9 &&
+    hzS.sandbox.espStatus().config.updateHz === 120 && hzS.sandbox.espStatus().loop.requestedHz === 120 && hzS.sandbox.espStatus().diag.requestedHz === 120,
+    String(hzS.sandbox._everySec));
 hzS.sandbox.espSetConfig({ updateHz: 999, boneHz: 999 });
-check('updateHz and boneHz are clamped to 5..60 / 1..60', hzS.sandbox.espStatus().config.updateHz === 60 && hzS.sandbox.espStatus().config.boneHz === 60);
+check('updateHz and boneHz are clamped to 5..120 / 1..60', hzS.sandbox.espStatus().config.updateHz === 120 && hzS.sandbox.espStatus().config.boneHz === 60);
 check('diag exposes readCalls/skelReads/draw skip counters and loop ms', (() => {
     const st2 = hzS.sandbox.espStatus();
     return st2.diag && typeof st2.diag.readCalls === 'number' && typeof st2.diag.readCallsAvg === 'number' &&
         typeof st2.diag.skelReads === 'number' && typeof st2.diag.skelCached === 'number' && typeof st2.diag.skelRefreshed === 'number' &&
         typeof st2.diag.drawSkipped === 'number' && typeof st2.diag.draws === 'number' && typeof st2.loop.ms === 'number' &&
+        typeof st2.diag.requestedHz === 'number' && typeof st2.diag.actualHz === 'number' && typeof st2.diag.loopMs === 'number' &&
+        typeof st2.loop.actualHz === 'number' &&
         typeof st2.draw.skipped === 'number';
 })());
+// v1.0.9: renderFps (ProMotion 120 Hz) + renderer diagnostics in espStatus().render.
+const rf = makeSandbox({ demo: true });
+rf.tick(); rf.tick();
+const rfSt = rf.sandbox.espStatus();
+check('renderFps auto = device maximumFramesPerSecond (120 on ProMotion) and scene carries targetFps',
+    rfSt.config.renderFps === 'auto' && rfSt.render.maximumFramesPerSecond === 120 && rfSt.render.targetFps === 120 &&
+    rfSt.orientation.maximumFramesPerSecond === 120 && rf.draws[rf.draws.length - 1].targetFps === 120,
+    JSON.stringify({ cfg: rfSt.config.renderFps, render: rfSt.render }));
+rf.sandbox.espSetConfig({ renderFps: '60' }); rf.tick();
+check('renderFps 60 caps the draw target at 60 (scene.targetFps + espStatus.render.targetFps)',
+    rf.draws[rf.draws.length - 1].targetFps === 60 && rf.sandbox.espStatus().render.targetFps === 60 && rf.sandbox.espStatus().render.requestedFps === '60');
+rf.sandbox.espSetConfig({ renderFps: '90' }); rf.tick();
+check('renderFps 90 targets 90 fps on a 120 Hz device', rf.draws[rf.draws.length - 1].targetFps === 90 && rf.sandbox.espStatus().render.targetFps === 90);
+rf.sandbox.espSetConfig({ renderFps: 120 }); rf.tick();
+check('numeric renderFps 120 override accepted and normalised to 120', rf.draws[rf.draws.length - 1].targetFps === 120 &&
+    rf.sandbox.espStatus().config.renderFps === '120' && rf.sandbox.espStatus().render.targetFps === 120);
+const rfAutoJp = makeSandbox({ demo: true, renderFps: '自動' });
+const rfBogus = makeSandbox({ demo: true, renderFps: 'bogus' });
+rfAutoJp.tick(); rfBogus.tick();
+check('Japanese renderFps 自動 and unknown values map to auto', rfAutoJp.sandbox.espStatus().config.renderFps === 'auto' &&
+    rfAutoJp.sandbox.espStatus().render.targetFps === 120 && rfBogus.sandbox.espStatus().config.renderFps === 'auto');
+const ov60 = {
+    _shown: false, show() { this._shown = true; return true; }, hide() { this._shown = false; }, reset() { this._shown = false; }, shown() { return this._shown; },
+    orientation() { return { rotation: 90, source: 'device', deviceOrientation: 3, statusBarOrientation: 4, windowWidth: 402, windowHeight: 874, logicalWidth: 874, logicalHeight: 402, maximumFramesPerSecond: 60 }; },
+    title() { return 'rdy=1;fps=59.8;dfps=59.6;tfps=60;draw=0.3;ops=40;rot=90;vw=402;vh=874;dpr=3'; },
+    draw(scene) { this.last = scene; return true; }, status() { return { shown: this._shown }; },
+};
+const rf60 = makeSandbox({ demo: true, renderFps: '120' }, { overlay: ov60 });
+rf60.tick(); rf60.tick();
+const rf60St = rf60.sandbox.espStatus();
+check('60 Hz device caps renderFps 120 to 60 and parses renderer fps/dfps/tfps diagnostics',
+    rf60St.render.maximumFramesPerSecond === 60 && rf60St.render.targetFps === 60 && rf60.sandbox._everySec > 0 &&
+    Math.abs(rf60St.render.fps - 59.8) < 1e-6 && Math.abs(rf60St.render.drawFps - 59.6) < 1e-6 && rf60St.render.rendererTargetFps === 60,
+    JSON.stringify(rf60St.render));
 // v1.0.8: engine carrier diagnostics (socket on MTE iPhones, ane+bulk on 42-bit non-MTE iPads) + recommended rate.
 const aneEngine = makeSandbox({ demo: true }, { mem: memStub({ status() { return { engineReady: true, carrier: 'ane+bulk', socketCarrier: false, bulkRead: true }; } }) });
 aneEngine.tick();
@@ -396,11 +442,11 @@ check('all package prefs keys are referenced by tweak.js', missingPrefs.length =
 check('package has the ESP prefs (colors, toggles, limits)', ['showBox', 'showBones', 'showHpBar', 'showSnapline', 'showNames', 'showDistance', 'hideBots', 'showProgress', 'enemyColor', 'teammateColor', 'botColor', 'palette', 'useTeamPalette', 'maxEntities', 'maxDistance', 'updateHz'].every(k => prefKeys.includes(k)));
 const prefDef = (k) => { const r = pkg.prefs.find((x) => x.key === k); return r ? r.default : undefined; };
 const updPref = pkg.prefs.find((x) => x.key === 'updateHz');
-check('package v1.0.8 prefs defaults: botColor #FF2D95, palette without green, updateHz 30 (slider 5-60), Japanese choice labels',
-    pkg.version === '1.0.8' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 && updPref.min === 5 && updPref.max === 60 &&
-    prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' &&
+check('package v1.0.9 prefs defaults: botColor #FF2D95, palette without green, updateHz 30 (slider 5-120), renderFps 自動, Japanese choice labels',
+    pkg.version === '1.0.9' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
+    prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' && prefDef('renderFps') === '自動' &&
     prefDef('palette') === '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA',
-    JSON.stringify({ v: pkg.version, bot: prefDef('botColor'), hz: prefDef('updateHz'), min: updPref.min, max: updPref.max, stats: prefDef('statsPosition') }));
+    JSON.stringify({ v: pkg.version, bot: prefDef('botColor'), hz: prefDef('updateHz'), min: updPref.min, max: updPref.max, render: prefDef('renderFps'), stats: prefDef('statsPosition') }));
 // v1.0.7: every pref title is Japanese, choice options are Japanese labels (default is one of them), and the package
 // carries grouped NOTE rows (result previews) that the prefs UI shows in the footer.
 const jpRe = /[\u3040-\u30ff\u4e00-\u9fff]/;
@@ -410,12 +456,13 @@ check('all setting titles are Japanese and non-empty', settingRows.length >= 20 
     settingRows.filter((r) => !(typeof r.title === 'string' && jpRe.test(r.title))).map((r) => r.key + ':' + r.title).join(' | '));
 const choiceRows = settingRows.filter((r) => r.kind === 'choice');
 check('choice options are Japanese labels and every default is one of its options',
-    choiceRows.length === 3 && choiceRows.every((r) => Array.isArray(r.options) && r.options.length >= 2 && r.options.every((o) => typeof o === 'string' && o.length > 0) && r.options.includes(r.default)),
+    choiceRows.length === 4 && choiceRows.every((r) => Array.isArray(r.options) && r.options.length >= 2 && r.options.every((o) => typeof o === 'string' && o.length > 0) && r.options.includes(r.default)),
     JSON.stringify(choiceRows.map((r) => ({ k: r.key, o: r.options, d: r.default }))));
-check('choice labels: rotation 自動/0/90/180/270, boxStyle コーナー枠/四角枠, statsPosition 左上/中央上/右上',
+check('choice labels: rotation 自動/0/90/180/270, boxStyle コーナー枠/四角枠, statsPosition 左上/中央上/右上, renderFps 自動/60/90/120',
     JSON.stringify(prefDef('rotation') && pkg.prefs.find((r) => r.key === 'rotation').options) === JSON.stringify(['自動', '0', '90', '180', '270']) &&
     JSON.stringify(pkg.prefs.find((r) => r.key === 'boxStyle').options) === JSON.stringify(['コーナー枠', '四角枠']) &&
-    JSON.stringify(pkg.prefs.find((r) => r.key === 'statsPosition').options) === JSON.stringify(['左上', '中央上', '右上']));
+    JSON.stringify(pkg.prefs.find((r) => r.key === 'statsPosition').options) === JSON.stringify(['左上', '中央上', '右上']) &&
+    JSON.stringify(pkg.prefs.find((r) => r.key === 'renderFps').options) === JSON.stringify(['自動', '60', '90', '120']));
 const notesAll = noteRows.map((r) => r.title || '');
 const noteWith = (needle) => notesAll.filter((t) => t.indexOf(needle) >= 0);
 check('NOTE rows exist: overview names 荒野行動用ESP, Start KRW and デモ表示',
@@ -428,7 +475,12 @@ check('NOTE rows cover 枠 / 色 / スナップライン / HP・名前・距離 
     noteWith('ピンクの破線＋半透明').length >= 1 && noteWith('画面上端の中央から各対象へ細い線').length >= 1 &&
     noteWith('HPは取得できた対象のみバー表示').length >= 1 && noteWith('名前/距離は既定OFF').length >= 1 &&
     noteWith('検出人数とFPS').length >= 1 && noteWith('進捗を表示').length >= 1 &&
-    noteWith('30推奨').length >= 1 && noteWith('5〜60').length >= 1 && noteWith('ANE接続').length >= 1 && noteWith('ダミー8体').length >= 1);
+    noteWith('30推奨').length >= 1 && noteWith('5〜120').length >= 1 && noteWith('60〜120').length >= 1 && noteWith('ANE接続').length >= 1 && noteWith('ダミー8体').length >= 1);
+check('NOTE rows cover renderFps (ProMotion / 最大リフレッシュレート, 120にしてもデータ更新Hz, 発熱) and updateHz limits (5〜120, ANE carrier 頭打ち, loop fps)',
+    noteWith('描画FPS').length >= 1 && noteWith('最大リフレッシュレート').length >= 1 && noteWith('iPad ProMotion').length >= 1 &&
+    noteWith('120にしてもデータ更新Hz').length >= 1 && noteWith('発熱').length >= 1 && noteWith('60〜120').length >= 1 &&
+    noteWith('ANE carrier').length >= 1 && noteWith('頭打ち').length >= 1 && noteWith('loop fps').length >= 1 && noteRows.length >= 10,
+    'notes=' + noteRows.length);
 
 // 4. Native ScriptCanvas orientation mapping (both UIDeviceOrientation and UIInterfaceOrientation use numeric
 //    1->0, 2->180, 3->90 (home button right), 4->270 (home button left); nursehound calibration).
@@ -475,6 +527,25 @@ check('ScriptCanvas hide/show/reset/teardown/loadHTML reset backpressure state',
     /sc_reset_backpressure\(YES\)/.test(sliceBetween(canvasM, 'BOOL script_canvas_load_html', 'BOOL script_canvas_eval')));
 const statusFields = ['pushes', 'dropped', 'send_ewma_ms', 'last_send_ms', 'last_send_age_ms', 'last_drop_age_ms', 'last_drop_reason', 'backpressured', 'probe_sends', 'backpressure_drops', 'max_ewma_ms', 'probe_interval_ms', 'last_scene_bytes'];
 check('ScriptCanvas status exposes backpressure diagnostics', statusFields.every((k) => canvasM.indexOf('@"' + k + '"') >= 0), statusFields.filter((k) => canvasM.indexOf('@"' + k + '"') < 0).join(','));
+// 4c. ProMotion / 120 Hz: Info.plist key, preferredFrameRateRange on the overlay window/WKWebView, frame-rate
+//     diagnostics in overlay.status() / overlay.orientation(), targetFps/drawFps parsed from the renderer title.
+const infoPlistM = fs.readFileSync(path.join(root, 'jinsb/Info.plist'), 'utf8');
+check('Info.plist enables ProMotion high frame rates (CADisableMinimumFrameDurationOnPhone = YES)',
+    /<key>CADisableMinimumFrameDurationOnPhone<\/key>\s*<true\/>/.test(infoPlistM));
+check('ScriptCanvas applies preferredFrameRateRange from UIScreen.maximumFramesPerSecond to window/root/WKWebView/scrollView',
+    /sc_device_max_fps\(void\)/.test(canvasM) && /UIScreen mainScreen\]\.maximumFramesPerSecond/.test(canvasM) &&
+    /CAFrameRateRangeMake\(lo, hi, preferred\)/.test(canvasM) && /setPreferredFrameRateRange:/.test(canvasM) &&
+    /sc_apply_frame_rate_range\(window\)/.test(canvasM) && /sc_apply_frame_rate_range\(root\)/.test(canvasM) &&
+    /sc_apply_frame_rate_range\(wv\)/.test(canvasM) && /sc_apply_frame_rate_range\(wv\.scrollView\)/.test(canvasM) &&
+    /\[scriptcanvas\] WKWebView created .*frame rate deviceMax=%d preferredFrameRateRange=/.test(canvasM));
+const scOrientFn = sliceBetween(canvasM, 'NSDictionary *script_canvas_orientation', 'static NSDictionary *sc_window_dict');
+check('ScriptCanvas status/orientation expose maximumFramesPerSecond, preferredFrameRateRange, targetFps and drawFps',
+    /@"maximumFramesPerSecond": @\(sc_device_max_fps\(\)\)/.test(scOrientFn) &&
+    /@"maximumFramesPerSecond": @\(sc_device_max_fps\(\)\)/.test(sliceBetween(canvasM, 'NSDictionary *script_canvas_status', '\0')) &&
+    /@"preferredFrameRateRange": @\{/.test(canvasM) && /@"min": @\(gPrefFpsMin\), @"max": @\(gPrefFpsMax\), @"preferred": @\(gPrefFpsPreferred\)/.test(canvasM) &&
+    /@"applied": @\(gPrefFpsApplied \? YES : NO\)/.test(canvasM) &&
+    /@"targetFps": @\(gTargetFps\)/.test(canvasM) && /@"drawFps": @\(gDrawFps\)/.test(canvasM) &&
+    /@"dfps"\]\) gDrawFps = \[val doubleValue\]/.test(canvasM) && /@"tfps"\]\) gTargetFps = \[val doubleValue\]/.test(canvasM));
 
 // Behavioural simulation of the native backpressure state machine using the constants read from ScriptCanvas.m.
 // (a) 16-24 ms evaluateJavaScript spikes at 20 Hz must never cause drops at the new threshold; (b) even 200 ms
@@ -513,6 +584,8 @@ const scriptM = fs.readFileSync(path.join(root, 'jinsb/Script.m'), 'utf8');
 check('mem bindings read through jinsb_engine_read_fast only', (scriptM.match(/jinsb_engine_read_fast\(/g) || []).length >= 5 && !/jinsb_engine_read_memory/.test(scriptM));
 check('mem read helpers guard the pid with mem_pid_is_target', (scriptM.match(/mem_pid_is_target\(pid\)/g) || []).length >= 6 && /pid == attached/.test(scriptM));
 check('Script.m binds no memory write primitive', !/jinsb_engine_(set_value|write_memory|write_bytes|pm_write)/.test(scriptM));
+check('Script.m every() timer floor allows 120 Hz (0.004 s; the old 0.02 s floor capped timers at 50 Hz) and device.maxFps is exposed',
+    /if \(seconds < 0\.004\) seconds = 0\.004;/.test(scriptM) && !/if \(seconds < 0\.02\)/.test(scriptM) && /@"maxFps": @\(\(double\)UIScreen\.mainScreen\.maximumFramesPerSecond\)/.test(scriptM));
 
 // 5b. M1 iPad Inject panic fix (target.m): kernelUsesMTE comes from hw.optional.arm.FEAT_MTE when available, else
 //     from the machine family (iPad* -> NO, iPhone* -> YES); no build-restricted iPad13,16/17 list; logged at init.

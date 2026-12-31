@@ -66,12 +66,14 @@ and **Start KRW** / **Stop KRW** buttons, and the Tweaks tab gains an `EspDemo` 
 engine** with generic **read-only `mem`** and **SpringBoard canvas `overlay`** APIs (MCP `script_load` / `script_eval` /
 `script_status` / `script_stop`), a built-in **Knives Out ESP** script (`com.34306.knivesesp`, updatable without
 reinstalling the IPA via Sources or MCP) and **batched/quiet logging** (log levels `quiet`/`info`/`debug` through
-`run_action {"action":"loglevel",...}`). KnivesESP v1.0.7 draws the skeleton as a line-only stick figure (no head
+`run_action {"action":"loglevel",...}`). KnivesESP v1.0.9 draws the skeleton as a line-only stick figure (no head
 circle), has Japanese settings with result-preview notes, caches bone locals (boneHz 20), skips identical-scene
-draws, validates full biped skeletons, decodes Shift-JIS bot names and shows a one-line stats HUD (see
-[ESP_FIXES3.md](ESP_FIXES3.md) and [ESP_FIXES4.md](ESP_FIXES4.md)). The KRW engine detects 42-bit pointer tagging
-from `hw.optional.arm.FEAT_MTE` / machine family so M1 iPads (PAC bits) no longer panic on Inject. See
-[MCP.md](MCP.md), [ESPDEMO.md](ESPDEMO.md) and [ESP.md](ESP.md) for the
+draws, validates full biped skeletons, decodes Shift-JIS bot names, shows a one-line stats HUD, and adds
+`renderFps` (auto/60/90/120, ProMotion 120 Hz via Info.plist + `preferredFrameRateRange`) and `updateHz` 5-120
+(see [ESP_FIXES3.md](ESP_FIXES3.md), [ESP_FIXES4.md](ESP_FIXES4.md) and [ESP_FIXES6.md](ESP_FIXES6.md)). The KRW
+engine detects 42-bit pointer tagging from `hw.optional.arm.FEAT_MTE` / machine family (fixes M1 iPad Inject panic),
+canonicalizes PAC pointers before carriers (read/write EFAULT fix) and keeps 42-bit non-MTE iPads on the ANE carrier
+so a killed jinsb leaves no socket carrier to panic `sbflush`. See [MCP.md](MCP.md), [ESPDEMO.md](ESPDEMO.md) and [ESP.md](ESP.md) for the
 detailed Japanese reports, tool arguments, measurement table and owner checklist.
 
 ### Unsigned IPA, signing and direct install
