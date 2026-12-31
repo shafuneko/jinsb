@@ -25,12 +25,12 @@ jinsb fork 内に追加しました。
 |---|---|
 | fork | https://github.com/shafuneko/jinsb |
 | ブランチ | `mcp-overlay`（`main` = `83559cc1` から分岐） |
-| 最終ビルドコミット | `6cd2b9dc9ceb1b8c553aff8bfe9c47f9185874ae` |
+| 最終ビルドコミット | `fc99fd832ac31c63451c3382598195f0e075e3e1` |
 | CI | `.github/workflows/mcp-overlay.yml`（ホストランナー `macos-26-intel` 既定。`xcode-27` / `macos-26` / `macos-15-intel` を `workflow_dispatch` で選択可） |
-| CI run（最終） | https://github.com/shafuneko/jinsb/actions/runs/52940421374 （success） |
+| CI run（最終） | https://github.com/shafuneko/jinsb/actions/runs/52949491664 （success） |
 | Release | https://github.com/shafuneko/jinsb/releases/tag/mcp-overlay-latest |
 | IPA | `jinsb-mcp-overlay-unsigned.ipa`（**unsigned**、fat `arm64e` + `arm64e.x1`） |
-| IPA SHA256 | `8f0f628be87f73745bfab0beb98bdeedba796b65fe27c0d7bf5a5ab587e2f9a2` |
+| IPA SHA256 | `fa81913503d449ba5c64c321359bb56448211f60b16f4f196f20ded21591b52b` |
 | `lipo -archs`（IPA 内実行ファイル） | `arm64e unknown(16777228,12)`（Xcode 26.6 表記。fat ヘッダの cpusubtype は `[2, 12]` = `arm64e` + `arm64e.x1`。Xcode 27.3 では `arm64e arm64e.x1`） |
 | Bundle ID | `com.shafuneko.jinsb.mcp`（workflow_dispatch の `bundle_id` で変更可） |
 | 署名・インストール | **arm64e / arm64e.x1 を保持する署名ツールで直接インストール**。LiveContainer 不可 |
@@ -42,7 +42,7 @@ CI の最新実行 URL・IPA SHA256・`lipo -archs` は Release ノート / ジ�
 
 | ランナー | Xcode / SDK | 結果 |
 |---|---|---|
-| `macos-26-intel`（既定、x64 hosted） | Xcode 26.6 / iOS 26.5 SDK | **成功**（EspDemo 込みビルド・fat IPA 検証・シンボル確認・Release 公開。CI run 52940421374） |
+| `macos-26-intel`（既定、x64 hosted） | Xcode 26.6 / iOS 26.5 SDK | **成功**（EspDemo + ログ/安全策込みビルド・fat IPA 検証・シンボル確認・Release 公開。CI run 52949491664） |
 | `xcode-27`（arm64 hosted） | Xcode 27.3 / iOS 27.3 SDK | **成功**（ビルド・fat IPA 検証・`lipo -archs: arm64e arm64e.x1`・シンボル確認。CI run 52933333814 / 52934479733。旧 feasibility 時は 15 分取得できなかったが今回は 1〜2 分で完了） |
 | `macos-26`（arm64 hosted） | Xcode 26.6 / iOS 26.5 SDK | 5 分以上 queued のままランナー取得できず（未確認、キャンセル） |
 | `macos-15-intel`（x64 hosted） | Xcode 26.3 候補 / iOS 26.2 SDK 以下 | 5 分以上 queued のまま未確認。SDK が 26.5 未満なら `IPHONEOS_DEPLOYMENT_TARGET` を SDK に下げる設定だが、コードが 26.2 SDK で通るかは未確認 |
@@ -202,6 +202,7 @@ VA の機種のみ**対応（iPhone18,3 / 24B156 は v3-clean で検証済みの
 > jinsb fork 側の不具合ではありません（KASLR スライド解決が意図的にメモリ圧力を利用するため）。
 > 切り分け用に、Inject は `[INJ] Inject started ... footprint N MB` → `[KS]`（KASLR/squeeze の進行・メモリ保持）→
 > `[K] ... footprint N MB` → `[TWEAK] ... constructors` → `[INJ] bridge ready ...` とログを出します。
+> レポート解析の詳細は [JETSAM_INVESTIGATION.md](JETSAM_INVESTIGATION.md) を参照してください。
 
 ## 描画 API / オーバーレイの実装
 
@@ -304,8 +305,8 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
 
 ## 実機確認チェックリスト（オーナー記入用）
 
-- [x] CI run URL: https://github.com/shafuneko/jinsb/actions/runs/52940421374 （commit `6cd2b9d`）
-- [x] IPA SHA256: `8f0f628be87f73745bfab0beb98bdeedba796b65fe27c0d7bf5a5ab587e2f9a2` / `lipo -archs`: `arm64e unknown(16777228,12)`（fat cpusubtypes `[2, 12]`）
+- [x] CI run URL: https://github.com/shafuneko/jinsb/actions/runs/52949491664 （commit `fc99fd8`）
+- [x] IPA SHA256: `fa81913503d449ba5c64c321359bb56448211f60b16f4f196f20ded21591b52b` / `lipo -archs`: `arm64e unknown(16777228,12)`（fat cpusubtypes `[2, 12]`）
 - [ ] 署名・直接インストール成功（arm64e / arm64e.x1 保持、LiveContainer 不使用）
 - [ ] 起動時の `[mcp] server listening ...` と Log タブの URL/token 表示
 - [ ] `initialize` / `ping` / `tools/list`（35 tools）/ `jinsb_status` / `get_logs`
