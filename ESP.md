@@ -243,11 +243,17 @@ script_stop    {"name":"com.34306.knivesesp"}
   `+0x94` = parent int16。binfo `+0x58` = name record（stride `0x40`、長さ = `+0x0C` の u32、文字列 `+0x18`）。
   bone world = `R_entity · local_trans + entity_world`。`R_entity` は `native+0x58` の float[9] **列優先**
   （col0 = rot[0..2], col1 = rot[3..5], col2 = rot[6..8]）で `world = local.x*col0 + local.y*col1 + local.z*col2 + pos`。
-  候補は骨名を解析し、**biped Pelvis/Neck/Spine を含む major リグ**を優先（骨名スコア → 既知 vptr → bone 数）。
-  count が小さい別コンポーネント（実測 57〜92 本）は弾かれ、正しい 300 本前後のリグが選ばれる。
+  候補は骨名を解析し、**完全な biped リグだけを採用**する（v1.0.6: `SKEL_MAJOR_MIN_BONES = 128` 以上、かつ
+  骨名に Pelvis + Neck + Spine と下肢・上肢マーカーを含むこと。`major=false` は候補外）。
+  実測の完全リグは 317〜334 本で、一部個体で観測された 50/80 本の部分スケルトン（biped 名を含んでいても）や
+  別コンポーネントは採用しない。`chooseSkeletonNative` は未検証の primary/attr にフォールバックせず 0 を返し、
+  その個体は `boneResolved=false` のまま 1 秒後に再試行、それまで足元投影の箱でフォールバックする。
+  候補シグネチャは `_skeleton` wrapper / attr native / `+0xa1` primary / 他スロット一覧を含み、変化時に再選択する。
   骨の index はキャラクタモデルごとに異なる（同一試合でも head idx = 8 / 11 / 26、本数 309〜334）ので、
   名前→index を **binfo 配列ポインタ単位**でキャッシュする（`boneMapCache`）。描画対象
-  （距離順・最大 `maxEntities`・画面内）だけ 15 本の local translation を読む。
+  （距離順・最大 `maxEntities`・画面内）の 15 本の local translation は **entity ごとにキャッシュ**し、
+  `boneHz`（既定 20Hz、`updateHz` 以下に clamp。既定 updateHz 30 では 2 tick に 1 回 = 実効 15Hz）で再読みする。
+  キャッシュした local は毎 tick 最新の entity world/rot で再変換して描画する（箱・骨は毎 tick 滑らかに追従、骨読みは削減）。
   名前は `biped Head/Neck/Pelvis/L|R UpperArm/Forearm/Hand/Thigh/Calf/Foot`（実リグの頭骨は `FACIAL_head` のことがあるため
   `headBoneScore` で `biped head` → `facial_head`/`head` → token `head` の順に優先、IK/socket/attach は除外）を解決する
   （前腕名が無い場合は肩と手の中点で補間）。**頭ボーンが無いコスチューム rig**（例: 334 bones で `biped Neck` まで）は、
@@ -255,7 +261,8 @@ script_stop    {"name":"com.34306.knivesesp"}
   最初の 3 skeleton で見つけた骨名を `[KnivesESP] skeleton bones=... head=... neck=... major=... names=[...]` ログに出す。
   **スケルトン再生成対策**: 描画対象ごとに 1 秒毎に候補（entity comp / `_skeleton` / `+0xa1`）と poseCtx・holder begin/end を
   再検証し、変化していれば index 表を再解決する。bone local の NaN/Inf/|値|>256 は不採用とし、15 本中 8 本以上が壊れていれば
-  キャッシュを破棄して次回再解決（箱は足元投影フォールバック）。解決失敗時は `boneResolved` を立てず 1 秒後に再試行する。
+  キャッシュを破棄して次回再解決（箱は足元投影フォールバック）。解決失敗時は `boneResolved` を立てず 1 秒後に再試行する
+  （壊れたスケルトンの再試行は毎 tick ではなく 1 秒毎）。
 - チーム/敵/bot: リモート `CombatAvatar` の `is_in_team` bool（true=味方, false=敵、読めない場合は `inTeamKnown=false` で
   ステータスに残し敵扱い）。自分は `PlayerCombatAvatar`/`PlayerAvatar` 型 or `genv.combat_player` と同一 ptr で除外。
   bot は型名に `Robot`/`bot` を含む（例 `HelenBattleRoyaleRobot`）、`is_robot/IsRobot/robot/is_bot/IsBot` の instance 属性、
@@ -273,6 +280,11 @@ script_stop    {"name":"com.34306.knivesesp"}
   （`propHealth=-1`, `propMaxHealth=-1`, `faction=-1`, `roleId=''`, `headUrl=''`）。クラス map は P3 ごとに 1 回走査してキャッシュ。
   名前は `showNames` ON の時だけ表示（既定 OFF）。`espStatus()` に per-entity の `propChainOk/propMapOk/propName/faction/
   propHealth/propMaxHealth/roleId/headUrl/isDying` とトップレベル `propStats` を出す。
+  文字列（tag 2/5 の libc++ `std::string`）は **厳密 UTF-8 デコードを最初に試し**、失敗したら **Shift-JIS (CP932)**
+  としてデコードする（v1.0.6: 一部ボット名の文字化け対策）。`TextDecoder('shift_jis')` が使える JS エンジンでは
+  それを（`fatal:true`、失敗時はフォールバックへ）、無い場合は ASCII / ひらがな / カタカナ / 半角カナ / 全角英数字の
+  内蔵テーブルでデコードする。プレイヤー名の UTF-8 は従来どおり完全一致で読める。
+  どちらも無効なバイト列は従来の U+FFFD 置換にフォールバックする。
 - 単位: IEntity の座標はメートル相当（lobby 実測: camera-foot ≈ 3 units、head-foot ≈ 1.35 units）とみなし
   `WORLD_TO_M = 1.0`, `ENTITY_HEIGHT = 1.8`。ボーンが取れない場合は足元投影 + 距離から箱を推定。
 - ローカル状態: `genv.combat_player.model` の IEntity 位置を `pos` として読む（progress の pos OK/NO）。
@@ -282,8 +294,10 @@ script_stop    {"name":"com.34306.knivesesp"}
 
 ### 4.2 描画（すべて JS 側）
 
-- 上中央 stats: `N players  FPS`（＋内訳 `team T | enemy E | bot B`、`showBreakdown`）。FPS は内蔵レンダラの
-  `document.title`（rAF fps / draw ms）を `overlay.title()` から 0.5 秒毎に取得。取れない間はループ Hz。
+- 上部 stats（1 行・サイズ 9）: `N players  FPS | team T | enemy E | bot B`（内訳は `showBreakdown` で OFF 可、
+  OFF 時は `N players  FPS`）。`statsPosition`（既定 `topLeft`、`topRight` / `topCenter` 選択可）で位置を変更でき、
+  既定は上部左端（x=8, y=12）。旧来の上中央 2 行表示はゲームのコンパス/チーム HUD/NetHUD と重なるため廃止した。
+  FPS は内蔵レンダラの `document.title`（rAF fps / draw ms）を `overlay.title()` から 0.5 秒毎に取得。取れない間はループ Hz。
 - 下端（物理的な画面端）の progress: `ESP: engine OK / cam OK / pos OK / avatars N (team T, enemy E, bot B)`
   （未解決のプレースホルダ等がいれば ` / unresolved M`）、失敗時は `[reason]` 付き。`showProgress` で切替。
   論理座標で描くので landscape では物理下端、portrait では物理下端に来る。
@@ -303,6 +317,14 @@ script_stop    {"name":"com.34306.knivesesp"}
   - 遠距離フェード: `alpha = 1 - 0.6 * min(1, dist / (maxDistance || 300))`、線幅 `0.9 + 0.7*(1-df)`。
 - デモデータ: `demo` pref ON または `espDemo(true)` で 8 体（team2/enemy5/bot1）のダミーを同じ描画経路で表示
   （メモリ読みなし、レンダラ・向き・色・トグルの確認用）。
+- **更新コスト最適化（v1.0.6）**: カメラ・entity world 位置・箱・スナップは毎 tick。骨 local 読みは上記 `boneHz` で
+  キャッシュ。`overlay.draw(scene)` は **前回描画と ops/rotation が完全に同一ならスキップ**する（`cfg.demo` 中は
+  常に描画、64KiB 超もスキップしない、復旧後/`onSwitch`/対象変更後は必ず再描画）。`espStatus().diag` に
+  `readCalls`（直近 tick の JS→native mem 呼び出し数）/`readCallsAvg`/`readCallsMax`/`skelReads`/`skelReadsAvg`/
+  `skelReadsMax`/`skelRefreshed`/`skelCached`/`skelRefreshes`/`skelCacheHits`/`boneHz`/`boneIntervalMs`/
+  `drawSkipped`/`draws` を出し、`espStatus().draw` に `draws`/`skipped`/`lastSkippedAgeMs`/`lastSceneBytes`、
+  `espStatus().loop` に `fps`/`ms`/`ticks`、各 entity に `boneCached`/`boneCacheAgeMs` を出す。
+  5 秒定期ログにも `reads=N skel=N draws=N skipped=N` を含める。
 
 ### 4.3 Tweaks 設定（KnivesESP の package.json prefs → スクリプト設定画面）
 
@@ -310,7 +332,8 @@ script_stop    {"name":"com.34306.knivesesp"}
 `showSnapline`(ON), `showNames`(OFF), `showDistance`(OFF), `hideBots`(OFF), `showTeam`(ON), `showStats`(ON),
 `showBreakdown`(ON), `showProgress`(ON), `useTeamPalette`(OFF), `enemyColor`(#FFFFFF), `teammateColor`(#30D158),
 `botColor`(#FF2D95), `palette`(#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA),
-`maxEntities`(24, 1..64), `maxDistance`(500m, 0..1000), `distanceTopN`(5, 1..32), `updateHz`(30, clamp 5..60)。
+`statsPosition`(topLeft/topRight/topCenter), `maxEntities`(24, 1..64), `maxDistance`(500m, 0..1000),
+`distanceTopN`(5, 1..32), `updateHz`(30, slider 5..60)。`boneHz` は prefs に出さず実行時上書きのみ（既定 20、clamp 1..60）。
 
 スクリプト内の実行時上書き（prefs は変更しない、テスト/自動検証用）:
 
@@ -318,7 +341,7 @@ script_stop    {"name":"com.34306.knivesesp"}
 espSetConfig({showNames:true, showDistance:true, rotation:'90', enemyColor:'#FF453A', maxEntities:12})
 espResetConfig()
 espDemo(true|false)
-espStatus()   // pid/base/cam/py/self/stats/drawnItems/orientation/render/loop/errors/config/entities(64) の詳細
+espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orientation/render/loop/errors/config/entities(64) の詳細
 ```
 
 ---
@@ -352,8 +375,10 @@ espStatus()   // pid/base/cam/py/self/stats/drawnItems/orientation/render/loop/e
 ## 6. 使い方（実機インストール後）
 
 1. 署名ツール（arm64e / arm64e.x1 を保持、LiveContainer 不可）で IPA をインストール。
-2. jinsb を開き **Inject**（Log タブ or MCP `run_action inject`）。KRW セッションは Breaker が `run_exploit` で開く
-   （Game は通常起動のままでよい。**ゲームへの注入・書き込みは一切しない**）。
+2. jinsb を開き **Inject**（Log タブ or MCP `run_action inject`）。KRW セッションは Log タブの **Start KRW**
+   ボタン（バックグラウンドで `jinsb_engine_start()` → Game 起動中なら pid 検索して自動 attach）、または
+   MCP `run_exploit` + `attach {"name":"Game"}` で開く。**ゲームへの注入・書き込みは一切しない**。
+   Stop は Log タブの **Stop KRW**（確認アラート付き、停止＋attach 解除）または MCP `stop_exploit`。
 3. ESP スクリプトを有効化:
    - Tweaks タブ → From sources → **Knives Out ESP** を ON（初回は `list_tweaks` 等で `ready_made` が自動インストール）。
    - または MCP `set_tweak {"name":"com.34306.knivesesp","enabled":true}`。
@@ -362,6 +387,7 @@ espStatus()   // pid/base/cam/py/self/stats/drawnItems/orientation/render/loop/e
    ロビーでは HallSpace のため 0 体が正常（progress に `avatars ?` や `0` が出る）。
 5. 動きが重い/確認したいとき:
    - `script_eval {"name":"com.34306.knivesesp","code":"espStatus()"}` で pid/base/cam/py/self/stats/entities/boneIdx/errors。
+     `diag.readCalls`/`diag.skelReads`/`diag.skelCached`/`diag.drawSkipped`/`loop.ms` で負荷と描画スキップを確認。
    - `script_eval {"name":"com.34306.knivesesp","code":"espSetConfig({demo:true})"}` でデモ描画（向き/色/トグル確認）。
    - `run_action {"action":"loglevel","level":"debug"}` で詳細ログ（既定 info では読み取り・MCP 呼び出しログは出ない）。
    - `script_stop {"name":"com.34306.knivesesp"}` または Tweaks のスイッチ OFF で停止（overlay も消える）。
@@ -471,7 +497,7 @@ espStatus()   // pid/base/cam/py/self/stats/drawnItems/orientation/render/loop/e
   `script_load` で別スクリプトに差し替えると旧コンテキストは破棄される。
 - ゲームプロセスが再起動した場合は MCP の attach をやり直す（KnivesESP は `attachedPid`/`attachedName` を 2 秒毎に確認し、
   `_PyRuntime` cookie 検証と `mem.module(pid, "/Game")`（5 秒キャッシュ）で base を再解決する）。
-  KRW セッション自体は Breaker の `run_exploit` が必要。
+  KRW セッション自体は Log タブの **Start KRW**（Game を自動 attach）または MCP `run_exploit` が必要。
 - スリープ/バックグラウンドではタイマーが止まり、復帰後に再開（`onSwitch`/tick で overlay 表示を再確認）。
 - `ready_made()` は KnivesESP を既定 OFF でインストールする。既存 `mcp:true` のインストール済みは上書きしない。
 - `overlay.loadHTML()` を使うカスタムレンダラはスクリプト側で `overlay.eval()` により描画する（内蔵プリミティブは不要）。

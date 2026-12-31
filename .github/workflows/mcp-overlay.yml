@@ -13,6 +13,7 @@ on:
       - 'ESPDEMO.md'
       - 'ESP.md'
       - 'ESP_FIXES2.md'
+      - 'ESP_FIXES3.md'
       - 'JETSAM_INVESTIGATION.md'
       - 'TOUCH_PASSTHROUGH.md'
       - 'jinsb/Tweaks/EspDemo/EspDemo_EspDemo.s'
@@ -219,6 +220,8 @@ jobs:
             "- SHA256 of ${IPA}: ${SHA}" \
             "- Includes dummy-data EspDemo overlay (modes: canvas / layers / image; scene is investigation-only): MCP esp_demo / esp_demo_status, log tag [espdemo]." \
             "- Includes the generic script engine APIs (read-only mem.* + SpringBoard canvas overlay.*) and persistent script tools script_load / script_eval / script_status / script_stop; the Knives Out ESP (com.34306.knivesesp) is an updatable JS script (source/tweaks/KnivesESP, esp-repo/repo.json) that can be updated from Sources or MCP without reinstalling the IPA." \
+            "- Log tab header: \"Start KRW\" starts the persistent Terminus KRW session in the background (same engine as MCP run_exploit, single-session serialized) and auto-attaches the process Game when it is running; \"Stop KRW\" closes the session and detaches the target." \
+            "- KnivesESP v1.0.6: bone-local cache (read at boneHz 20, re-projected with the latest entity pos/rot every tick), identical-scene overlay.draw skip, full-biped skeleton validation (rejects 50/80-bone partial rigs; retry + box fallback), strict UTF-8 -> Shift-JIS decode for bot names, one-line stats at statsPosition (topLeft default), updateHz slider 5-60 (default 30), read diagnostics in espStatus().diag." \
             "- Logging is batched/async by default (log.level 0 quiet / 1 info default / 2 debug; per-read and per-MCP-call logs are suppressed unless debug); use run_action {action:loglevel, level:debug} for verbose logs." \
             "- Sign with a signing tool that keeps arm64e / arm64e.x1 and install directly. Do NOT use LiveContainer." \
             "- MCP endpoint: http://<LAN-IP>:8765/mcp (POST, JSON-RPC 2.0, Authorization: Bearer <token> or X-API-Key)." \

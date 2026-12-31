@@ -1211,7 +1211,7 @@ static void MCPRegisterTools(void) {
 
         // ---- persistent KRW memory session (run_exploit / stop_exploit ...) ----
         MCPRegisterTool(@"run_exploit",
-            @"Start and KEEP OPEN a persistent Terminus KRW session for memory reference (blocking; first run may download the kernelcache). Write gate starts closed. Close it with stop_exploit before closing the app (a crash with the session open can panic the kernel).",
+            @"Start and KEEP OPEN a persistent Terminus KRW session for memory reference (blocking; first run may download the kernelcache). Write gate starts closed. Close it with stop_exploit before closing the app (a crash with the session open can panic the kernel). The Log tab's Start KRW button starts the same persistent session and auto-attaches the process Game when it is running.",
             @{}, @[], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolRunExploit(a, e); });
         MCPRegisterTool(@"stop_exploit",
             @"Stop the persistent KRW session (krw_deinit after ending the bulk read session), clear scan results, attached target and close the write gate. Call this before closing/force-quitting the app.",
@@ -1225,7 +1225,7 @@ static void MCPRegisterTools(void) {
               @"filter": @{@"type": @"string", @"description": @"Alias of search"}},
             @[], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolListProcesses(a, e); });
         MCPRegisterTool(@"attach",
-            @"Attach to a process by pid or name (exact then case-insensitive; duplicate names require pid). Memory/scan tools then default to it. Clears scan results.",
+            @"Attach to a process by pid or name (exact then case-insensitive; duplicate names require pid). Memory/scan tools then default to it. Clears scan results. The Log tab's Start KRW button auto-attaches Game after opening the KRW session.",
             @{@"pid": @{@"type": @"integer"},
               @"name": @{@"type": @"string", @"description": @"Process name, e.g. SpringBoard or the game name"}},
             @[], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolAttach(a, e); });
@@ -1450,7 +1450,7 @@ static NSString *MCPHandleOneRequest(NSDictionary *request) {
             @"protocolVersion": protocol,
             @"capabilities": @{@"tools": @{@"listChanged": @NO}},
             @"serverInfo": @{@"name": @"jinsb", @"version": [NSString stringWithFormat:@"%@-mcp", version]},
-            @"instructions": @"jinsb MCP server (iOS SpringBoard injection + persistent Terminus KRW memory reference + overlay HUD + screenshots + EspDemo + persistent script engine). Call jinsb_status first. Inject/tweaks/overlay/screenshot/script tools need the bridge (run_action inject or the Log tab's Inject button); memory tools need run_exploit (stop with stop_exploit before closing the app). Write gate is OFF by default (write_gate {enabled:true} runs a self-test). HUD: overlay_show, hud_clear, hud_rect/hud_line/hud_text/hud_circle, hud_commit, hud_status, screenshot. Memory: list_processes, attach, list_regions, read_memory, get_value, scan_number, get_results, clear_results, write_gate, set_value. EspDemo (dummy): esp_demo, esp_demo_status. Persistent scripts (mem read-only + overlay canvas APIs; ESP is a script: Knives Out ESP): script_load, script_eval, script_status, script_stop.",
+            @"instructions": @"jinsb MCP server (iOS SpringBoard injection + persistent Terminus KRW memory reference + overlay HUD + screenshots + EspDemo + persistent script engine). Call jinsb_status first. Inject/tweaks/overlay/screenshot/script tools need the bridge (run_action inject or the Log tab's Inject button); memory tools need run_exploit or the Log tab's Start KRW button (which also auto-attaches Game when it is running; stop with stop_exploit / Stop KRW before closing the app). Write gate is OFF by default (write_gate {enabled:true} runs a self-test). HUD: overlay_show, hud_clear, hud_rect/hud_line/hud_text/hud_circle, hud_commit, hud_status, screenshot. Memory: list_processes, attach, list_regions, read_memory, get_value, scan_number, get_results, clear_results, write_gate, set_value. EspDemo (dummy): esp_demo, esp_demo_status. Persistent scripts (mem read-only + overlay canvas APIs; ESP is a script: Knives Out ESP): script_load, script_eval, script_status, script_stop.",
         };
     } else if ([method isEqualToString:@"ping"]) {
         result = @{};

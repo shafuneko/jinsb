@@ -73,7 +73,16 @@ CI の最新実行 URL・IPA SHA256・`lipo -archs` は Release ノート / ジ�
 - 表示場所:
   - **Log タブ上部の最小ヘッダ**（既存 UI はそれ以外変更なし）:
     `MCP http://<lan-ip>:8765/mcp (POST, Bearer / X-API-Key)` / `Token <token>   Shot http://<lan-ip>:8765/screenshot.png`
-    と **Stop KRW** ボタン
+    と **Start KRW** / **Stop KRW** ボタン（右端に上下配置。Start が上段、Stop が下段）。
+    **Start KRW** はバックグラウンドで `jinsb_engine_start()` を実行して永続 KRW セッションを開き（MCP
+    `run_exploit` と同じ単一セッション・`kernel_session_lock` で直列化）、実行中は `Starting...` 表示＋
+    ボタン無効で多重起動を防ぎ、失敗時は `Start KRW failed` アラートと `[mng] Start KRW (Log tab): failed: ...`
+    ログを出す。成功後はプロセス **`Game`** が存在すれば pid を検索して自動 attach する
+    （`jinsb_engine_attach_game`: 完全一致 → 大文字小文字無視、複数なら最新 pid）。Game が無い場合は
+    セッションだけ開いて `auto-attach skipped (process Game is not running)` をログに残す（後から MCP `attach` 可）。
+    **Stop KRW** は従来どおり確認アラート付きで停止＋attach 解除。ヘッダには `KRW session STARTING ...`、
+    実行中は `KRW session OPEN (target Game pid N)` または `KRW session OPEN (no target attached)` と
+    `tap Stop KRW before closing (crash can panic kernel)` を表示する。
   - **ログ**（`Documents/jinsb_log.txt`、fsync 付き）:
     `[mcp] server listening on http://<lan-ip>:8765/mcp (0.0.0.0:8765) token=<token>`
   - すべての `tools/call` は `[mcp] tools/call <name> -> ok|error (<ms> ms)` をログに残します（fsync）。
@@ -109,7 +118,7 @@ CI の最新実行 URL・IPA SHA256・`lipo -archs` は Release ノート / ジ�
 
 | tool | 引数 | 説明 |
 |---|---|---|
-| `run_exploit` | `{}` | 永続 Terminus KRW セッションを開始して保持（`krw_init` → layout → socket carrier、socket 不可時は ANE+bulk read → aperture globals）。blocking。初回は kernelcache ダウンロードあり。write gate は OFF に戻る |
+| `run_exploit` | `{}` | 永続 Terminus KRW セッションを開始して保持（`krw_init` → layout → socket carrier、socket 不可時は ANE+bulk read → aperture globals）。blocking。初回は kernelcache ダウンロードあり。write gate は OFF に戻る。Log タブの **Start KRW** ボタンも同じセッションを開始し、Game が起動していれば自動 attach する |
 | `stop_exploit` | `{}` | bulk read 終了 → `krw_deinit` → カーネル状態復元、結果/attach/write gate クリア |
 | `engine_status` | `{}` | `ready`/`krwReady`/`kernel_ready`, `kernelBase`, `kernelSlide`, `vaBits`, `carrier`, `socketCarrier`, `bulkRead`, `layoutReady`, `apertureReady`, `selfProc`/`selfTask`, `attachedPid`/`attachedName`/`attachedUid`/`attachedGid`/`attachedKaddr`, `target`, `writeGate`, `readOnly`, `scan:{firstDone,type,count,budget}`, `resultCount`, `busy`, `lastError`, `timings:{krwInitMs,sessionStartMs,layoutMs,bulkBeginMs,stopMs,listProcessesMs,listProcessesKreadCalls,attachMs,listRegionsMs,readMemoryMs,getValueMs,scanMs,scanThroughputMBps,resolveMs,rangeReadMs,lastReadBytes,lastScanBytes,lastKreadCalls,lastKreadBytes,kreadCallsTotal,kreadBytesTotal}`, `bench`（直近の `mem_bench` 結果） |
 | `list_processes` | `{search?}` | allproc 走査。`[{pid,name,uid,gid,kaddr,nameSource}]` を pid 昇順。`search` は name/pid/uid/gid/kaddr の部分一致 |
@@ -173,7 +182,9 @@ VA の機種のみ**対応（iPhone18,3 / 24B156 は v3-clean で検証済みの
    `jinsb_status` の `bootstrap.ready` / `offsets_found` / `offsets` / `last_failure` で結果を確認できます。
    iPhone18,3 / iOS 27.2.1 (24B156) での `inj_discover` の成否は **未検証**（この環境に実機なし）。
    失敗した場合は `[INJ] FAILED: ...` がログと `bootstrap.last_failure` に残ります。
-3. メモリ参照は MCP `run_exploit`（または `run_action run_exploit`）で永続 KRW セッションを開始。
+3. メモリ参照は Log タブの **Start KRW** ボタン、または MCP `run_exploit`（`run_action run_exploit`）で永続 KRW
+   セッションを開始。Start KRW はバックグラウンド実行で、終了後にプロセス `Game` が存在すれば自動で attach する
+   （Game 未起動ならセッションのみ。あとから MCP `attach {"name":"Game"}` で attach 可能）。
    write gate は **既定 OFF**。書き込む前に `write_gate {"enabled":true}`（自分のマーカーで pm_write の
    readback セルフテストを実施。失敗時は閉じたまま）。
 4. **Stop/Cleanup**: Log タブの **Stop KRW** ボタン、または MCP `stop_exploit` / `run_action stop_engine`。
@@ -184,9 +195,11 @@ VA の機種のみ**対応（iPhone18,3 / 24B156 は v3-clean で検証済みの
    タスクキルすると、カーネルの受信キュー状態が残り、**カーネルパニック（sbflush）**を起こす可能性があります
    （Cyanide PoC と同種の注意）。必ず Stop KRW / `stop_exploit` で閉じてからアプリを閉じてください。
    UI の Stop ボタンは確認アラート付きで、実行中は赤枠、非実行時はグレー表示になります。
+   Start KRW ボタンは非実行時は青枠、実行中はオレンジ枠＋`Starting...`、実行後はグレー表示になり、
+   既にセッションが開いているとき・別の KRW 操作中はアラートで多重起動を拒否します。
    セッション開始時にもログへ `[mng] WARNING: the persistent KRW session stays open ...` を出し、
-   セッション中は Log タブのヘッダにも `KRW session OPEN - tap Stop KRW before closing (crash can panic kernel)`
-   と表示します。
+   セッション中は Log タブのヘッダにも `KRW session OPEN (target Game pid N | no target attached) - tap Stop KRW
+   before closing (crash can panic kernel)` と表示します。
 6. Inject 中に永続 KRW セッションが開いている場合は、Inject の前に自動で永続セッションを閉じます
    （1 プロセス 1 Terminus セッション）。MCP の `run_exploit` と UI Inject は `kernel_session_lock` で直列化。
 7. 既存の注意（README 準拠）: 注入中はアプリを閉じない（閉じる/リスプリングでフックと tweak が外れる）。
@@ -271,7 +284,9 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
    `hud_circle {"cx":220,"cy":420,"r":30,"color":"#0A84FF","fill":true}` → `hud_commit` →
    `hud_status` / `screenshot {"inline":false}` で描画とタッチ貫通を確認。
    下のアプリ/ゲームにタッチが通ることも確認（HUD 上をタップしても反応しない＝透過）。
-7. `run_exploit` → `engine_status` で `krwReady`, `carrier`（**`socket`** が期待値。`ane+bulk` は退避動作）,
+7. Log タブの **Start KRW**（バックグラウンド開始 → `[mng] Start KRW (Log tab): persistent KRW session ready; attached Game pid=...`、
+   Game 起動中なら `engine_status.attachedName` が `Game`）または `run_exploit` → `attach {"name":"Game"}`。
+   `engine_status` で `krwReady`, `carrier`（**`socket`** が期待値。`ane+bulk` は退避動作）,
    `socketCarrier`, `kernelSlide`, `apertureReady`, `pidhash`（ログ）, `timings.krwInitMs` を確認。
    `run_action {"action":"mem_bench"}`（または MCP `mem_bench {}`）で `kernelRead8`/`pageWalk`/`pageRead16K`/`readMemory64`/`scan` の数値を記録。
    `list_processes` → `attach {"name":"SpringBoard"}`（または pid）→ `list_regions` → `read_memory` / `get_value`。
@@ -328,7 +343,7 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
 - [ ] `write_gate {enabled:true}` セルフテストと `set_value`
 - [ ] EspDemo: `esp_demo` を `canvas` / `layers` / `image` で各 10 秒動かし、`[espdemo]` ログと `esp_demo_status` の FPS / draw_ms を ESPDEMO.md の表へ記入
 - [ ] EspDemo: オーバーレイ表示中に下のアプリ/ゲームのタップ・スクロールが効くこと（`esp_demo_status.window.hitTestRemoteNil` / `isAXUIPassiveWindow` / `forcedHitTestNil`、`[espdemo] passthrough verify:` ログ）と `screenshot` の見た目を確認
-- [ ] **Stop KRW** / `stop_exploit` 後に `krw_deinit=0` を確認（パニックなし）
+- [ ] Log タブ **Start KRW**（Game 起動中 → 自動 attach で `attachedName=Game`、実行中 `Starting...` と多重起動拒否、失敗時アラート/ログ）と **Stop KRW** / `stop_exploit` 後に `krw_deinit=0` を確認（パニックなし）
 
 ---
 

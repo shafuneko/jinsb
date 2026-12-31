@@ -60,11 +60,13 @@ The `mcp-overlay` branch adds a LAN **MCP server**, a persistent **Terminus KRW 
 **EspDemo** dummy-data ESP overlay (rendering-mode comparison: canvas / layers / image; FPS/ms readout and logs;
 touch-through) on top of upstream jinsb 2.0 (`83559cc1`). The existing tweaks (MilkyWay, NetHUD, 2nd, Atria, Dock5, DuoMirror, Cylinder,
 and the app tweaks) and the UI are kept as they are; the Log tab only gains a small header with the MCP URL/token
-and a **Stop KRW** button, and the Tweaks tab gains an `EspDemo` entry. The `esp` branch adds a **persistent script
+and **Start KRW** / **Stop KRW** buttons, and the Tweaks tab gains an `EspDemo` entry. The `esp` branch adds a **persistent script
 engine** with generic **read-only `mem`** and **SpringBoard canvas `overlay`** APIs (MCP `script_load` / `script_eval` /
 `script_status` / `script_stop`), a built-in **Knives Out ESP** script (`com.34306.knivesesp`, updatable without
 reinstalling the IPA via Sources or MCP) and **batched/quiet logging** (log levels `quiet`/`info`/`debug` through
-`run_action {"action":"loglevel",...}`). See [MCP.md](MCP.md), [ESPDEMO.md](ESPDEMO.md) and [ESP.md](ESP.md) for the
+`run_action {"action":"loglevel",...}`). KnivesESP v1.0.6 caches bone locals (boneHz 20), skips identical-scene
+draws, validates full biped skeletons, decodes Shift-JIS bot names and shows a one-line stats HUD (see
+[ESP_FIXES3.md](ESP_FIXES3.md)). See [MCP.md](MCP.md), [ESPDEMO.md](ESPDEMO.md) and [ESP.md](ESP.md) for the
 detailed Japanese reports, tool arguments, measurement table and owner checklist.
 
 ### Unsigned IPA, signing and direct install
@@ -193,9 +195,11 @@ remote `hitTest` result. Real-device FPS/draw_ms numbers are **not yet measured*
    and bridge start. `jinsb_status` shows `bootstrap.ready`, `bootstrap.offsets_found`, `bootstrap.offsets`,
    `bootstrap.last_failure`, bridge/tweaks state. If `inj_discover` fails on your device, the log keeps
    `[INJ] FAILED: ...` and `last_failure` reports it.
-3. For memory reference call MCP `run_exploit` (or `run_action {"action":"run_exploit"}`): opens and **keeps**
-   a Terminus KRW session (`krw_init`, process layout, bulk reads, physical aperture); `engine_status` reports
-   `kernel_ready`, `kernelBase`, `kernelSlide`, `carrier`, `apertureReady`, attached target and scan state.
+3. For memory reference tap **Start KRW** on the Log tab (runs `jinsb_engine_start()` in the background, then
+   auto-attaches the process `Game` when it is running) or call MCP `run_exploit` (or
+   `run_action {"action":"run_exploit"}`) and `attach {"name":"Game"}`: opens and **keeps** a Terminus KRW session
+   (`krw_init`, process layout, bulk reads, physical aperture); `engine_status` reports `kernel_ready`,
+   `kernelBase`, `kernelSlide`, `carrier`, `apertureReady`, attached target and scan state.
    The write gate is OFF by default; `write_gate {"enabled":true}` runs a pm write/readback self-test on jinsb's
    own marker before opening it.
 4. **Stop/Cleanup**: tap **Stop KRW** on the Log tab or call MCP `stop_exploit` (also `run_action stop_engine`).
@@ -248,7 +252,7 @@ remote `hitTest` result. Real-device FPS/draw_ms numbers are **not yet measured*
 | `jinsb/Inject.h`, `jinsb/Inject.m` | `inj_status()` (bootstrap offsets/last failure) and `g_inj_fail` |
 | `jinsb/Kernel.h`, `jinsb/Kernel.m` | kernel session lock shared by bootstrap `kernel_run` and the persistent MCP session |
 | `jinsb/terminus/krw/krw_ext.*` | `krw_physical_aperture_globals` (runtime addresses of the 42-bit aperture globals) |
-| `jinsb/AppDelegate.m`, `jinsb/ViewController.m` | start MCP; close KRW on terminate/SIGTERM; MCP header + Stop KRW; `jinsb_inject_now` shared by UI/MCP |
+| `jinsb/AppDelegate.m`, `jinsb/ViewController.m` | start MCP; close KRW on terminate/SIGTERM; MCP header + Start KRW (background start + Game auto-attach) / Stop KRW; `jinsb_inject_now` shared by UI/MCP |
 | `jinsb/Info.plist` | local network usage description for the MCP server |
 | `jinsb/terminus/krw/{krw_internal.h,krw_bulk.m,krw_ane_read.m,krw_ext.m}` | `KRWHostVMInfo64Count=0x68` SDK workaround so Xcode 26.6/iOS 26.5 SDK builds the iOS 27 engine |
 | `tools/add_tweak.sh` | require `logos.pl` only when a `.x`/`.xm` source is present (plain ObjC tweaks need no Theos) |

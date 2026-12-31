@@ -29,6 +29,10 @@ NSDictionary *jinsb_engine_set_write_gate(BOOL enabled, NSString * _Nullable * _
 NSArray<NSDictionary *> * _Nullable jinsb_engine_process_list(NSString * _Nullable search,
                                                               NSString * _Nullable * _Nullable error);
 NSDictionary * _Nullable jinsb_engine_attach(NSDictionary *arguments, NSString * _Nullable * _Nullable error);
+// Find the running process named "Game" (exact name; case-insensitive fallback; newest pid when several) and attach
+// to it through jinsb_engine_attach. Used by the Log tab's Start KRW button after a successful start. Returns the
+// attach dictionary, or nil with *error (e.g. "process Game is not running") when Game is absent or attach fails.
+NSDictionary * _Nullable jinsb_engine_attach_game(NSString * _Nullable * _Nullable error);
 NSDictionary *jinsb_engine_target_status(void);
 pid_t jinsb_engine_attached_pid(void);
 

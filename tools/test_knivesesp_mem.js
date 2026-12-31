@@ -329,8 +329,9 @@ function runMemoryTests(tweakCode, check) {
         // Skeleton component is comps[1] via +0xa1 = 0x81, matching the live Game layout.
         const comps = opts.hasOwnProperty('components') ? opts.components : (skel ? [0, skel.actor] : null);
         const slotBytes = opts.hasOwnProperty('slotBytes') ? opts.slotBytes : (skel ? { 'a1': 0x81 } : null);
+        let compsArr = 0;
         if (comps) {
-            const compsArr = img.alloc((comps.length + 2) * 8);
+            compsArr = img.alloc((comps.length + 2) * 8);
             for (let ci = 0; ci < comps.length; ci++) if (comps[ci]) img.u64(compsArr + ci * 8, comps[ci].actor || comps[ci]);
             img.u64(ent + 0x40, compsArr);
             if (slotBytes) for (const off of Object.keys(slotBytes)) img.u8(ent + parseInt(off, 16), slotBytes[off]);
@@ -340,13 +341,12 @@ function runMemoryTests(tweakCode, check) {
         const modelType = opts.modelType || T.BattleRoyaleModel;
         const attrVal = opts.hasOwnProperty('attrValue') ? opts.attrValue : (skelW ? skelW.wrap : 0);
         const model = inlineObj(modelType, [['model', entW.wrap], ['_skeleton', attrVal]]);
-        return { ptr: model.ptr, ent: ent, entW: entW, skel: attrSkel, skelW: skelW, modelObj: model };
+        return { ptr: model.ptr, ent: ent, entW: entW, skel: attrSkel, skelW: skelW, modelObj: model, compsArr: compsArr };
     }
     function makeAvatar(type, attrs, modelPtr) { return inlineObj(type, attrs); }
 
     // ---- asiocore property fixture (libc++ std::string, 16-byte slots, class P3 hash map) ----
-    function writeCppString(s) {
-        const bytes = Buffer.from(s, 'utf8');
+    function writeCppBytes(bytes) {
         const p = img.alloc(0x40);
         if (bytes.length <= 22) {
             img.write(p, bytes);
@@ -360,6 +360,7 @@ function runMemoryTests(tweakCode, check) {
         }
         return p;
     }
+    function writeCppString(s) { return writeCppBytes(Buffer.from(s, 'utf8')); }
     const PROP_DEFS = [
         { name: 'health', slot: 5, tag: 1, decl: 1 },
         { name: 'max_health', slot: 2, tag: 1, decl: 1 },
@@ -405,7 +406,10 @@ function runMemoryTests(tweakCode, check) {
             if (v === undefined || v === null) continue;
             if (d.tag === 1) { img.f64(a, v); img.u8(a + 8, 1); }
             else if (d.tag === 0) { img.s64(a, v); img.u8(a + 8, 0); }
-            else { img.u64(a, writeCppString(String(v))); img.u8(a + 8, d.tag); }
+            else {
+                const payload = (v && typeof v === 'object' && typeof v.bytesHex === 'string') ? writeCppBytes(Buffer.from(v.bytesHex, 'hex')) : writeCppString(String(v));
+                img.u64(a, payload); img.u8(a + 8, d.tag);
+            }
         }
         const ds = img.alloc(0x28), shared = img.alloc(0x20), P1 = img.alloc(0x20), P2 = img.alloc(0x20), V = img.alloc(0x30);
         img.u64(E + 0x20, ds);
@@ -475,8 +479,10 @@ function runMemoryTests(tweakCode, check) {
     img.u64(rt + 0x300, interp);
 
     // ---- skeletons / models / avatars ----
-    const skelMain = buildSkeleton(skeletonDefs(8, 16));      // FACIAL_head at index 8
-    const skelBot = buildSkeleton(skeletonDefs(2, 18));       // head at index 2, 18 bones -> different cache entry
+    // Full biped rigs have ~317-334 bones in the live game; fixtures use 320-bone rigs so the skeleton validation
+    // (>= 128 bones + Pelvis/Neck/Spine + limb markers) accepts them and small rigs are rejected like on device.
+    const skelMain = buildSkeleton(skeletonDefs(8, 320));     // FACIAL_head at index 8
+    const skelBot = buildSkeleton(skeletonDefs(2, 320));      // head at index 2, 320 bones -> different cache entry
     const GOBJ = inlineObj(T.GObject, [['_is_init_finished', TRUE]]);
     const selfModel = buildModel([1, 1, 4], [2, 0, 0], skelMain);          // world [3,1,4]
     const enemyModel = buildModel([1, 1, -8], [2, 0, -2], skelMain);       // world [3,1,-10]
@@ -499,6 +505,15 @@ function runMemoryTests(tweakCode, check) {
         name: '長い名前のプレイヤー_荒野行動_テスト', ai_config_name: 'matecfg', role_id: 'roleB', head_url: 'http://y', is_dying: 0 });
     const phProps = attachProps(phAv, { health: 100.0, max_health: 100.0, faction: -1, name: '',
         ai_config_name: 'BotCfg', role_id: '', head_url: '', is_dying: 0 });
+    // v1.0.6 bot names: some bots store CP932/Shift-JIS bytes in the std::string property (strict UTF-8 fails).
+    // bot1 (short SSO form): 'ボット' = 83 7b 83 62 83 67; unit1 (long heap form): '荒野行動ボットプレイヤー長い名前'.
+    const SJIS_BOT_NAME = 'ボット';
+    const SJIS_LONG_NAME = '荒野行動ボットプレイヤー長い名前';
+    const botProps = attachProps(botAv, { health: 80.0, max_health: 100.0, faction: -1, name: { bytesHex: '837b83628367' },
+        ai_config_name: '', role_id: '', head_url: '', is_dying: 0 });
+    const unitProps = attachProps(unitAv, { health: 100.0, max_health: 100.0, faction: -1,
+        name: { bytesHex: '8d7296ec8d7393ae837b836283678376838c83438384815b92b782a296bc914f' },
+        ai_config_name: '', role_id: '', head_url: '', is_dying: 0 });
 
     // ---- costume / fallback / component-scan skeletons (phase 9) ----
     const skelSmall = buildSkeleton([
@@ -506,9 +521,9 @@ function runMemoryTests(tweakCode, check) {
         { name: 'attach_b', local: [0, 0.2, 0] }, { name: 'attach_c', local: [0, 0.3, 0] },
         { name: 'attach_d', local: [0, 0.4, 0] }, { name: 'attach_e', local: [0, 0.5, 0] }
     ]);
-    // 23 bones: the full biped rig with FACIAL_head removed (some costume skeletons have no head bone at all).
-    const skelCostume = buildSkeleton(skeletonDefs(8, 24).filter((d) => d.name !== 'FACIAL_head'));
-    const skelFull = buildSkeleton(skeletonDefs(8, 20));
+    // 319 bones: the full biped rig with FACIAL_head removed (some costume skeletons have no head bone at all).
+    const skelCostume = buildSkeleton(skeletonDefs(8, 320).filter((d) => d.name !== 'FACIAL_head'));
+    const skelFull = buildSkeleton(skeletonDefs(8, 320));
     const costumeModel = buildModel([3, 1, -12], [0, 0, 0], skelCostume,
         { attrSkeleton: skelSmall, components: [0, skelCostume.actor], slotBytes: { 'a1': 0x81 } });
     const fallbackModel = buildModel([3, 1, -13], [0, 0, 0], skelFull,
@@ -524,10 +539,21 @@ function runMemoryTests(tweakCode, check) {
         { modelType: T.DeathMatchModel, attrValue: NONE.ptr, attrSkeleton: null, components: [0, skelFull.actor], slotBytes: { 'a1': 0x81 } });
     const dmAv = inlineObj(T.CombatAvatar, [['is_in_team', FALSE], ['ori_name', 0], ['model', dmModel.ptr]]);
     // skelBot was corrupted to NaN in section 6, so give the robot a fresh 18-bone rig (head at index 3).
-    const skelRobot = buildSkeleton(skeletonDefs(3, 18));
+    const skelRobot = buildSkeleton(skeletonDefs(3, 320));
     const robotModel = buildModel([4, 1, -11], [0, 0, 0], skelRobot,
         { modelType: T.HelenBattleRoyaleModel, attrValue: NONE.ptr, attrSkeleton: null, components: [0, skelRobot.actor], slotBytes: { 'a1': 0x81 } });
     const robotAv = inlineObj(T.HelenBattleRoyaleRobot, [['is_in_team', FALSE], ['ori_name', 0], ['model', robotModel.ptr]]);
+    // v1.0.6 skeleton validation: a partial 80-bone rig that still carries biped names (Pelvis/Neck/Spine/...) is
+    // NOT a full biped skeleton and must be rejected (live full rigs are 317-334 bones; bad individuals had 50/80).
+    const skelPartial = buildSkeleton(skeletonDefs(8, 80));
+    // partial primary (+0xa1) + full rig in another component slot (a2): the slot scan must choose the full rig.
+    const partialPlusFullModel = buildModel([3, 1, -16], [0, 0, 0], skelPartial,
+        { attrSkeleton: skelPartial, components: [0, skelPartial.actor, skelFull.actor], slotBytes: { 'a1': 0x81, 'a2': 0x82 } });
+    const partialPlusFullAv = inlineObj(T.CombatAvatar, [['is_in_team', FALSE], ['ori_name', 0], ['model', partialPlusFullModel.ptr]]);
+    // Partial skeleton everywhere: rejected -> no bones (box fallback), retried after 1 s; later repaired below.
+    const partialOnlyModel = buildModel([3, 1, -17], [0, 0, 0], skelPartial,
+        { attrSkeleton: skelPartial, components: [0, skelPartial.actor], slotBytes: { 'a1': 0x81 } });
+    const partialOnlyAv = inlineObj(T.CombatAvatar, [['is_in_team', FALSE], ['ori_name', 0], ['model', partialOnlyModel.ptr]]);
 
     function buildWorld(includeMate) {
         const avRows = [['self1', selfAv.ptr]];
@@ -564,6 +590,7 @@ function runMemoryTests(tweakCode, check) {
     let tickFn = null;
     const sandbox = {
         console, Date: FakeDate, Math, JSON, Map, Set, Uint8Array, DataView, Array, Object, String, Number, RegExp, isFinite, isNaN, parseInt, parseFloat,
+        TextDecoder: (typeof TextDecoder === 'function') ? TextDecoder : undefined,
         pref: () => undefined,
         every: (sec, fn) => { tickFn = fn; return () => { tickFn = null; }; },
         onPrefs: () => {}, onSwitch: () => {}, log: (...a) => { logs.push(a.join(' ')); },
@@ -607,14 +634,16 @@ function runMemoryTests(tweakCode, check) {
     check('mem fixture: ori_name unicode best-effort', entById(st, 'mate1').oriName === 'mate' && entById(st, 'self1').oriName === 'me');
     let scene1 = scene();
     check('mem fixture: placeholder is never drawn (drawn = teammate + 2 enemies + 2 bots = 5)', st.stats.drawn === 5 && st.drawnItems.length === 5 && !st.drawnItems.some((d) => d.id === 'ph1') && !st.drawnItems.some((d) => d.id === 'self1'), JSON.stringify(st.drawnItems.map((d) => d.id + ':' + d.kind)));
-    check('mem fixture: stats header shows 5 players and FPS', texts().some((s) => /^5 players\s+60fps$/.test(s)), texts().slice(0, 2).join(' | '));
-    check('mem fixture: breakdown 1 team / 2 enemy / 2 bot', texts().includes('team 1 | enemy 2 | bot 2'));
+    const statsOp1 = scene1.ops.find((o) => o.t === 'text' && /^5 players\s+60fps/.test(o.s));
+    check('mem fixture: stats header is one small line (size 9) with 5 players + FPS + breakdown 1 team / 2 enemy / 2 bot',
+        !!statsOp1 && statsOp1.s === '5 players  60fps | team 1 | enemy 2 | bot 2' && statsOp1.size === 9 && statsOp1.align === 'left' && statsOp1.x === 8 && statsOp1.y <= 14,
+        JSON.stringify(statsOp1));
     check('mem fixture: progress line reports avatars 6 and unresolved 1', texts().some((s) => s.indexOf('ESP: engine OK / cam OK / pos OK / avatars 6 (team 1, enemy 2, bot 2) / unresolved 1') === 0), texts().filter((s) => s.indexOf('ESP:') === 0).join(' | '));
     check('mem fixture: snap lines start at top centre of the logical screen (437, 0)', scene1.ops.filter((o) => o.t === 'line').every((o) => o.x1 === 437 && o.y1 === 0));
-    // bone resolves: 16-bone rig with FACIAL_head at index 8; 18-bone bot rig with head at index 2 -> per-skeleton map
+    // bone resolves: 320-bone rig with FACIAL_head at index 8; bot rig with head at index 2 -> per-skeleton map
     const enemyInfo = entById(st, 'enemy1'), botInfo = entById(st, 'bot1');
-    check('mem fixture: FACIAL_head alias resolves head bone by name (index 8 of 16)', enemyInfo.boneCount === 16 && enemyInfo.boneIdx && enemyInfo.boneIdx.head === 8 && enemyInfo.boneIdx.lhand === 12 && enemyInfo.boneIdx.rfoot === 7, JSON.stringify(enemyInfo.boneIdx));
-    check('mem fixture: bone map cache is per skeleton (bot head index 2 of 18)', botInfo.boneCount === 18 && botInfo.boneIdx && botInfo.boneIdx.head === 2 && botInfo.boneIdx.lhand === 12, JSON.stringify(botInfo.boneIdx));
+    check('mem fixture: FACIAL_head alias resolves head bone by name (index 8 of 320)', enemyInfo.boneCount === 320 && enemyInfo.boneIdx && enemyInfo.boneIdx.head === 8 && enemyInfo.boneIdx.lhand === 12 && enemyInfo.boneIdx.rfoot === 7, JSON.stringify(enemyInfo.boneIdx));
+    check('mem fixture: bone map cache is per skeleton (bot head index 2 of 320)', botInfo.boneCount === 320 && botInfo.boneIdx && botInfo.boneIdx.head === 2 && botInfo.boneIdx.lhand === 12, JSON.stringify(botInfo.boneIdx));
     check('mem fixture: drawn items carry 15 projected joints and a box', st.drawnItems.every((d) => d.bones === 15 && d.box && d.box.r > d.box.l && d.box.b > d.box.t));
     // enemy at [3,1,-10] with camera [3,1,5]: logical x = 437; head world y=2.6 -> expected logical y 163.87, box top ~161.8, bottom ~200.6
     const eDraw = st.drawnItems.find((d) => d.id === 'enemy1');
@@ -626,11 +655,11 @@ function runMemoryTests(tweakCode, check) {
     check('mem fixture: bot projects left of centre (~396.8)', near((botDraw.box.l + botDraw.box.r) / 2, 396.8, 3), JSON.stringify(botDraw.box));
     check('mem fixture: overlay stays well under the 64 KiB scene cap', JSON.stringify(scene1).length < 65536, JSON.stringify(scene1).length + ' bytes');
     check('mem fixture: all memory reads are small (<=64 KiB) and inside user VA', mock.calls.maxHex <= 65536 && mock.calls.outOfRange === 0, 'maxHex=' + mock.calls.maxHex + ' bytesRead=' + mock.calls.hexBytes);
-    // v1.0.5 defaults / colours / thin style
-    check('mem fixture: v1.0.5 defaults (updateHz 30, botColor #FF2D95, palette without teammate green)',
-        st.config.updateHz === 30 && st.config.botColor === '#FF2D95' &&
+    // v1.0.5/v1.0.6 defaults / colours / thin style
+    check('mem fixture: v1.0.6 defaults (updateHz 30, boneHz 20, statsPosition topLeft, botColor #FF2D95, palette without teammate green)',
+        st.config.updateHz === 30 && st.config.boneHz === 20 && st.config.statsPosition === 'topLeft' && st.config.botColor === '#FF2D95' &&
         !st.config.palette.some((c) => String(c).toLowerCase() === '#30d158') && st.config.palette.indexOf('#5AC8FA') >= 0,
-        JSON.stringify({ hz: st.config.updateHz, bot: st.config.botColor, pal: st.config.palette }));
+        JSON.stringify({ hz: st.config.updateHz, boneHz: st.config.boneHz, stats: st.config.statsPosition, bot: st.config.botColor, pal: st.config.palette }));
     const corners1 = scene1.ops.filter((o) => o.t === 'corners');
     const teamCorners1 = corners1.filter((o) => !o.dash && typeof o.c === 'string' && o.c.indexOf('rgba(48,209,88,') === 0);
     const botCorners1 = corners1.filter((o) => Array.isArray(o.dash));
@@ -676,6 +705,14 @@ function runMemoryTests(tweakCode, check) {
     check('mem fixture: propStats reports class map build/slot reads/health reads',
         st.propStats && st.propStats.mapBuilds === 1 && st.propStats.mapFails === 0 && st.propStats.classMaps === 1 &&
         st.propStats.slotReads === 8 && st.propStats.healthReads >= 3, JSON.stringify(st.propStats));
+    // v1.0.6: Shift-JIS bot names (tag 2/5 libc++ std::string) decode as UTF-8 first, then CP932/Shift-JIS.
+    const botProp = entById(st, 'bot1'), unitProp = entById(st, 'unit1');
+    const hasSjisTextDecoder = (() => { try { return typeof TextDecoder === 'function' && !!new TextDecoder('shift_jis'); } catch (e) { return false; } })();
+    check('mem fixture: Shift-JIS bot names decode (short SSO kana; long heap CP932 with TextDecoder or kana fallback)',
+        botProp.propName === SJIS_BOT_NAME && !!unitProp.propName &&
+        (hasSjisTextDecoder ? unitProp.propName === SJIS_LONG_NAME : unitProp.propName.indexOf('ボットプレイヤー') >= 0) &&
+        mateProp.propName === longMateName,
+        JSON.stringify({ bot: botProp.propName, unit: unitProp.propName, td: hasSjisTextDecoder }));
     // names stay hidden by default (showNames OFF)
     check('mem fixture: property names are not drawn while showNames is OFF',
         !texts().some((s) => s === 'EnemyOne') && !texts().some((s) => s.indexOf('長い名前') === 0));
@@ -735,12 +772,12 @@ function runMemoryTests(tweakCode, check) {
     check('mem fixture: swapped avatar.model re-resolves (split dict value changed)', entById(st, 'enemy1').world && near(entById(st, 'enemy1').world[1], 2, 0.01) && entById(st, 'enemy1').world[2] === -10, JSON.stringify(entById(st, 'enemy1').world));
 
     // 5. Skeleton regeneration: actor component now points at a new pose/bone array (18 bones, head at 4).
-    const skelEnemy2 = buildSkeleton(skeletonDefs(4, 18));
+    const skelEnemy2 = buildSkeleton(skeletonDefs(4, 320));
     img.u64(skelMain.actor + 0xD0, skelEnemy2.pose);
     tick(1500);
     st = status();
     const enemyRegen = entById(st, 'enemy1');
-    check('mem fixture: regenerated skeleton chain re-resolves (boneCount 18, head index 4)', enemyRegen.boneCount === 18 && enemyRegen.boneIdx && enemyRegen.boneIdx.head === 4, JSON.stringify({ c: enemyRegen.boneCount, i: enemyRegen.boneIdx && enemyRegen.boneIdx.head }));
+    check('mem fixture: regenerated skeleton chain re-resolves (boneCount 320, head index 4)', enemyRegen.boneCount === 320 && enemyRegen.boneIdx && enemyRegen.boneIdx.head === 4, JSON.stringify({ c: enemyRegen.boneCount, i: enemyRegen.boneIdx && enemyRegen.boneIdx.head }));
     // restore the shared skeleton actor for the other avatars sharing skelMain
     img.u64(skelMain.actor + 0xD0, skelMain.pose);
     tick(1500);
@@ -778,11 +815,13 @@ function runMemoryTests(tweakCode, check) {
     const entities3 = pyDict([
         ['self1', selfAv.ptr], ['enemy1', enemyAv.ptr], ['ph1', phAv.ptr], ['bot1', botAv.ptr], ['unit1', unitAv.ptr],
         ['mate1', mateAv.ptr], ['enemy2', enemy2Av.ptr], ['costume1', costumeAv.ptr],
-        ['fallback1', fallbackAv.ptr], ['scan1', scanAv.ptr], ['dm1', dmAv.ptr]
+        ['fallback1', fallbackAv.ptr], ['scan1', scanAv.ptr], ['dm1', dmAv.ptr],
+        ['partial1', partialPlusFullAv.ptr], ['partial2', partialOnlyAv.ptr]
     ]);
     const lookup3 = pyDict([
         ['CombatAvatar', pyDict([['enemy1', enemyAv.ptr], ['ph1', phAv.ptr], ['enemy2', enemy2Av.ptr], ['mate1', mateAv.ptr],
-            ['costume1', costumeAv.ptr], ['fallback1', fallbackAv.ptr], ['scan1', scanAv.ptr], ['dm1', dmAv.ptr]])],
+            ['costume1', costumeAv.ptr], ['fallback1', fallbackAv.ptr], ['scan1', scanAv.ptr], ['dm1', dmAv.ptr],
+            ['partial1', partialPlusFullAv.ptr], ['partial2', partialOnlyAv.ptr]])],
         ['PlayerCombatAvatar', pyDict([['self1', selfAv.ptr]])],
         ['HelenBattleRoyaleRobot', pyDict([['bot1', botAv.ptr]])],
         ['BattleUnitAvatar', pyDict([['unit1', unitAv.ptr]])],
@@ -798,7 +837,7 @@ function runMemoryTests(tweakCode, check) {
     const costumeInfo = entById(st, 'costume1'), fallbackInfo = entById(st, 'fallback1'), scanInfo = entById(st, 'scan1');
     const dmInfo = entById(st, 'dm1'), robotInfo = entById(st, 'robot1');
     check('mem fixture: skeleton component (+0xa1 comps[idx]) preferred over a smaller _skeleton attribute',
-        costumeInfo && costumeInfo.boneCount === 23 && costumeInfo.skeletonSource === 'comp' && costumeInfo.boneCount !== 6,
+        costumeInfo && costumeInfo.boneCount === 319 && costumeInfo.skeletonSource === 'comp' && costumeInfo.boneCount !== 6,
         JSON.stringify(costumeInfo && { c: costumeInfo.boneCount, s: costumeInfo.skeletonSource }));
     check('mem fixture: costume rig without a head bone resolves head=-1 and neck from the biped names',
         costumeInfo && costumeInfo.boneIdx && costumeInfo.boneIdx.head === -1 && costumeInfo.boneIdx.neck === 8 && costumeInfo.boneIdx.lhand === 11,
@@ -814,19 +853,19 @@ function runMemoryTests(tweakCode, check) {
     check('mem fixture: rigs with a head bone do not set headApprox',
         st.drawnItems.filter((d) => d.id === 'enemy1' || d.id === 'mate1').every((d) => d.headApprox === false));
     check('mem fixture: missing/invalid entity component falls back to the _skeleton attribute',
-        fallbackInfo && fallbackInfo.boneCount === 20 && fallbackInfo.skeletonSource === 'attr' && fallbackInfo.boneIdx.head === 8,
+        fallbackInfo && fallbackInfo.boneCount === 320 && fallbackInfo.skeletonSource === 'attr' && fallbackInfo.boneIdx.head === 8,
         JSON.stringify(fallbackInfo && { c: fallbackInfo.boneCount, s: fallbackInfo.skeletonSource }));
     check('mem fixture: a tiny component at +0xa1 is rejected and the full biped skeleton is found in the slot scan',
-        scanInfo && scanInfo.boneCount === 20 && scanInfo.skeletonSource === 'comp-scan' && scanInfo.boneIdx.head === 8,
+        scanInfo && scanInfo.boneCount === 320 && scanInfo.skeletonSource === 'comp-scan' && scanInfo.boneIdx.head === 8,
         JSON.stringify(scanInfo && { c: scanInfo.boneCount, s: scanInfo.skeletonSource, h: scanInfo.boneIdx && scanInfo.boneIdx.head }));
     check('mem fixture: DeathMatchModel is accepted and _skeleton=NoneType still uses the entity component skeleton',
         dmInfo && dmInfo.modelResolved === true && dmInfo.hasModel === true && dmInfo.type === 'CombatAvatar' &&
-        dmInfo.boneCount === 20 && dmInfo.skeletonSource === 'comp' && dmInfo.boneIdx && dmInfo.boneIdx.head === 8 &&
+        dmInfo.boneCount === 320 && dmInfo.skeletonSource === 'comp' && dmInfo.boneIdx && dmInfo.boneIdx.head === 8 &&
         dmInfo.propMapOk === false && dmInfo.propHealth === -1 && dmInfo.faction === -1,
         JSON.stringify(dmInfo && { mr: dmInfo.modelResolved, c: dmInfo.boneCount, s: dmInfo.skeletonSource, p: dmInfo.propMapOk }));
     check('mem fixture: space.robots is enumerated and HelenBattleRoyaleModel bots resolve via the component skeleton',
         robotInfo && robotInfo.kind === 'bot' && robotInfo.type === 'HelenBattleRoyaleRobot' && robotInfo.baseBot === true &&
-        robotInfo.modelResolved === true && robotInfo.boneCount === 18 && robotInfo.skeletonSource === 'comp' &&
+        robotInfo.modelResolved === true && robotInfo.boneCount === 320 && robotInfo.skeletonSource === 'comp' &&
         robotInfo.boneIdx && robotInfo.boneIdx.head === 3 && st.py.robotsDictEntries === 1,
         JSON.stringify({ robot: robotInfo && { k: robotInfo.kind, mr: robotInfo.modelResolved, c: robotInfo.boneCount, s: robotInfo.skeletonSource }, robots: st.py.robotsDictEntries }));
     const robotDraw = st.drawnItems.find((d) => d.id === 'robot1');
@@ -836,11 +875,89 @@ function runMemoryTests(tweakCode, check) {
             typeof o.c === 'string' && o.c.indexOf('rgba(255,45,149,') === 0),
         JSON.stringify(robotDraw && { k: robotDraw.kind, box: robotDraw.box }));
 
+    // 9a. v1.0.6 skeleton validation: partial 80-bone biped-named rigs (the live 50/80-bone bug) are rejected.
+    const ppfInfo = entById(st, 'partial1'), poInfo = entById(st, 'partial2');
+    check('mem fixture: partial 80-bone biped-named skeleton is rejected; the full rig in another component slot wins (comp-scan)',
+        ppfInfo && ppfInfo.boneCount === 320 && ppfInfo.skeletonSource === 'comp-scan' && ppfInfo.boneIdx && ppfInfo.boneIdx.head === 8,
+        JSON.stringify(ppfInfo && { c: ppfInfo.boneCount, s: ppfInfo.skeletonSource }));
+    const poDraw = st.drawnItems.find((d) => d.id === 'partial2');
+    check('mem fixture: partial-only skeleton is never adopted (boneCount 0, box fallback, no bones drawn)',
+        poInfo && poInfo.boneCount === 0 && poInfo.hasSkeleton === false && poInfo.skeletonSource === '' &&
+        !!poDraw && poDraw.bones === 0 && poDraw.box && poDraw.box.b > poDraw.box.t,
+        JSON.stringify({ c: poInfo && poInfo.boneCount, s: poInfo && poInfo.skeletonSource, d: poDraw && { b: poDraw.bones, box: poDraw.box } }));
+    // Repair: replace the partial Skeleton component with a full 320-bone rig -> retried after 1 s and resolved.
+    img.u64(partialOnlyModel.compsArr + 8, skelFull.actor);
+    tick(1500);
+    st = status();
+    const poFixed = entById(st, 'partial2');
+    check('mem fixture: rejected skeleton is retried after 1 s and resolves once the full biped rig is available',
+        poFixed && poFixed.boneCount === 320 && poFixed.skeletonSource === 'comp' && poFixed.boneIdx && poFixed.boneIdx.head === 8 &&
+        st.drawnItems.some((d) => d.id === 'partial2' && d.bones === 15),
+        JSON.stringify(poFixed && { c: poFixed.boneCount, s: poFixed.skeletonSource }));
+
+    // 9b. v1.0.6 update-cost optimisation: bone-local cache (read at boneHz, re-projected every tick with the latest
+    //     entity world/rot), read diagnostics in diag, and identical-scene overlay.draw skip.
+    sandbox.espResetConfig();
+    tick(100); tick(100);                               // both ticks re-read bone locals (100 ms >= 50 ms)
+    st = status();
+    const refreshReads = st.diag.readCalls, refreshSkelReads = st.diag.skelReads, refreshCount = st.diag.skelRefreshed;
+    check('v1.0.6: bone-refresh tick reads 14-15 locals per drawn entity and reports diag counters',
+        st.diag.boneHz === 20 && st.diag.boneIntervalMs === 50 && refreshCount >= 10 &&
+        refreshSkelReads >= 14 * refreshCount && refreshSkelReads <= 15 * refreshCount && st.diag.skelCached === 0 &&
+        typeof st.loop.ms === 'number' && st.diag.skelReadTotal >= refreshSkelReads,
+        JSON.stringify(st.diag));
+    tick(20);                                           // 20 ms < 50 ms -> cached locals, zero bone-local reads
+    st = status();
+    const cachedReads = st.diag.readCalls, cachedSkelReads = st.diag.skelReads, cachedCount = st.diag.skelCached;
+    check('v1.0.6: cached tick skips all bone-local reads and performs fewer total reads than a refresh tick',
+        cachedSkelReads === 0 && st.diag.skelRefreshed === 0 && cachedCount >= 3 &&
+        cachedReads <= refreshReads - 15 && st.diag.readCallsAvg > 0 && st.diag.readCallsMax >= refreshReads,
+        JSON.stringify({ refreshReads, cachedReads, refreshSkelReads, cachedSkelReads, cachedCount, avg: st.diag.readCallsAvg }));
+    // Cached locals are re-transformed with the latest entity world every tick (smooth positions, no extra reads).
+    const enemyBoxBefore = (st.drawnItems.find((d) => d.id === 'enemy1') || {}).box;
+    img.f32(enemyNewModel.ent + 0x7C + 4, 3);           // enemy1 world y 2 -> 3
+    tick(20);
+    st = status();
+    const enemyAfter = entById(st, 'enemy1');
+    const enemyBoxAfter = (st.drawnItems.find((d) => d.id === 'enemy1') || {}).box;
+    check('v1.0.6: cached bone locals re-project with the latest entity world on a cached tick (box moves up, no bone reads)',
+        enemyAfter && enemyAfter.world && near(enemyAfter.world[1], 3, 0.01) && st.diag.skelReads === 0 &&
+        !!enemyBoxBefore && !!enemyBoxAfter && enemyBoxBefore.t - enemyBoxAfter.t > 10,
+        JSON.stringify({ before: enemyBoxBefore && enemyBoxBefore.t, after: enemyBoxAfter && enemyBoxAfter.t, skel: st.diag.skelReads }));
+    img.f32(enemyNewModel.ent + 0x7C + 4, 2);           // restore enemy1 world y
+    tick(60);                                           // >= 50 ms since the last refresh -> reads again
+    st = status();
+    check('v1.0.6: bone locals refresh again after the 50 ms bone interval',
+        st.diag.skelReads >= 14 * st.diag.skelRefreshed && st.diag.skelRefreshed >= 10, JSON.stringify(st.diag));
+    // Identical-scene draw skip (static / lobby). Demo scenes are never skipped.
+    tick(100);
+    st = status();
+    const drawCount0 = st.diag.draws, skip0 = st.diag.drawSkipped;
+    tick(5);                                            // static scene, 5 ms -> identical ops
+    st = status();
+    check('v1.0.6: identical scene skips overlay.draw (draws unchanged, skipped increments)',
+        st.diag.draws === drawCount0 && st.diag.drawSkipped === skip0 + 1 &&
+        st.draw.skipped === st.diag.drawSkipped && st.draw.draws === st.diag.draws,
+        JSON.stringify({ d0: drawCount0, d: st.diag.draws, s0: skip0, s: st.diag.drawSkipped }));
+    sandbox.espSetConfig({ boxStyle: 'box' }); tick(5);
+    st = status();
+    check('v1.0.6: a changed scene draws again after a skipped tick',
+        st.diag.draws === drawCount0 + 1 && st.diag.drawSkipped === skip0 + 1, JSON.stringify({ d: st.diag.draws, s: st.diag.drawSkipped }));
+    sandbox.espSetConfig({ boxStyle: 'corners' }); tick(5);
+    sandbox.espDemo(true); tick(5); tick(5);
+    st = status();
+    check('v1.0.6: demo scenes are never skipped by the identical-scene optimisation',
+        st.diag.draws === drawCount0 + 4 && st.diag.drawSkipped === skip0 + 1, JSON.stringify({ d: st.diag.draws, s: st.diag.drawSkipped }));
+    sandbox.espDemo(false);
+
     // 10. JS overlay auto-recovery: 3 consecutive draw failures / stale renderer rotation / 5 s status log.
     sandbox.espResetConfig();
     const resetsBefore = sandbox.overlay._resetCount;
     sandbox.overlay._drawFail = 3;
-    tick(50); tick(50); tick(50);
+    // Change the scene between ticks so overlay.draw is actually attempted (identical scenes are skipped).
+    sandbox.espSetConfig({ boxStyle: 'box' }); tick(50);
+    sandbox.espSetConfig({ boxStyle: 'corners' }); tick(50);
+    sandbox.espSetConfig({ boxStyle: 'box' }); tick(50);
     st = status();
     check('mem fixture: 3 consecutive overlay.draw failures trigger overlay.reset()+show() recovery',
         sandbox.overlay._resetCount === resetsBefore + 1 && sandbox.overlay._shown === true &&

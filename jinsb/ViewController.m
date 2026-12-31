@@ -213,17 +213,26 @@ static void set_pref(NSString *key, BOOL on) { [NSUserDefaults.standardUserDefau
 }
 @end
 
-@implementation MainViewController { UITextView *_tv, *_mcpView; UIButton *_stopButton; BOOL _busy; void (^_done)(void); }
+@implementation MainViewController { UITextView *_tv, *_mcpView; UIButton *_startButton, *_stopButton; BOOL _krwStarting; BOOL _busy; void (^_done)(void); }
 + (instancetype)shared { static MainViewController *c; static dispatch_once_t once; dispatch_once(&once, ^{ c = [self new]; }); return c; }
 - (BOOL)busy { return _busy; }
 - (void)injectThen:(void (^)(void))done { void (^before)(void) = _done; _done = ^{ if (before) before(); done(); }; [self inject]; }       // (with one already running: called when that one is through)
 - (void)viewDidLoad {
     [super viewDidLoad]; self.title = @"jinsb"; self.view.backgroundColor = UIColor.systemBackgroundColor;
-    // Minimal MCP info header (URL + per-launch token + Stop KRW). The rest of the UI is unchanged.
+    // Minimal MCP info header (URL + per-launch token + Start KRW / Stop KRW). The rest of the UI is unchanged.
     _mcpView = [[UITextView alloc] initWithFrame:CGRectZero]; _mcpView.editable = NO; _mcpView.selectable = YES; _mcpView.scrollEnabled = NO;
     _mcpView.font = [UIFont monospacedSystemFontOfSize:10 weight:UIFontWeightMedium]; _mcpView.backgroundColor = UIColor.secondarySystemBackgroundColor;
     _mcpView.layer.cornerRadius = 8; _mcpView.textContainerInset = UIEdgeInsetsMake(5, 7, 5, 7); _mcpView.text = [[JinsbMCP shared] uiText];
     [self.view addSubview:_mcpView];
+    // Start KRW: starts the persistent Terminus KRW session in the background (same engine as MCP run_exploit) and
+    // auto-attaches the game process "Game" when it is running. Sits above Stop KRW (stop + detach).
+    _startButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_startButton setTitle:@"Start KRW" forState:UIControlStateNormal];
+    _startButton.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+    _startButton.titleLabel.adjustsFontSizeToFitWidth = YES; _startButton.titleLabel.minimumScaleFactor = 0.75;
+    _startButton.backgroundColor = UIColor.secondarySystemBackgroundColor; _startButton.layer.cornerRadius = 8;
+    [_startButton addTarget:self action:@selector(startEngine) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:_startButton];
     _stopButton = [UIButton buttonWithType:UIButtonTypeSystem];
     [_stopButton setTitle:@"Stop KRW" forState:UIControlStateNormal];
     _stopButton.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
@@ -269,23 +278,85 @@ static void set_pref(NSString *key, BOOL on) { [NSUserDefaults.standardUserDefau
 }
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    UIEdgeInsets in = self.view.safeAreaInsets; CGFloat w = self.view.bounds.size.width, h = 58, top = in.top + 6, pad = 8, bw = 78;
+    UIEdgeInsets in = self.view.safeAreaInsets; CGFloat w = self.view.bounds.size.width, h = 58, top = in.top + 6, pad = 8, bw = 78, gap = 6, bh = (h - gap) / 2;
     _mcpView.frame = CGRectMake(pad, top, w - 2 * pad - bw - 6, h);
-    _stopButton.frame = CGRectMake(w - pad - bw, top, bw, h);
+    _startButton.frame = CGRectMake(w - pad - bw, top, bw, bh);
+    _stopButton.frame = CGRectMake(w - pad - bw, top + bh + gap, bw, bh);
     _tv.frame = CGRectMake(0, top + h + 4, w, self.view.bounds.size.height - top - h - 4 - in.bottom);
 }
 - (void)openSettings { [self.navigationController pushViewController:[JinsbSettingsViewController new] animated:YES]; }
 - (void)refresh {
     BOOL running = jinsb_engine_running() ? YES : NO;
-    _mcpView.text = running ? [NSString stringWithFormat:@"%@\nKRW session OPEN - tap Stop KRW before closing (crash can panic kernel)", [[JinsbMCP shared] uiText]] : [[JinsbMCP shared] uiText];
-    UIColor *tint = running ? UIColor.systemRedColor : UIColor.secondaryLabelColor;
-    _stopButton.layer.borderWidth = 1.0; _stopButton.layer.borderColor = tint.CGColor;
-    [_stopButton setTitleColor:tint forState:UIControlStateNormal];
+    NSString *base = [[JinsbMCP shared] uiText];
+    if (_krwStarting) {
+        _mcpView.text = [base stringByAppendingString:@"\nKRW session STARTING - krw_init in progress (first run may download the kernelcache)"];
+    } else if (running) {
+        NSDictionary *target = jinsb_engine_target_status();
+        NSString *where = [target[@"attached"] boolValue] ? [NSString stringWithFormat:@"target %@ pid %@", target[@"name"] ?: @"?", target[@"pid"] ?: @0] : @"no target attached";
+        _mcpView.text = [NSString stringWithFormat:@"%@\nKRW session OPEN (%@) - tap Stop KRW before closing (crash can panic kernel)", base, where];
+    } else {
+        _mcpView.text = base;
+    }
+    UIColor *stopTint = running ? UIColor.systemRedColor : UIColor.secondaryLabelColor;
+    _stopButton.layer.borderWidth = 1.0; _stopButton.layer.borderColor = stopTint.CGColor;
+    [_stopButton setTitleColor:stopTint forState:UIControlStateNormal];
+    UIColor *startTint = _krwStarting ? UIColor.systemOrangeColor : (running ? UIColor.secondaryLabelColor : UIColor.systemBlueColor);
+    _startButton.layer.borderWidth = 1.0; _startButton.layer.borderColor = startTint.CGColor;
+    _startButton.enabled = !_krwStarting;
+    [_startButton setTitle:(_krwStarting ? @"Starting..." : @"Start KRW") forState:UIControlStateNormal];
+    [_startButton setTitleColor:startTint forState:UIControlStateNormal];
+    [_startButton setTitleColor:UIColor.systemGrayColor forState:UIControlStateDisabled];
     NSString *t = app_log_text(); if (t.length > 60000) t = [t substringFromIndex:t.length - 60000]; _tv.text = t; [_tv scrollRangeToVisible:NSMakeRange(_tv.text.length, 0)];
 }
+// Manual Start KRW: runs jinsb_engine_start() in the background (same persistent session as MCP run_exploit, so
+// kernel_session_lock / the single-session engine keep them serialized), then auto-attaches "Game" when present.
+- (void)startEngine {
+    if (_krwStarting) return;                       // multi-launch guard: one krw_init at a time
+    if (jinsb_engine_running()) {
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:T(@"KRW session is already running") message:T(@"Only one persistent KRW session can be open. Tap Stop KRW first to close it and start again.") preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:T(@"OK") style:UIAlertActionStyleCancel handler:nil]]; [self presentViewController:a animated:YES completion:nil]; return;
+    }
+    if (jinsb_engine_is_busy()) {
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:T(@"KRW session is busy") message:T(@"Another exploit operation is already in progress. Wait for it to finish.") preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:T(@"OK") style:UIAlertActionStyleCancel handler:nil]]; [self presentViewController:a animated:YES completion:nil]; return;
+    }
+    _krwStarting = YES;
+    [self refresh];
+    app_log("[mng] Start KRW (Log tab): starting persistent KRW session ...");
+    __weak typeof(self) ws = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSString *error = nil;
+        int rc = jinsb_engine_start(&error);
+        // After a successful start, attach the game process "Game" when it exists (pid search -> attach API).
+        NSDictionary *attached = nil;
+        NSString *attachError = nil;
+        if (rc == 0) attached = jinsb_engine_attach_game(&attachError);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            MainViewController *ss = ws;
+            if (!ss) return;
+            ss->_krwStarting = NO;
+            if (rc == 0) {
+                if (attached) app_log([[NSString stringWithFormat:@"[mng] Start KRW (Log tab): persistent KRW session ready; attached %@ pid=%@", attached[@"name"] ?: @"?", attached[@"pid"] ?: @0] UTF8String]);
+                else app_log([[NSString stringWithFormat:@"[mng] Start KRW (Log tab): persistent KRW session ready; auto-attach skipped (%@)", attachError ?: @"process Game is not running"] UTF8String]);
+            } else {
+                app_log([[NSString stringWithFormat:@"[mng] Start KRW (Log tab): failed: %@", error ?: @"unknown error"] UTF8String]);
+            }
+            [ss refresh];
+            if (rc != 0) {
+                UIAlertController *a = [UIAlertController alertControllerWithTitle:T(@"Start KRW failed") message:(error.length ? error : T(@"The persistent KRW session could not be started. See the log for details.")) preferredStyle:UIAlertControllerStyleAlert];
+                [a addAction:[UIAlertAction actionWithTitle:T(@"OK") style:UIAlertActionStyleCancel handler:nil]];
+                [ss presentViewController:a animated:YES completion:nil];
+            }
+        });
+    });
+}
 - (void)stopEngine {
+    if (_krwStarting) {
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:T(@"KRW session is starting") message:T(@"Wait until Start KRW finishes, then stop the session with Stop KRW.") preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:T(@"OK") style:UIAlertActionStyleCancel handler:nil]]; [self presentViewController:a animated:YES completion:nil]; return;
+    }
     if (!jinsb_engine_running()) {
-        UIAlertController *a = [UIAlertController alertControllerWithTitle:T(@"KRW session is not running") message:T(@"Start it from MCP run_exploit (or run_action run_exploit).") preferredStyle:UIAlertControllerStyleAlert];
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:T(@"KRW session is not running") message:T(@"Tap Start KRW, or call MCP run_exploit (or run_action run_exploit).") preferredStyle:UIAlertControllerStyleAlert];
         [a addAction:[UIAlertAction actionWithTitle:T(@"OK") style:UIAlertActionStyleCancel handler:nil]]; [self presentViewController:a animated:YES completion:nil]; return;
     }
     UIAlertController *a = [UIAlertController alertControllerWithTitle:T(@"Stop KRW session?") message:T(@"krw_deinit restores the kernel state. Always stop the session before closing jinsb: a crash or force-quit with the session open can leave the carrier behind and panic the kernel.") preferredStyle:UIAlertControllerStyleAlert];

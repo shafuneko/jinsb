@@ -1032,6 +1032,36 @@ NSDictionary *jinsb_engine_attach(NSDictionary *arguments, NSString **error) {
     }
 }
 
+// Start KRW helper: search the allproc list for the game process "Game" (exact name first, then case-insensitive;
+// if several exact matches exist use the newest / largest pid) and attach to that pid with jinsb_engine_attach.
+NSDictionary *jinsb_engine_attach_game(NSString **error) {
+    MEInit();
+    if (error) *error = nil;
+    if (!MESnapshotReady()) { MEFail(error, @"KRW session is not running; call run_exploit first"); return nil; }
+    NSString *listError = nil;
+    NSArray<NSDictionary *> *list = jinsb_engine_process_list(@"Game", &listError);
+    if (!list) { MEFail(error, listError ?: @"process listing failed"); return nil; }
+    NSDictionary *exact = nil, *folded = nil;
+    NSMutableArray<NSString *> *exactPids = [NSMutableArray array];
+    int bestPid = -1;
+    for (NSDictionary *e in list) {
+        NSString *n = [e[@"name"] isKindOfClass:NSString.class] ? e[@"name"] : @"";
+        if ([n isEqualToString:@"Game"]) {
+            int pid = [e[@"pid"] intValue];
+            [exactPids addObject:[@(pid) stringValue]];
+            if (pid > bestPid) { bestPid = pid; exact = e; }
+        } else if (!folded && [n caseInsensitiveCompare:@"Game"] == NSOrderedSame) {
+            folded = e;
+        }
+    }
+    NSDictionary *match = exact ?: folded;
+    if (!match) { MEFail(error, @"process Game is not running"); return nil; }
+    if (exactPids.count > 1) {
+        MELog(@"[mng] attach_game: several processes named Game (pids %@); using pid %@", [exactPids componentsJoinedByString:@", "], match[@"pid"]);
+    }
+    return jinsb_engine_attach(@{@"pid": match[@"pid"]}, error);
+}
+
 NSDictionary *jinsb_engine_target_status(void) {
     MEInit();
     pthread_mutex_lock(&gStateLock);

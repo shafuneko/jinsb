@@ -43,7 +43,19 @@
 //                         string), is_dying (int). Map scan is cached per class (P3); health is re-read per tick.
 //   palette / style       teammates always teammateColor (green), bots botColor (#FF2D95, dashed/translucent),
 //                         enemies enemyColor or team palette (enemies only); thin lines/corners, thin snap/bones,
-//                         2 pt HP bar; default updateHz 30.
+//                         2 pt HP bar; default updateHz 30; one-line stats (players + FPS + breakdown) at
+//                         statsPosition (topLeft default / topRight / topCenter), size 9.
+//   update cost           camera/positions/boxes/snap lines every tick; bone local reads are cached per entity
+//                         and refreshed at boneHz (default 20 Hz, <= 15 Hz at updateHz 30); cached locals are
+//                         re-transformed with the latest entity pos/rot every tick. Identical scenes (non-demo,
+//                         static/lobby) skip overlay.draw. espStatus().diag exposes readCalls/tick, skelReads,
+//                         skelCached, skelRefreshed, draws/drawSkipped and loop ms.
+//   skeleton validation   only full biped rigs are adopted (>= 128 bones + Pelvis/Neck/Spine + limb markers);
+//                         small/other component skeletons (50/80 bones) are rejected, retried after 1 s and
+//                         fall back to the box meanwhile.
+//   bot names             asiocore std::string names are decoded as strict UTF-8 first; on invalid UTF-8 the
+//                         bytes are decoded as Shift-JIS (TextDecoder('shift_jis') when available, else a
+//                         built-in kana/ASCII table); player names stay UTF-8.
 //   recovery              overlay.draw failures (3 consecutive / 1.5 s without success) or a stale renderer
 //                         rotation trigger overlay.reset()+overlay.show() (rate-limited, 1.2 s pause after);
 //                         periodic status log every 5 s, recovery log rate-limited to 5 s.
@@ -98,21 +110,23 @@ function jstr(v) {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Memory wrappers (read-only)
+// Memory wrappers (read-only) + per-tick read accounting (every JS -> native mem call counts as one read)
 // ---------------------------------------------------------------------------------------------------------
 var PID = 0, BASE = 0;
-function u8(a) { return isPtr(a) ? mem.u8(PID, a) : null; }
-function u16(a) { return isPtr(a) ? mem.u16(PID, a) : null; }
-function u32(a) { return isPtr(a) ? mem.u32(PID, a) : null; }
-function s32(a) { return isPtr(a) ? mem.s32(PID, a) : null; }
-function u64(a) { return isPtr(a) ? mem.u64(PID, a) : null; }
-function s64(a) { return isPtr(a) ? mem.s64(PID, a) : null; }
-function f32v(a) { return isPtr(a) ? mem.f32(PID, a) : null; }
-function f64v(a) { return isPtr(a) ? mem.f64(PID, a) : null; }
-function vec3f(a) { return isPtr(a) ? mem.vec3f(PID, a) : null; }
-function cstr(a, n) { return isPtr(a) ? mem.readCString(PID, a, n || 64) : null; }
+var readCounter = 0, skelReadCounter = 0;
+function u8(a) { if (!isPtr(a)) return null; readCounter++; return mem.u8(PID, a); }
+function u16(a) { if (!isPtr(a)) return null; readCounter++; return mem.u16(PID, a); }
+function u32(a) { if (!isPtr(a)) return null; readCounter++; return mem.u32(PID, a); }
+function s32(a) { if (!isPtr(a)) return null; readCounter++; return mem.s32(PID, a); }
+function u64(a) { if (!isPtr(a)) return null; readCounter++; return mem.u64(PID, a); }
+function s64(a) { if (!isPtr(a)) return null; readCounter++; return mem.s64(PID, a); }
+function f32v(a) { if (!isPtr(a)) return null; readCounter++; return mem.f32(PID, a); }
+function f64v(a) { if (!isPtr(a)) return null; readCounter++; return mem.f64(PID, a); }
+function vec3f(a) { if (!isPtr(a)) return null; readCounter++; return mem.vec3f(PID, a); }
+function cstr(a, n) { if (!isPtr(a)) return null; readCounter++; return mem.readCString(PID, a, n || 64); }
 function blob(a, len) {
     if (!isPtr(a) || !(len > 0)) return null;
+    readCounter++;
     var h = mem.readHex(PID, a, len);
     if (h === null || h === undefined || h.length < len * 2) return null;
     return hexToBytes(h);
@@ -401,7 +415,8 @@ var CONFIG_DEFAULTS = {
     showStats: true, showBreakdown: true, showProgress: true, useTeamPalette: false,
     enemyColor: '#FFFFFF', teammateColor: '#30D158', botColor: '#FF2D95',
     palette: '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA',
-    maxEntities: 24, maxDistance: 500, distanceTopN: 5, updateHz: 30
+    maxEntities: 24, maxDistance: 500, distanceTopN: 5, updateHz: 30,
+    boneHz: 20, statsPosition: 'topLeft'
 };
 var cfg = {};
 var overrides = {};
@@ -468,6 +483,8 @@ function loadConfig() {
     c.maxDistance = clamp(Math.round(pnum('maxDistance', CONFIG_DEFAULTS.maxDistance)), 0, 5000);
     c.distanceTopN = clamp(Math.round(pnum('distanceTopN', CONFIG_DEFAULTS.distanceTopN)), 1, 32);
     c.updateHz = clamp(Math.round(pnum('updateHz', CONFIG_DEFAULTS.updateHz)), 5, 60);
+    c.boneHz = clamp(Math.round(pnum('boneHz', CONFIG_DEFAULTS.boneHz)), 1, 60);
+    c.statsPosition = pstr('statsPosition', CONFIG_DEFAULTS.statsPosition);
     for (var k in overrides) {
         if (overrides.hasOwnProperty(k)) c[k] = overrides[k];
     }
@@ -479,6 +496,8 @@ function loadConfig() {
     c.maxDistance = clamp(Math.round(c.maxDistance || 0), 0, 5000);
     c.distanceTopN = clamp(Math.round(c.distanceTopN || 5), 1, 32);
     c.updateHz = clamp(Math.round(c.updateHz || 30), 5, 60);
+    c.boneHz = clamp(Math.round(c.boneHz || 20), 1, 60);
+    if (c.statsPosition !== 'topRight' && c.statsPosition !== 'topCenter') c.statsPosition = 'topLeft';
     palette = parsePalette(c.palette, CONFIG_DEFAULTS.palette);
     cfg = c;
     return c;
@@ -505,7 +524,9 @@ var entityStats = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0
 var renderInfo = { fps: 0, draw: 0, ops: 0, title: '', lastTitleAt: 0 };
 var lastLogAt = 0, tickCount = 0, loopMsAvg = 0, loopFps = 0, progressText = '';
 var lastTickTime = 0, timerStop = null, started = false, lastTickError = '';
-var tickReadsStart = 0;
+var readStats = { lastReads: 0, lastSkelReads: 0, readsAvg: 0, readsMax: 0, skelReadsAvg: 0, skelReadsMax: 0,
+    lastSkelRefresh: 0, lastSkelCached: 0, refreshes: 0, cacheHits: 0 };
+var drawCount = 0, drawSkipped = 0, lastSceneKey = '', lastSceneDrawnOk = false, lastDrawSkippedAt = 0;
 
 function resetAllCaches() {
     typeCache = {};
@@ -523,6 +544,7 @@ function resetAllCaches() {
     camChainAt = 0;
     cam.valid = false;
     skeletonLogged = false;
+    lastSceneKey = ''; lastSceneDrawnOk = false;
 }
 
 function toHex(n) { return '0x' + Math.floor(n).toString(16); }
@@ -870,7 +892,9 @@ function pickBones(m) {
 
 var SKEL_VPTR_RVA = 0x5AA6980;      // Messiah::ActorComponent (SkeletonComponent) vtable RVA (live vptr = base + RVA)
 var SKEL_CHAIN_MIN = 4, SKEL_CHAIN_MAX = 512;
-var SKEL_MAJOR_MIN_BONES = 12;
+// A real full biped rig has ~317-334 bones. Partial / unloaded / other-component skeletons observed on some
+// individuals have 50-92 bones (or no biped names); they must never be adopted (validated below).
+var SKEL_MAJOR_MIN_BONES = 128;
 var HEAD_NECK_OFFSET_Y = 0.22;      // model-space +Y (m) above the neck when the rig has no head bone
 
 // Shared skeleton validation: vptr sanity (+ /Game) + poseCtx (+0xD0) -> holder (+0xA8) -> begin/end
@@ -968,7 +992,11 @@ function boneMapFor(begin, count) {
     var info = { map: map, idx: idx, count: count, all: all, markers: null, score: 0, major: false };
     info.markers = boneNameMarkers(map);
     info.score = boneMapScore(info);
-    info.major = count >= SKEL_MAJOR_MIN_BONES && !!(info.markers.pelvis || info.markers.neck || info.markers.spine);
+    // Biped rig validation: enough bones for a full rig AND the core biped names (Pelvis + Neck + Spine) plus
+    // at least one leg and one arm marker; a small attachment/partial component fails and is rejected.
+    var mk = info.markers;
+    info.major = count >= SKEL_MAJOR_MIN_BONES && mk.pelvis && mk.neck && mk.spine &&
+        (mk.thigh || mk.calf || mk.foot) && (mk.upperarm || mk.forearm || mk.hand);
     boneMapCache.set(binfo0, info);
     if (boneMapCache.size <= 3) {
         var biped = [];
@@ -1027,8 +1055,8 @@ function betterSkeleton(a, b) {
     if (a.count !== b.count) return a.count > b.count;
     return false;
 }
-function chooseSkeletonNative(rec, attrNative) {
-    var primary = entityPrimarySkeleton(rec);
+function chooseSkeletonNative(rec, attrNative, primary, others) {
+    if (primary === undefined) primary = entityPrimarySkeleton(rec);
     var list = [];
     var best = null;
     function consider(sk) {
@@ -1036,18 +1064,18 @@ function chooseSkeletonNative(rec, attrNative) {
         for (var i = 0; i < list.length; i++) if (list[i] === sk) return;
         list.push(sk);
         var ci = skeletonCandidateInfo(sk);
-        if (ci && betterSkeleton(ci, best)) best = ci;
+        // Only validated full biped rigs are accepted; a smaller/partial skeleton is skipped (never a fallback).
+        if (ci && ci.major && betterSkeleton(ci, best)) best = ci;
     }
     // The entity's Skeleton component is canonical; the `_skeleton` attribute is the fallback and can point to a
     // smaller attachment skeleton on some costumes.
     consider(primary);
     consider(attrNative);
     // Also scan the other component slots: some rigs keep the full biped skeleton in a different slot than +0xa1
-    // or expose a tiny secondary skeleton there. Names with biped Pelvis/Neck/Spine win over small skeletons.
-    var others = entityOtherSkeletons(rec, primary);
+    // or expose a tiny secondary skeleton there. Biped Pelvis/Neck/Spine + limb markers + full count win.
+    if (others === undefined) others = entityOtherSkeletons(rec, primary);
     for (var j = 0; j < others.length; j++) consider(others[j]);
-    if (best && best.skel) return best.skel;
-    return isPtr(primary) ? primary : (isPtr(attrNative) ? attrNative : 0);
+    return (best && best.skel) ? best.skel : 0;
 }
 function skeletonSourceFor(rec, skel) {
     if (!isPtr(skel)) return '';
@@ -1082,16 +1110,18 @@ function refreshSkeletonNative(rec, now, force) {
     var wrapper = isPtr(sw) ? sw : 0;
     var attrNative = wrapper ? resolveNativeFromWrapper(wrapper) : 0;
     var primary = entityPrimarySkeleton(rec);
-    var sig = wrapper + ':' + attrNative + ':' + primary;
+    var others = entityOtherSkeletons(rec, primary);
+    var sig = wrapper + ':' + attrNative + ':' + primary + ':' + others.join(',');
     if (!force && isPtr(rec.skeletonNative) && rec.skelSig === sig) return;
     rec.skelSig = sig;
     rec.skeletonWrapper = wrapper;
     rec.skeletonAttrNative = attrNative;
     rec.skeletonCompNative = primary;
-    var best = chooseSkeletonNative(rec, attrNative);
+    var best = chooseSkeletonNative(rec, attrNative, primary, others);
     if (best !== rec.skeletonNative) {
         rec.skeletonNative = best;
         rec.skeletonSource = skeletonSourceFor(rec, best);
+        rec.lastSkelTry = 0;
         invalidateSkeleton(rec);
     }
 }
@@ -1100,27 +1130,34 @@ function invalidateSkeleton(rec) {
     rec.boneResolved = false;
     rec.boneBegin = 0; rec.boneCount = 0;
     rec.boneIdx = null; rec.boneMap = null;
-    rec.lastSkelTry = 0; rec.lastSkelCheck = 0;
+    // Keep lastSkelTry: a broken/unloaded skeleton is retried at most once per second (resolveSkeleton), not every
+    // tick. Callers that changed the candidate (refreshSkeletonNative/resetModelResolution/entityResolveModel) clear it.
+    rec.lastSkelCheck = 0;
     rec.headApprox = false;
+    rec.boneOrder = null;
+    rec.boneLocals = null; rec.boneLocalAt = 0; rec.boneLocalReady = false;
 }
 
 // Skeletons are regenerated during a match (holder/bones move, old pointers become invalid). Re-validate the
-// chain once a second and drop the cached pointers when the holder or count changed.
+// chain once a second and drop the cached pointers when the holder/count changed or the rig is no longer a
+// full biped rig (e.g. an unloaded 50/80-bone skeleton); it is then re-chosen or retried after 1 s (box fallback).
 function validateSkeleton(rec, now) {
     if (now - (rec.lastSkelCheck || 0) < 1000) return;
     rec.lastSkelCheck = now;
     refreshSkeletonNative(rec, now, false);
     if (!isPtr(rec.skeletonNative) || !rec.boneResolved) return;
     var ch = skeletonChain(rec);
-    if (!ch || ch.begin !== rec.boneBegin || ch.count !== rec.boneCount) invalidateSkeleton(rec);
+    if (!ch || ch.begin !== rec.boneBegin || ch.count !== rec.boneCount || ch.count < SKEL_MAJOR_MIN_BONES) {
+        invalidateSkeleton(rec);
+    }
 }
 
 function resolveSkeleton(rec, now) {
     if (rec.boneResolved) return true;
+    if (rec.lastSkelTry && now - rec.lastSkelTry < 1000) return false;
+    rec.lastSkelTry = now;
     if (!isPtr(rec.skeletonNative)) refreshSkeletonNative(rec, now, true);
     if (!isPtr(rec.skeletonNative)) return false;
-    if (now - (rec.lastSkelTry || 0) < 1000) return false;
-    rec.lastSkelTry = now;
     var ch = skeletonChain(rec);
     if (!ch) {
         refreshSkeletonNative(rec, now, true);
@@ -1129,15 +1166,19 @@ function resolveSkeleton(rec, now) {
         if (!ch) return false;
     }
     var info = boneMapFor(ch.begin, ch.count);
-    if (!info) return false;
+    if (!info || !info.major) return false;      // reject small / non-biped rigs; retried after 1 s
+    var idx = info.idx;
     rec.boneBegin = ch.begin; rec.boneCount = ch.count;
-    rec.boneMap = info.map; rec.boneIdx = info.idx;
+    rec.boneMap = info.map; rec.boneIdx = idx;
+    rec.boneOrder = [idx.head, idx.neck, idx.pelvis, idx.lsh, idx.lel, idx.lhand, idx.rsh, idx.rel, idx.rhand,
+        idx.lhip, idx.lknee, idx.lfoot, idx.rhip, idx.rknee, idx.rfoot];
     rec.boneResolved = true;
     return true;
 }
 
 function readBoneLocal(rec, idx) {
     if (idx < 0 || !isPtr(rec.boneBegin) || idx >= rec.boneCount) return null;
+    skelReadCounter++;
     var b = blob(rec.boneBegin + idx * 0xA0 + 0x54, 12);
     if (!b) return null;
     var f = f32sAt(b, 0, 3);
@@ -1145,6 +1186,40 @@ function readBoneLocal(rec, idx) {
     if (!fin(f[0]) || !fin(f[1]) || !fin(f[2])) return null;
     if (Math.abs(f[0]) > 256 || Math.abs(f[1]) > 256 || Math.abs(f[2]) > 256) return null;
     return f;
+}
+
+// Bone local coordinate cache: the 15 local translations are re-read at boneHz (default 20 Hz, clamped to the tick
+// rate) and re-transformed with the latest entity world position/rotation every tick. This removes the dominant
+// per-tick read cost (15 reads/entity) while entity boxes and skeletons still follow moving players every tick.
+function boneIntervalMs() {
+    var hz = Math.min(Math.max(1, cfg.boneHz || 20), Math.max(1, cfg.updateHz || 30));
+    return 1000 / hz;
+}
+function refreshBoneLocals(rec, now) {
+    var order = rec.boneOrder, idx = rec.boneIdx;
+    if (!order || !idx || !isPtr(rec.boneBegin)) return false;
+    var locals = new Array(order.length), badLocals = 0, good = 0;
+    for (var i = 0; i < order.length; i++) {
+        var loc = readBoneLocal(rec, order[i]);
+        if (!loc) {
+            if (order[i] >= 0) badLocals++;
+            locals[i] = null;
+            continue;
+        }
+        locals[i] = loc;
+        good++;
+    }
+    rec.boneLocalAt = now;
+    readStats.refreshes++;
+    if (badLocals >= 8 || good === 0) {
+        // Most bone reads were unreadable/NaN/absurd: the bone array or pose context is stale.
+        rec.boneLocals = null; rec.boneLocalReady = false;
+        invalidateSkeleton(rec);
+        return false;
+    }
+    rec.boneLocals = locals;
+    rec.boneLocalReady = true;
+    return true;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -1169,18 +1244,56 @@ var PROP_CLASS_MAPS = new Map();      // P3 -> {count, nb, names, nodes, at, ok}
 var PROP_STATS = { mapBuilds: 0, mapFails: 0, chainFails: 0, slotReads: 0, healthReads: 0, healthFails: 0 };
 
 // Decode a libc++ std::string at p (alternate layout: short data at p, size/flag byte at p+0x17; long form has
-// data = u64(p), size = u64(p+8) and bit 7 set in byte p+0x17).
-function propCppStringAt(p) {
-    if (!isPtr(p)) return null;
-    var h = blob(p, 0x18);
-    if (!h) return null;
-    var flag = h[0x17], data = p, ln;
-    if (flag & 0x80) { data = le64(h, 0); ln = le64(h, 8); }
-    else { ln = flag & 0x7F; }
-    if (!(ln >= 0) || ln > 256 || !isPtr(data)) return null;
-    if (ln === 0) return '';
-    var bytes = blob(data, ln);
-    if (!bytes) return null;
+// data = u64(p), size = u64(p+8) and bit 7 set in byte p+0x17). Payload bytes are decoded as strict UTF-8 first
+// (player names are UTF-8). When that fails the bytes are decoded as CP932/Shift-JIS (some bot names are stored
+// in Shift-JIS): TextDecoder('shift_jis') when the JS engine has it, else a built-in ASCII/kana/digit table.
+// Only when both fail is the lenient UTF-8 decoder (U+FFFD replacement) used, like before.
+var SJIS_HIRA = '\u3041\u3042\u3043\u3044\u3045\u3046\u3047\u3048\u3049\u304a\u304b\u304c\u304d\u304e\u304f\u3050\u3051\u3052\u3053\u3054\u3055\u3056\u3057\u3058\u3059\u305a\u305b\u305c\u305d\u305e\u305f\u3060\u3061\u3062\u3063\u3064\u3065\u3066\u3067\u3068\u3069\u306a\u306b\u306c\u306d\u306e\u306f\u3070\u3071\u3072\u3073\u3074\u3075\u3076\u3077\u3078\u3079\u307a\u307b\u307c\u307d\u307e\u307f\u3080\u3081\u3082\u3083\u3084\u3085\u3086\u3087\u3088\u3089\u308a\u308b\u308c\u308d\u308e\u308f\u3090\u3091\u3092\u3093';
+var SJIS_KATA = '\u30a1\u30a2\u30a3\u30a4\u30a5\u30a6\u30a7\u30a8\u30a9\u30aa\u30ab\u30ac\u30ad\u30ae\u30af\u30b0\u30b1\u30b2\u30b3\u30b4\u30b5\u30b6\u30b7\u30b8\u30b9\u30ba\u30bb\u30bc\u30bd\u30be\u30bf\u30c0\u30c1\u30c2\u30c3\u30c4\u30c5\u30c6\u30c7\u30c8\u30c9\u30ca\u30cb\u30cc\u30cd\u30ce\u30cf\u30d0\u30d1\u30d2\u30d3\u30d4\u30d5\u30d6\u30d7\u30d8\u30d9\u30da\u30db\u30dc\u30dd\u30de\u30df\u30e0\u30e1\u30e2\u30e3\u30e4\u30e5\u30e6\u30e7\u30e8\u30e9\u30ea\u30eb\u30ec\u30ed\u30ee\u30ef\u30f0\u30f1\u30f2\u30f3\u30f4\u30f5\u30f6';
+var sjisDecoder = null, sjisDecoderInit = false;
+function shiftJISDecoder() {
+    if (sjisDecoderInit) return sjisDecoder;
+    sjisDecoderInit = true;
+    try { if (typeof TextDecoder === 'function') sjisDecoder = new TextDecoder('shift_jis', { fatal: true }); }
+    catch (e) { sjisDecoder = null; }
+    return sjisDecoder;
+}
+// Strict UTF-8 (RFC 3629): returns null on any invalid, overlong, surrogate or out-of-range sequence.
+function decodeUTF8Strict(bytes) {
+    var n = bytes.length, s = '', i = 0;
+    while (i < n) {
+        var c = bytes[i++];
+        if (c < 0x80) { s += String.fromCharCode(c); continue; }
+        var c1, c2, c3, cp;
+        if (c >= 0xC2 && c <= 0xDF) {
+            if (i >= n) return null;
+            c1 = bytes[i++];
+            if ((c1 & 0xC0) !== 0x80) return null;
+            cp = ((c & 0x1F) << 6) | (c1 & 0x3F);
+        } else if (c >= 0xE0 && c <= 0xEF) {
+            if (i + 1 >= n) return null;
+            c1 = bytes[i++]; c2 = bytes[i++];
+            if ((c1 & 0xC0) !== 0x80 || (c2 & 0xC0) !== 0x80) return null;
+            if (c === 0xE0 && c1 < 0xA0) return null;             // overlong
+            if (c === 0xED && c1 >= 0xA0) return null;             // UTF-16 surrogates
+            cp = ((c & 0x0F) << 12) | ((c1 & 0x3F) << 6) | (c2 & 0x3F);
+        } else if (c >= 0xF0 && c <= 0xF4) {
+            if (i + 2 >= n) return null;
+            c1 = bytes[i++]; c2 = bytes[i++]; c3 = bytes[i++];
+            if ((c1 & 0xC0) !== 0x80 || (c2 & 0xC0) !== 0x80 || (c3 & 0xC0) !== 0x80) return null;
+            if (c === 0xF0 && c1 < 0x90) return null;              // overlong
+            if (c === 0xF4 && c1 >= 0x90) return null;              // > U+10FFFF
+            cp = ((c & 0x07) << 18) | ((c1 & 0x3F) << 12) | ((c2 & 0x3F) << 6) | (c3 & 0x3F);
+            if (cp < 0x10000 || cp > 0x10FFFF) return null;
+            cp -= 0x10000;
+            s += String.fromCharCode(0xD800 | (cp >> 10), 0xDC00 | (cp & 0x3FF));
+            continue;
+        } else return null;
+        s += String.fromCharCode(cp);
+    }
+    return s;
+}
+function decodeUTF8Lenient(bytes) {
     var s = '', i = 0;
     while (i < bytes.length) {
         var c = bytes[i++];
@@ -1200,6 +1313,61 @@ function propCppStringAt(p) {
         } else { s += '\uFFFD'; }
     }
     return s;
+}
+function sjisDoubleByteFallback(code) {
+    if (code === 0x8140) return '\u3000';
+    if (code === 0x8141) return '\u3001';
+    if (code === 0x8142) return '\u3002';
+    if (code === 0x8145) return '\u30FB';
+    if (code === 0x815B) return '\u30FC';
+    if (code === 0x815C) return '\u2015';
+    if (code === 0x815D) return '\u2010';
+    if (code >= 0x824F && code <= 0x8258) return String.fromCharCode(0xFF10 + (code - 0x824F));
+    if (code >= 0x8260 && code <= 0x8279) return String.fromCharCode(0xFF21 + (code - 0x8260));
+    if (code >= 0x8281 && code <= 0x829A) return String.fromCharCode(0xFF41 + (code - 0x8281));
+    if (code >= 0x829F && code <= 0x82F1) return SJIS_HIRA.charAt(code - 0x829F);
+    if (code >= 0x8340 && code <= 0x8396) return SJIS_KATA.charAt(code - 0x8340);
+    return '\uFFFD';
+}
+function decodeShiftJISFallback(bytes) {
+    var n = bytes.length, s = '', i = 0;
+    while (i < n) {
+        var b = bytes[i++];
+        if (b < 0x80) { s += String.fromCharCode(b); continue; }
+        if (b >= 0xA1 && b <= 0xDF) { s += String.fromCharCode(0xFF61 + (b - 0xA1)); continue; }
+        if ((b >= 0x81 && b <= 0x9F) || (b >= 0xE0 && b <= 0xFC)) {
+            if (i >= n) return null;
+            var b2 = bytes[i++];
+            if (!((b2 >= 0x40 && b2 <= 0x7E) || (b2 >= 0x80 && b2 <= 0xFC))) return null;
+            s += sjisDoubleByteFallback((b << 8) | b2);
+            continue;
+        }
+        return null;
+    }
+    return s;
+}
+function decodeShiftJIS(bytes) {
+    if (!bytes || !bytes.length) return '';
+    var dec = shiftJISDecoder();
+    if (dec) { try { return dec.decode(bytes); } catch (e) {} }
+    return decodeShiftJISFallback(bytes);
+}
+function propCppStringAt(p) {
+    if (!isPtr(p)) return null;
+    var h = blob(p, 0x18);
+    if (!h) return null;
+    var flag = h[0x17], data = p, ln;
+    if (flag & 0x80) { data = le64(h, 0); ln = le64(h, 8); }
+    else { ln = flag & 0x7F; }
+    if (!(ln >= 0) || ln > 256 || !isPtr(data)) return null;
+    if (ln === 0) return '';
+    var bytes = blob(data, ln);
+    if (!bytes) return null;
+    var strict = decodeUTF8Strict(bytes);
+    if (strict !== null) return strict;
+    var sjis = decodeShiftJIS(bytes);
+    if (sjis !== null) return sjis;
+    return decodeUTF8Lenient(bytes);
 }
 
 function propResolveChain(E) {
@@ -1543,7 +1711,8 @@ function initRecord(cand) {
         skeletonWrapper: 0, skeletonNative: 0, skeletonAttrNative: 0, skeletonCompNative: 0,
         skeletonSource: '', skelSig: '', headApprox: false,
         boneBegin: 0, boneCount: 0, boneIdx: null, boneResolved: false,
-        boneMap: null, lastSkelTry: 0, lastSkelCheck: 0,
+        boneMap: null, boneOrder: null, boneLocals: null, boneLocalAt: 0, boneLocalReady: false,
+        lastSkelTry: 0, lastSkelCheck: 0,
         lastStatic: 0, hasWorld: false, world: null, dist: 0, proj: null, inFront: false, onScreen: false, onScreenMargin: false,
         lastSeen: Date.now()
     };
@@ -1563,6 +1732,7 @@ function resetModelResolution(rec) {
     rec.skeletonWrapper = 0; rec.skeletonNative = 0; rec.skeletonAttrNative = 0; rec.skeletonCompNative = 0;
     rec.skeletonSource = ''; rec.skelSig = '';
     invalidateSkeleton(rec);
+    rec.lastSkelTry = 0;
 }
 
 function entityStaticUpdate(rec, now) {
@@ -1635,6 +1805,7 @@ function entityResolveModel(rec, now) {
     rec.skeletonSource = skeletonSourceFor(rec, rec.skeletonNative);
     rec.skelSig = rec.skeletonWrapper + ':' + rec.skeletonAttrNative + ':' + rec.skeletonCompNative;
     invalidateSkeleton(rec);
+    rec.lastSkelTry = 0;
     rec.modelResolved = true;
 }
 
@@ -1724,35 +1895,33 @@ function buildEntityVisual(rec, now) {
         validateSkeleton(rec, now);
         if (isPtr(rec.skeletonNative) && !rec.boneResolved) resolveSkeleton(rec, now);
         if (rec.boneResolved && rec.boneIdx && isPtr(rec.boneBegin) && rec.rot) {
-            var idx = rec.boneIdx;
-            var order = [idx.head, idx.neck, idx.pelvis, idx.lsh, idx.lel, idx.lhand, idx.rsh, idx.rel, idx.rhand,
-                idx.lhip, idx.lknee, idx.lfoot, idx.rhip, idx.rknee, idx.rfoot];
-            var screen = [], okAny = false, badLocals = 0, neckLocal = null;
-            for (var i = 0; i < order.length; i++) {
-                var loc = readBoneLocal(rec, order[i]);
-                if (!loc) {
-                    if (order[i] >= 0) badLocals++;
-                    screen.push(null); continue;
+            // Bone locals are cached: re-read only when the cache is empty or boneIntervalMs() elapsed; otherwise
+            // reuse the cached locals and re-transform them with the latest entity rot/world (smooth every tick).
+            var due = !rec.boneLocalReady || (now - (rec.boneLocalAt || 0)) >= boneIntervalMs() - 0.5;
+            if (due) {
+                readStats.lastSkelRefresh++;
+                refreshBoneLocals(rec, now);
+            } else if (rec.boneLocalReady) {
+                readStats.lastSkelCached++;
+                readStats.cacheHits++;
+            }
+            if (rec.boneResolved && rec.boneLocalReady && rec.boneLocals && rec.boneOrder && rec.boneIdx) {
+                var idx = rec.boneIdx, order = rec.boneOrder, locals = rec.boneLocals;
+                var screen = [], okAny = false, neckLocal = null;
+                for (var i = 0; i < order.length; i++) {
+                    var loc = locals[i];
+                    if (!loc) { screen.push(null); continue; }
+                    if (idx.neck >= 0 && order[i] === idx.neck) neckLocal = loc;
+                    var w = boneWorld(rec.rot, rec.world, loc);
+                    var pr = w2s(w[0], w[1], w[2]);
+                    if (pr && pr.inFront) { screen.push({ x: pr.u * LW, y: pr.v * LH }); okAny = true; }
+                    else screen.push(null);
                 }
-                if (idx.neck >= 0 && order[i] === idx.neck) neckLocal = loc;
-                var w = boneWorld(rec.rot, rec.world, loc);
-                var pr = w2s(w[0], w[1], w[2]);
-                if (pr && pr.inFront) { screen.push({ x: pr.u * LW, y: pr.v * LH }); okAny = true; }
-                else screen.push(null);
-            }
-            if (badLocals >= 8) {
-                // Most bone reads were unreadable/NaN/absurd: the bone array or pose context is stale.
-                invalidateSkeleton(rec);
-                okAny = false;
-                neckLocal = null;
-            }
-            // Some costume rigs have no head bone at all (only biped Neck + FACIAL_* bones): estimate the head
-            // as neck local + HEAD_NECK_OFFSET_Y along model-space +Y and transform it with R_entity like any
-            // other joint (works upright, crouched and prone because local +Y follows the entity rotation).
-            if (!screen[0] && idx.neck >= 0) {
-                var nl = neckLocal || readBoneLocal(rec, idx.neck);
-                if (nl) {
-                    var hl = [nl[0], nl[1] + HEAD_NECK_OFFSET_Y, nl[2]];
+                // Some costume rigs have no head bone at all (only biped Neck + FACIAL_* bones): estimate the head
+                // as neck local + HEAD_NECK_OFFSET_Y along model-space +Y and transform it with R_entity like any
+                // other joint (works upright, crouched and prone because local +Y follows the entity rotation).
+                if (!screen[0] && idx.neck >= 0 && neckLocal) {
+                    var hl = [neckLocal[0], neckLocal[1] + HEAD_NECK_OFFSET_Y, neckLocal[2]];
                     var hw = boneWorld(rec.rot, rec.world, hl);
                     var hpr = w2s(hw[0], hw[1], hw[2]);
                     if (hpr && hpr.inFront) {
@@ -1761,27 +1930,27 @@ function buildEntityVisual(rec, now) {
                         rec.headApprox = true;
                     }
                 }
-            }
-            if (!screen[4] && screen[3] && screen[5]) screen[4] = { x: (screen[3].x + screen[5].x) / 2, y: (screen[3].y + screen[5].y) / 2 };
-            if (!screen[7] && screen[6] && screen[8]) screen[7] = { x: (screen[6].x + screen[8].x) / 2, y: (screen[6].y + screen[8].y) / 2 };
-            if (okAny) {
-                bonePts = screen;
-                var minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9, cnt = 0;
-                for (var s = 0; s < screen.length; s++) {
-                    if (!screen[s]) continue;
-                    var q = screen[s];
-                    if (q.x < minX) minX = q.x;
-                    if (q.x > maxX) maxX = q.x;
-                    if (q.y < minY) minY = q.y;
-                    if (q.y > maxY) maxY = q.y;
-                    cnt++;
-                }
-                if (cnt >= 3 && maxY > minY) {
-                    var bh = maxY - minY;
-                    var padX = Math.max(2, bh * 0.10), padT = Math.max(2, bh * 0.05), padB = Math.max(1, bh * 0.02);
-                    var cx = (minX + maxX) / 2;
-                    var bw = Math.max((maxX - minX) + padX * 2, bh * 0.26);
-                    box = { l: cx - bw / 2, r: cx + bw / 2, t: minY - padT, b: maxY + padB };
+                if (!screen[4] && screen[3] && screen[5]) screen[4] = { x: (screen[3].x + screen[5].x) / 2, y: (screen[3].y + screen[5].y) / 2 };
+                if (!screen[7] && screen[6] && screen[8]) screen[7] = { x: (screen[6].x + screen[8].x) / 2, y: (screen[6].y + screen[8].y) / 2 };
+                if (okAny) {
+                    bonePts = screen;
+                    var minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9, cnt = 0;
+                    for (var s = 0; s < screen.length; s++) {
+                        if (!screen[s]) continue;
+                        var q = screen[s];
+                        if (q.x < minX) minX = q.x;
+                        if (q.x > maxX) maxX = q.x;
+                        if (q.y < minY) minY = q.y;
+                        if (q.y > maxY) maxY = q.y;
+                        cnt++;
+                    }
+                    if (cnt >= 3 && maxY > minY) {
+                        var bh = maxY - minY;
+                        var padX = Math.max(2, bh * 0.10), padT = Math.max(2, bh * 0.05), padB = Math.max(1, bh * 0.02);
+                        var cx = (minX + maxX) / 2;
+                        var bw = Math.max((maxX - minX) + padX * 2, bh * 0.26);
+                        box = { l: cx - bw / 2, r: cx + bw / 2, t: minY - padT, b: maxY + padB };
+                    }
                 }
             }
         }
@@ -1897,10 +2066,14 @@ function addChromeOps(ops, LW, LH, progress, now) {
     var fps = renderInfo.fps > 0 ? renderInfo.fps : loopFps;
     if (cfg.showStats) {
         var n = entityStats.detected;
-        ops.push({ t: 'text', x: pad4(LW / 2), y: 15, s: n + ' players  ' + Math.round(fps) + 'fps', size: 11, c: 'rgba(255,255,255,0.95)', align: 'center', weight: '600', shadow: true });
-        if (cfg.showBreakdown) {
-            ops.push({ t: 'text', x: pad4(LW / 2), y: 27, s: 'team ' + entityStats.team + ' | enemy ' + entityStats.enemy + ' | bot ' + entityStats.bot, size: 9, c: 'rgba(255,255,255,0.8)', align: 'center', weight: '500', shadow: true });
-        }
+        var stText = n + ' players  ' + Math.round(fps) + 'fps';
+        if (cfg.showBreakdown) stText += ' | team ' + entityStats.team + ' | enemy ' + entityStats.enemy + ' | bot ' + entityStats.bot;
+        // One small line instead of two centre lines: the top-centre area holds the game compass / team HUD.
+        // Position is configurable (statsPosition: topLeft default / topRight / topCenter); size 9.
+        var stX = 8, stY = 12, stAlign = 'left';
+        if (cfg.statsPosition === 'topRight') { stX = LW - 8; stAlign = 'right'; }
+        else if (cfg.statsPosition === 'topCenter') { stX = LW / 2; stY = 14; stAlign = 'center'; }
+        ops.push({ t: 'text', x: pad4(stX), y: stY, s: stText, size: 9, c: 'rgba(255,255,255,0.92)', align: stAlign, weight: '600', shadow: true, maxw: pad4(LW - 16) });
     }
     if (cfg.showProgress && progress) {
         ops.push({ t: 'text', x: 8, y: pad4(LH - 8), s: progress, size: 9, c: 'rgba(255,255,255,0.86)', align: 'left', weight: '500', mono: true, shadow: true, maxw: pad4(LW - 16) });
@@ -2066,6 +2239,7 @@ function recoverOverlay(now, why) {
     recoverCount++;
     lastRecoverWhy = why;
     recoverPauseUntil = now + RECOVER_PAUSE_MS;
+    lastSceneDrawnOk = false; lastSceneKey = '';       // the fresh WebView must receive the next scene
     try { overlay.reset(); overlay.show(); } catch (e) {}
     if (now - lastRecoverLogAt >= STATUS_LOG_INTERVAL_MS) {
         lastRecoverLogAt = now;
@@ -2075,6 +2249,8 @@ function recoverOverlay(now, why) {
 
 function tick() {
     var now = Date.now();
+    var reads0 = readCounter, skel0 = skelReadCounter;
+    readStats.lastSkelRefresh = 0; readStats.lastSkelCached = 0;
     try {
         if (!started) started = true;
         // Retry a failed overlay.show() at most every 2 s: without this a missing WebKit / not-injected state would
@@ -2103,23 +2279,40 @@ function tick() {
         }
         var ops = buildOps(now);
         var scene = { rotation: rotationState.rot, ops: ops };
+        var sceneKey = JSON.stringify(scene);
         if (!lastDrawOkAt) lastDrawOkAt = now;
-        var ok = true;
-        if (shown && now >= recoverPauseUntil) ok = overlay.draw(scene);
+        var paused = now < recoverPauseUntil;
         if (!shown) {
             drawFailStreak = 0;
             lastDrawOkAt = now;
-        } else if (ok) {
+            lastSceneDrawnOk = false;                   // a later overlay.show() starts with a fresh canvas
+        } else if (paused) {
+            drawFailStreak = 0;
+            lastDrawOkAt = now;
+        } else if (!cfg.demo && lastSceneDrawnOk && sceneKey === lastSceneKey && sceneKey.length <= 65536) {
+            // Identical scene (demo off, static/lobby): the canvas already shows this exact scene, skip the push.
+            drawSkipped++;
+            lastDrawSkippedAt = now;
             drawFailStreak = 0;
             lastDrawOkAt = now;
         } else {
-            drawFailStreak++;
-            if (drawFailStreak >= RECOVER_FAIL_STREAK || now - lastDrawOkAt > RECOVER_STALE_OK_MS) {
-                recoverOverlay(now, 'draw fail/drop streak=' + drawFailStreak);
-            }
-            if (now - lastDropLogAt > STATUS_LOG_INTERVAL_MS) {
-                lastDropLogAt = now;
-                log('[KnivesESP] overlay.draw failed/dropped (ops=' + ops.length + ')');
+            var ok = overlay.draw(scene);
+            if (ok) {
+                drawFailStreak = 0;
+                lastDrawOkAt = now;
+                lastSceneKey = sceneKey;
+                lastSceneDrawnOk = true;
+                drawCount++;
+            } else {
+                lastSceneDrawnOk = false;
+                drawFailStreak++;
+                if (drawFailStreak >= RECOVER_FAIL_STREAK || now - lastDrawOkAt > RECOVER_STALE_OK_MS) {
+                    recoverOverlay(now, 'draw fail/drop streak=' + drawFailStreak);
+                }
+                if (now - lastDropLogAt > STATUS_LOG_INTERVAL_MS) {
+                    lastDropLogAt = now;
+                    log('[KnivesESP] overlay.draw failed/dropped (ops=' + ops.length + ')');
+                }
             }
         }
         if (shown && now >= recoverPauseUntil && now - lastTitleCheckAt > 1000) {
@@ -2140,13 +2333,20 @@ function tick() {
         lastTickTime = now;
         if (dt > 0 && dt < 5000) { loopMsAvg = loopMsAvg ? loopMsAvg * 0.85 + dt * 0.15 : dt; loopFps = loopMsAvg > 0 ? 1000 / loopMsAvg : 0; }
         tickCount++;
+        var tickReads = readCounter - reads0, tickSkel = skelReadCounter - skel0;
+        readStats.lastReads = tickReads; readStats.lastSkelReads = tickSkel;
+        readStats.readsAvg = readStats.readsAvg ? readStats.readsAvg * 0.8 + tickReads * 0.2 : tickReads;
+        if (tickReads > readStats.readsMax) readStats.readsMax = tickReads;
+        readStats.skelReadsAvg = readStats.skelReadsAvg ? readStats.skelReadsAvg * 0.8 + tickSkel * 0.2 : tickSkel;
+        if (tickSkel > readStats.skelReadsMax) readStats.skelReadsMax = tickSkel;
         if (now - lastLogAt >= STATUS_LOG_INTERVAL_MS) {
             lastLogAt = now;
             log('[KnivesESP] engine=' + (mem.engineReady() ? 'OK' : 'NO') + ' cam=' + (cam.valid ? 'OK' : 'NO')
                 + ' pos=' + (selfState.ok ? 'OK' : '-') + ' avatars=' + entityStats.avatars + ' team=' + entityStats.team
                 + ' enemy=' + entityStats.enemy + ' bot=' + entityStats.bot + ' drawn=' + entityStats.drawn
                 + ' pending=' + entityStats.pending + ' unresolved=' + (entityStats.unresolved || 0) + ' fps=' + (renderInfo.fps || 0).toFixed(1)
-                + ' loop=' + loopFps.toFixed(1) + ' rot=' + rotationState.rot + ' demo=' + (cfg.demo ? 1 : 0)
+                + ' loop=' + loopFps.toFixed(1) + ' reads=' + readStats.lastReads + ' skel=' + readStats.lastSkelReads
+                + ' draws=' + drawCount + ' skipped=' + drawSkipped + ' rot=' + rotationState.rot + ' demo=' + (cfg.demo ? 1 : 0)
                 + ' recovers=' + recoverCount + (lastRecoverWhy ? ' [' + lastRecoverWhy + ']' : '')
                 + ' propMap=' + PROP_STATS.mapBuilds + '/' + PROP_STATS.mapFails
                 + (lastErrors.engine ? ' err=' + lastErrors.engine : '') + (lastErrors.py ? ' pyerr=' + lastErrors.py : '')
@@ -2175,6 +2375,7 @@ function cfgSummary() {
         showStats: cfg.showStats, showBreakdown: cfg.showBreakdown, showProgress: cfg.showProgress, useTeamPalette: cfg.useTeamPalette,
         enemyColor: cfg.enemyColor, teammateColor: cfg.teammateColor, botColor: cfg.botColor, palette: palette,
         maxEntities: cfg.maxEntities, maxDistance: cfg.maxDistance, distanceTopN: cfg.distanceTopN, updateHz: cfg.updateHz,
+        boneHz: cfg.boneHz, statsPosition: cfg.statsPosition,
         overrides: overrides
     };
 }
@@ -2199,7 +2400,8 @@ function buildStatus() {
             propMaxHealth: (r.propMaxHealth === null || r.propMaxHealth === undefined) ? -1 : r.propMaxHealth,
             roleId: r.roleId || '', headUrl: r.headUrl || '', isDying: !!r.isDying,
             modelResolved: !!r.modelResolved, lastSeenAgeMs: r.lastSeen ? Math.max(0, Date.now() - r.lastSeen) : -1,
-            baseBot: !!r.baseBot, robotFlag: !!r.robotFlag
+            baseBot: !!r.baseBot, robotFlag: !!r.robotFlag,
+            boneCached: !!r.boneLocalReady, boneCacheAgeMs: (r.boneLocalReady && r.boneLocalAt) ? Math.max(0, Date.now() - r.boneLocalAt) : -1
         });
     });
     return {
@@ -2227,7 +2429,18 @@ function buildStatus() {
             failStreak: drawFailStreak, lastOkAgeMs: lastDrawOkAt ? Math.max(0, Date.now() - lastDrawOkAt) : -1,
             recoverCount: recoverCount, lastRecoverWhy: lastRecoverWhy,
             lastRecoverAgeMs: lastRecoverAt ? Math.max(0, Date.now() - lastRecoverAt) : -1,
-            pausedUntilAgeMs: recoverPauseUntil ? Math.max(0, recoverPauseUntil - Date.now()) : 0
+            pausedUntilAgeMs: recoverPauseUntil ? Math.max(0, recoverPauseUntil - Date.now()) : 0,
+            draws: drawCount, skipped: drawSkipped,
+            lastSkippedAgeMs: lastDrawSkippedAt ? Math.max(0, Date.now() - lastDrawSkippedAt) : -1,
+            lastSceneBytes: lastSceneKey.length
+        },
+        diag: {
+            readCalls: readStats.lastReads, readCallsAvg: Math.round(readStats.readsAvg * 10) / 10, readCallsMax: readStats.readsMax,
+            skelReads: readStats.lastSkelReads, skelReadsAvg: Math.round(readStats.skelReadsAvg * 10) / 10, skelReadsMax: readStats.skelReadsMax,
+            skelRefreshed: readStats.lastSkelRefresh, skelCached: readStats.lastSkelCached,
+            skelRefreshes: readStats.refreshes, skelCacheHits: readStats.cacheHits,
+            boneHz: cfg.boneHz, boneIntervalMs: Math.round(boneIntervalMs() * 100) / 100,
+            drawSkipped: drawSkipped, draws: drawCount, readTotal: readCounter, skelReadTotal: skelReadCounter
         },
         drawnItems: lastDrawnItems.slice(0, 32),
         orientation: {
@@ -2270,9 +2483,10 @@ globalThis.espStatus = function () {
 loadConfig();
 onPrefs(function () { loadConfig(); scheduleTimer(); });
 onSwitch(function (on) {
+    lastSceneDrawnOk = false; lastSceneKey = '';
     if (on) { try { overlay.show(); } catch (e) {} }
     else { try { overlay.hide(); } catch (e) {} }
 });
 try { overlay.show(); } catch (e) {}
 scheduleTimer();
-log('[KnivesESP] script loaded (overlay=' + (overlay.shown() ? 'shown' : 'hidden') + ', demo=' + (cfg.demo ? 1 : 0) + ', updateHz=' + cfg.updateHz + ')');
+log('[KnivesESP] script loaded (overlay=' + (overlay.shown() ? 'shown' : 'hidden') + ', demo=' + (cfg.demo ? 1 : 0) + ', updateHz=' + cfg.updateHz + ', boneHz=' + cfg.boneHz + ', stats=' + cfg.statsPosition + ')');

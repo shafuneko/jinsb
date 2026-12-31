@@ -66,7 +66,7 @@ function makeSandbox(prefs, extra) {
         console, Date, Math, JSON, Map, Set, Uint8Array, DataView, Array, Object, String, Number, RegExp,
         parseInt, parseFloat, isFinite, isNaN,
         pref: (k) => (Object.prototype.hasOwnProperty.call(prefValues, k) ? prefValues[k] : undefined),
-        every: (sec, fn) => { tickFn = fn; return () => { tickFn = null; }; },
+        every: (sec, fn) => { tickFn = fn; sandbox._everySec = sec; return () => { tickFn = null; }; },
         onPrefs: (fn) => { sandbox._onPrefs = fn; },
         onSwitch: (fn) => { sandbox._onSwitch = fn; },
         log: (...a) => { logs.push(a.join(' ')); },
@@ -106,8 +106,12 @@ const types = new Set(scene.ops.map(o => o.t));
 check('demo scene draws corner boxes, bones, head circle, HP bars, snap lines, text',
     ['corners', 'poly', 'circle', 'rect', 'line', 'text'].every(t => types.has(t)), Array.from(types).join(','));
 const texts = scene.ops.filter(o => o.t === 'text').map(o => o.s);
-check('top stats text shows players + fps', texts.some(s => /^8 players\s+60fps$/.test(s)), texts[texts.length - 3]);
-check('stats breakdown team/enemy/bot', texts.includes('team 2 | enemy 5 | bot 1'));
+const statsOp = scene.ops.find(o => o.t === 'text' && /^8 players\s+60fps/.test(o.s));
+check('top stats is one small line with players + fps + breakdown team/enemy/bot',
+    !!statsOp && statsOp.s === '8 players  60fps | team 2 | enemy 5 | bot 1' && statsOp.size === 9 && statsOp.align === 'left' && statsOp.x === 8 && statsOp.y <= 14,
+    JSON.stringify(statsOp));
+check('old second centre stats line is gone (exactly one stats op)',
+    !texts.includes('team 2 | enemy 5 | bot 1') && scene.ops.filter(o => o.t === 'text' && /players\s+\d+fps/.test(o.s)).length === 1);
 check('progress line at the screen edge', texts.some(s => s.indexOf('ESP: demo data') === 0 && s.indexOf('avatars 9 (team 2, enemy 5, bot 1)') > 0));
 check('scene JSON stays under the 64 KiB overlay cap', JSON.stringify(scene).length < 65536, JSON.stringify(scene).length + ' bytes');
 check('names and distances are off by default', !texts.some(s => /^Ally|^Enemy|^\d+m$/.test(s)));
@@ -192,6 +196,139 @@ wrongAttach.tick(); wrongAttach.tick();
 const wrongTexts = wrongAttach.draws[wrongAttach.draws.length - 1].ops.filter(o => o.t === 'text').map(o => o.s);
 check('script refuses to read when the attached target is not Game', wrongTexts.some(s => s.indexOf('[attached target is Foo, not Game]') > 0), wrongTexts.filter(s => s.indexOf('ESP:') === 0)[0]);
 
+// 2b. Stats layout: one small line at the top, position configurable (topLeft default / topRight / topCenter),
+//     breakdown/showStats toggles; updateHz slider 5-60 keeps 30 default; boneHz default 20.
+const sm = makeSandbox({ demo: true });
+sm.tick(); sm.tick();
+const smStats = (sb) => {
+    const sc = sb.draws[sb.draws.length - 1];
+    return sc ? sc.ops.find(o => o.t === 'text' && /players\s+\d+fps/.test(o.s)) : null;
+};
+let so = smStats(sm);
+check('stats default topLeft: single line x=8 align=left size=9 y<=14', !!so && so.x === 8 && so.align === 'left' && so.size === 9 && so.y <= 14, JSON.stringify(so));
+sm.sandbox.espSetConfig({ statsPosition: 'topRight' }); sm.tick();
+so = smStats(sm);
+check('statsPosition topRight puts the line at the right edge',
+    !!so && so.align === 'right' && Math.abs(so.x - (sm.sandbox.espStatus().orientation.logicalW - 8)) < 0.01, JSON.stringify(so));
+sm.sandbox.espSetConfig({ statsPosition: 'topCenter' }); sm.tick();
+so = smStats(sm);
+check('statsPosition topCenter centres the line at the top',
+    !!so && so.align === 'center' && Math.abs(so.x - sm.sandbox.espStatus().orientation.logicalW / 2) < 0.01 && so.y <= 15, JSON.stringify(so));
+sm.sandbox.espSetConfig({ statsPosition: 'bogus' }); sm.tick();
+check('unknown statsPosition falls back to topLeft', sm.sandbox.espStatus().config.statsPosition === 'topLeft');
+sm.sandbox.espSetConfig({ statsPosition: 'topLeft', showBreakdown: false }); sm.tick();
+so = smStats(sm);
+check('showBreakdown false keeps players + fps only on one line', !!so && /^8 players\s+60fps$/.test(so.s) && so.s.indexOf('team') < 0, so && so.s);
+sm.sandbox.espSetConfig({ showStats: false }); sm.tick();
+check('showStats false hides the stats line', !smStats(sm));
+const hzS = makeSandbox({ demo: true });
+check('default updateHz 30 schedules a 1/30 s timer and boneHz 20', Math.abs(hzS.sandbox._everySec - 1 / 30) < 1e-9 && hzS.sandbox.espStatus().config.boneHz === 20, String(hzS.sandbox._everySec));
+hzS.sandbox.espSetConfig({ updateHz: 60 });
+check('updateHz 60 schedules a 1/60 s timer', Math.abs(hzS.sandbox._everySec - 1 / 60) < 1e-9, String(hzS.sandbox._everySec));
+hzS.sandbox.espSetConfig({ updateHz: 5 });
+check('updateHz 5 schedules a 1/5 s timer', Math.abs(hzS.sandbox._everySec - 1 / 5) < 1e-9, String(hzS.sandbox._everySec));
+hzS.sandbox.espSetConfig({ updateHz: 999, boneHz: 999 });
+check('updateHz and boneHz are clamped to 5..60 / 1..60', hzS.sandbox.espStatus().config.updateHz === 60 && hzS.sandbox.espStatus().config.boneHz === 60);
+check('diag exposes readCalls/skelReads/draw skip counters and loop ms', (() => {
+    const st2 = hzS.sandbox.espStatus();
+    return st2.diag && typeof st2.diag.readCalls === 'number' && typeof st2.diag.readCallsAvg === 'number' &&
+        typeof st2.diag.skelReads === 'number' && typeof st2.diag.skelCached === 'number' && typeof st2.diag.skelRefreshed === 'number' &&
+        typeof st2.diag.drawSkipped === 'number' && typeof st2.diag.draws === 'number' && typeof st2.loop.ms === 'number' &&
+        typeof st2.draw.skipped === 'number';
+})());
+
+// 2c. Decoders: strict UTF-8 first, Shift-JIS (TextDecoder('shift_jis') or built-in kana/digit table) on invalid UTF-8.
+function hexBytes(hex) {
+    const out = [];
+    for (let i = 0; i < hex.length; i += 2) out.push(parseInt(hex.slice(i, i + 2), 16));
+    return Uint8Array.from(out);
+}
+function hexOf(bytes) { return Array.from(bytes).map(b => (b < 16 ? '0' : '') + b.toString(16)).join(''); }
+function decodeCppString(bytes, longForm, withTextDecoder) {
+    const addr = 0x10000, dataAddr = 0x20000;
+    const payloadHex = hexOf(bytes);
+    const mem = memStub({
+        readHex(pid, a, len) {
+            if (a === addr && len === 0x18) {
+                const h = new Uint8Array(0x18);
+                if (longForm) {
+                    const dv = new DataView(h.buffer);
+                    dv.setUint32(0, dataAddr, true); dv.setUint32(4, 0, true);
+                    dv.setUint32(8, bytes.length, true); dv.setUint32(12, 0, true);
+                    h[0x17] = 0x80;
+                } else {
+                    h.set(bytes.subarray(0, Math.min(bytes.length, 0x17)));
+                    h[0x17] = bytes.length;
+                }
+                return hexOf(h);
+            }
+            if (longForm && a === dataAddr && len === bytes.length) return payloadHex;
+            if (!longForm && a === addr && len === bytes.length) return payloadHex;
+            return null;
+        },
+    });
+    const extra = { mem };
+    if (withTextDecoder && typeof TextDecoder === 'function') extra.TextDecoder = TextDecoder;
+    return makeSandbox({}, extra).sandbox.propCppStringAt(addr);
+}
+const decSb = makeSandbox({}).sandbox;
+const utf8LongName = '長い名前のプレイヤー_荒野行動_テスト';
+const utf8LongBytes = Uint8Array.from(Buffer.from(utf8LongName, 'utf8'));
+check('strict UTF-8 rejects overlong, surrogate and truncated sequences',
+    decSb.decodeUTF8Strict(hexBytes('c0af')) === null && decSb.decodeUTF8Strict(hexBytes('eda080')) === null &&
+    decSb.decodeUTF8Strict(hexBytes('e381')) === null && decSb.decodeUTF8Strict(hexBytes('ff')) === null &&
+    decSb.decodeUTF8Strict(hexBytes('f4908080')) === null);
+check('strict UTF-8 accepts valid Japanese and 4-byte emoji', decSb.decodeUTF8Strict(utf8LongBytes) === utf8LongName &&
+    decSb.decodeUTF8Strict(Uint8Array.from(Buffer.from('a\u{1F600}b', 'utf8'))) === 'a\u{1F600}b');
+check('built-in Shift-JIS fallback table decodes hiragana/katakana/half-width/full-width digits/ASCII',
+    decSb.decodeShiftJISFallback(hexBytes('82a082a282a4837b83628367')) === 'あいうボット' &&
+    decSb.decodeShiftJISFallback(hexBytes('b1b2b3825082518252cedeafc4')) === 'ｱｲｳ１２３ﾎﾞｯﾄ' &&
+    decSb.decodeShiftJISFallback(hexBytes('426f7431')) === 'Bot1' &&
+    decSb.decodeShiftJISFallback(hexBytes('ff')) === null);
+check('propCppStringAt keeps valid UTF-8 player names (long form) unchanged',
+    decodeCppString(utf8LongBytes, true, false) === utf8LongName && decodeCppString(utf8LongBytes, true, true) === utf8LongName);
+check('propCppStringAt decodes Shift-JIS bot name with TextDecoder when available',
+    typeof TextDecoder !== 'function' || decodeCppString(hexBytes('8d7296ec837b83628367'), false, true) === '荒野ボット',
+    String(decodeCppString(hexBytes('8d7296ec837b83628367'), false, true)));
+check('propCppStringAt Shift-JIS fallback decodes kana bot name without TextDecoder and keeps kanji as replacement',
+    decodeCppString(hexBytes('837b83628367'), false, false) === 'ボット' &&
+    decodeCppString(hexBytes('8d7296ec837b83628367'), false, false) === '\uFFFD\uFFFDボット',
+    String(decodeCppString(hexBytes('8d7296ec837b83628367'), false, false)));
+check('propCppStringAt falls back to U+FFFD when neither UTF-8 nor Shift-JIS is valid',
+    decodeCppString(hexBytes('ffff'), false, false) === '\uFFFD\uFFFD');
+
+// 2d. Start KRW UI + Game auto-attach (native source checks; ObjC is built only by CI).
+const vcM = fs.readFileSync(path.join(root, 'jinsb/ViewController.m'), 'utf8');
+const meHM = fs.readFileSync(path.join(root, 'jinsb/MemoryEngine.h'), 'utf8');
+const meM = fs.readFileSync(path.join(root, 'jinsb/MemoryEngine.m'), 'utf8');
+const mcpM = fs.readFileSync(path.join(root, 'jinsb/MCP.m'), 'utf8');
+const startFn = sliceBetween(vcM, '- (void)startEngine {', '- (void)stopEngine {');
+const stopFn = sliceBetween(vcM, '- (void)stopEngine {', '// (the respring can take the app down');
+check('Log tab adds a Start KRW button wired to startEngine with Start/Stop stacked', /setTitle:@"Start KRW" forState:UIControlStateNormal/.test(vcM) &&
+    /action:@selector\(startEngine\)/.test(vcM) && /_startButton\.frame\s*=/.test(vcM) && /_stopButton\.frame\s*=/.test(vcM));
+check('Start KRW guards multi-launch and already-running/busy sessions',
+    /if \(_krwStarting\) return;/.test(startFn) && /if \(jinsb_engine_running\(\)\)/.test(startFn) && /if \(jinsb_engine_is_busy\(\)\)/.test(startFn) &&
+    /KRW session is already running/.test(startFn));
+check('Start KRW runs jinsb_engine_start on a background queue, then auto-attaches Game, else alerts/logs failure',
+    /dispatch_async\(dispatch_get_global_queue\(/.test(startFn) && /int rc = jinsb_engine_start\(&error\);/.test(startFn) &&
+    /if \(rc == 0\) attached = jinsb_engine_attach_game\(&attachError\);/.test(startFn) &&
+    startFn.indexOf('jinsb_engine_start(&error)') < startFn.indexOf('jinsb_engine_attach_game(&attachError)') &&
+    /Start KRW failed/.test(startFn) && /\[mng\] Start KRW \(Log tab\)/.test(startFn));
+check('Start KRW header shows STARTING / OPEN with target and keeps the sbflush panic warning',
+    /KRW session STARTING/.test(vcM) && /KRW session OPEN \(%@\) - tap Stop KRW before closing \(crash can panic kernel\)/.test(vcM) &&
+    /no target attached/.test(vcM));
+check('Stop KRW keeps confirm dialog + jinsb_engine_stop and points idle users to Start KRW',
+    /setTitle:@"Stop KRW"/.test(vcM) && /Stop KRW session\?/.test(vcM) && /jinsb_engine_stop\(\)/.test(vcM) &&
+    /Always stop the session before closing jinsb/.test(vcM) && /Tap Start KRW, or call MCP run_exploit/.test(stopFn));
+check('MemoryEngine exposes jinsb_engine_attach_game (process list -> exact Game pid -> attach API)',
+    /NSDictionary \* _Nullable jinsb_engine_attach_game\(NSString \* _Nullable \* _Nullable error\);/.test(meHM) &&
+    /NSDictionary \*jinsb_engine_attach_game\(NSString \*\*error\) \{/.test(meM) &&
+    /jinsb_engine_process_list\(@"Game", &listError\)/.test(meM) && /\[n isEqualToString:@"Game"\]/.test(meM) &&
+    /return jinsb_engine_attach\(@\{@"pid": match\[@"pid"\]\}, error\);/.test(meM) &&
+    meM.indexOf('jinsb_engine_process_list(@"Game", &listError)') < meM.indexOf('return jinsb_engine_attach(@{@"pid": match[@"pid"]}, error);'));
+check('MCP descriptions mention the Log tab Start KRW button (and auto-attach of Game)',
+    (mcpM.match(/Start KRW button/g) || []).length >= 2 && /Log tab's Start KRW button/.test(mcpM));
+
 // 3. Package / Sources consistency: built-in source and esp-repo package must carry the same tweak.js.
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'source/tweaks/KnivesESP/package.json'), 'utf8'));
 const builtin = JSON.parse(fs.readFileSync(path.join(root, 'jinsb/default_source.json'), 'utf8'));
@@ -207,9 +344,11 @@ const missingPrefs = prefKeys.filter(k => tweakCode.indexOf("'" + k + "'") < 0);
 check('all package prefs keys are referenced by tweak.js', missingPrefs.length === 0, missingPrefs.join(','));
 check('package has the ESP prefs (colors, toggles, limits)', ['showBox', 'showBones', 'showHpBar', 'showSnapline', 'showNames', 'showDistance', 'hideBots', 'showProgress', 'enemyColor', 'teammateColor', 'botColor', 'palette', 'useTeamPalette', 'maxEntities', 'maxDistance', 'updateHz'].every(k => prefKeys.includes(k)));
 const prefDef = (k) => { const r = pkg.prefs.find((x) => x.key === k); return r ? r.default : undefined; };
-check('package v1.0.5 prefs defaults: botColor #FF2D95, palette without green, updateHz 30',
-    pkg.version === '1.0.5' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 &&
-    prefDef('palette') === '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA', JSON.stringify({ v: pkg.version, bot: prefDef('botColor'), hz: prefDef('updateHz') }));
+const updPref = pkg.prefs.find((x) => x.key === 'updateHz');
+check('package v1.0.6 prefs defaults: botColor #FF2D95, palette without green, updateHz 30 (slider 5-60), statsPosition topLeft',
+    pkg.version === '1.0.6' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 && updPref.min === 5 && updPref.max === 60 &&
+    prefDef('statsPosition') === 'topLeft' && prefDef('palette') === '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA',
+    JSON.stringify({ v: pkg.version, bot: prefDef('botColor'), hz: prefDef('updateHz'), min: updPref.min, max: updPref.max, stats: prefDef('statsPosition') }));
 
 // 4. Native ScriptCanvas orientation mapping (both UIDeviceOrientation and UIInterfaceOrientation use numeric
 //    1->0, 2->180, 3->90 (home button right), 4->270 (home button left); nursehound calibration).

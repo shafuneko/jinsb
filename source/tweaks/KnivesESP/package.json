@@ -1,7 +1,7 @@
 {
  "id": "com.34306.knivesesp",
  "name": "Knives Out ESP",
- "version": "1.0.5",
+ "version": "1.0.6",
  "author": "jinsb",
  "description": "Canvas ESP overlay for 荒野行動 (read-only external memory through jinsb's KRW engine, no game injection). Implemented as an updatable jinsb script with generic mem/overlay APIs; update it from Sources or MCP script_load without reinstalling the IPA.",
  "section": "Tweaks",
@@ -20,6 +20,7 @@
   {"key": "showTeam", "kind": "switch", "title": "Show teammates", "default": true},
   {"key": "showStats", "kind": "switch", "title": "Stats: players + FPS", "default": true},
   {"key": "showBreakdown", "kind": "switch", "title": "Stats breakdown (team/enemy/bot)", "default": true},
+  {"key": "statsPosition", "kind": "choice", "title": "Stats position (one line, top)", "options": ["topLeft", "topRight", "topCenter"], "default": "topLeft"},
   {"key": "showProgress", "kind": "switch", "title": "Progress overlay at screen edge", "default": true},
   {"key": "useTeamPalette", "kind": "switch", "title": "Team palette colours", "default": false},
   {"key": "enemyColor", "kind": "text", "title": "Enemy colour", "default": "#FFFFFF"},
@@ -29,7 +30,7 @@
   {"key": "maxEntities", "kind": "slider", "title": "Max entities drawn", "min": 1, "max": 64, "step": 1, "default": 24},
   {"key": "maxDistance", "kind": "slider", "title": "Max distance (m, 0 = off)", "min": 0, "max": 1000, "step": 10, "default": 500},
   {"key": "distanceTopN", "kind": "slider", "title": "Distance text: nearest N", "min": 1, "max": 32, "step": 1, "default": 5},
-  {"key": "updateHz", "kind": "slider", "title": "Data update (Hz)", "min": 5, "max": 30, "step": 1, "default": 30},
-  {"kind": "note", "title": "Canvas ESP for 荒野行動. Enemy list = AOI entities in space.entities / space.avatars (CombatAvatar, PlayerCombatAvatar, PlayerAvatar, robots); coordinates from the native IEntity transform (no injection, read-only through the KRW session). Teammates are green, enemies white, bots dashed/translucent; colours, toggles, limits and update rate are set here. The small header shows detected players + FPS and the bottom edge shows the progress line. Needs Inject + the KRW session (MCP run_exploit). Update the script itself without reinstalling the IPA: MCP script_load {url|source,...} or Sources. Debug from MCP: script_eval {name:'com.34306.knivesesp', code:'espStatus()'}."}
+  {"key": "updateHz", "kind": "slider", "title": "Data update (Hz; bone reads cached at boneHz 20)", "min": 5, "max": 60, "step": 1, "default": 30},
+  {"kind": "note", "title": "Canvas ESP for 荒野行動. Enemy list = AOI entities in space.entities / space.avatars (CombatAvatar, PlayerCombatAvatar, PlayerAvatar, robots); coordinates from the native IEntity transform (no injection, read-only through the KRW session). Teammates are green, enemies white, bots dashed/translucent; colours, toggles, limits and update rate are set here. The small one-line header (players + FPS + breakdown) defaults to the top-left (statsPosition: topLeft/topRight/topCenter) and the bottom edge shows the progress line; identical scenes skip overlay.draw and bone locals are cached. Needs Inject + the KRW session (Log tab Start KRW auto-attaches Game, or MCP run_exploit + attach Game). Update the script itself without reinstalling the IPA: MCP script_load {url|source,...} or Sources. Debug from MCP: script_eval {name:'com.34306.knivesesp', code:'espStatus()'}."}
  ]
 }
