@@ -106,12 +106,26 @@ function makeSandbox(prefs, extra) {
 const m = makeSandbox({ demo: true });
 check('script registers a tick timer and shows the overlay', m.sandbox.overlay.shown() === true);
 m.tick(); m.tick();
+const defaultScene = m.draws[m.draws.length - 1];
+const cfgDef = m.sandbox.espStatus().config;
+check('showBones defaults to OFF (no bone polylines; entity-height box fallback + head marker from box top)',
+    cfgDef.showBones === false && !defaultScene.ops.some(o => o.t === 'poly') &&
+    defaultScene.ops.filter(o => o.t === 'circle').length === 8 &&
+    defaultScene.ops.filter(o => o.t === 'circle').every(o => o.c.indexOf('rgba(255,59,48,') === 0) &&
+    defaultScene.ops.filter(o => o.t === 'corners').every(box => {
+        const hr = Math.max(2.2, Math.min(14, Math.min(box.h * 0.072, box.w * 0.42)));
+        const cx = box.x + box.w / 2, cy = box.y + hr * 0.9;
+        return defaultScene.ops.some(o => o.t === 'circle' && Math.abs(o.x - cx) < 0.01 && Math.abs(o.y - cy) < 0.01);
+    }),
+    JSON.stringify({ showBones: cfgDef.showBones, types: Array.from(new Set(defaultScene.ops.map(o => o.t))) }));
+m.sandbox.espSetConfig({ showBones: true });
+m.tick(); m.tick();
 const scene = m.draws[m.draws.length - 1];
 check('demo scene is drawn', !!scene && Array.isArray(scene.ops));
 check('default rotation 90 (landscape-left)', scene.rotation === 90);
 const types = new Set(scene.ops.map(o => o.t));
-check('demo scene draws corner boxes, bone lines, HP bars, snap lines, text and no head circle',
-    ['corners', 'poly', 'rect', 'line', 'text'].every(t => types.has(t)) && !types.has('circle'), Array.from(types).join(','));
+check('demo scene draws corner boxes, bone lines, HP bars, snap lines, text and default red head circles',
+    ['corners', 'poly', 'rect', 'line', 'text', 'circle'].every(t => types.has(t)), Array.from(types).join(','));
 const texts = scene.ops.filter(o => o.t === 'text').map(o => o.s);
 const statsOp = scene.ops.find(o => o.t === 'text' && /^8 players\s+60fps/.test(o.s));
 check('top stats is one small line with players + fps + breakdown team/enemy/bot',
@@ -142,11 +156,32 @@ check('demo thin style: corners lw 0.55-0.9 with short len, snap 0.5pt alpha<=0.
     JSON.stringify({ corner: demoCorners[0], snap: demoSnap[0], poly: demoPoly[0] }));
 // Stick-figure skeleton: every chains polyline is lines only, and the head(0) -> neck(1) -> pelvis(2) chain is present.
 const demoHeadChains = demoPoly.filter(o => o.pts.length === 6 && o.pts[0] === o.pts[2] && o.pts[2] === o.pts[4] && o.pts[1] < o.pts[3] && o.pts[3] < o.pts[5]);
-check('demo bones are a stick figure: head->neck->pelvis chain in line polylines, no circle ops',
+check('demo bones are a stick figure: head->neck->pelvis chain in line polylines (head circle is a separate marker op)',
     demoHeadChains.length > 0 && demoPoly.every(o => o.t === 'poly' && Array.isArray(o.pts) && o.pts.length >= 6) &&
-    !scene.ops.some(o => o.t === 'circle'), JSON.stringify({ headChains: demoHeadChains.length, poly: demoPoly.length }));
+    scene.ops.filter(o => o.t === 'circle').length === 8, JSON.stringify({ headChains: demoHeadChains.length, poly: demoPoly.length }));
 const demoRects = scene.ops.filter(o => o.t === 'rect' && o.fill === true);
 check('demo HP bar: fill is 2 pt, backdrop 3 pt', demoRects.some(o => o.h === 2) && demoRects.some(o => o.h === 3 && o.c.indexOf('rgba(0,0,0,') === 0));
+// Fixes11 head marker: independent of showBones, default red #FF3B30 outline; headColor/headFill/showHeadMarker.
+const demoCircles = scene.ops.filter(o => o.t === 'circle');
+check('default head marker: 8 red outline circles (headColor #FF3B30, headFill OFF, lw > 0)',
+    demoCircles.length === 8 && demoCircles.every(o => o.fill !== true && o.lw > 0 && o.c.indexOf('rgba(255,59,48,') === 0) &&
+    cfg0.headColor === '#FF3B30' && cfg0.headFill === false && cfg0.showHeadMarker === true,
+    JSON.stringify({ n: demoCircles.length, c: demoCircles[0], cfg: { headColor: cfg0.headColor, headFill: cfg0.headFill, showHeadMarker: cfg0.showHeadMarker } }));
+const hd = makeSandbox({ demo: true });
+hd.sandbox.espSetConfig({ showBones: false });
+hd.tick(); hd.tick();
+const hdScene = hd.draws[hd.draws.length - 1];
+check('showBones OFF still draws the head marker circles (bones polylines gone, 8 circles remain)',
+    hdScene.ops.filter(o => o.t === 'poly').length === 0 && hdScene.ops.filter(o => o.t === 'circle').length === 8 &&
+    hdScene.ops.filter(o => o.t === 'circle').every(o => o.c.indexOf('rgba(255,59,48,') === 0));
+hd.sandbox.espSetConfig({ showBones: true, headColor: '#00FF00', headFill: true });
+hd.tick();
+const hdFilled = hd.draws[hd.draws.length - 1].ops.filter(o => o.t === 'circle');
+check('headColor and headFill apply to the circle ops (green filled circles, lw 0)',
+    hdFilled.length === 8 && hdFilled.every(o => o.c.indexOf('rgba(0,255,0,') === 0 && o.fill === true && o.lw === 0));
+hd.sandbox.espSetConfig({ showHeadMarker: false });
+hd.tick();
+check('showHeadMarker OFF hides head marker circles', hd.draws[hd.draws.length - 1].ops.filter(o => o.t === 'circle').length === 0);
 
 // Runtime overrides: names, nearest-N distances, hide bots, box style, fixed rotation 270, palette.
 m.sandbox.espSetConfig({ showNames: true, showDistance: true, hideBots: true, boxStyle: 'box', rotation: '270', useTeamPalette: true, enemyColor: '#00ff00', distanceTopN: 3 });
@@ -326,9 +361,9 @@ check('Japanese choice labels map to canonical config (自動, 四角枠, 右上
 pj.tick(); pj.tick();
 const pjScene = pj.draws[pj.draws.length - 1];
 const pjStats = pjScene.ops.find(o => o.t === 'text' && /players\s+\d+fps/.test(o.s));
-check('四角枠 draws rect boxes, 右上 puts stats at the right edge, no circle bones',
+check('四角枠 draws rect boxes, 右上 puts stats at the right edge, head circles present',
     pjStats && pjStats.align === 'right' && pjScene.ops.some(o => o.t === 'rect' && o.fill !== true) &&
-    !pjScene.ops.some(o => o.t === 'corners') && !pjScene.ops.some(o => o.t === 'circle'),
+    !pjScene.ops.some(o => o.t === 'corners') && pjScene.ops.filter(o => o.t === 'circle').length === 8,
     JSON.stringify({ stats: pjStats, types: Array.from(new Set(pjScene.ops.map(o => o.t))) }));
 const pj2 = makeSandbox({ demo: true, rotation: '270', boxStyle: 'コーナー枠', statsPosition: '中央上' });
 pj2.tick(); pj2.tick();
@@ -461,9 +496,12 @@ check('all package prefs keys are referenced by tweak.js', missingPrefs.length =
 check('package has the ESP prefs (colors, toggles, limits)', ['showBox', 'showBones', 'showHpBar', 'showSnapline', 'showNames', 'showDistance', 'hideBots', 'showProgress', 'enemyColor', 'teammateColor', 'botColor', 'palette', 'useTeamPalette', 'maxEntities', 'maxDistance', 'updateHz'].every(k => prefKeys.includes(k)));
 const prefDef = (k) => { const r = pkg.prefs.find((x) => x.key === k); return r ? r.default : undefined; };
 const updPref = pkg.prefs.find((x) => x.key === 'updateHz');
-check('package v1.1.0 prefs defaults: botColor #FF2D95, palette without green, updateHz 30 (slider 5-120), renderFps 60 (default), Japanese choice labels',
-    pkg.version === '1.1.0' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
+const lwPref = pkg.prefs.find((x) => x.key === 'lineWidth');
+check('package v1.1.9 prefs defaults: botColor #FF2D95, palette without green, updateHz 30 (slider 5-120), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30',
+    pkg.version === '1.1.9' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
     prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' && prefDef('renderFps') === '60' &&
+    !!lwPref && lwPref.min === 0.5 && lwPref.max === 3 && lwPref.step === 0.25 && lwPref.default === 1 &&
+    prefDef('showHeadMarker') === true && prefDef('headFill') === false && prefDef('headColor') === '#FF3B30' && prefDef('showBones') === false &&
     prefDef('palette') === '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA',
     JSON.stringify({ v: pkg.version, bot: prefDef('botColor'), hz: prefDef('updateHz'), min: updPref.min, max: updPref.max, render: prefDef('renderFps'), stats: prefDef('statsPosition') }));
 // v1.0.7: every pref title is Japanese, choice options are Japanese labels (default is one of them), and the package
@@ -487,8 +525,11 @@ const noteWith = (needle) => notesAll.filter((t) => t.indexOf(needle) >= 0);
 check('NOTE rows exist: overview names 荒野行動用ESP, Start KRW and デモ表示',
     noteRows.length >= 9 && noteWith('荒野行動用ESP').length >= 1 && noteWith('Start KRW').length >= 1 && noteWith('デモ表示をON').length >= 1,
     'notes=' + noteRows.length);
-check('NOTE rows preview bone lines (頭→首→肩→両腕→腰→両脚, 棒人間, 丸は描きません) and mention 人数・車両',
-    noteWith('頭→首→肩→両腕→腰→両脚').length >= 1 && noteWith('棒人間').length >= 1 && noteWith('丸は描きません').length >= 1 && noteWith('人数・車両').length >= 1);
+check('NOTE rows cover bone lines / head marker (頭を丸で強調, 頭を塗りつぶす, 頭の色, 線の太さ) and mention 人数・車両',
+    noteWith('頭→首→肩→両腕→腰→両脚').length >= 1 && noteWith('棒人間').length >= 1 && noteWith('頭を丸で強調').length >= 1 &&
+    noteWith('頭を塗りつぶす').length >= 1 && noteWith('頭の色').length >= 1 && noteWith('線の太さ').length >= 1 &&
+    noteWith('人数・車両').length >= 1 && noteWith('OFF（既定）は全骨・boneMap・骨キャッシュを読まず').length >= 1 &&
+    noteWith('ONは全骨格を読んで').length >= 1 && noteWith('showBones OFFでは軽量head-onlyの実頭座標').length >= 1);
 check('NOTE rows cover 枠 / 色 / スナップライン / HP・名前・距離 / 統計・進捗 / 更新レート / デモ',
     noteWith('コーナー枠＝四隅だけの細い枠').length >= 1 && noteWith('四角枠＝通常の枠').length >= 1 && noteWith('味方は常に緑').length >= 1 &&
     noteWith('ピンクの破線＋半透明').length >= 1 && noteWith('画面上端の中央から各対象へ細い線').length >= 1 &&
@@ -518,96 +559,93 @@ for (const fn of ['sc_map_device_orientation', 'sc_map_ui_orientation']) {
 check('orientation detection uses SpringBoard activeInterfaceOrientation first', /sc_map_ui_orientation\(active\),\s*src\s*=\s*1/.test(canvasM) && /activeInterfaceOrientation/.test(canvasM));
 check('orientation detection enables UIDevice orientation notifications', canvasM.indexOf('beginGeneratingDeviceOrientationNotifications') >= 0);
 check('orientation detection has FBSOrientationObserver and device/scene/last fallbacks', canvasM.indexOf('FBSOrientationObserver') >= 0 && /sc_map_device_orientation\(dev\)/.test(canvasM) && /gHaveRotation/.test(canvasM));
-check('ScriptCanvas disables safe-area insets and keeps touch pass-through', canvasM.indexOf('UIScrollViewContentInsetAdjustmentNever') >= 0 && canvasM.indexOf('AXUIPassiveWindow') >= 0 && canvasM.indexOf('hitTest:withEvent:') >= 0);
+check('ScriptCanvas keeps touch pass-through (AXUIPassiveWindow, hitTest nil, forced remote hitTest, interaction disabled) in native mode',
+    canvasM.indexOf('AXUIPassiveWindow') >= 0 && canvasM.indexOf('hitTest:withEvent:') >= 0 &&
+    /sc_force_remote_hit_test_nil/.test(canvasM) && /sc_reinforce_passthrough/.test(canvasM) &&
+    /sc_disable_interaction_recursive/.test(canvasM) && !/WKWebView|evaluateJavaScript|loadHTMLString|WebKit\.framework/.test(canvasM));
 
-// 4b. Native ScriptCanvas backpressure: realistic threshold, probe send + EWMA decay (never a permanent drop),
-//     state reset on hide/show/reset/loadHTML, diagnostics in script_status.overlay.
+// 4b. Fixes11 native ScriptCanvas renderer: CoreGraphics ops -> shared-memory bitmap -> SpringBoard CALayer,
+//     CADisplayLink driver with public preferredFrameRateRange, scene-change-only throttled redraw, diagnostics.
 function sliceBetween(src, start, end) {
     const i = src.indexOf(start);
     if (i < 0) return '';
     const j = end ? src.indexOf(end, i + start.length) : -1;
     return src.slice(i, j > i ? j : src.length);
 }
-const ewmaMacro = canvasM.match(/#define\s+SC_MAX_EWMA_MS\s+([0-9.]+)/);
-const probeMacro = canvasM.match(/#define\s+SC_PROBE_INTERVAL_S\s+([0-9.]+)/);
-const decayMacro = canvasM.match(/#define\s+SC_DROP_DECAY\s+([0-9.]+)/);
-const alphaMacro = canvasM.match(/#define\s+SC_EWMA_ALPHA\s+([0-9.]+)/);
-check('ScriptCanvas backpressure threshold is realistic (>= 60 ms)', !!ewmaMacro && parseFloat(ewmaMacro[1]) >= 60, ewmaMacro && ewmaMacro[1]);
-check('ScriptCanvas allows a probe send every 0.5-1.0 s while congested', !!probeMacro && parseFloat(probeMacro[1]) >= 0.5 && parseFloat(probeMacro[1]) <= 1.0, probeMacro && probeMacro[1]);
-check('ScriptCanvas decays EWMA on dropped calls (permanent drop impossible)', !!decayMacro && parseFloat(decayMacro[1]) > 0 && parseFloat(decayMacro[1]) < 1, decayMacro && decayMacro[1]);
-const drawJsonFn = sliceBetween(canvasM, 'BOOL script_canvas_draw_json', 'BOOL script_canvas_load_html');
-check('ScriptCanvas draw_json probes once per interval while congested', /gLastSendAt\s*>\s*0\s*&&\s*\(now\s*-\s*gLastSendAt\)\s*>=\s*SC_PROBE_INTERVAL_S/.test(drawJsonFn) && /if \(congested\)[\s\S]*?gProbeSends\+\+/.test(drawJsonFn) && /probe_interval_ms/.test(canvasM));
-check('ScriptCanvas drop path decays EWMA, records reason/last drop time and keeps retrying', /gSendEwmaMs\s*\*=\s*SC_DROP_DECAY/.test(drawJsonFn) && /gLastDropReason\s*=\s*@"renderer backpressure"/.test(drawJsonFn) && /gLastDropAt\s*=\s*now/.test(drawJsonFn) && /gBackpressured\s*=\s*YES/.test(drawJsonFn) && /gBackpressureDrops\+\+/.test(drawJsonFn));
-check('ScriptCanvas success path updates last send time/last send ms and clears backpressure on recovery', /gLastSendAt\s*=\s*CACurrentMediaTime\(\)/.test(drawJsonFn) && /gLastSendMs\s*=\s*send/.test(drawJsonFn) && /gBackpressured\s*=\s*gSendEwmaMs\s*>\s*SC_MAX_EWMA_MS/.test(drawJsonFn));
-check('ScriptCanvas hide/show/reset/teardown/loadHTML reset backpressure state',
-    /void script_canvas_hide\(void\)\s*\{[\s\S]*?sc_reset_backpressure\(YES\)/.test(canvasM) &&
-    /if \(!wasShown\)\s*sc_reset_backpressure\(YES\)/.test(sliceBetween(canvasM, 'BOOL script_canvas_show', 'void script_canvas_hide')) &&
-    /void script_canvas_reset\(void\)\s*\{[\s\S]*?sc_reset_backpressure\(YES\)/.test(canvasM) &&
-    /static void sc_teardown_webview\(void\)\s*\{[\s\S]*?sc_reset_backpressure\(NO\)/.test(canvasM) &&
-    /sc_reset_backpressure\(YES\)/.test(sliceBetween(canvasM, 'BOOL script_canvas_load_html', 'BOOL script_canvas_eval')));
-const statusFields = ['pushes', 'dropped', 'send_ewma_ms', 'last_send_ms', 'last_send_age_ms', 'last_drop_age_ms', 'last_drop_reason', 'backpressured', 'probe_sends', 'backpressure_drops', 'max_ewma_ms', 'probe_interval_ms', 'last_scene_bytes'];
-check('ScriptCanvas status exposes backpressure diagnostics', statusFields.every((k) => canvasM.indexOf('@"' + k + '"') >= 0), statusFields.filter((k) => canvasM.indexOf('@"' + k + '"') < 0).join(','));
-// 4c. ProMotion / 120 Hz: Info.plist key, preferredFrameRateRange on the overlay window/WKWebView, frame-rate
-//     diagnostics in overlay.status() / overlay.orientation(), targetFps/drawFps parsed from the renderer title.
 const infoPlistM = fs.readFileSync(path.join(root, 'jinsb/Info.plist'), 'utf8');
 check('Info.plist enables ProMotion high frame rates (CADisableMinimumFrameDurationOnPhone = YES)',
     /<key>CADisableMinimumFrameDurationOnPhone<\/key>\s*<true\/>/.test(infoPlistM));
-check('ScriptCanvas applies preferredFrameRateRange via public setPreferredFrameRateRange: only when respondsToSelector says YES (no SPI probe, no private/bool/preferences setters)',
-    /sc_device_max_fps\(void\)/.test(canvasM) && /UIScreen mainScreen\]\.maximumFramesPerSecond/.test(canvasM) &&
-    /sc_remote_set_frame_rate\(id view, float lo, float hi, float preferred\)/.test(canvasM) &&
-    /if \(!\[view respondsToSelector:@selector\(setPreferredFrameRateRange:\)\]\) return NO;/.test(canvasM) &&
-    /memcpy\(frame \+ 0x50, &lo, sizeof\(float\)\)/.test(canvasM) && /memcpy\(frame \+ 0x50 \+ 16, &hi, sizeof\(float\)\)/.test(canvasM) &&
-    /memcpy\(frame \+ 0x50 \+ 32, &preferred, sizeof\(float\)\)/.test(canvasM) &&
-    /rl_raw\(pump_fn\("objc_msgSend"\), frame, \(uint32_t\)sizeof frame, ret, 0\)/.test(canvasM) &&
-    /sc_apply_frame_rate_range\(gWin\)/.test(canvasM) && /sc_apply_frame_rate_range\(gRoot\)/.test(canvasM) &&
-    /sc_apply_frame_rate_range\(wv\)/.test(canvasM) && /sc_apply_frame_rate_range\(wv\.scrollView\)/.test(canvasM) &&
-    /\[scriptcanvas\] WKWebView created .*frame rate deviceMax=%d preferredFrameRateRange=%.0f\/%.0f\/%.0f applied=%d"/.test(canvasM) &&
-    !/sc_probe_frame_rate_api/.test(canvasM) && !/sc_probe_methods/.test(canvasM) && !/class_copyMethodList/.test(canvasM) &&
-    !/gFrameRateSetCandidate/.test(canvasM) && !/gHighRefreshSetCandidate/.test(canvasM) && !/sc_apply_frame_rate_preferences/.test(canvasM) &&
-    !/_setPreferredFrameRateRange:/.test(canvasM) && !/frame-rate SPI probe/.test(canvasM) && !/frame-rate bool setter/.test(canvasM) &&
-    !/method_getTypeEncoding/.test(canvasM) && !/sc_apply_frame_rate_range\(wv\.layer\)/.test(canvasM) &&
-    !/sc_apply_frame_rate_range\(\[UIScreen mainScreen\]\)/.test(canvasM) && !/respondsToSelector:\(SEL\)/.test(canvasM));
-const scOrientFn = sliceBetween(canvasM, 'NSDictionary *script_canvas_orientation', 'static NSDictionary *sc_window_dict');
-check('ScriptCanvas status/orientation expose maximumFramesPerSecond, preferredFrameRateRange, targetFps and drawFps',
-    /@"maximumFramesPerSecond": @\(sc_device_max_fps\(\)\)/.test(scOrientFn) &&
-    /@"maximumFramesPerSecond": @\(sc_device_max_fps\(\)\)/.test(sliceBetween(canvasM, 'NSDictionary *script_canvas_status', '\0')) &&
-    /@"preferredFrameRateRange": @\{/.test(canvasM) && /@"min": @\(gPrefFpsMin\), @"max": @\(gPrefFpsMax\), @"preferred": @\(gPrefFpsPreferred\)/.test(canvasM) &&
-    /@"applied": @\(gPrefFpsApplied \? YES : NO\), @"selector": @\(gPrefFpsSelector\)/.test(canvasM) &&
-    /@"targetFps": @\(gTargetFps\)/.test(canvasM) && /@"drawFps": @\(gDrawFps\)/.test(canvasM) &&
-    /@"dfps"\]\) gDrawFps = \[val doubleValue\]/.test(canvasM) && /@"tfps"\]\) gTargetFps = \[val doubleValue\]/.test(canvasM));
-
-// Behavioural simulation of the native backpressure state machine using the constants read from ScriptCanvas.m.
-// (a) 16-24 ms evaluateJavaScript spikes at 20 Hz must never cause drops at the new threshold; (b) even 200 ms
-// spikes must not latch: EWMA decay / probes let sends through with a bounded gap.
-(function simulateNativeBackpressure() {
-    const maxEwma = parseFloat(ewmaMacro[1]), probeInt = parseFloat(probeMacro[1]), decay = parseFloat(decayMacro[1]);
-    const alpha = parseFloat(alphaMacro[1]);
-    function run(sendMs) {
-        const st = { ewma: 0, pushes: 0, dropped: 0, probes: 0, lastSendAt: 0, sent: 0, lastSentAt: 0, maxGap: 0 };
-        function draw(now) {
-            const congested = st.pushes > 5 && st.ewma > maxEwma;
-            let probe = false;
-            if (congested) {
-                if (st.lastSendAt > 0 && now - st.lastSendAt >= probeInt) { probe = true; st.probes++; }
-                else { st.dropped++; st.ewma *= decay; return false; }
-            }
-            st.lastSendAt = now;
-            st.ewma = st.ewma > 0 ? st.ewma * (1 - alpha) + sendMs * alpha : sendMs;
-            st.pushes++;
-            st.sent++;
-            if (st.lastSentAt) st.maxGap = Math.max(st.maxGap, now - st.lastSentAt);
-            st.lastSentAt = now;
-            return true;
-        }
-        for (let i = 0; i < 200; i++) draw(i * 0.05);
-        return st;
-    }
-    const jitter = run(24);
-    check('ScriptCanvas backpressure simulation: 24 ms spikes at 20 Hz never drop (threshold 80 ms)', jitter.dropped === 0 && jitter.sent === 200, JSON.stringify(jitter));
-    const heavy = run(200);
-    check('ScriptCanvas backpressure simulation: 200 ms spikes still make progress (no permanent drop)', heavy.sent > 100 && heavy.maxGap <= probeInt + 0.051, JSON.stringify(heavy));
-})();
-
+check('ScriptCanvas native renderer replaces WebView/WebContent with CoreGraphics + shared-memory bitmap + CALayer',
+    /CGBitmapContextCreate/.test(canvasM) && /CGBitmapContextCreateImage/.test(canvasM) && /CGContextMoveToPoint/.test(canvasM) &&
+    /CGContextAddEllipseInRect/.test(canvasM) && /CGContextFillPath/.test(canvasM) && /CGContextStrokePath/.test(canvasM) &&
+    /CTLineCreateWithAttributedString/.test(canvasM) && /CGImageRelease/.test(canvasM) && /setContents:/.test(canvasM) &&
+    /jinsb_canvas_%d_%u\.bin/.test(canvasM) && /#define SC_SLOTS 3/.test(canvasM) && /MAP_SHARED/.test(canvasM) &&
+    /gSlotCtx\[SC_SLOTS\]/.test(canvasM) && /sc_teardown_native/.test(canvasM) &&
+    !/WKWebView|evaluateJavaScript|loadHTMLString|WebKit\.framework/.test(canvasM));
+check('ScriptCanvas CADisplayLink driver: SpringBoard twin target sc_displayTick, main run loop, public preferredFrameRateRange only',
+    /CADisplayLink \*gDisplayLink/.test(canvasM) && /\[CADisplayLink displayLinkWithTarget:gRoot selector:@selector\(sc_displayTick:\)\]/.test(canvasM) &&
+    /addToRunLoop:\[NSRunLoop mainRunLoop\] forMode:NSRunLoopCommonModes/.test(canvasM) &&
+    /- \(void\)sc_displayTick:\(id\)link \{ \(void\)link; sc_display_tick\(\); \}/.test(canvasM) &&
+    /sc_remote_set_frame_rate\(id object, float lo, float hi, float preferred\)/.test(canvasM) &&
+    /respondsToSelector:@selector\(setPreferredFrameRateRange:\)/.test(canvasM) &&
+    /sc_update_display_link_rate/.test(canvasM) && /preferredFrameRateRange=%\.0f\/%\.0f\/%\.0f applied=%d driver=%s/.test(canvasM) &&
+    !/sc_probe_frame_rate_api/.test(canvasM) && !/class_copyMethodList/.test(canvasM) && !/_setPreferredFrameRateRange:/.test(canvasM) &&
+    !/sc_apply_frame_rate_preferences/.test(canvasM) && !/gFrameRateSetCandidate/.test(canvasM));
+check('ScriptCanvas native renderer redraws only on new scene and throttles to scene.targetFps (dirty/gating)',
+    /gNeedsDraw/.test(canvasM) && /gPendingScene/.test(canvasM) && /gLastDrawTime/.test(canvasM) &&
+    /if \(gActiveScene && gNeedsDraw\)/.test(canvasM) && /1\.0 \/ target - 0\.00025/.test(canvasM) &&
+    /sc_num\(pend\[@"targetFps"\], 0\.0\)/.test(canvasM) && /sc_num\(pend\[@"rotation"\], 0\)/.test(canvasM) &&
+    /gActiveScene = pend;/.test(canvasM) && /sc_num\(scene\[@"rotation"\], 0\)/.test(canvasM));
+check('ScriptCanvas native renderer keeps the measured rotation transforms (90/270/180/0) and canvas y-down coordinates',
+    /CGContextTranslateCTM\(ctx, 0, \(CGFloat\)H\);\s*CGContextScaleCTM\(ctx, \(CGFloat\)SC_RENDER_SCALE, \(CGFloat\)-SC_RENDER_SCALE\);/.test(canvasM) &&
+    /if \(rot == 90\) \{ CGContextTranslateCTM\(ctx, \(CGFloat\)W, 0\); CGContextRotateCTM\(ctx, \(CGFloat\)M_PI_2\); \}/.test(canvasM) &&
+    /if \(rot == 270\) \{ CGContextTranslateCTM\(ctx, 0, \(CGFloat\)H\); CGContextRotateCTM\(ctx, \(CGFloat\)-M_PI_2\); \}/.test(canvasM) &&
+    /if \(rot == 180\) \{ CGContextTranslateCTM\(ctx, \(CGFloat\)W, \(CGFloat\)H\); CGContextRotateCTM\(ctx, \(CGFloat\)M_PI\); \}/.test(canvasM));
+check('ScriptCanvas native ops implement line/poly/circle(fill)/rect/corners/text + dash + rgba colors (headFill circle included)',
+    /\[t isEqualToString:@"text"\]/.test(canvasM) && /\[t isEqualToString:@"line"\]/.test(canvasM) &&
+    /\[t isEqualToString:@"poly"\]/.test(canvasM) && /\[t isEqualToString:@"circle"\]/.test(canvasM) &&
+    /\[t isEqualToString:@"rect"\] \|\| \[t isEqualToString:@"corners"\]/.test(canvasM) &&
+    /BOOL fill = \[o\[@"fill"\] isKindOfClass:NSNumber\.class\] && \[o\[@"fill"\] boolValue\];/.test(canvasM) &&
+    /if \(fill\) \{\s*CGContextSetRGBFillColor\(ctx, col\.r, col\.g, col\.b, col\.a\);\s*CGContextFillPath\(ctx\);/.test(canvasM) &&
+    /CGContextSetLineDash/.test(canvasM) && /strncmp\(s, "rgba\(", 5\)/.test(canvasM) && /s\[0\] == '#'/.test(canvasM) &&
+    /kCTStrokeWidthAttributeName/.test(canvasM) && /Helvetica-Bold/.test(canvasM) && /Menlo-Bold/.test(canvasM) &&
+    /\[align isEqualToString:@"center"\]/.test(canvasM) && /maxw/.test(canvasM));
+check('ScriptCanvas draw_json parses/validates scene JSON and stores it for the native tick (no JS/evaluateJavaScript)',
+    /NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError/.test(canvasM) && /#define SC_MAX_OPS 4096u/.test(canvasM) &&
+    /gPendingScene = scene;/.test(canvasM) && /gPendingGen\+\+/.test(canvasM) && /gPushes\+\+/.test(canvasM) &&
+    /gLastBytes = \(long\)json\.length;/.test(canvasM) && /invalid scene JSON/.test(canvasM) && /scene has too many ops/.test(canvasM));
+check('ScriptCanvas API compatibility: show/hide/reset/loadHTML/eval/title kept; loadHTML ignored and eval no-op in native mode',
+    /void script_canvas_set_owner/.test(canvasM) && /NSString \*script_canvas_owner/.test(canvasM) &&
+    /BOOL script_canvas_show\(NSString \*\*error\)/.test(canvasM) && /void script_canvas_hide\(void\)/.test(canvasM) &&
+    /void script_canvas_reset\(void\)/.test(canvasM) && /BOOL script_canvas_shown\(void\)/.test(canvasM) &&
+    /BOOL script_canvas_draw_json\(NSString \*json, NSString \*\*error\)/.test(canvasM) &&
+    /BOOL script_canvas_load_html\(NSString \*html, NSString \*\*error\)/.test(canvasM) &&
+    /BOOL script_canvas_eval\(NSString \*js, NSString \*\*error\)/.test(canvasM) && /NSString \*script_canvas_title\(void\)/.test(canvasM) &&
+    /NSDictionary \*script_canvas_orientation\(void\)/.test(canvasM) && /NSDictionary \*script_canvas_status\(void\)/.test(canvasM) &&
+    /custom HTML is ignored by the native CoreGraphics renderer \(API kept for compatibility\)/.test(canvasM) &&
+    /JavaScript evaluation is a no-op in the native renderer \(API kept for compatibility\)/.test(canvasM) &&
+    /gCustomHTML = html\.length \? \[html copy\] : nil;/.test(canvasM));
+const scStatusFn = sliceBetween(canvasM, 'NSDictionary *script_canvas_status', '\0');
+check('ScriptCanvas status exposes native mode/driver, preferredFrameRateRange on CADisplayLink, targetFps/drawFps and preserved diagnostics',
+    /@"mode": @"native"/.test(scStatusFn) && /@"renderer": @"native"/.test(scStatusFn) && /@"rendererMode": @"native"/.test(scStatusFn) &&
+    /@"driver": gUseTimerDriver \? @"timer" : \(gDisplayLink \? @"CADisplayLink" : @"none"\)/.test(scStatusFn) &&
+    /@"fps": @\(fps\)/.test(scStatusFn) && /@"drawFps": @\(dfps\)/.test(scStatusFn) && /@"targetFps": @\(target\)/.test(scStatusFn) &&
+    /@"maximumFramesPerSecond": @\(sc_device_max_fps\(\)\)/.test(scStatusFn) &&
+    /@"preferredFrameRateRange": @\{/.test(scStatusFn) && /@"min": @\(gPrefFpsMin\), @"max": @\(gPrefFpsMax\), @"preferred": @\(gPrefFpsPreferred\)/.test(scStatusFn) &&
+    /@"applied": @\(gPrefFpsApplied \? YES : NO\), @"selector": @\(gPrefFpsSelector\)/.test(scStatusFn) &&
+    /@"renderRotation": @\(rrot\)/.test(scStatusFn) && /@"viewport": @\{/.test(scStatusFn) && /@"titleSeen": @\(titleSeen \? YES : NO\)/.test(scStatusFn) &&
+    /@"pushes": @\(pushes\)/.test(scStatusFn) && /@"dropped": @\(dropped\)/.test(scStatusFn) && /@"backpressured": @\(backpressured \? YES : NO\)/.test(scStatusFn) &&
+    /@"last_scene_bytes": @\(lastBytes\)/.test(scStatusFn) && /@"layerId":/.test(canvasM) && /@"webviewId": @"0x0"/.test(canvasM));
+check('ScriptCanvas native title string matches KnivesESP parser (rdy/fps/dfps/tfps/draw/ops/rot/vw/vh/dpr + mode=native)',
+    /@"rdy=1;fps=%\.1f;dfps=%\.1f;tfps=%\.0f;draw=%\.2f;ops=%d;rot=%d;vw=%\.0f;vh=%\.0f;dpr=%\.2f;vvo=%\.0f,%\.0f;vvh=%\.0f;mode=native;driver=%@"/
+        .test(canvasM) && /sc_build_title_locked/.test(canvasM) && /NSString \*script_canvas_title\(void\)/.test(canvasM));
+check('ScriptCanvas has a safe fallback timer driver if CADisplayLink cannot be created or yields no ticks',
+    /dispatch_source_t gFallbackTimer/.test(canvasM) && /sc_use_timer_driver/.test(canvasM) &&
+    /CADisplayLink produced no ticks within 1\.2 s/.test(canvasM) && /sc_start_fallback_timer/.test(canvasM) &&
+    /dispatch_source_set_event_handler\(gFallbackTimer, \^\{ sc_display_tick\(\); \}\)/.test(canvasM));
+check('ScriptCanvas native renderer uses no WebKit bindings and keeps AXUIPassiveWindow / pass-through', !/WKWebView/.test(canvasM) && !/dlopen/.test(canvasM) &&
+    /AXUIPassiveWindow/.test(canvasM) && /sc_ensure_window/.test(canvasM) && /sc_force_remote_hit_test_nil/.test(canvasM) &&
+    /sc_reinforce_passthrough/.test(canvasM));
 // 5. Native mem bindings are read-only and restricted to the attached target process.
 const scriptM = fs.readFileSync(path.join(root, 'jinsb/Script.m'), 'utf8');
 check('mem bindings read through jinsb_engine_read_fast only', (scriptM.match(/jinsb_engine_read_fast\(/g) || []).length >= 5 && !/jinsb_engine_read_memory/.test(scriptM));

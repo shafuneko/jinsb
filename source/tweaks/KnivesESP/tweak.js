@@ -421,13 +421,14 @@ function dictEntries(dictPtr) {
 // ---------------------------------------------------------------------------------------------------------
 var CONFIG_DEFAULTS = {
     demo: false, rotation: 'auto', boxStyle: 'corners',
-    showBox: true, showBones: true, showHpBar: true, showSnapline: true,
+    showBox: true, showBones: false, showHpBar: true, showSnapline: true,
     showNames: false, showDistance: false, hideBots: false, showTeam: true,
     showStats: true, showBreakdown: true, showProgress: true, useTeamPalette: false,
     enemyColor: '#FFFFFF', teammateColor: '#30D158', botColor: '#FF2D95',
     palette: '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA',
     maxEntities: 24, maxDistance: 500, distanceTopN: 5, updateHz: 30, renderFps: '60',
-    boneHz: 20, statsPosition: 'topLeft'
+    boneHz: 20, statsPosition: 'topLeft', lineWidth: 1.0, showHeadMarker: true,
+    headFill: false, headColor: '#FF3B30'
 };
 var cfg = {};
 var overrides = {};
@@ -502,6 +503,8 @@ function normRenderFps(v) {
     return String(n);
 }
 function loadConfig() {
+    var prevShowBones = cfg ? cfg.showBones : undefined;
+    var prevShowHeadMarker = cfg ? cfg.showHeadMarker : undefined;
     var c = {};
     c.demo = pbool('demo', CONFIG_DEFAULTS.demo);
     c.rotation = normRotation(pstr('rotation', CONFIG_DEFAULTS.rotation));
@@ -529,6 +532,10 @@ function loadConfig() {
     var rfPref = pref('renderFps');
     c.renderFps = normRenderFps((rfPref === undefined || rfPref === null || rfPref === '') ? CONFIG_DEFAULTS.renderFps : rfPref);
     c.boneHz = clamp(Math.round(pnum('boneHz', CONFIG_DEFAULTS.boneHz)), 1, 60);
+    c.lineWidth = clamp(pnum('lineWidth', CONFIG_DEFAULTS.lineWidth), 0.25, 5);
+    c.showHeadMarker = pbool('showHeadMarker', CONFIG_DEFAULTS.showHeadMarker);
+    c.headFill = pbool('headFill', CONFIG_DEFAULTS.headFill);
+    c.headColor = validColor(pstr('headColor', CONFIG_DEFAULTS.headColor), '#FF3B30');
     c.statsPosition = normStatsPosition(pstr('statsPosition', CONFIG_DEFAULTS.statsPosition));
     for (var k in overrides) {
         if (overrides.hasOwnProperty(k)) c[k] = overrides[k];
@@ -544,9 +551,36 @@ function loadConfig() {
     c.updateHz = clamp(Math.round(c.updateHz || 30), 5, 120);
     c.renderFps = normRenderFps(c.renderFps);
     c.boneHz = clamp(Math.round(c.boneHz || 20), 1, 60);
+    c.lineWidth = clamp(Number(c.lineWidth) || 1, 0.25, 5);
+    c.showHeadMarker = !!c.showHeadMarker;
+    c.headFill = !!c.headFill;
+    c.headColor = validColor(c.headColor, '#FF3B30');
     c.statsPosition = normStatsPosition(c.statsPosition);
     palette = parsePalette(c.palette, CONFIG_DEFAULTS.palette);
     cfg = c;
+    updatePropNeeds();
+    updateAttrNeeds();
+    // Config changes take effect on the next tick: reset static/property throttles and (when showBones toggled)
+    // the model/skeleton resolution, so gated reads start or stop immediately.
+    if (typeof entityCache !== 'undefined' && entityCache) {
+        entityCache.forEach(function (r) {
+            r.lastStatic = 0; r.lastPropsRead = 0; r.lastHealthRead = 0; r.propWantKey = '';
+            // Drop cached prop/display state so newly enabled props are read and disabled props disappear.
+            r.propChain = null; r.propMapOk = false; r.propMapNames = null;
+            r.hasHp = false; r.propHealth = null; r.propMaxHealth = null;
+            r.propName = ''; r.name = ''; r.roleId = ''; r.headUrl = ''; r.isDying = false;
+            r.faction = null; r.hasTeam = false; r.team = 0; r.teamFromFaction = false;
+            if (!c.showBones) {
+                r.headPoint = null; r.headLocal = null; r.neckLocal = null; r.headLocalReady = false; r.headLocalAt = 0;
+                r.headOnlyBegin = 0; r.headOnlyCount = 0; r.lastHeadChainCheck = 0; r.lastHeadSkelTry = 0;
+                r.skeletonNative = 0; r.boneBegin = 0; r.boneCount = 0; r.headApprox = false;
+            }
+            if (prevShowBones !== c.showBones || (!c.showBones && prevShowHeadMarker !== c.showHeadMarker)) {
+                resetModelResolution(r);
+                r.headPoint = null; r.headLocal = null; r.neckLocal = null; r.headLocalReady = false; r.headLocalAt = 0;
+            }
+        });
+    }
     return c;
 }
 
@@ -561,7 +595,10 @@ var selfState = { obj: 0, slots: null, modelObj: 0, native: 0, world: null, ok: 
 var entityCache = new Map();
 var candidateCache = new Map();
 var typeMetaCache = new Map();
-var boneMapCache = new Map();
+var boneMapCache = new Map(); boneNameByBp = new Map();
+var boneNameByBp = new Map();
+var lastNewBoneMapAt = 0, candidateGatherAt = 0, candidateGatherList = [];
+var lastBoneLogAt = 0;
 var skeletonLogged = false;
 var lastPidCheck = 0, lastBaseCheck = 0, lastPid = 0;
 var lastErrors = { engine: '', cam: '', py: '', entity: '' };
@@ -573,7 +610,8 @@ var renderInfo = { fps: 0, draw: 0, ops: 0, title: '', lastTitleAt: 0, drawFps: 
 var lastLogAt = 0, tickCount = 0, loopMsAvg = 0, loopFps = 0, progressText = '';
 var lastTickTime = 0, timerStop = null, started = false, lastTickError = '';
 var readStats = { lastReads: 0, lastSkelReads: 0, readsAvg: 0, readsMax: 0, skelReadsAvg: 0, skelReadsMax: 0,
-    lastSkelRefresh: 0, lastSkelCached: 0, refreshes: 0, cacheHits: 0 };
+    lastSkelRefresh: 0, lastSkelCached: 0, lastHeadRefresh: 0, lastHeadOnlyReads: 0, headOnlyReads: 0,
+    headOnlyReadsAvg: 0, headOnlyRefreshes: 0, refreshes: 0, headRefreshes: 0, cacheHits: 0 };
 var drawCount = 0, drawSkipped = 0, lastSceneKey = '', lastSceneDrawnOk = false, lastDrawSkippedAt = 0;
 
 function resetAllCaches() {
@@ -633,7 +671,7 @@ function updateCamera(now) {
     lastErrors.cam = '';
     cam.valid = false;
     if (!BASE) { lastErrors.cam = 'no base'; return; }
-    if (!camPtr || now - camChainAt > 1000) {
+    if (!camPtr || now - camChainAt > 3000) {
         camChainAt = now;
         var eng = u64(BASE + RVA_ENGINE);
         var gp = isPtr(eng) ? u64(eng + 0x40) : null;
@@ -642,15 +680,19 @@ function updateCamera(now) {
         camPtr = isPtr(cptr) ? cptr : 0;
         if (!camPtr) { lastErrors.cam = 'camera chain NULL'; return; }
     }
-    // One read covers origin f32[3] @+0x7C, int3 correction @+0x18C (0x7fffffff = 0), w/h u16 @+0x420/+0x422,
-    // flag @+0x430, matrix f32[12] @+0x434, fov @+0x46C (same layout as the native ICamera transform).
-    var buf = blob(camPtr + 0x7C, 0x3F8);
-    if (!buf) { camPtr = 0; lastErrors.cam = 'camera fields unreadable'; return; }
-    var org = addInt3(f32sAt(buf, 0, 3), le32(buf, 0x110), le32(buf, 0x114), le32(buf, 0x118));
-    var w = buf[0x3A4] | (buf[0x3A5] << 8), h = buf[0x3A6] | (buf[0x3A7] << 8);
-    var flag = buf[0x3B4];
-    var mat = f32sAt(buf, 0x3B8, 12);
-    var fov = f32sAt(buf, 0x3F0, 1)[0];
+    // Small field reads instead of one 1016-byte blob: the socket carrier copies <= 8 bytes per recv, so a
+    // large blob costs 127 recvs/tick while these six reads total 81 bytes (~16 recvs).
+    var orgBuf = blob(camPtr + 0x7C, 12), intBuf = blob(camPtr + 0x18C, 12);
+    var whBuf = blob(camPtr + 0x420, 4), flagBuf = blob(camPtr + 0x430, 1);
+    var matBuf = blob(camPtr + 0x434, 48), fovBuf = blob(camPtr + 0x46C, 4);
+    if (!orgBuf || !intBuf || !whBuf || !flagBuf || !matBuf || !fovBuf) {
+        camPtr = 0; lastErrors.cam = 'camera fields unreadable'; return;
+    }
+    var org = addInt3(f32sAt(orgBuf, 0, 3), le32(intBuf, 0), le32(intBuf, 4), le32(intBuf, 8));
+    var w = whBuf[0] | (whBuf[1] << 8), h = whBuf[2] | (whBuf[3] << 8);
+    var flag = flagBuf[0];
+    var mat = f32sAt(matBuf, 0, 12);
+    var fov = f32sAt(fovBuf, 0, 1)[0];
     var ok = w > 0 && h > 0 && w <= 8192 && h <= 8192 && fov > 1 && fov < 179 && fin(org[0]) && fin(org[1]) && fin(org[2]);
     if (ok && (Math.abs(org[0]) > 1e7 || Math.abs(org[1]) > 1e7 || Math.abs(org[2]) > 1e7)) ok = false;
     for (var i = 0; i < 12 && ok; i++) if (!fin(mat[i])) ok = false;
@@ -842,12 +884,12 @@ function isSupportedModelType(tn) {
 }
 
 function readEntityWorld(native) {
-    // One read covers rotation float[9] @+0x58..+0x7B, position float3 @+0x7C..+0x87 and the int3 correction
-    // @+0x18C..+0x197 (0x7fffffff sentinel = 0).
-    var b = blob(native + 0x58, 0x140);
-    if (!b) return null;
+    // Two small reads: rotation float[9] + position float3 at +0x58 (48 B) and the int3 correction at +0x18C (12 B).
+    // (The socket carrier copies <= 8 B per recv; reading the 320-byte span between them wasted ~32 recvs/entity/tick.)
+    var b = blob(native + 0x58, 0x30), ib = blob(native + 0x18C, 12);
+    if (!b || !ib) return null;
     var f = f32sAt(b, 0, 12);
-    var pos = addInt3([f[9], f[10], f[11]], le32(b, 0x134), le32(b, 0x138), le32(b, 0x13C));
+    var pos = addInt3([f[9], f[10], f[11]], le32(ib, 0), le32(ib, 4), le32(ib, 8));
     var x = pos[0], y = pos[1], z = pos[2];
     if (!fin(x) || !fin(y) || !fin(z)) return null;
     for (var i = 0; i < 9; i++) if (!fin(f[i])) return null;
@@ -942,7 +984,7 @@ var SKEL_VPTR_RVA = 0x5AA6980;      // Messiah::ActorComponent (SkeletonComponen
 var SKEL_CHAIN_MIN = 4, SKEL_CHAIN_MAX = 512;
 // A real full biped rig has ~317-334 bones. Partial / unloaded / other-component skeletons observed on some
 // individuals have 50-92 bones (or no biped names); they must never be adopted (validated below).
-var SKEL_MAJOR_MIN_BONES = 128;
+var SKEL_MAJOR_MIN_BONES = 40;   // low-bone full-biped rigs (e.g. 59/72 bones) still contain all 15 key joints
 var HEAD_NECK_OFFSET_Y = 0.22;      // model-space +Y (m) above the neck when the rig has no head bone
 
 // Shared skeleton validation: vptr sanity (+ /Game) + poseCtx (+0xD0) -> holder (+0xA8) -> begin/end
@@ -1004,56 +1046,86 @@ function boneMapScore(info) {
 
 // Parse the binfo / name-record arrays of one skeleton; cached by the binfo array pointer (shared by skeletons of
 // the same character model). bone indices differ per rig -> always resolve by name.
-function boneMapFor(begin, count) {
-    var binfo0 = u64(begin + 0x88);
-    if (!isPtr(binfo0)) return null;
-    var cached = boneMapCache.get(binfo0);
-    if (cached && cached.count === count) return cached;
-    var binfo = blob(binfo0, count * 0x88);
-    if (!binfo) return null;
-    var name0 = le64(binfo, 0x58);
-    if (!isPtr(name0)) return null;
-    var namesBlob = blob(name0, count * 0x40);
-    if (!namesBlob) return null;
-    var map = {}, all = [];
-    for (var i = 0; i < count; i++) {
-        var np = le64(binfo, i * 0x88 + 0x58);
-        if (!isPtr(np) || np < name0) continue;
-        var off = np - name0;
-        if (off + 0x40 > count * 0x40) continue;
-        var len = le32(namesBlob, off + 0x0C);
-        if (len <= 0 || len > 0x28) continue;
-        var s = '';
-        for (var c = 0; c < len; c++) {
-            var chc = namesBlob[off + 0x18 + c];
-            if (!chc) break;
-            s += String.fromCharCode(chc);
+// Name of one bone from its binfo struct: binfo+0x58 -> name record, record+0x0C = length, +0x18 = chars.
+// Cached by binfo pointer (the same rigs share binfo structs across skeletons/avatars).
+function boneNameForBinfo(bp) {
+    if (!isPtr(bp)) return '';
+    var hit = boneNameByBp.get(bp);
+    if (hit !== undefined) return hit;
+    var nm = '';
+    var nrec = u64(bp + 0x58);
+    if (isPtr(nrec)) {
+        var lb = blob(nrec + 0x0C, 4);
+        if (lb) {
+            var len = le32(lb, 0);
+            if (len > 0 && len <= 0x28) {
+                var sb = blob(nrec + 0x18, len);
+                if (sb) {
+                    for (var c = 0; c < len; c++) {
+                        var chc = sb[c];
+                        if (!chc) break;
+                        nm += String.fromCharCode(chc);
+                    }
+                }
+            }
         }
-        s = s.replace(/^\s+|\s+$/g, '');
+    }
+    nm = nm.replace(/^\s+|\s+$/g, '');
+    boneNameByBp.set(bp, nm);
+    return nm;
+}
+
+// Parse the bone names of one skeleton. The bone array entries are 0xA0 bytes; each entry has its own binfo
+// pointer at +0x88 (binfos are NOT one contiguous array indexed by i*0x88). Names are cached by binfo pointer.
+function boneMapFor(begin, count) {
+    var cached = boneMapCache.get(begin);
+    if (cached && cached.count === count) return cached;
+    // Never parse several new rigs in the same tick/instant (a fresh rig reads one binfo/name record per bone).
+    var nowMs = Date.now();
+    if (nowMs - lastNewBoneMapAt < 250) return null;
+    lastNewBoneMapAt = nowMs;
+    var map = {}, all = [];
+    // One 8-byte read per bone for its binfo pointer (a 5 KiB chunk would cost hundreds of 8-byte socket recvs).
+    for (var i = 0; i < count; i++) {
+        var bp = u64(begin + i * 0xA0 + 0x88);
+        if (!isPtr(bp)) continue;
+        var s = boneNameForBinfo(bp);
         if (!s.length) continue;
         var lk = s.toLowerCase();
         if (!map.hasOwnProperty(lk)) map[lk] = i;
-        if (all.length < 400) all.push(s);
+        if (all.length < 500) all.push(s);
+        // Early exit once every joint used by the stick figure + tight box has been found (limb bones can be
+        // far into 300-bone rigs, so most rigs stop well before the end).
+        if (i >= 32 && (i & 15) === 0) {
+            var t = pickBones(map);
+            if (t.head >= 0 && t.neck >= 0 && t.pelvis >= 0 && t.lsh >= 0 && t.rsh >= 0 && t.lel >= 0 && t.rel >= 0 &&
+                t.lhand >= 0 && t.rhand >= 0 && t.lhip >= 0 && t.rhip >= 0 && t.lknee >= 0 && t.rknee >= 0 &&
+                t.lfoot >= 0 && t.rfoot >= 0) break;
+        }
     }
     if (!all.length) return null;
     var idx = pickBones(map);
     var info = { map: map, idx: idx, count: count, all: all, markers: null, score: 0, major: false };
     info.markers = boneNameMarkers(map);
     info.score = boneMapScore(info);
-    // Biped rig validation: enough bones for a full rig AND the core biped names (Pelvis + Neck + Spine) plus
-    // at least one leg and one arm marker; a small attachment/partial component fails and is rejected.
     var mk = info.markers;
-    info.major = count >= SKEL_MAJOR_MIN_BONES && mk.pelvis && mk.neck && mk.spine &&
-        (mk.thigh || mk.calf || mk.foot) && (mk.upperarm || mk.forearm || mk.hand);
-    boneMapCache.set(binfo0, info);
-    if (boneMapCache.size <= 3) {
+    // Full biped rig: enough bones + torso core + arms/legs markers (with v1.0.5-style fallback when a rig lacks
+    // limb names: accept a large torso-bearing skeleton and draw whatever joints exist, head fallback from neck).
+    info.major = count >= SKEL_MAJOR_MIN_BONES &&
+        (mk.pelvis || mk.neck || mk.spine) &&
+        ((mk.pelvis && mk.neck && mk.spine && (mk.upperarm || mk.forearm || mk.hand) && (mk.thigh || mk.calf || mk.foot)) ||
+         (count >= 150 && (mk.pelvis || mk.spine) && mk.neck));
+    boneMapCache.set(begin, info);
+    if (Date.now() - lastBoneLogAt > 5000) {
+        lastBoneLogAt = Date.now();
         var biped = [];
-        for (var q = 0; q < all.length && biped.length < 32; q++) {
+        for (var q = 0; q < all.length && biped.length < 24; q++) {
             var ln = all[q].toLowerCase();
             if (ln.indexOf('biped') >= 0 || ln.indexOf('facial') >= 0 || ln.indexOf('head') >= 0) biped.push(all[q]);
         }
-        log('[KnivesESP] skeleton bones=' + count + ' binfo=0x' + binfo0.toString(16) + ' head=' + idx.head
-            + ' neck=' + idx.neck + ' major=' + (info.major ? 1 : 0) + ' score=' + info.score
+        log('[KnivesESP] skeleton bones=' + count + ' begin=0x' + begin.toString(16) + ' head=' + idx.head
+            + ' neck=' + idx.neck + ' pelvis=' + idx.pelvis + ' lhip=' + idx.lhip + ' lfoot=' + idx.lfoot
+            + ' major=' + (info.major ? 1 : 0) + ' score=' + info.score + ' markers=' + JSON.stringify(mk)
             + ' names=[' + biped.join(', ') + ']');
     }
     return info;
@@ -1064,7 +1136,7 @@ function boneMapFor(begin, count) {
 function entityPrimarySkeleton(rec) {
     if (!isPtr(rec.native)) return 0;
     var b = u8(rec.native + 0xA1);
-    if (b === null || !(b & 0x80)) return 0;
+    if (b === null) return 0;
     var idx = b & 0x7F;
     if (idx > 0x3F) return 0;
     var comps = u64(rec.native + 0x40);
@@ -1182,6 +1254,8 @@ function invalidateSkeleton(rec) {
     // tick. Callers that changed the candidate (refreshSkeletonNative/resetModelResolution/entityResolveModel) clear it.
     rec.lastSkelCheck = 0;
     rec.headApprox = false;
+    rec.headLocal = null; rec.neckLocal = null; rec.headLocalReady = false; rec.headLocalAt = 0; rec.headPoint = null;
+    rec.headOnlyBegin = 0; rec.headOnlyCount = 0; rec.lastHeadChainCheck = 0; rec.lastHeadSkelTry = 0;
     rec.boneOrder = null;
     rec.boneLocals = null; rec.boneLocalAt = 0; rec.boneLocalReady = false;
 }
@@ -1241,6 +1315,19 @@ function readBoneLocal(rec, idx) {
 // per-tick read cost (15 reads/entity) while entity boxes and skeletons still follow moving players every tick.
 function boneIntervalMs() {
     var hz = Math.min(Math.max(1, cfg.boneHz || 20), Math.max(1, cfg.updateHz || 30));
+    var base = 1000 / hz;
+    // With many detected avatars and/or a slow loop, refresh cached bones less often (positions/boxes still use
+    // the latest entity transform every tick). Keeps read load bounded for 20+ avatar matches at 120 Hz.
+    var load = Math.max(1, (entityStats.detected || 0) / 6);
+    var slow = (loopMsAvg > 30) ? 2 : 1;
+    // When bone lines are hidden only the tight box needs the skeleton shape: refresh the cached joints less often.
+    var mult = cfg.showBones ? 1 : 2.5;
+    return Math.min(1500, base * Math.min(4, load) * slow * mult);
+}
+// Head/neck are always refreshed at the normal boneHz rate even when showBones is OFF or the other 13 joints are
+// stretched by boneIntervalMs(): the head marker needs the real head/neck pose, not only the box top.
+function headIntervalMs() {
+    var hz = Math.min(Math.max(1, cfg.boneHz || 20), Math.max(1, cfg.updateHz || 30));
     return 1000 / hz;
 }
 function refreshBoneLocals(rec, now) {
@@ -1267,7 +1354,148 @@ function refreshBoneLocals(rec, now) {
     }
     rec.boneLocals = locals;
     rec.boneLocalReady = true;
+    // Keep the head cache in sync with the full refresh (head bone, or neck + HEAD_NECK_OFFSET_Y fallback).
+    var headLocal = order[0] >= 0 ? locals[0] : null;
+    var neckLocal = order[1] >= 0 ? locals[1] : null;
+    var headApprox = false;
+    if (!headLocal && neckLocal) {
+        headLocal = [neckLocal[0], neckLocal[1] + HEAD_NECK_OFFSET_Y, neckLocal[2]];
+        headApprox = true;
+    }
+    if (headLocal) {
+        rec.headLocal = headLocal; rec.neckLocal = neckLocal;
+        rec.headLocalAt = now; rec.headLocalReady = true; rec.headApprox = headApprox;
+    }
     return true;
+}
+// Read only the two joints needed for the head marker (head + neck). Called at headIntervalMs() when the full
+// 15-joint cache is not due yet (especially showBones=false, where the full cache is refreshed 2.5x slower).
+function refreshHeadLocals(rec, now) {
+    var idx = rec.boneIdx;
+    if (!idx || !isPtr(rec.boneBegin)) return false;
+    readStats.headRefreshes++;
+    var head = idx.head >= 0 ? readBoneLocal(rec, idx.head) : null;
+    var neck = idx.neck >= 0 ? readBoneLocal(rec, idx.neck) : null;
+    var approx = false;
+    if (!head && neck) {
+        head = [neck[0], neck[1] + HEAD_NECK_OFFSET_Y, neck[2]];
+        approx = true;
+    }
+    rec.neckLocal = neck;
+    rec.headLocal = head;
+    rec.headApprox = !!approx;
+    rec.headLocalAt = now;
+    rec.headLocalReady = !!head;
+    return !!head;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Head-only lightweight skeleton path (showBones=false, the default): resolve only the skeleton chain
+// (comp -> poseCtx -> holder -> begin/count), scan bone entries by binfo/name until the first head-like bone
+// (biped Head / FACIAL_head / *head*) and cache the index per rig (keyed by the bone array begin pointer), then
+// read ONLY the head local (12 B) at 15-20 Hz. If no head bone exists, remember the neck index and read only the
+// neck local, estimating head = neck + HEAD_NECK_OFFSET_Y. No 15-joint bone cache, no full boneMapFor scan.
+// ---------------------------------------------------------------------------------------------------------
+var headRigCache = new Map();
+var lastNewHeadRigAt = 0;
+function headOnlyIntervalMs() {
+    var hz = (entityStats && (entityStats.detected || 0) > 8) ? 15 : 20;
+    hz = Math.min(hz, Math.max(1, cfg.updateHz || 30));
+    return 1000 / Math.max(1, hz);
+}
+function scanHeadRig(begin, count, now) {
+    var key = begin;
+    var hit = headRigCache.get(key);
+    if (hit && hit.count === count) return hit;
+    if (now - lastNewHeadRigAt < 250) return null;       // rate-limit new rig scans
+    lastNewHeadRigAt = now;
+    var head = -1, neck = -1, bestScore = 99;
+    for (var i = 0; i < count; i++) {
+        var bp = u64(begin + i * 0xA0 + 0x88);
+        if (!isPtr(bp)) continue;
+        var nm = boneNameForBinfo(bp);
+        if (!nm) continue;
+        var lk = nm.toLowerCase();
+        if (neck < 0 && /(^|[^a-z])neck([^a-z]|$)/.test(lk)) neck = i;
+        var sc = headBoneScore(lk);
+        if (sc < bestScore) { bestScore = sc; head = i; }
+        if (sc <= 3) break;                              // first head-like bone found: early stop
+    }
+    var info = { begin: begin, count: count, head: head, neck: neck, at: now };
+    headRigCache.set(key, info);
+    if (headRigCache.size > 128) { var oldest = headRigCache.keys().next().value; if (oldest !== undefined) headRigCache.delete(oldest); }
+    return info;
+}
+function resolveHeadOnlySkeleton(rec, now) {
+    if (!rec.modelObj || !isPtr(rec.native)) return false;
+    if (isPtr(rec.skeletonNative) && rec.headOnlyBegin && rec.headOnlyCount &&
+        now - (rec.lastHeadChainCheck || 0) < 1000) return true;
+    if (!isPtr(rec.skeletonNative) && now - (rec.lastHeadSkelTry || 0) < 1000) return false;
+    rec.lastHeadChainCheck = now;
+    if (isPtr(rec.skeletonNative)) {
+        var ch0 = skeletonChainFor(rec.skeletonNative);
+        if (ch0 && ch0.begin === rec.headOnlyBegin && ch0.count === rec.headOnlyCount) return true;
+        rec.lastHeadSkelTry = 0;
+    }
+    if (now - (rec.lastHeadSkelTry || 0) < 1000) return false;
+    rec.lastHeadSkelTry = now;
+    var mslots = rec.modelSlots;
+    if (!mslots) {
+        mslots = {};
+        instanceCollect(rec.modelObj, ['model', '_skeleton'], mslots);
+        rec.modelSlots = mslots;
+    }
+    var sw = mslots['_skeleton'] ? slotGet(mslots['_skeleton']) : null;
+    var attrNative = isPtr(sw) ? resolveNativeFromWrapper(sw) : 0;
+    var primary = entityPrimarySkeleton(rec);
+    var cands = [primary, attrNative];
+    if (!isPtr(primary) && !isPtr(attrNative)) {
+        var others = entityOtherSkeletons(rec, 0);
+        for (var k = 0; k < others.length; k++) cands.push(others[k]);
+    }
+    var chosen = 0, chosenChain = null, fallback = 0, fallbackChain = null;
+    for (var i = 0; i < cands.length; i++) {
+        var sk = cands[i];
+        if (!isPtr(sk)) continue;
+        var ch = skeletonChainFor(sk);
+        if (!ch) continue;
+        if (!fallback) { fallback = sk; fallbackChain = ch; }
+        if (ch.count >= SKEL_MAJOR_MIN_BONES) { chosen = sk; chosenChain = ch; break; }
+    }
+    if (!chosen && fallback) { chosen = fallback; chosenChain = fallbackChain; }
+    if (!chosen || !chosenChain) {
+        rec.skeletonNative = 0; rec.skeletonSource = ''; rec.headOnlyBegin = 0; rec.headOnlyCount = 0;
+        rec.boneBegin = 0; rec.boneCount = 0;
+        rec.headLocal = null; rec.headLocalReady = false; rec.headPoint = null;
+        return false;
+    }
+    rec.skeletonNative = chosen;
+    rec.skeletonSource = skeletonSourceFor(rec, chosen);
+    rec.headOnlyBegin = chosenChain.begin;
+    rec.headOnlyCount = chosenChain.count;
+    rec.boneBegin = chosenChain.begin;
+    rec.boneCount = chosenChain.count;
+    rec.headLocal = null; rec.neckLocal = null; rec.headLocalReady = false; rec.headLocalAt = 0;
+    rec.headApprox = false; rec.headPoint = null;
+    return true;
+}
+function refreshHeadOnlyLocal(rec, now, idx) {
+    var head = null, neck = null, reads = 0;
+    if (idx.head >= 0) { head = readBoneLocal(rec, idx.head); reads++; }
+    var usedNeck = false;
+    if (!head && idx.neck >= 0) {
+        neck = readBoneLocal(rec, idx.neck); reads++;
+        if (neck) { head = [neck[0], neck[1] + HEAD_NECK_OFFSET_Y, neck[2]]; usedNeck = true; }
+    }
+    rec.neckLocal = neck;
+    rec.headLocal = head;
+    rec.headApprox = usedNeck;
+    rec.headLocalAt = now;
+    rec.headLocalReady = !!head;
+    readStats.lastHeadOnlyReads += reads;
+    readStats.headOnlyReads += reads;
+    readStats.headOnlyRefreshes++;
+    return !!head;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -1283,10 +1511,20 @@ function refreshBoneLocals(rec, now) {
 //     0 = int64/bool, 1 = IEEE double, 2/5 = libc++ std::string*, 3/4 = CustomList/CustomMap/PyObject*
 // NOTE: tag 2/5 payload is a 24-byte libc++ std::string object, NOT a PyUnicode: decode with propCppStringAt().
 // ---------------------------------------------------------------------------------------------------------
-var PROP_WANT = ['health', 'max_health', 'faction', 'name', 'role_id', 'head_url', 'ai_config_name',
-    'is_player_teammate', 'is_dying', 'overlord_health', 'fhe_dying_health', 'buff_add_health',
-    'combat_team_proxy', 'cc_team_channel', 'team_stage'];
-var PROP_CHAIN_TTL_MS = 1500;
+// Dynamic property needs (fixes11 read gating): health/max_health only when showHpBar is ON, name/role/head/is_dying
+// only when showNames is ON, faction only when useTeamPalette is ON. When none are needed the prop chain, class
+// map and slot reads are skipped completely.
+var PROP_WANT = [];
+var PROP_WANT_KEY = '';
+function updatePropNeeds() {
+    var want = [];
+    if (cfg.showHpBar) want.push('health', 'max_health');
+    if (cfg.showNames) want.push('name', 'ai_config_name', 'role_id', 'head_url', 'is_dying');
+    if (cfg.useTeamPalette) want.push('faction');
+    PROP_WANT = want;
+    PROP_WANT_KEY = want.join(',');
+}
+var PROP_CHAIN_TTL_MS = 3000;
 var PROP_VTABLE_RVA_P3 = 0x5A712E0;   // area_prop_index_obj::props_type, live vptr - /Game base
 var PROP_CLASS_MAPS = new Map();      // P3 -> {count, nb, names, nodes, at, ok}
 var PROP_STATS = { mapBuilds: 0, mapFails: 0, chainFails: 0, slotReads: 0, healthReads: 0, healthFails: 0 };
@@ -1444,9 +1682,11 @@ function propResolveChain(E) {
 
 // Traverse the class property-index hash map once per class (P3) and cache only the wanted names.
 function propClassMap(P3, nb, buckets, count) {
+    var wantKey = PROP_WANT_KEY;
+    if (!wantKey) return { count: count, nb: nb, wantKey: '', names: {}, nodes: 0, ok: false, at: Date.now() };
     var hit = PROP_CLASS_MAPS.get(P3);
-    if (hit && hit.count === count && hit.nb === nb && (hit.ok || Date.now() - hit.at < 5000)) return hit;
-    var info = { count: count, nb: nb, names: {}, nodes: 0, ok: false, at: Date.now() };
+    if (hit && hit.count === count && hit.nb === nb && hit.wantKey === wantKey && (hit.ok || Date.now() - hit.at < 5000)) return hit;
+    var info = { count: count, nb: nb, wantKey: wantKey, names: {}, nodes: 0, ok: false, at: Date.now() };
     var bb = blob(buckets, nb * 8);
     if (!bb) {
         PROP_STATS.mapFails++;
@@ -1481,8 +1721,8 @@ function propClassMap(P3, nb, buckets, count) {
             node = nxt;
         }
     }
-    // Relaxed like v1.0.5: the class map is usable when any of health / name / max_health resolved.
-    info.ok = !!(info.names['health'] || info.names['name'] || info.names['max_health']);
+    // Usable when at least one of the currently needed properties was found.
+    info.ok = Object.keys(info.names).length > 0;
     if (!info.ok) PROP_STATS.mapFails++;
     PROP_STATS.mapBuilds++;
     PROP_CLASS_MAPS.set(P3, info);
@@ -1536,10 +1776,19 @@ function applyHealthReading(rec, hp, mhp) {
 
 // Called every second from entityStaticUpdate(): refresh the chain, class map and the slow-changing properties.
 function entityPropsUpdate(rec, now) {
+    var wantHp = !!cfg.showHpBar, wantNames = !!cfg.showNames, wantTeam = !!cfg.useTeamPalette;
+    if (!wantHp && !wantNames && !wantTeam) {
+        rec.propChain = null; rec.propMapOk = false; rec.propMapNames = null;
+        rec.hasHp = false; rec.propHealth = null; rec.propMaxHealth = null;
+        rec.propName = ''; rec.name = ''; rec.roleId = ''; rec.headUrl = ''; rec.isDying = false;
+        rec.faction = null; rec.hasTeam = false; rec.team = 0; rec.teamFromFaction = false;
+        return;
+    }
     if (!propEnsureChain(rec, now)) {
         rec.propChain = null; rec.propMapOk = false; rec.propMapNames = null;
         rec.hasHp = false; rec.propHealth = null; rec.propMaxHealth = null;
-        rec.propName = ''; rec.name = rec.oriName || '';
+        rec.propName = ''; rec.name = wantNames ? (rec.oriName || '') : '';
+        rec.roleId = ''; rec.headUrl = ''; rec.isDying = false;
         rec.faction = null; rec.hasTeam = false; rec.team = 0; rec.teamFromFaction = false;
         return;
     }
@@ -1548,44 +1797,68 @@ function entityPropsUpdate(rec, now) {
     rec.propMapOk = cm.ok; rec.propMapNames = cm.names;
     if (!cm.ok) {
         rec.hasHp = false; rec.propHealth = null; rec.propMaxHealth = null;
-        rec.propName = ''; rec.name = rec.oriName || '';
+        rec.propName = ''; rec.name = wantNames ? (rec.oriName || '') : '';
+        rec.roleId = ''; rec.headUrl = ''; rec.isDying = false;
+        rec.faction = null; rec.hasTeam = false; rec.team = 0; rec.teamFromFaction = false;
         return;
     }
     var names = cm.names;
-    // health / max_health (double; some classes store int). max_health is optional.
-    var hs = propReadSlot(ch, names['health']);
-    var ms = propReadSlot(ch, names['max_health']);
-    var hp = (hs && typeof hs.value === 'number' && fin(hs.value)) ? hs.value : null;
-    var mhp = (ms && typeof ms.value === 'number' && fin(ms.value)) ? ms.value : null;
-    applyHealthReading(rec, hp, mhp);
-    // faction (int, default -1 = unset): used as a team id / palette key when >= 0; is_in_team stays primary.
-    rec.faction = null; rec.hasTeam = false; rec.team = 0; rec.teamFromFaction = false;
-    var fs = propReadSlot(ch, names['faction']);
-    if (fs && typeof fs.value === 'number' && fin(fs.value)) {
-        rec.faction = Math.round(fs.value);
-        if (fs.value >= 0) { rec.hasTeam = true; rec.team = Math.round(fs.value); rec.teamFromFaction = true; }
+    if (wantHp) {
+        // health / max_health (double; some classes store int). max_health is optional.
+        var hs = propReadSlot(ch, names['health']);
+        var ms = propReadSlot(ch, names['max_health']);
+        var hp = (hs && typeof hs.value === 'number' && fin(hs.value)) ? hs.value : null;
+        var mhp = (ms && typeof ms.value === 'number' && fin(ms.value)) ? ms.value : null;
+        if (hs) PROP_STATS.healthReads++;
+        applyHealthReading(rec, hp, mhp);
+        rec.lastHealthRead = now;
+    } else {
+        rec.hasHp = false; rec.propHealth = null; rec.propMaxHealth = null;
     }
-    // name (tag 2 std::string), then ai_config_name (bots), then instance-dict ori_name.
-    var propName = '';
-    var ns = propReadSlot(ch, names['name']);
-    if (ns && typeof ns.value === 'string' && ns.value.length) propName = ns.value.slice(0, 64);
-    if (!propName) {
-        var as = propReadSlot(ch, names['ai_config_name']);
-        if (as && typeof as.value === 'string' && as.value.length) propName = as.value.slice(0, 64);
+    if (wantTeam) {
+        // faction (int, default -1 = unset): palette key when >= 0; fall back to instance attrs (team/faction)
+        // which entityStaticUpdate only collects when useTeamPalette is ON.
+        rec.faction = null; rec.hasTeam = false; rec.team = 0; rec.teamFromFaction = false;
+        var fs = propReadSlot(ch, names['faction']);
+        if (fs && typeof fs.value === 'number' && fin(fs.value)) {
+            rec.faction = Math.round(fs.value);
+            if (fs.value >= 0) { rec.hasTeam = true; rec.team = Math.round(fs.value); rec.teamFromFaction = true; }
+        }
+        if (rec.faction === null && rec.attrFaction !== null && rec.attrFaction !== undefined) {
+            rec.faction = rec.attrFaction;
+            if (rec.faction >= 0) { rec.hasTeam = true; rec.team = rec.faction; rec.teamFromFaction = true; }
+        } else if (rec.faction === null && rec.attrTeam !== null && rec.attrTeam !== undefined && rec.attrTeam >= 0) {
+            rec.hasTeam = true; rec.team = rec.attrTeam;
+        }
+    } else {
+        rec.faction = null; rec.hasTeam = false; rec.team = 0; rec.teamFromFaction = false;
     }
-    rec.propName = propName;
-    rec.name = propName || rec.oriName || '';
-    var rs = propReadSlot(ch, names['role_id']);
-    rec.roleId = (rs && typeof rs.value === 'string') ? rs.value.slice(0, 64) : '';
-    var us = propReadSlot(ch, names['head_url']);
-    rec.headUrl = (us && typeof us.value === 'string') ? us.value.slice(0, 128) : '';
-    var ds = propReadSlot(ch, names['is_dying']);
-    rec.isDying = !!(ds && typeof ds.value === 'number' && ds.value !== 0);
+    if (wantNames) {
+        // name (tag 2 std::string), then ai_config_name (bots), then instance-dict ori_name.
+        var propName = '';
+        var ns = propReadSlot(ch, names['name']);
+        if (ns && typeof ns.value === 'string' && ns.value.length) propName = ns.value.slice(0, 64);
+        if (!propName) {
+            var as = propReadSlot(ch, names['ai_config_name']);
+            if (as && typeof as.value === 'string' && as.value.length) propName = as.value.slice(0, 64);
+        }
+        rec.propName = propName;
+        rec.name = propName || rec.oriName || '';
+        var rs = propReadSlot(ch, names['role_id']);
+        rec.roleId = (rs && typeof rs.value === 'string') ? rs.value.slice(0, 64) : '';
+        var us = propReadSlot(ch, names['head_url']);
+        rec.headUrl = (us && typeof us.value === 'string') ? us.value.slice(0, 128) : '';
+        var ds = propReadSlot(ch, names['is_dying']);
+        rec.isDying = !!(ds && typeof ds.value === 'number' && ds.value !== 0);
+    } else {
+        rec.propName = ''; rec.name = ''; rec.roleId = ''; rec.headUrl = ''; rec.isDying = false;
+    }
 }
 
 // Per-tick HP read (2 x 16-byte slot reads; cheap enough for 10-20 Hz). Returns null when the chain/map is not
 // ready or the health slot is missing/unreadable.
 function entityReadHealth(rec, now) {
+    if (!cfg.showHpBar) return null;
     var ch = rec.propChain;
     if (!ch || !rec.propMapOk || !rec.propMapNames) return null;
     var ent = rec.propMapNames['health'];
@@ -1598,6 +1871,7 @@ function entityReadHealth(rec, now) {
 }
 
 function refreshEntityHealth(rec) {
+    if (!cfg.showHpBar) return;
     var h = entityReadHealth(rec, 0);
     if (h) applyHealthReading(rec, h.hp, h.max);
 }
@@ -1607,8 +1881,17 @@ function refreshEntityHealth(rec) {
 // ---------------------------------------------------------------------------------------------------------
 // HP / name / faction are asiocore entity properties (see the property block above); only real instance-dict
 // attributes are collected here.
-var ENT_ATTRS = ['is_in_team', 'ori_name', 'model', 'is_robot', 'IsRobot', 'robot', 'is_bot', 'IsBot',
+// Instance attributes are collected differentially (fixes11): always model / is_in_team / id / bot flags;
+// ori_name only when showNames is ON; team/faction candidates only when useTeamPalette is ON.
+var ENT_ATTRS_BASE = ['is_in_team', 'model', 'is_robot', 'IsRobot', 'robot', 'is_bot', 'IsBot',
     'IsAvatar', 'IsPlayer', 'id'];
+var ENT_ATTRS = ENT_ATTRS_BASE.slice();
+function updateAttrNeeds() {
+    var a = ENT_ATTRS_BASE.slice();
+    if (cfg.showNames) a.push('ori_name');
+    if (cfg.useTeamPalette) a.push('team', 'faction');
+    ENT_ATTRS = a;
+}
 var lastDrawnItems = [];
 
 function isAvatarTypeName(n) {
@@ -1704,6 +1987,8 @@ function avatarCandidatesFromDict(dictPtr, maxEntries) {
 }
 
 function gatherCandidates() {
+    // Gather the AOI object list at ~10 Hz instead of every tick: option dict headers/entries cost many small reads.
+    if (candidateGatherList.length && Date.now() - candidateGatherAt < 150) return candidateGatherList;
     var out = [], seen = new Map();
     function add(list) {
         for (var i = 0; i < list.length; i++) {
@@ -1730,6 +2015,7 @@ function gatherCandidates() {
             }
         }
     }
+    if (out.length) { candidateGatherAt = Date.now(); candidateGatherList = out; }
     return out;
 }
 
@@ -1754,6 +2040,7 @@ function initRecord(cand) {
         hasTeam: false, team: 0, name: '', oriName: '', hasHp: false, hp: 0, alive: true,
         propChain: null, propMapOk: false, propMapNames: null, propHealth: null, propMaxHealth: null,
         propName: '', faction: null, teamFromFaction: false, roleId: '', headUrl: '', isDying: false, lastHealthRead: 0,
+        lastPropsRead: 0, propWantKey: '', attrTeam: null, attrFaction: null,
         modelRaw: 0, modelObj: 0, modelSlots: null, modelResolved: false, lastModelTry: 0, lastModelSlots: 0,
         wrapperPtr: 0, native: 0, rot: null,
         skeletonWrapper: 0, skeletonNative: 0, skeletonAttrNative: 0, skeletonCompNative: 0,
@@ -1775,6 +2062,7 @@ function initRecord(cand) {
 
 function resetModelResolution(rec) {
     rec.modelResolved = false;
+    rec.lastModelTry = 0;
     rec.modelObj = 0; rec.modelSlots = null;
     rec.wrapperPtr = 0; rec.native = 0;
     rec.skeletonWrapper = 0; rec.skeletonNative = 0; rec.skeletonAttrNative = 0; rec.skeletonCompNative = 0;
@@ -1784,7 +2072,7 @@ function resetModelResolution(rec) {
 }
 
 function entityStaticUpdate(rec, now) {
-    if (now - rec.lastStatic < 1000) return;
+    if (now - rec.lastStatic < 1500) return;
     rec.lastStatic = now;
     // Re-collect the attribute slots once a second. The instance dict can resize or turn inline values into a
     // materialised __dict__, which moves the value slots; a cached (key pointer, value slot) pair would then
@@ -1804,12 +2092,23 @@ function entityStaticUpdate(rec, now) {
     v = sv('model');
     var mv = isPtr(v) ? v : 0;
     if (mv !== rec.modelRaw) { resetModelResolution(rec); rec.modelRaw = mv; }
-    v = sv('ori_name');
-    if (v !== null && isPtr(v)) {
-        if (typeName(v) === 'str') {
-            var os = pyUnicode(v, 64);
-            if (os) rec.oriName = os;
+    if (cfg.showNames) {
+        v = sv('ori_name');
+        if (v !== null && isPtr(v)) {
+            if (typeName(v) === 'str') {
+                var os = pyUnicode(v, 64);
+                if (os) rec.oriName = os;
+            }
         }
+    } else {
+        rec.oriName = ''; rec.name = ''; rec.propName = '';
+    }
+    rec.attrTeam = null; rec.attrFaction = null;
+    if (cfg.useTeamPalette) {
+        v = sv('team');
+        if (v !== null && isPtr(v)) { var tv = pyNumber(v); if (tv !== null) rec.attrTeam = Math.round(tv); }
+        v = sv('faction');
+        if (v !== null && isPtr(v)) { var fvAttr = pyNumber(v); if (fvAttr !== null) rec.attrFaction = Math.round(fvAttr); }
     }
     var rkeys = ['is_robot', 'IsRobot', 'robot', 'is_bot', 'IsBot'];
     for (var k = 0; k < rkeys.length; k++) {
@@ -1819,7 +2118,6 @@ function entityStaticUpdate(rec, now) {
         if (rb !== null) { rec.robotFlag = rb; if (rb) rec.isBot = true; }
     }
     rec.isBot = rec.baseBot || rec.robotFlag;
-    entityPropsUpdate(rec, now);
     rec.isSelf = isSelfAvatar(rec.ptr, rec.typeName);
     rec.isTeammate = !rec.isSelf && !rec.isBot && rec.inTeamKnown && rec.isInTeam;
     rec.isEnemy = !rec.isSelf && !rec.isBot && !rec.isTeammate;
@@ -1835,7 +2133,8 @@ function entityResolveModel(rec, now) {
     // Any *Model (BattleRoyaleModel, DeathMatchModel, HelenBattleRoyaleModel, ...) is accepted.
     if (!isSupportedModelType(objTypeName(mo))) return;
     var mslots = {};
-    instanceCollect(mo, ['model', '_skeleton'], mslots);
+    var headWantedNow = cfg.showHeadMarker !== false && cfg.showHeadMarker !== 0;
+    instanceCollect(mo, (cfg.showBones || headWantedNow) ? ['model', '_skeleton'] : ['model'], mslots);
     rec.modelSlots = mslots;
     var wrapper = mslots['model'] ? slotGet(mslots['model']) : null;
     if (!isPtr(wrapper)) return;
@@ -1845,13 +2144,12 @@ function entityResolveModel(rec, now) {
     rec.modelRaw = mo;
     rec.wrapperPtr = wrapper;
     rec.native = native;
-    var sw = mslots['_skeleton'] ? slotGet(mslots['_skeleton']) : null;
-    rec.skeletonWrapper = isPtr(sw) ? sw : 0;
-    rec.skeletonAttrNative = isPtr(sw) ? resolveNativeFromWrapper(sw) : 0;
-    rec.skeletonCompNative = entityPrimarySkeleton(rec);
-    rec.skeletonNative = chooseSkeletonNative(rec, rec.skeletonAttrNative);
-    rec.skeletonSource = skeletonSourceFor(rec, rec.skeletonNative);
-    rec.skelSig = rec.skeletonWrapper + ':' + rec.skeletonAttrNative + ':' + rec.skeletonCompNative;
+    // Skeleton pointers are resolved lazily only when the entity is actually drawn (buildEntityVisual ->
+    // validateSkeleton/resolveSkeleton or resolveHeadOnlySkeleton); non-drawn AOI avatars do no skeleton reads.
+    rec.skeletonWrapper = 0; rec.skeletonAttrNative = 0; rec.skeletonCompNative = 0;
+    rec.skeletonNative = 0;
+    rec.skeletonSource = '';
+    rec.skelSig = '';
     invalidateSkeleton(rec);
     rec.lastSkelTry = 0;
     rec.modelResolved = true;
@@ -1883,11 +2181,6 @@ function updateEntities(now) {
         seen.set(rec.ptr, 1);
         rec.lastSeen = now;
         entityStaticUpdate(rec, now);
-        // HP refresh is throttled to 250 ms (like v1.0.5) instead of reading 2 slots on every tick.
-        if (now - (rec.lastHealthRead || 0) > 250) {
-            rec.lastHealthRead = now;
-            refreshEntityHealth(rec);
-        }
         if (!rec.modelResolved) entityResolveModel(rec, now);
         if (!rec.modelResolved || !isPtr(rec.native)) {
             // Not a supported *Model yet (placeholder) or the wrapper has not resolved: never count or draw it.
@@ -1895,9 +2188,16 @@ function updateEntities(now) {
             st.unresolved++;
             continue;
         }
-        var tr = readEntityWorld(rec.native);
-        if (tr) { rec.world = tr.pos; rec.rot = tr.rot; rec.hasWorld = true; }
-        else rec.hasWorld = false;
+        // Stagger native world reads: at high updateHz with a crowd, reading every avatar every tick dominates the
+        // socket read budget. Each avatar's transform updates every worldStride ticks (and less often when far and
+        // off-screen); projection/box/position still follow the current camera every tick from the cached world.
+        var worldStride = (loopMsAvg > 45) ? 4 : ((loopMsAvg > 16 || cands.length > 6 || cfg.updateHz > 60) ? 2 : 1);
+        if (rec.dist > 150 && !rec.onScreen) worldStride *= 2;
+        if (!rec.hasWorld || worldStride <= 1 || ((tickCount + i) % worldStride) === 0) {
+            var tr = readEntityWorld(rec.native);
+            if (tr) { rec.world = tr.pos; rec.rot = tr.rot; rec.hasWorld = true; }
+            else rec.hasWorld = false;
+        }
         if (rec.hasWorld && cam.valid) {
             rec.proj = w2s(rec.world[0], rec.world[1], rec.world[2]);
             if (rec.proj) {
@@ -1935,23 +2235,37 @@ function buildEntityVisual(rec, now) {
     var LW = rotationState.logicalW, LH = rotationState.logicalH;
     var p = rec.proj;
     var feetX = p.u * LW, feetY = p.v * LH;
-    var box = null, bonePts = null;
-    rec.headApprox = false;
+    var box = null, bonePts = null, headPoint = null;
+    var headWanted = cfg.showHeadMarker !== false && cfg.showHeadMarker !== 0;
     // The skeleton is always used for the box (not only when bones are drawn); validate its chain once a second
     // so a regenerated skeleton or a recycled pose pointer is re-resolved instead of drawing garbage.
-    {
+    if (cfg.showBones) {
         validateSkeleton(rec, now);
         if (isPtr(rec.skeletonNative) && !rec.boneResolved) resolveSkeleton(rec, now);
         if (rec.boneResolved && rec.boneIdx && isPtr(rec.boneBegin) && rec.rot) {
             // Bone locals are cached: re-read only when the cache is empty or boneIntervalMs() elapsed; otherwise
             // reuse the cached locals and re-transform them with the latest entity rot/world (smooth every tick).
-            var due = !rec.boneLocalReady || (now - (rec.boneLocalAt || 0)) >= boneIntervalMs() - 0.5;
+            var bInt = boneIntervalMs();
+            if ((rec.dist || 0) > 150) bInt *= 2;
+            var due = !rec.boneLocalReady || (now - (rec.boneLocalAt || 0)) >= bInt - 0.5;
             if (due) {
                 readStats.lastSkelRefresh++;
                 refreshBoneLocals(rec, now);
             } else if (rec.boneLocalReady) {
                 readStats.lastSkelCached++;
                 readStats.cacheHits++;
+            }
+            // The head/neck cache is refreshed at normal boneHz even when the full 15-joint cache is stretched
+            // (showBones=false) or not due yet. This keeps the head marker on the real head bone/FACIAL_head/neck
+            // estimate instead of falling back to the box top.
+            if (headWanted && !due && (!rec.headLocalReady || (now - (rec.headLocalAt || 0)) >= headIntervalMs() - 0.5)) {
+                readStats.lastHeadRefresh++;
+                refreshHeadLocals(rec, now);
+            }
+            if (headWanted && rec.headLocal && rec.rot && rec.world) {
+                var hw0 = boneWorld(rec.rot, rec.world, rec.headLocal);
+                var hpr0 = w2s(hw0[0], hw0[1], hw0[2]);
+                if (hpr0 && hpr0.inFront) headPoint = { x: hpr0.u * LW, y: hpr0.v * LH };
             }
             if (rec.boneResolved && rec.boneLocalReady && rec.boneLocals && rec.boneOrder && rec.boneIdx) {
                 var idx = rec.boneIdx, order = rec.boneOrder, locals = rec.boneLocals;
@@ -1980,6 +2294,7 @@ function buildEntityVisual(rec, now) {
                 }
                 if (!screen[4] && screen[3] && screen[5]) screen[4] = { x: (screen[3].x + screen[5].x) / 2, y: (screen[3].y + screen[5].y) / 2 };
                 if (!screen[7] && screen[6] && screen[8]) screen[7] = { x: (screen[6].x + screen[8].x) / 2, y: (screen[6].y + screen[8].y) / 2 };
+                if (headPoint && !screen[0]) screen[0] = headPoint;
                 if (okAny) {
                     bonePts = screen;
                     var minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9, cnt = 0;
@@ -1993,11 +2308,35 @@ function buildEntityVisual(rec, now) {
                         cnt++;
                     }
                     if (cnt >= 3 && maxY > minY) {
-                        var bh = maxY - minY;
-                        var padX = Math.max(2, bh * 0.10), padT = Math.max(2, bh * 0.05), padB = Math.max(1, bh * 0.02);
-                        var cx = (minX + maxX) / 2;
-                        var bw = Math.max((maxX - minX) + padX * 2, bh * 0.26);
-                        box = { l: cx - bw / 2, r: cx + bw / 2, t: minY - padT, b: maxY + padB };
+                        // Tight bone-based box: smallest box that contains the whole body (head, shoulders, arms,
+                        // waist, legs) with only ~1-2 pt visual padding. No aspect/height inflation.
+                        var padX = 1.5, padT = 1.5, padB = 1.0;
+                        box = { l: minX - padX, r: maxX + padX, t: minY - padT, b: maxY + padB };
+                    }
+                }
+            }
+        }
+    }
+    // Entity-height fallback only when no skeleton box exists at all (unresolved rig). Otherwise the box is
+    // always the tight bone-based box above, so the shape follows the body at every distance.
+    if (!cfg.showBones && headWanted) {
+        // Head-only lightweight path: resolve the skeleton chain and only the head (or neck fallback) bone.
+        // No 15-joint cache / full boneMap; box remains the entity-height fallback below.
+        if (rec.rot && rec.world && resolveHeadOnlySkeleton(rec, now)) {
+            var hch = skeletonChainFor(rec.skeletonNative);
+            if (hch && hch.begin === rec.headOnlyBegin && hch.count === rec.headOnlyCount) {
+                var hidx = scanHeadRig(hch.begin, hch.count, now);
+                if (hidx && (hidx.head >= 0 || hidx.neck >= 0)) {
+                    var hInt = headOnlyIntervalMs();
+                    if ((rec.dist || 0) > 120) hInt *= 1.5;
+                    if (!rec.headLocalReady || (now - (rec.headLocalAt || 0)) >= hInt - 0.5) {
+                        readStats.lastHeadOnlyRefresh++;
+                        refreshHeadOnlyLocal(rec, now, hidx);
+                    }
+                    if (rec.headLocal) {
+                        var hwOnly = boneWorld(rec.rot, rec.world, rec.headLocal);
+                        var hpOnly = w2s(hwOnly[0], hwOnly[1], hwOnly[2]);
+                        if (hpOnly && hpOnly.inFront) headPoint = { x: hpOnly.u * LW, y: hpOnly.v * LH };
                     }
                 }
             }
@@ -2008,10 +2347,14 @@ function buildEntityVisual(rec, now) {
         var depth = Math.max(p.depth, 0.5);
         var hn = 0.5 * ENTITY_HEIGHT * cot / depth;
         var wn = hn * (52 / 180) * (cam.h / cam.w);
-        var heightPx = hn * LH, widthPx = Math.max(6, wn * LW);
+        var heightPx = hn * LH, widthPx = Math.max(2, wn * LW);
+        // showBones=false: no skeleton reads at all; keep a sensible minimum box for far/low-depth projections.
+        if (heightPx < 6) heightPx = 6;
+        if (widthPx < 3) widthPx = 3;
         box = { l: feetX - widthPx / 2, r: feetX + widthPx / 2, t: feetY - heightPx, b: feetY };
     }
-    return { box: box, bones: bonePts };
+    rec.headPoint = headPoint;
+    return { box: box, bones: bonePts, headPoint: headPoint, headApprox: !!rec.headApprox };
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -2037,7 +2380,8 @@ function drawEntitiesOps(items, ops, LW, LH) {
         var df = (it.dist > 0) ? clamp(it.dist / maxD, 0, 1) : 0.25;
         var alpha = 1 - 0.60 * df;
         if (it.isBot) alpha *= 0.72;
-        var lw = 0.55 + 0.35 * (1 - df);
+        var lwm = clamp(cfg.lineWidth || 1, 0.25, 5);
+        var lw = (0.55 + 0.35 * (1 - df)) * lwm;
         if (it.isBot) lw *= 0.8;
         var base;
         if (it.isBot) base = cfg.botColor;
@@ -2046,7 +2390,7 @@ function drawEntitiesOps(items, ops, LW, LH) {
         var dash = it.isBot ? [3, 3] : null;
         var cx = (b.l + b.r) / 2;
         if (cfg.showSnapline) {
-            ops.push({ t: 'line', x1: pad4(LW / 2), y1: 0, x2: pad4(cx), y2: pad4(b.b), c: rgba(base, 0.30 * alpha), lw: 0.5 });
+            ops.push({ t: 'line', x1: pad4(LW / 2), y1: 0, x2: pad4(cx), y2: pad4(b.b), c: rgba(base, 0.30 * alpha), lw: pad4(0.5 * lwm) });
         }
         if (cfg.showBox) {
             if (cfg.boxStyle === 'box') {
@@ -2066,7 +2410,7 @@ function drawEntitiesOps(items, ops, LW, LH) {
             var pts = it.bones;
             var chains = [[0, 1, 2], [3, 1, 6], [3, 4, 5], [6, 7, 8], [2, 9, 10, 11], [2, 12, 13, 14]];
             var bc = rgba(base, 0.85 * alpha);
-            var blw = pad4(clamp(lw * 1.1, 0.7, 1.0));
+            var blw = pad4(clamp(lw * 1.1, 0.7 * lwm, 1.0 * lwm));
             for (var c = 0; c < chains.length; c++) {
                 var ch = chains[c], poly = [];
                 for (var k = 0; k < ch.length; k++) {
@@ -2077,6 +2421,30 @@ function drawEntitiesOps(items, ops, LW, LH) {
                 }
                 if (poly.length >= 4) ops.push({ t: 'poly', pts: poly, c: bc, lw: blw });
             }
+        }
+        // Head marker is independent of showBones: it uses the real head point (head bone / FACIAL_head / neck +
+        // HEAD_NECK_OFFSET_Y estimate refreshed at headIntervalMs even when showBones=false) and only falls back to
+        // the top of the box when the skeleton is truly unresolved. Color and fill are separate settings (default
+        // red #FF3B30, outline only; headFill paints the circle).
+        if (cfg.showHeadMarker !== false && cfg.showHeadMarker !== 0) {
+            var hr = clamp(h * 0.072, 2.2, 14);
+            if (w > 0.5) hr = clamp(Math.min(h * 0.072, w * 0.42), 2.2, 14);
+            var hcx, hcy, hp = it.headPoint;
+            if (hp && fin(hp.x) && fin(hp.y)) {
+                hcx = hp.x; hcy = hp.y;
+            } else {
+                hcx = cx; hcy = b.t + hr * 0.9;
+            }
+            hcx = clamp(hcx, b.l - hr, b.r + hr);
+            hcy = clamp(hcy, b.t - hr, b.t + h * 0.5);
+            var hcol = cfg.headColor || '#FF3B30';
+            var hfill = !!cfg.headFill;
+            var headOp = {
+                t: 'circle', x: pad4(hcx), y: pad4(hcy), r: pad4(hr), c: rgba(hcol, alpha),
+                lw: pad4(hfill ? 0 : clamp(lw * 1.1, 0.7 * lwm, 1.0 * lwm))
+            };
+            if (hfill) headOp.fill = true;
+            ops.push(headOp);
         }
         if (cfg.showHpBar && it.hasHp) {
             var hp = clamp(it.hp, 0, 1), by = b.b + 3;
@@ -2160,6 +2528,27 @@ function buildDemoItems(now, LW, LH) {
     return list;
 }
 
+// Props/HP/name/faction are gated to actual draw candidates only (onScreenMargin + maxDistance + maxEntities,
+// hideBots/showTeam filtered) and to the settings that display them.
+function updateDrawCandidateProps(rec, now) {
+    var needProps = !!(cfg.showHpBar || cfg.showNames || cfg.useTeamPalette);
+    if (!needProps) {
+        rec.hasHp = false; rec.propHealth = null; rec.propMaxHealth = null;
+        rec.propName = ''; rec.name = ''; rec.roleId = ''; rec.headUrl = ''; rec.isDying = false;
+        rec.faction = null; rec.hasTeam = false; rec.team = 0; rec.teamFromFaction = false;
+        return;
+    }
+    if (rec.propWantKey !== PROP_WANT_KEY || now - (rec.lastPropsRead || 0) >= 1500) {
+        rec.propWantKey = PROP_WANT_KEY;
+        rec.lastPropsRead = now;
+        entityPropsUpdate(rec, now);
+    }
+    if (cfg.showHpBar && now - (rec.lastHealthRead || 0) > 500) {
+        rec.lastHealthRead = now;
+        refreshEntityHealth(rec);
+    }
+}
+
 function buildOps(now) {
     var ops = [];
     var LW = rotationState.logicalW, LH = rotationState.logicalH;
@@ -2205,18 +2594,20 @@ function buildOps(now) {
     var items = [];
     for (var i = 0; i < maxN; i++) {
         var rr = candidates[i];
+        updateDrawCandidateProps(rr, now);
         var vis = buildEntityVisual(rr, now);
         if (!vis || !vis.box) continue;
         items.push({
             isBot: rr.isBot, isTeammate: rr.isTeammate, isEnemy: rr.isEnemy, hasTeam: rr.hasTeam, team: rr.team,
             box: vis.box, bones: vis.bones, hp: rr.hp, hasHp: rr.hasHp, name: rr.name, dist: rr.dist, distText: i < cfg.distanceTopN,
-            headApprox: !!rr.headApprox, faction: rr.faction
+            headPoint: vis.headPoint, headApprox: !!vis.headApprox, faction: rr.faction
         });
         lastDrawnItems.push({
             id: rr.id, type: rr.typeName, kind: rr.isBot ? 'bot' : (rr.isTeammate ? 'team' : 'enemy'),
             dist: Math.round(rr.dist * 10) / 10, box: vis.box, bones: vis.bones ? vis.bones.length : 0,
             hasHp: rr.hasHp, hp: rr.hasHp ? Math.round(rr.hp * 100) / 100 : -1, name: rr.name || '',
-            headApprox: !!rr.headApprox, faction: rr.faction, propMapOk: !!rr.propMapOk
+            headPoint: vis.headPoint ? [pad4(vis.headPoint.x), pad4(vis.headPoint.y)] : null,
+            headApprox: !!vis.headApprox, faction: rr.faction, propMapOk: !!rr.propMapOk
         });
     }
     entityStats.drawn = items.length;
@@ -2321,6 +2712,7 @@ function tick() {
     var now = Date.now();
     var reads0 = readCounter, skel0 = skelReadCounter;
     readStats.lastSkelRefresh = 0; readStats.lastSkelCached = 0;
+    readStats.lastHeadOnlyReads = 0; readStats.lastHeadOnlyRefresh = 0;
     try {
         if (!started) started = true;
         // Retry a failed overlay.show() at most every 2 s: without this a missing WebKit / not-injected state would
@@ -2421,6 +2813,7 @@ function tick() {
         readStats.readsAvg = readStats.readsAvg ? readStats.readsAvg * 0.8 + tickReads * 0.2 : tickReads;
         if (tickReads > readStats.readsMax) readStats.readsMax = tickReads;
         readStats.skelReadsAvg = readStats.skelReadsAvg ? readStats.skelReadsAvg * 0.8 + tickSkel * 0.2 : tickSkel;
+        readStats.headOnlyReadsAvg = readStats.headOnlyReadsAvg ? readStats.headOnlyReadsAvg * 0.8 + readStats.lastHeadOnlyReads * 0.2 : readStats.lastHeadOnlyReads;
         if (tickSkel > readStats.skelReadsMax) readStats.skelReadsMax = tickSkel;
         if (now - lastLogAt >= STATUS_LOG_INTERVAL_MS) {
             lastLogAt = now;
@@ -2459,7 +2852,8 @@ function cfgSummary() {
         showStats: cfg.showStats, showBreakdown: cfg.showBreakdown, showProgress: cfg.showProgress, useTeamPalette: cfg.useTeamPalette,
         enemyColor: cfg.enemyColor, teammateColor: cfg.teammateColor, botColor: cfg.botColor, palette: palette,
         maxEntities: cfg.maxEntities, maxDistance: cfg.maxDistance, distanceTopN: cfg.distanceTopN, updateHz: cfg.updateHz,
-        renderFps: cfg.renderFps, boneHz: cfg.boneHz, statsPosition: cfg.statsPosition,
+        renderFps: cfg.renderFps, boneHz: cfg.boneHz, lineWidth: cfg.lineWidth, showHeadMarker: cfg.showHeadMarker,
+        headFill: cfg.headFill, headColor: cfg.headColor, statsPosition: cfg.statsPosition,
         overrides: overrides
     };
 }
@@ -2475,7 +2869,10 @@ function buildStatus() {
             name: r.name || '', oriName: r.oriName || '', resolved: r.resolved, hasWorld: !!r.hasWorld,
             world: r.world ? [Math.round(r.world[0] * 10) / 10, Math.round(r.world[1] * 10) / 10, Math.round(r.world[2] * 10) / 10] : null,
             dist: r.dist ? Math.round(r.dist * 10) / 10 : 0, inFront: !!r.inFront, onScreen: !!r.onScreen,
-            hasModel: isPtr(r.native), hasSkeleton: isPtr(r.skeletonNative), boneCount: r.boneCount || 0,
+            hasModel: isPtr(r.native), hasSkeleton: !!(r.boneResolved && isPtr(r.skeletonNative)),
+            headOnlySkeleton: !cfg.showBones && isPtr(r.skeletonNative),
+            headPoint: r.headPoint ? [Math.round(r.headPoint.x * 10) / 10, Math.round(r.headPoint.y * 10) / 10] : null,
+            boneCount: r.boneResolved ? (r.boneCount || 0) : 0,
             skeletonSource: r.skeletonSource || '', headApprox: !!r.headApprox,
             boneIdx: r.boneIdx || null, hasHp: r.hasHp, hp: r.hasHp ? Math.round(r.hp * 1000) / 1000 : -1, alive: r.alive,
             propChainOk: !!r.propChain, propMapOk: !!r.propMapOk,
@@ -2507,7 +2904,7 @@ function buildStatus() {
         propStats: {
             mapBuilds: PROP_STATS.mapBuilds, mapFails: PROP_STATS.mapFails, chainFails: PROP_STATS.chainFails,
             slotReads: PROP_STATS.slotReads, healthReads: PROP_STATS.healthReads, healthFails: PROP_STATS.healthFails,
-            classMaps: PROP_CLASS_MAPS.size
+            classMaps: PROP_CLASS_MAPS.size, wanted: PROP_WANT.slice(), attrKeys: ENT_ATTRS.slice()
         },
         draw: {
             failStreak: drawFailStreak, lastOkAgeMs: lastDrawOkAt ? Math.max(0, Date.now() - lastDrawOkAt) : -1,
@@ -2523,6 +2920,10 @@ function buildStatus() {
             skelReads: readStats.lastSkelReads, skelReadsAvg: Math.round(readStats.skelReadsAvg * 10) / 10, skelReadsMax: readStats.skelReadsMax,
             skelRefreshed: readStats.lastSkelRefresh, skelCached: readStats.lastSkelCached,
             skelRefreshes: readStats.refreshes, skelCacheHits: readStats.cacheHits,
+            headRefreshes: readStats.headRefreshes, lastHeadRefresh: readStats.lastHeadRefresh,
+            headOnlyMode: !cfg.showBones, headReadsAvg: Math.round(readStats.headOnlyReadsAvg * 10) / 10,
+            headOnlyReads: readStats.lastHeadOnlyReads, headOnlyRefreshes: readStats.headOnlyRefreshes,
+            lastHeadOnlyRefresh: readStats.lastHeadOnlyRefresh,
             boneHz: cfg.boneHz, boneIntervalMs: Math.round(boneIntervalMs() * 100) / 100,
             requestedHz: cfg.updateHz, actualHz: Math.round(loopFps * 10) / 10, loopMs: Math.round(loopMsAvg * 100) / 100,
             drawSkipped: drawSkipped, draws: drawCount, readTotal: readCounter, skelReadTotal: skelReadCounter
