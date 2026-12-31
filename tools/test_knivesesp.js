@@ -80,18 +80,21 @@ function makeSandbox(prefs, extra) {
         overlay: {
             _shown: false,
             _captureMode: '',
+            _captureMethod: '',
             show() { this._shown = true; return true; },
             hide() { this._shown = false; },
             reset() { this._shown = false; },
             shown() { return this._shown; },
             setCaptureProtection(mode) { this._captureMode = mode; },
+            setCaptureProtectionMethod(method) { this._captureMethod = method; },
             orientation() { return { rotation: 90, source: 'device', deviceOrientation: 3, statusBarOrientation: 4, windowWidth: 402, windowHeight: 874, logicalWidth: 874, logicalHeight: 402, maximumFramesPerSecond: 120 }; },
             title() { return 'rdy=1;fps=59.8;draw=0.3;ops=40;rot=90;vw=402;vh=874;dpr=3'; },
             draw(scene) { const s = typeof scene === 'string' ? JSON.parse(scene) : scene; draws.push(s); return true; },
             status() {
                 const prot = this._captureMode.indexOf('保護') === 0;
                 return { shown: this._shown, recording: false, captureProtection: this._captureMode || '通常（スクショ・録画に映る）',
-                    captureProtected: prot, captureMethod: prot ? 'mock' : '', visible: true };
+                    captureProtected: prot, captureMethod: prot ? 'mock' : '', visible: true, renderScale: 1,
+                    native: { renderScale: 1, drawMs: 1.23, clearMs: 0.1, renderMs: 0.9, presentMs: 0.2, presentMode: 'mock', remoteCallsPerFrame: 1 } };
             },
         },
         mem: {
@@ -138,6 +141,19 @@ check('captureProtection=保護 is forwarded to overlay and reported in diagnost
     capSt.capture && capSt.capture.protected === true && capSt.capture.method === 'mock' &&
     capSt.capture.recording === false && capS.draws.length > drawsBeforeCap,
     JSON.stringify({ overlay: capS.sandbox.overlay._captureMode, capture: capSt.capture, draws: capS.draws.length }));
+capS.sandbox.espSetConfig({ captureProtectionMethod: 'filters' });
+capS.tick();
+check('captureProtectionMethod override is forwarded to the native overlay (auto → auto, filters → filters)',
+    capS.sandbox.overlay._captureMethod === 'filters' && capS.sandbox.espStatus().config.captureProtectionMethod === 'filters');
+capS.sandbox.espSetConfig({ captureProtectionMethod: '自動' });
+capS.tick();
+check('captureProtectionMethod 自動 is sent as auto', capS.sandbox.overlay._captureMethod === 'auto');
+const mRenderSt = m.sandbox.espStatus();
+check('espStatus exposes native render breakdown + scale and JS build timing; diag includes headReadsAvg/headOnlyMode',
+    mRenderSt.render.native && mRenderSt.render.native.drawMs === 1.23 && mRenderSt.render.native.renderMs === 0.9 &&
+    mRenderSt.render.native.presentMs === 0.2 && mRenderSt.render.native.presentMode === 'mock' &&
+    mRenderSt.render.renderScale === 1 && typeof mRenderSt.render.jsBuildMs === 'number' &&
+    typeof mRenderSt.diag.headReadsAvg === 'number' && mRenderSt.diag.headOnlyMode === true);
 m.sandbox.espSetConfig({ showBones: true });
 m.tick(); m.tick();
 const scene = m.draws[m.draws.length - 1];
@@ -624,10 +640,31 @@ check('ScriptCanvas native renderer redraws only on new scene and throttles to s
     /sc_num\(pend\[@"targetFps"\], 0\.0\)/.test(canvasM) && /sc_num\(pend\[@"rotation"\], 0\)/.test(canvasM) &&
     /gActiveScene = pend;/.test(canvasM) && /sc_num\(scene\[@"rotation"\], 0\)/.test(canvasM));
 check('ScriptCanvas native renderer keeps the measured rotation transforms (90/270/180/0) and canvas y-down coordinates',
-    /CGContextTranslateCTM\(ctx, 0, \(CGFloat\)H\);\s*CGContextScaleCTM\(ctx, \(CGFloat\)SC_RENDER_SCALE, \(CGFloat\)-SC_RENDER_SCALE\);/.test(canvasM) &&
+    /CGContextTranslateCTM\(ctx, 0, \(CGFloat\)H\);\s*CGContextScaleCTM\(ctx, \(CGFloat\)gRenderScale, \(CGFloat\)-gRenderScale\);/.test(canvasM) &&
     /if \(rot == 90\) \{ CGContextTranslateCTM\(ctx, \(CGFloat\)W, 0\); CGContextRotateCTM\(ctx, \(CGFloat\)M_PI_2\); \}/.test(canvasM) &&
     /if \(rot == 270\) \{ CGContextTranslateCTM\(ctx, 0, \(CGFloat\)H\); CGContextRotateCTM\(ctx, \(CGFloat\)-M_PI_2\); \}/.test(canvasM) &&
     /if \(rot == 180\) \{ CGContextTranslateCTM\(ctx, \(CGFloat\)W, \(CGFloat\)H\); CGContextRotateCTM\(ctx, \(CGFloat\)M_PI\); \}/.test(canvasM));
+check('ScriptCanvas fixes12 Retina scale: device UIScreen scale drives gRenderScale/buffer/CTM/contentsScale/viewport dpr (no fixed 1.0)',
+    /UIScreen \*screen = \[UIScreen mainScreen\]/.test(canvasM) && /double sc = \(double\)screen\.scale/.test(canvasM) &&
+    /gRenderScale = rs;/.test(canvasM) && /gBufW = \(int\)lround\(w \* gRenderScale\)/.test(canvasM) &&
+    /gBufH = \(int\)lround\(h \* gRenderScale\)/.test(canvasM) && /gLayer\.contentsScale = \(CGFloat\)gRenderScale/.test(canvasM) &&
+    /gDpr = gRenderScale/.test(canvasM) && /@"rendererScale": @\(scaleSnap\)/.test(canvasM) &&
+    /@"renderScale": @\(scaleSnap\)/.test(canvasM) && /@"pixelWidth": @\(bufWSnap\)/.test(canvasM) &&
+    /@"pixelHeight": @\(bufHSnap\)/.test(canvasM) && !/SC_RENDER_SCALE/.test(canvasM));
+check('ScriptCanvas fixes12 zero-copy present: persistent CGDataProvider + CGImage per slot, one setContents per frame + legacy fallback',
+    /CGDataProviderCreateWithData/.test(canvasM) && /sc_remote_create_cgimage/.test(canvasM) && /CGImageCreate/.test(canvasM) &&
+    /gSlotProvider\[SC_SLOTS\], gSlotImage\[SC_SLOTS\]/.test(canvasM) && /gSlotHasImages/.test(canvasM) &&
+    /rl_m\(gLayerRemote, "setContents:", 1, gSlotImage\[slot\]\)/.test(canvasM) &&
+    /zeroCopySharedCGImage/.test(canvasM) && /legacyCGBitmapCopy/.test(canvasM) &&
+    /remoteCallsPerFrame/.test(canvasM) && /CGImageRelease/.test(canvasM) && /CGDataProviderRelease/.test(canvasM));
+check('ScriptCanvas fixes12 draw timing breakdown + text caches (font/CTLine) + native diagnostics',
+    /gDrawClearMs/.test(canvasM) && /gDrawRenderMs/.test(canvasM) && /gDrawPresentMs/.test(canvasM) &&
+    /gLastClearMs = \(tc1 - tc0\) \* 1000\.0/.test(canvasM) && /gLastPresentMs/.test(canvasM) &&
+    /@"clearMs": @\(clearMsSnap\), @"renderMs": @\(renderMsSnap\)/.test(canvasM) &&
+    /@"presentMs": @\(presentMsSnap\)/.test(canvasM) && /@"sceneParseMs": @\(ewma\)/.test(canvasM) &&
+    /sc_font_cached/.test(canvasM) && /sc_line_cached/.test(canvasM) && /gLineCache\[SC_LINE_CACHE\]/.test(canvasM) &&
+    /sc_text_cache_clear/.test(canvasM) && /memset\(baseLocal, 0, gSlotSize\)/.test(canvasM) &&
+    /@"native": @\{/.test(canvasM) && /@"presentMode":/.test(canvasM) && /@"textCache":/.test(canvasM));
 check('ScriptCanvas native ops implement line/poly/circle(fill)/rect/corners/text + dash + rgba colors (headFill circle included)',
     /\[t isEqualToString:@"text"\]/.test(canvasM) && /\[t isEqualToString:@"line"\]/.test(canvasM) &&
     /\[t isEqualToString:@"poly"\]/.test(canvasM) && /\[t isEqualToString:@"circle"\]/.test(canvasM) &&
@@ -674,14 +711,20 @@ const scriptCanvasH = fs.readFileSync(path.join(root, 'jinsb/ScriptCanvas.h'), '
 const scriptMBind = fs.readFileSync(path.join(root, 'jinsb/Script.m'), 'utf8');
 check('ScriptCanvas capture protection: overlay.setCaptureProtection API + runtime candidate probe/log + secure window/layer/UITextField fallback',
     /script_canvas_set_capture_protection/.test(scriptCanvasH) && /script_canvas_capture_protection/.test(scriptCanvasH) &&
+    /script_canvas_set_capture_protection_method/.test(scriptCanvasH) &&
     /overlay\[@"setCaptureProtection"\]/.test(scriptMBind) && /script_canvas_set_capture_protection\(mode\)/.test(scriptMBind) &&
-    /overlay\[@"captureProtection"\]/.test(scriptMBind) &&
+    /overlay\[@"captureProtection"\]/.test(scriptMBind) && /overlay\[@"setCaptureProtectionMethod"\]/.test(scriptMBind) &&
     /script_canvas_set_capture_protection\(NSString \*mode\)/.test(canvasM) &&
     /_UISecureWindow/.test(canvasM) && /_setSecure:/.test(canvasM) && /setCaptureProtected:/.test(canvasM) &&
     /capture protection candidates:/.test(canvasM) && /sc_probe_capture_candidates/.test(canvasM) &&
     /sc_find_bool_setter/.test(canvasM) && /respondsToSelector:@selector|respondsToSelector:/.test(canvasM) &&
-    /UIWindow\.%s\+secureUITextField|secureUITextField/.test(canvasM) && /secureTextEntry = YES/.test(canvasM) &&
-    /becomeFirstResponder/.test(canvasM) && /CALayer\.%s/.test(canvasM) && /sc_capture_protection_undo/.test(canvasM) &&
+    /UIWindow\.%s\(verified=%d\)/.test(canvasM) && /secureUITextField/.test(canvasM) && /secureTextEntry = YES/.test(canvasM) &&
+    /becomeFirstResponder/.test(canvasM) && /layerReparent/.test(canvasM) && /inputView = emptyInput/.test(canvasM) &&
+    /CALayer\.filters=\[secure\]/.test(canvasM) && /gLayer\.filters = @\[@"secure"\]/.test(canvasM) &&
+    /sc_probe_class_methods/.test(canvasM) && /FBScene/.test(canvasM) && /UIApplication/.test(canvasM) &&
+    /disableUpdateMask/.test(canvasM) && /snapshotViewAfterScreenUpdates:/.test(canvasM) &&
+    /sc_capture_protection_undo/.test(canvasM) && /gCaptureReparented/.test(canvasM) &&
+    /capture step:/.test(canvasM) && /layerReparent restored/.test(canvasM) &&
     /fallback: normal rendering/.test(canvasM) && /captureProtected/.test(canvasM) && /captureMethod/.test(canvasM) &&
     /captureCandidates/.test(canvasM) && /captureProtection/.test(canvasM) &&
     /@"通常（スクショ・録画に映る）"/.test(canvasM) && /@"保護（スクショ・画面録画に映らない）"/.test(canvasM) &&

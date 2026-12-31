@@ -79,7 +79,6 @@ static void sc_capture_changed(void);
 #define SC_MAX_JS_BYTES 65536u
 #define SC_MAX_OPS 4096u
 #define SC_SLOTS 3
-#define SC_RENDER_SCALE 1.0
 #define SC_BITMAP_INFO ((uint32_t)(kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big))
 #define SC_MAX_EWMA_MS 80.0
 #define SC_PROBE_INTERVAL_S 0.75
@@ -115,6 +114,12 @@ static char gShmPath[200];
 static CGColorSpaceRef gLocalColorSpace;
 static CGContextRef gSlotCtx[SC_SLOTS];
 static int gSlotIndex;
+static double gRenderScale = 1.0;
+static uint64_t gSlotProvider[SC_SLOTS], gSlotImage[SC_SLOTS];
+static BOOL gSlotHasImages;
+static double gDrawClearMs, gDrawRenderMs, gDrawPresentMs;
+static double gLastClearMs, gLastRenderMs, gLastPresentMs;
+static uint64_t gPresentCalls, gLegacyPresentCalls;
 static _Atomic unsigned gCanvasSeq;
 
 static BOOL gTitleSeen, gTitleReady;
@@ -125,7 +130,10 @@ static uint64_t gScreenRemote;
 static double gLastCapturePoll;
 static NSString *gCaptureProtection, *gCaptureProbeSummary;
 static BOOL gCaptureProtectedActive, gCaptureProbeDone, gCaptureUsedFilters, gCaptureUsedField;
-static char gCaptureMethod[160], gCaptureWinSetter[72], gCaptureLayerSetter[72];
+static char gCaptureMethod[256], gCaptureWinSetter[72], gCaptureLayerSetter[72], gCaptureFieldInfo[160];
+static NSString *gCaptureMethodHint;
+static BOOL gCaptureReparented;
+static uint64_t gWinLayerRemote, gRootLayerRemote, gFieldLayerRemote, gOrigRootLayerSuper;
 static UITextField *gSecureField;
 static double gStartTime, gLastTitleChange, gSendEwmaMs, gLastSendMs, gLastSendAt, gLastDropAt;
 static unsigned long gPushes, gDropped, gProbeSends, gBackpressureDrops;
@@ -272,6 +280,88 @@ static void sc_apply_dash(CGContextRef ctx, NSDictionary *op) {
 static void sc_reset_dash(CGContextRef ctx) { CGContextSetLineDash(ctx, 0, NULL, 0); }
 
 // Draw a single text op with CoreText (Helvetica/Menlo, weight >=600 bold, alignment, shadow stroke, maxw condense).
+// CoreText caches (fixes12): font and CTLine objects (fill and shadow-stroke variants) are immutable and reused
+// across frames, avoiding per-frame font/attributed-string/line shaping.
+#define SC_FONT_CACHE 24
+#define SC_LINE_CACHE 192
+typedef struct { char key[64]; CTFontRef font; } SCFontEnt;
+typedef struct { char key[512]; CTLineRef line; double width; } SCLineEnt;
+static SCFontEnt gFontCache[SC_FONT_CACHE]; static int gFontCount;
+static SCLineEnt gLineCache[SC_LINE_CACHE]; static int gLineCount; static unsigned gLineClock;
+
+static void sc_text_cache_clear(void) {
+    for (int i = 0; i < SC_FONT_CACHE; i++) {
+        if (gFontCache[i].font) { CFRelease(gFontCache[i].font); gFontCache[i].font = NULL; }
+    }
+    for (int i = 0; i < SC_LINE_CACHE; i++) {
+        if (gLineCache[i].line) { CFRelease(gLineCache[i].line); gLineCache[i].line = NULL; }
+    }
+    gFontCount = 0; gLineCount = 0; gLineClock = 0;
+}
+
+static CTFontRef sc_font_cached(const char *name, double size) {
+    char key[64];
+    snprintf(key, sizeof key, "%s|%.2f", name, size);
+    for (int i = 0; i < gFontCount; i++) {
+        if (!strcmp(gFontCache[i].key, key)) return gFontCache[i].font;
+    }
+    CFStringRef fn = CFStringCreateWithCString(NULL, name, kCFStringEncodingUTF8);
+    CTFontRef f = fn ? CTFontCreateWithName(fn, (CGFloat)size, NULL) : NULL;
+    if (fn) CFRelease(fn);
+    if (!f) return NULL;
+    int slot = gFontCount < SC_FONT_CACHE ? gFontCount++ : (int)((unsigned)gLineClock % SC_FONT_CACHE);
+    if (gFontCache[slot].font) CFRelease(gFontCache[slot].font);
+    strlcpy(gFontCache[slot].key, key, sizeof gFontCache[slot].key);
+    gFontCache[slot].font = f;
+    return f;
+}
+
+static CTLineRef sc_line_cached(const char *key, const char *fontName, double size, BOOL shadowPass,
+                                SCRGB col, const char *text, double *outWidth) {
+    for (int i = 0; i < gLineCount; i++) {
+        if (!strcmp(gLineCache[i].key, key)) { *outWidth = gLineCache[i].width; return gLineCache[i].line; }
+    }
+    CTFontRef font = sc_font_cached(fontName, size);
+    if (!font) return NULL;
+    CFStringRef cfText = CFStringCreateWithCString(NULL, text ?: "", kCFStringEncodingUTF8);
+    if (!cfText) return NULL;
+    CGFloat cr = shadowPass ? 0.0 : col.r, cg = shadowPass ? 0.0 : col.g, cb = shadowPass ? 0.0 : col.b;
+    CGFloat ca = shadowPass ? 0.55 : col.a;
+    CGFloat comps[4] = { cr, cg, cb, ca };
+    CGColorRef cgcol = gLocalColorSpace ? CGColorCreate(gLocalColorSpace, comps) : NULL;
+    if (!cgcol) { CFRelease(cfText); return NULL; }
+    CFNumberRef strokeNum = NULL;
+    const void *keys[4]; const void *vals[4]; int nk = 0;
+    keys[nk] = kCTFontAttributeName; vals[nk] = font; nk++;
+    keys[nk] = kCTForegroundColorAttributeName; vals[nk] = cgcol; nk++;
+    if (shadowPass) {
+        double sw = size * 0.22 > 2.0 ? size * 0.22 : 2.0;
+        double neg = -(sw * 100.0 / size);
+        strokeNum = CFNumberCreate(NULL, kCFNumberDoubleType, &neg);
+        if (strokeNum) { keys[nk] = kCTStrokeWidthAttributeName; vals[nk] = strokeNum; nk++; }
+    }
+    CFDictionaryRef attrs = CFDictionaryCreate(NULL, keys, vals, nk, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    CTLineRef line = NULL;
+    if (attrs) {
+        CFAttributedStringRef as = CFAttributedStringCreate(NULL, cfText, attrs);
+        if (as) { line = CTLineCreateWithAttributedString(as); CFRelease(as); }
+        CFRelease(attrs);
+    }
+    if (strokeNum) CFRelease(strokeNum);
+    CGColorRelease(cgcol);
+    CFRelease(cfText);
+    if (!line) return NULL;
+    double width = CTLineGetTypographicBounds(line, NULL, NULL, NULL);
+    int slot = gLineCount < SC_LINE_CACHE ? gLineCount++ : (int)(gLineClock % SC_LINE_CACHE);
+    gLineClock++;
+    if (gLineCache[slot].line) CFRelease(gLineCache[slot].line);
+    strlcpy(gLineCache[slot].key, key, sizeof gLineCache[slot].key);
+    gLineCache[slot].line = line;
+    gLineCache[slot].width = width;
+    *outWidth = width;
+    return line;
+}
+
 static void sc_draw_text(CGContextRef ctx, NSDictionary *op) {
     id sObj = op[@"s"];
     NSString *text = sObj == nil ? @"" : ([sObj isKindOfClass:NSString.class] ? sObj : [sObj description]);
@@ -285,53 +375,20 @@ static void sc_draw_text(CGContextRef ctx, NSDictionary *op) {
     double x = sc_num(op[@"x"], 0.0), y = sc_num(op[@"y"], 0.0);
     NSString *align = [op[@"align"] isKindOfClass:NSString.class] ? op[@"align"] : @"left";
     SCRGB col = sc_parse_color(op[@"c"], (SCRGB){1, 1, 1, 1});
-
     const char *fontName = mono ? (weight >= 600 ? "Menlo-Bold" : "Menlo-Regular")
                                 : (weight >= 600 ? "Helvetica-Bold" : "Helvetica");
-    CFStringRef fname = CFStringCreateWithCString(NULL, fontName, kCFStringEncodingUTF8);
-    CTFontRef font = fname ? CTFontCreateWithName(fname, (CGFloat)size, NULL) : NULL;
-    if (fname) CFRelease(fname);
-    if (!font) return;
-    CFStringRef cfText = CFStringCreateWithCString(NULL, text.UTF8String ?: "", kCFStringEncodingUTF8);
-    if (!cfText) { CFRelease(font); return; }
-
-    CFAttributedStringRef makeLine = NULL;
-    CTLineRef line = NULL;
+    const char *utext = text.UTF8String ?: "";
     for (int pass = 0; pass < (shadow ? 2 : 1); pass++) {
         BOOL shadowPass = shadow && pass == 0;
-        CGFloat cr = shadowPass ? 0.0 : col.r, cg = shadowPass ? 0.0 : col.g, cb = shadowPass ? 0.0 : col.b;
-        CGFloat ca = shadowPass ? 0.55 : col.a;
-        CGFloat comps[4] = { cr, cg, cb, ca };
-        CGColorRef cgcol = CGColorCreate(gLocalColorSpace, comps);
-        if (!cgcol) continue;
-        CFNumberRef strokeNum = NULL;
-        const void *keys[4]; const void *vals[4]; int nk = 0;
-        keys[nk] = kCTFontAttributeName; vals[nk] = font; nk++;
-        keys[nk] = kCTForegroundColorAttributeName; vals[nk] = cgcol; nk++;
-        if (shadowPass) {
-            double swPct = (double)(size * 0.22 > 2.0 ? size * 0.22 : 2.0) * 100.0 / size;
-            double neg = -swPct;
-            strokeNum = CFNumberCreate(NULL, kCFNumberDoubleType, &neg);
-            if (strokeNum) { keys[nk] = kCTStrokeWidthAttributeName; vals[nk] = strokeNum; nk++; }
-        }
-        CFDictionaryRef attrs = CFDictionaryCreate(NULL, keys, vals, nk,
-                                                   &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
-        if (attrs) {
-            CFAttributedStringRef as = CFAttributedStringCreate(NULL, cfText, attrs);
-            if (as) {
-                if (makeLine) { CFRelease(makeLine); makeLine = NULL; }
-                if (line) { CFRelease(line); line = NULL; }
-                makeLine = as;
-                line = CTLineCreateWithAttributedString(as);
-            }
-            CFRelease(attrs);
-        }
-        if (strokeNum) CFRelease(strokeNum);
-        CGColorRelease(cgcol);
+        char key[512];
+        snprintf(key, sizeof key, "%s|%.2f|%d|%d|%d|%.2f,%.2f,%.2f,%.2f", utext, size,
+                 weight >= 600.0 ? 1 : 0, mono ? 1 : 0, shadowPass ? 1 : 0,
+                 (double)col.r, (double)col.g, (double)col.b, (double)col.a);
+        double width = 0;
+        CTLineRef line = sc_line_cached(key, fontName, size, shadowPass, col, utext, &width);
         if (!line) continue;
-        double width = CTLineGetTypographicBounds(line, NULL, NULL, NULL);
         double drawW = width, sx = 1.0;
-        if (maxw > 0.5 && width > maxw) { sx = maxw / width; drawW = maxw; }
+        if (maxw > 1.0 && width > maxw) { sx = maxw / width; drawW = maxw; }
         double off = 0;
         if ([align isEqualToString:@"center"]) off = -drawW / 2.0;
         else if ([align isEqualToString:@"right"]) off = -drawW;
@@ -341,11 +398,7 @@ static void sc_draw_text(CGContextRef ctx, NSDictionary *op) {
         CGContextSetTextMatrix(ctx, CGAffineTransformIdentity);
         CTLineDraw(line, ctx);
         CGContextRestoreGState(ctx);
-        CFRelease(line); line = NULL;
-        if (makeLine) { CFRelease(makeLine); makeLine = NULL; }
     }
-    CFRelease(cfText);
-    CFRelease(font);
 }
 
 static void sc_draw_op(CGContextRef ctx, id opObj) {
@@ -445,6 +498,25 @@ static void sc_draw_op(CGContextRef ctx, id opObj) {
     }
 }
 
+// Create a CGImage in SpringBoard from a CGDataProvider with 8 register args + 3 zero stack args
+// (decode=NULL, shouldInterpolate=false, intent=0). ___invoking___ loads stack arguments behind the 0xE0 register frame.
+static uint64_t sc_remote_create_cgimage(uint64_t w, uint64_t h, uint64_t stride, uint64_t space, uint32_t bitmapInfo, uint64_t provider) {
+    if (!provider || !space) return 0;
+    uint8_t frame[0x100], ret[0xE0];
+    memset(frame, 0, sizeof frame); memset(ret, 0, sizeof ret);
+    ((uint64_t *)frame)[0] = w;
+    ((uint64_t *)frame)[1] = h;
+    ((uint64_t *)frame)[2] = 8ull;
+    ((uint64_t *)frame)[3] = 32ull;
+    ((uint64_t *)frame)[4] = stride;
+    ((uint64_t *)frame)[5] = space;
+    ((uint64_t *)frame)[6] = (uint64_t)bitmapInfo;
+    ((uint64_t *)frame)[7] = provider;
+    // stack arguments at +0xE0 are already zero (decode NULL, shouldInterpolate false, intent default)
+    if (rl_raw(pump_fn("CGImageCreate"), frame, (uint32_t)(0xE0 + 0x18), ret, 0) != 0) return 0;
+    return ((uint64_t *)ret)[0];
+}
+
 static BOOL sc_render_scene(NSDictionary *scene) {
     if (!scene || !gNativeReady || !gSlotCtx[0]) return NO;
     int slot = (gSlotIndex + 1) % SC_SLOTS;
@@ -453,33 +525,55 @@ static BOOL sc_render_scene(NSDictionary *scene) {
     int rot = (int)sc_num(scene[@"rotation"], 0);
     if (!(rot == 0 || rot == 90 || rot == 180 || rot == 270)) rot = 0;
     NSArray *ops = [scene[@"ops"] isKindOfClass:NSArray.class] ? scene[@"ops"] : @[];
-    double W = gBufW / SC_RENDER_SCALE, H = gBufH / SC_RENDER_SCALE;
+    double W = gViewW > 1.0 ? gViewW : (gBufW / gRenderScale);
+    double H = gViewH > 1.0 ? gViewH : (gBufH / gRenderScale);
+    if (W <= 1.0) W = gBufW / gRenderScale;
+    if (H <= 1.0) H = gBufH / gRenderScale;
+    uint8_t *baseLocal = (uint8_t *)gShmLocal + (size_t)slot * gSlotSize;
+    double tc0 = CACurrentMediaTime();
+    memset(baseLocal, 0, gSlotSize);
+    double tc1 = CACurrentMediaTime();
+    gLastClearMs = (tc1 - tc0) * 1000.0;
     CGContextSaveGState(ctx);
-    CGContextClearRect(ctx, CGRectMake(0, 0, gBufW, gBufH));
     CGContextSetShouldAntialias(ctx, true);
     CGContextSetAllowsAntialiasing(ctx, true);
     CGContextSetLineCap(ctx, kCGLineCapButt);
     CGContextSetLineJoin(ctx, kCGLineJoinMiter);
-    // canvas-like y-down coordinates
+    // canvas-like y-down coordinates in logical points, scaled to device pixels (Retina 2x/3x)
     CGContextTranslateCTM(ctx, 0, (CGFloat)H);
-    CGContextScaleCTM(ctx, (CGFloat)SC_RENDER_SCALE, (CGFloat)-SC_RENDER_SCALE);
+    CGContextScaleCTM(ctx, (CGFloat)gRenderScale, (CGFloat)-gRenderScale);
     if (rot == 90) { CGContextTranslateCTM(ctx, (CGFloat)W, 0); CGContextRotateCTM(ctx, (CGFloat)M_PI_2); }
     else if (rot == 270) { CGContextTranslateCTM(ctx, 0, (CGFloat)H); CGContextRotateCTM(ctx, (CGFloat)-M_PI_2); }
     else if (rot == 180) { CGContextTranslateCTM(ctx, (CGFloat)W, (CGFloat)H); CGContextRotateCTM(ctx, (CGFloat)M_PI); }
     for (id op in ops) { @try { sc_draw_op(ctx, op); } @catch (id e) {} }
     CGContextRestoreGState(ctx);
+    double tr0 = CACurrentMediaTime();
+    // tc1..tr0 includes the ops draw (clear was measured before)
+    gLastRenderMs = (tr0 - tc1) * 1000.0;
     gSlotIndex = slot;
     __sync_synchronize();
-    if (!gShmRemoteBase || !gLayerRemote || !gShmColorSpace) return NO;
-    uint64_t baseT = gShmRemoteBase + (uint64_t)slot * (uint64_t)gSlotSize;
-    uint64_t ctxT = rl_c("CGBitmapContextCreate", 7, baseT, (uint64_t)gBufW, (uint64_t)gBufH, 8ull,
-                         (uint64_t)gBufStride, gShmColorSpace, (uint64_t)SC_BITMAP_INFO);
-    if (!ctxT) return NO;
-    uint64_t imgT = rl_c("CGBitmapContextCreateImage", 1, ctxT);
-    rl_c("CGContextRelease", 1, ctxT);
-    if (!imgT) return NO;
-    rl_m(gLayerRemote, "setContents:", 1, imgT);
-    rl_c("CGImageRelease", 1, imgT);
+    if (!gShmRemoteBase || !gLayerRemote) return NO;
+    double tp0 = CACurrentMediaTime();
+    if (gSlotHasImages && gSlotImage[slot]) {
+        // Fast path: the SpringBoard layer displays one of SC_SLOTS persistent zero-copy CGImages whose provider
+        // points directly at this shared-memory slot. Only ONE remote call per frame (setContents:).
+        rl_m(gLayerRemote, "setContents:", 1, gSlotImage[slot]);
+        gPresentCalls++;
+    } else {
+        // Safe fallback (if zero-copy CGImage creation failed): legacy per-frame CGBitmapContextCreateImage copy.
+        if (!gShmColorSpace) return NO;
+        uint64_t baseT = gShmRemoteBase + (uint64_t)slot * (uint64_t)gSlotSize;
+        uint64_t ctxT = rl_c("CGBitmapContextCreate", 7, baseT, (uint64_t)gBufW, (uint64_t)gBufH, 8ull,
+                             (uint64_t)gBufStride, gShmColorSpace, (uint64_t)SC_BITMAP_INFO);
+        if (!ctxT) return NO;
+        uint64_t imgT = rl_c("CGBitmapContextCreateImage", 1, ctxT);
+        rl_c("CGContextRelease", 1, ctxT);
+        if (!imgT) return NO;
+        rl_m(gLayerRemote, "setContents:", 1, imgT);
+        rl_c("CGImageRelease", 1, imgT);
+        gLegacyPresentCalls++;
+    }
+    gLastPresentMs = (CACurrentMediaTime() - tp0) * 1000.0;
     return YES;
 }
 
@@ -851,28 +945,55 @@ NSString *script_canvas_record_mode(void) { return sc_record_mode_name(); }
 // applied path is logged and reported in status().captureMethod / captureProtected. Failures fall back to normal
 // rendering (all private/candidate calls are respondsToSelector-guarded and wrapped in @try).
 static const char *kCapProbe[] = {
-    "_setSecure:", "setSecure:", "isSecure", "_isSecure", "secure", "setSecureTextEntry:", "secureTextEntry",
-    "_setSecureWindow:", "setSecureWindow:", "_setSecureMode:", "setSecureMode:",
-    "_setCaptureProtected:", "setCaptureProtected:", "isCaptureProtected",
-    "_setScreenCaptureProtected:", "setScreenCaptureProtected:",
-    "_setPreventsScreenCapture:", "setPreventsScreenCapture:",
-    "_setDisableCapture:", "setDisableCapture:", "_setSnapshotProtected:", "setSnapshotProtected:",
-    "_setRecordProtected:", "setRecordProtected:", "_setCaptureProtection:", "setCaptureProtection:",
-    "_setAllowsScreenCapture:", "setAllowsScreenCapture:", "_setContentProtection:", "setContentProtection:",
-    "_setSecureContent:", "setSecureContent:", "_setLayerSecure:", "setLayerSecure:", "setFilters:", "filters",
+    "_setSecure:", "setSecure:", "isSecure", "_isSecure", "secure",
+    "_setSecureWindow:", "setSecureWindow:", "_isSecureWindow", "isSecureWindow",
+    "_setSecureMode:", "setSecureMode:", "_setSecureTextEntry:", "setSecureTextEntry:", "secureTextEntry", "_isSecureTextEntry",
+    "_setCaptured:", "setCaptured:", "isCaptured", "_isCaptured", "_setCapturedState:", "setCapturedState:",
+    "_setCaptureProtected:", "setCaptureProtected:", "isCaptureProtected", "_isCaptureProtected",
+    "_setScreenCaptureProtected:", "setScreenCaptureProtected:", "_setScreenRecordingProtected:", "setScreenRecordingProtected:",
+    "_setPreventsScreenCapture:", "setPreventsScreenCapture:", "_setPreventsCapture:", "setPreventsCapture:",
+    "_setPreventCapture:", "setPreventCapture:", "_setPreventScreenRecording:", "setPreventScreenRecording:",
+    "_setCaptureDisabled:", "setCaptureDisabled:", "_setCaptureEnabled:", "setCaptureEnabled:",
+    "_setDisableCapture:", "setDisableCapture:", "_setCaptureAllowed:", "setCaptureAllowed:",
+    "_setAllowsScreenCapture:", "setAllowsScreenCapture:", "_setScreenCaptureEnabled:", "setScreenCaptureEnabled:",
+    "_setAllowScreenCapture:", "setAllowScreenCapture:", "_setScreenCaptureDisabled:", "setScreenCaptureDisabled:",
+    "_setSnapshotProtected:", "setSnapshotProtected:", "_setScreenshotProtected:", "setScreenshotProtected:",
+    "_setScreenshotDisabled:", "setScreenshotDisabled:", "_setNoScreenshot:", "setNoScreenshot:",
+    "_setHideInScreenshots:", "setHideInScreenshots:", "_setHideInRecording:", "setHideInRecording:",
+    "_setProtectFromSnapshot:", "setProtectFromSnapshot:", "_setExcludedFromCapture:", "setExcludedFromCapture:",
+    "_setProtected:", "setProtected:", "isProtected", "_setProtectionMode:", "setProtectionMode:",
+    "_setRecordProtected:", "setRecordProtected:", "_setRecordMode:", "setRecordMode:", "recordMode",
+    "_setContentProtection:", "setContentProtection:", "_setSecureContents:", "setSecureContents:",
+    "_setSecureContent:", "setSecureContent:", "_setLayerSecure:", "setLayerSecure:", "_setSecureLayer:", "setSecureLayer:",
+    "_setLayerProtected:", "setLayerProtected:", "_setDisableUpdateMask:", "setDisableUpdateMask:", "disableUpdateMask",
+    "_setDebug:", "setDebug:", "_setDebugVerbose:", "setDebugVerbose:", "debugDescription",
+    "snapshot", "_snapshot", "snapshotViewAfterScreenUpdates:", "_snapshotView", "_setSnapshotView:",
+    "setFilters:", "filters", "_setFilters:", "layer", "superlayer", "sublayers", "firstObject", "addSublayer:",
 };
 static const char *kCapBoolSetters[] = {
     "_setSecure:", "setSecure:", "_setSecureMode:", "setSecureMode:",
     "_setCaptureProtected:", "setCaptureProtected:", "_setScreenCaptureProtected:", "setScreenCaptureProtected:",
     "_setPreventsScreenCapture:", "setPreventsScreenCapture:", "_setDisableCapture:", "setDisableCapture:",
     "_setSnapshotProtected:", "setSnapshotProtected:", "_setRecordProtected:", "setRecordProtected:",
+    "_setProtectionMode:", "setProtectionMode:", "_setDebug:", "setDebug:",
 };
 
-static NSString *sc_probe_methods(uint64_t obj, const char **names, int count) {
+static NSString *sc_probe_obj_methods(uint64_t obj, const char **names, int count) {
     if (!obj) return @"";
     NSMutableArray *found = [NSMutableArray array];
     for (int i = 0; i < count; i++) {
         if (rl_m(obj, "respondsToSelector:", 1, rl_sel(names[i])) & 1) {
+            NSString *n = [NSString stringWithUTF8String:names[i]];
+            if (n) [found addObject:n];
+        }
+    }
+    return [found componentsJoinedByString:@","];
+}
+static NSString *sc_probe_class_methods(uint64_t rcls, const char **names, int count) {
+    if (!rcls) return @"";
+    NSMutableArray *found = [NSMutableArray array];
+    for (int i = 0; i < count; i++) {
+        if (rl_c("class_getInstanceMethod", 2, rcls, rl_sel(names[i]))) {
             NSString *n = [NSString stringWithUTF8String:names[i]];
             if (n) [found addObject:n];
         }
@@ -885,15 +1006,28 @@ static void sc_probe_capture_candidates(void) {
     gCaptureProbeDone = YES;
     RLProxy *wp = rl_as_proxy(gWin), *rp = rl_as_proxy(gRoot), *lp = rl_as_proxy(gLayer);
     uint64_t w = wp ? wp.remote : 0, r = rp ? rp.remote : 0, l = lp ? lp.remote : 0;
-    uint64_t scene = 0;
+    uint64_t scene = 0, app = 0, winLayer = 0, rootLayer = 0;
     @try { UIWindowScene *ws = gWin.windowScene; RLProxy *sp = rl_as_proxy(ws); scene = sp ? sp.remote : 0; } @catch (id e) {}
+    @try { UIApplication *ap = [UIApplication sharedApplication]; RLProxy *apx = rl_as_proxy(ap); app = apx ? apx.remote : 0; } @catch (id e) {}
+    @try { id wl = gWin.layer; RLProxy *x = rl_as_proxy(wl); winLayer = x ? x.remote : 0; } @catch (id e) {}
+    @try { id rl = gRoot.layer; RLProxy *x = rl_as_proxy(rl); rootLayer = x ? x.remote : 0; } @catch (id e) {}
+    int n = (int)(sizeof(kCapProbe) / sizeof(kCapProbe[0]));
+    NSString *sw = sc_probe_obj_methods(w, kCapProbe, n), *sr = sc_probe_obj_methods(r, kCapProbe, n);
+    NSString *ss = sc_probe_obj_methods(scene, kCapProbe, n), *sl = sc_probe_obj_methods(l, kCapProbe, n);
+    NSString *sa = sc_probe_obj_methods(app, kCapProbe, n), *swl = sc_probe_obj_methods(winLayer, kCapProbe, n);
     uint64_t secureCls = rl_c("objc_getClass", 1, rl_cstr("_UISecureWindow"));
     NSString *secureName = secureCls ? rl_string(rl_c("class_getName", 1, secureCls)) : @"none";
-    int n = (int)(sizeof(kCapProbe) / sizeof(kCapProbe[0]));
-    NSString *sw = sc_probe_methods(w, kCapProbe, n), *sr = sc_probe_methods(r, kCapProbe, n);
-    NSString *ss = sc_probe_methods(scene, kCapProbe, n), *sl = sc_probe_methods(l, kCapProbe, n);
-    gCaptureProbeSummary = [NSString stringWithFormat:@"_UISecureWindow=%@ UIWindow[%@] UIView[%@] UIWindowScene[%@] CALayer[%@]",
-                            secureName ?: @"none", sw, sr, ss, sl];
+    uint64_t fbScene = rl_c("objc_getClass", 1, rl_cstr("FBScene"));
+    const char *clsNames[] = { "UIWindow", "UIView", "UIWindowScene", "UIApplication", "UIViewController", "CALayer", "FBScene" };
+    NSMutableString *clsSummary = [NSMutableString string];
+    for (int i = 0; i < 7; i++) {
+        uint64_t c = (i == 6) ? fbScene : rl_class(clsNames[i]);
+        NSString *found = sc_probe_class_methods(c, kCapProbe, n);
+        [clsSummary appendFormat:@"%s=%@ ", clsNames[i], found.length ? found : @"-"];
+    }
+    gCaptureProbeSummary = [NSString stringWithFormat:
+        @"_UISecureWindow=%@ FBSceneClass=%d UIWindow.inst[%@] UIView.inst[%@] scene[%@] CALayer.inst[%@] app[%@] winLayer[%@] classes{%@}",
+        secureName ?: @"none", fbScene ? 1 : 0, sw, sr, ss, sl, sa, swl, clsSummary];
     rl_log(@"[scriptcanvas] capture protection candidates: %@", gCaptureProbeSummary);
 }
 
@@ -908,31 +1042,77 @@ static BOOL sc_find_bool_setter(uint64_t obj, const char **names, int count, cha
     return NO;
 }
 
+static void sc_append_capture_method(const char *part) {
+    if (!part || !*part) return;
+    size_t n = strlen(gCaptureMethod);
+    if (n && n + 1 < sizeof gCaptureMethod) { gCaptureMethod[n++] = '+'; gCaptureMethod[n] = 0; }
+    if (n + 1 < sizeof gCaptureMethod) strlcpy(gCaptureMethod + n, part, sizeof gCaptureMethod - n);
+}
+
 static void sc_add_secure_field(BOOL add) {
     if (add) {
         if (gCaptureUsedField && gSecureField) return;
         @try {
-            UITextField *f = [[UITextField alloc] initWithFrame:CGRectMake(gBounds.size.width / 2.0, gBounds.size.height / 2.0, 2.0, 2.0)];
+            UITextField *f = [[UITextField alloc] initWithFrame:gBounds];
             if (!f) return;
             f.secureTextEntry = YES;
             f.userInteractionEnabled = NO;
             f.alpha = 0.01;
             f.backgroundColor = [UIColor clearColor];
-            [gRoot addSubview:f];
+            f.textColor = [UIColor clearColor];
+            f.tintColor = [UIColor clearColor];
+            f.text = @" ";
+            UIView *emptyInput = [[UIView alloc] initWithFrame:CGRectZero];
+            f.inputView = emptyInput;
+            f.inputAccessoryView = nil;
+            [gWin addSubview:f];
+            [f layoutIfNeeded];
             BOOL fr = [f becomeFirstResponder] ? YES : NO;
             gSecureField = f;
             gCaptureUsedField = YES;
-            rl_log(@"[scriptcanvas] capture protection fallback: secure UITextField added (becomeFirstResponder=%d)", fr ? 1 : 0);
+            snprintf(gCaptureFieldInfo, sizeof gCaptureFieldInfo, "secureUITextField(frame=%.0fx%.0f,firstResponder=%d,inputView=empty)",
+                     gBounds.size.width, gBounds.size.height, fr ? 1 : 0);
+            rl_log(@"[scriptcanvas] capture step: %s", gCaptureFieldInfo);
+            // Secure-layer hierarchy trick: move the secure field layer above the window layer and put the overlay
+            // root layer under the secure field's canvas layer (known screenshot/recording exclusion technique).
+            RLProxy *flp = rl_as_proxy(f.layer), *wlp = rl_as_proxy(gWin.layer), *rlp = rl_as_proxy(gRoot.layer);
+            uint64_t fl = flp ? flp.remote : 0, wl = wlp ? wlp.remote : 0, rl = rlp ? rlp.remote : 0;
+            uint64_t wsuper = wl ? rl_m(wl, "superlayer", 0) : 0;
+            uint64_t subs = fl ? rl_m(fl, "sublayers", 0) : 0;
+            uint64_t canvas = subs ? rl_m(subs, "firstObject", 0) : 0;
+            if (fl && wl && rl && wsuper && canvas) {
+                rl_m(wsuper, "addSublayer:", 1, fl);
+                rl_m(canvas, "addSublayer:", 1, rl);
+                gCaptureReparented = YES;
+                gWinLayerRemote = wl; gRootLayerRemote = rl; gFieldLayerRemote = fl; gOrigRootLayerSuper = wl;
+                rl_log(@"[scriptcanvas] capture step: layerReparent ok (winSuper=0x%llx fieldLayer=0x%llx canvas=0x%llx rootLayer=0x%llx)",
+                      (unsigned long long)wsuper, (unsigned long long)fl, (unsigned long long)canvas, (unsigned long long)rl);
+            } else {
+                rl_log(@"[scriptcanvas] capture step: layerReparent skipped (winLayer=0x%llx winSuper=0x%llx fieldLayer=0x%llx canvas=0x%llx rootLayer=0x%llx)",
+                      (unsigned long long)wl, (unsigned long long)wsuper, (unsigned long long)fl, (unsigned long long)canvas, (unsigned long long)rl);
+            }
         } @catch (id e) {
-            rl_log(@"[scriptcanvas] secure UITextField setup failed: %@", e);
+            rl_log(@"[scriptcanvas] capture step: secure UITextField failed: %@", e);
         }
-    } else if (gSecureField) {
-        @try {
-            [gSecureField resignFirstResponder];
-            [gSecureField removeFromSuperview];
-        } @catch (id e) {}
-        gSecureField = nil;
+    } else {
+        if (gCaptureReparented) {
+            RLProxy *wlp = rl_as_proxy(gWin.layer);
+            uint64_t wl = wlp ? wlp.remote : 0;
+            if (wl && gRootLayerRemote) { @try { rl_m(wl, "addSublayer:", 1, gRootLayerRemote); } @catch (id e) {} }
+            if (wl && gFieldLayerRemote) { @try { rl_m(wl, "addSublayer:", 1, gFieldLayerRemote); } @catch (id e) {} }
+            gCaptureReparented = NO;
+            rl_log(@"[scriptcanvas] capture step: layerReparent restored");
+        }
+        gWinLayerRemote = 0; gRootLayerRemote = 0; gFieldLayerRemote = 0; gOrigRootLayerSuper = 0;
+        if (gSecureField) {
+            @try {
+                [gSecureField resignFirstResponder];
+                [gSecureField removeFromSuperview];
+            } @catch (id e) {}
+            gSecureField = nil;
+        }
         gCaptureUsedField = NO;
+        gCaptureFieldInfo[0] = 0;
     }
 }
 
@@ -955,9 +1135,19 @@ static void sc_capture_protection_undo(void) {
     gCaptureMethod[0] = 0;
 }
 
+static NSString *sc_capture_method_norm(void) {
+    NSString *m = gCaptureMethodHint ?: @"auto";
+    NSString *l = [m lowercaseString];
+    if ([l isEqualToString:@"window"] || [l isEqualToString:@"secure"] || [l isEqualToString:@"_setsecure:"] ||
+        [l isEqualToString:@"layersecure"] || [l isEqualToString:@"layer"] || [l isEqualToString:@"textfield"] ||
+        [l isEqualToString:@"securetextfield"] || [l isEqualToString:@"filters"] || [l isEqualToString:@"all"] ||
+        [l isEqualToString:@"auto"]) return l;
+    return @"auto";
+}
+
 static BOOL sc_apply_capture_protection(BOOL enable) {
     if (!enable) {
-        BOOL was = gCaptureProtectedActive || gCaptureUsedField || gCaptureWinSetter[0] || gCaptureLayerSetter[0];
+        BOOL was = gCaptureProtectedActive || gCaptureUsedField || gCaptureWinSetter[0] || gCaptureLayerSetter[0] || gCaptureUsedFilters;
         sc_capture_protection_undo();
         if (was) rl_log(@"[scriptcanvas] capture protection disabled -> normal rendering (method=none)");
         return YES;
@@ -965,43 +1155,74 @@ static BOOL sc_apply_capture_protection(BOOL enable) {
     if (gCaptureProtectedActive) return YES;
     if (!gNativeReady || !gWin || !gRoot) return NO;
     sc_probe_capture_candidates();
+    NSString *hint = sc_capture_method_norm();
+    BOOL autoMode = [hint isEqualToString:@"auto"];
+    BOOL doWin = autoMode || [hint isEqualToString:@"window"] || [hint isEqualToString:@"secure"] ||
+                 [hint isEqualToString:@"_setsecure:"] || [hint isEqualToString:@"all"];
+    BOOL doLayer = [hint isEqualToString:@"layersecure"] || [hint isEqualToString:@"layer"] || [hint isEqualToString:@"all"];
+    BOOL doField = autoMode || [hint isEqualToString:@"textfield"] || [hint isEqualToString:@"securetextfield"] ||
+                   [hint isEqualToString:@"all"];
+    BOOL doFilters = [hint isEqualToString:@"filters"] || [hint isEqualToString:@"all"];
     RLProxy *wp = rl_as_proxy(gWin), *lp = rl_as_proxy(gLayer);
     uint64_t w = wp ? wp.remote : 0, l = lp ? lp.remote : 0;
     int nb = (int)(sizeof(kCapBoolSetters) / sizeof(kCapBoolSetters[0]));
-    BOOL applied = NO;
-    BOOL verified = NO;
-    // 1) Window secure/capture-protected setters (only methods that exist are called; BOOL argument).
-    if (sc_find_bool_setter(w, kCapBoolSetters, nb, gCaptureWinSetter, sizeof gCaptureWinSetter)) {
+    BOOL applied = NO, verified = NO;
+    gCaptureMethod[0] = 0;
+    // 1) UIWindow secure/capture setters (probed, respondsToSelector-guarded, BOOL argument only).
+    if (doWin && sc_find_bool_setter(w, kCapBoolSetters, nb, gCaptureWinSetter, sizeof gCaptureWinSetter)) {
         @try { rl_m(w, gCaptureWinSetter, 1, 1ull); applied = YES; } @catch (id e) { gCaptureWinSetter[0] = 0; }
         @try {
-            if (rl_m(w, "respondsToSelector:", 1, rl_sel("isSecure")) & 1) { verified = (rl_m(w, "isSecure", 0) & 1) != 0; }
-            else if (rl_m(w, "respondsToSelector:", 1, rl_sel("_isSecure")) & 1) { verified = (rl_m(w, "_isSecure", 0) & 1) != 0; }
+            if (rl_m(w, "respondsToSelector:", 1, rl_sel("isSecure")) & 1) verified = (rl_m(w, "isSecure", 0) & 1) != 0;
+            else if (rl_m(w, "respondsToSelector:", 1, rl_sel("_isSecure")) & 1) verified = (rl_m(w, "_isSecure", 0) & 1) != 0;
         } @catch (id e) {}
+        if (gCaptureWinSetter[0]) {
+            char step[96];
+            snprintf(step, sizeof step, "UIWindow.%s(verified=%d)", gCaptureWinSetter, verified ? 1 : 0);
+            sc_append_capture_method(step);
+            rl_log(@"[scriptcanvas] capture step: %s (note: verified=getter value, NOT capture exclusion; testing textfield/reparent too)", step);
+        }
     }
-    // 2) Secure CALayer setter if the window had none.
-    if (!applied && sc_find_bool_setter(l, kCapBoolSetters, nb, gCaptureLayerSetter, sizeof gCaptureLayerSetter)) {
+    // 2) CALayer secure/capture setter.
+    if (doLayer && sc_find_bool_setter(l, kCapBoolSetters, nb, gCaptureLayerSetter, sizeof gCaptureLayerSetter)) {
         @try { rl_m(l, gCaptureLayerSetter, 1, 1ull); applied = YES; } @catch (id e) { gCaptureLayerSetter[0] = 0; }
+        if (gCaptureLayerSetter[0]) {
+            char step[96];
+            snprintf(step, sizeof step, "CALayer.%s", gCaptureLayerSetter);
+            sc_append_capture_method(step);
+            rl_log(@"[scriptcanvas] capture step: %s", step);
+        }
     }
-    // 3) Public secure UITextField fallback (also added when the private window setter has no verifying getter).
-    if (!applied || !verified) sc_add_secure_field(YES);
-    if (!applied && gCaptureUsedField) applied = YES;
+    // 3) Secure UITextField + secure-layer hierarchy (root layer reparent), always in auto mode even when
+    //    _setSecure: returned verified=1 (real-device MCP screenshots showed _setSecure: alone does NOT exclude).
+    if (doField) {
+        sc_add_secure_field(YES);
+        if (gCaptureUsedField) {
+            applied = YES;
+            sc_append_capture_method(gCaptureFieldInfo[0] ? gCaptureFieldInfo : "secureUITextField");
+            if (gCaptureReparented) sc_append_capture_method("layerReparent");
+            else sc_append_capture_method("layerReparentSKIPPED");
+        }
+    }
+    // 4) CALayer.filters = @[@"secure"] (only when requested via method override 'filters'/'all').
+    if (doFilters && gLayer) {
+        @try {
+            gLayer.filters = @[@"secure"];
+            gCaptureUsedFilters = YES;
+            applied = YES;
+            sc_append_capture_method("CALayer.filters=[secure]");
+            rl_log(@"[scriptcanvas] capture step: CALayer.filters=[secure] applied");
+        } @catch (id e) {
+            rl_log(@"[scriptcanvas] capture step: CALayer.filters=[secure] failed: %@", e);
+        }
+    }
     if (applied) {
         gCaptureProtectedActive = YES;
-        if (gCaptureWinSetter[0] && gCaptureUsedField) {
-            snprintf(gCaptureMethod, sizeof gCaptureMethod, "UIWindow.%s+secureUITextField", gCaptureWinSetter);
-        } else if (gCaptureWinSetter[0]) {
-            snprintf(gCaptureMethod, sizeof gCaptureMethod, "UIWindow.%s(verified=%d)", gCaptureWinSetter, verified ? 1 : 0);
-        } else if (gCaptureLayerSetter[0]) {
-            snprintf(gCaptureMethod, sizeof gCaptureMethod, "CALayer.%s", gCaptureLayerSetter);
-        } else if (gCaptureUsedField) {
-            snprintf(gCaptureMethod, sizeof gCaptureMethod, "secureUITextField");
-        }
     } else {
         strlcpy(gCaptureMethod, "none (fallback: normal rendering)", sizeof gCaptureMethod);
     }
-    rl_log(@"[scriptcanvas] capture protection %s: active=%d method=%s verified=%d candidates=%@",
+    rl_log(@"[scriptcanvas] capture protection %s: active=%d hint=%s method=%s verified=%d candidates=%@",
           gCaptureProtectedActive ? "applied" : "fallback-normal", gCaptureProtectedActive ? 1 : 0,
-          gCaptureMethod, verified ? 1 : 0, gCaptureProbeSummary ?: @"");
+          [hint UTF8String], gCaptureMethod, verified ? 1 : 0, gCaptureProbeSummary ?: @"");
     return gCaptureProtectedActive;
 }
 
@@ -1018,11 +1239,25 @@ void script_canvas_set_capture_protection(NSString *mode) {
     rl_log(@"[scriptcanvas] captureProtection=%@", gCaptureProtection);
     if (gNativeReady) {
         BOOL want = [m isEqualToString:@"保護（スクショ・画面録画に映らない）"];
+        sc_capture_protection_undo();
         if (!sc_apply_capture_protection(want) && want) {
             rl_log(@"[scriptcanvas] capture protection unavailable; keeping normal rendering (visible in capture)");
         }
     }
 }
+
+void script_canvas_set_capture_protection_method(NSString *method) {
+    NSString *m = [method isKindOfClass:NSString.class] && method.length ? method : @"auto";
+    if (gCaptureMethodHint && [gCaptureMethodHint isEqualToString:m]) return;
+    gCaptureMethodHint = [m copy];
+    rl_log(@"[scriptcanvas] captureProtectionMethod=%@", gCaptureMethodHint);
+    if (gNativeReady && gCaptureProtection && [gCaptureProtection isEqualToString:@"保護（スクショ・画面録画に映らない）"]) {
+        sc_capture_protection_undo();
+        sc_apply_capture_protection(YES);
+    }
+}
+
+NSString *script_canvas_capture_protection_method(void) { return sc_capture_method_norm(); }
 
 NSString *script_canvas_capture_protection(void) {
     return gCaptureProtection ?: @"通常（スクショ・録画に映る）";
@@ -1038,6 +1273,13 @@ static void sc_teardown_native(void) {
     }
     gCaptureObserverRegistered = NO;
     gScreenRemote = 0; gCaptured = NO; gHiddenForRecording = NO;
+    if (gLayerRemote) { @try { rl_m(gLayerRemote, "setContents:", 1, 0ull); } @catch (id e) {} }
+    for (int i = 0; i < SC_SLOTS; i++) {
+        if (gSlotImage[i]) { @try { rl_c("CGImageRelease", 1, gSlotImage[i]); } @catch (id e) {} gSlotImage[i] = 0; }
+        if (gSlotProvider[i]) { @try { rl_c("CGDataProviderRelease", 1, gSlotProvider[i]); } @catch (id e) {} gSlotProvider[i] = 0; }
+    }
+    gSlotHasImages = NO;
+    sc_text_cache_clear();
     @try { if (gLayer) { [gLayer removeFromSuperlayer]; gLayer = nil; } } @catch (id e) {}
     gLayerRemote = 0;
     for (int i = 0; i < SC_SLOTS; i++) {
@@ -1071,8 +1313,18 @@ static BOOL sc_setup_native(NSString **error) {
         double w = gBounds.size.width, h = gBounds.size.height;
         if (!(w >= 1.0 && h >= 1.0)) { if (error) *error = @"overlay bounds are empty"; return NO; }
         gDeviceMaxFps = sc_device_max_fps();
-        gBufW = (int)lround(w * SC_RENDER_SCALE);
-        gBufH = (int)lround(h * SC_RENDER_SCALE);
+        // Retina render scale (fixes12): draw at UIScreen.mainScreen.scale (iPad 2.0 / iPhone 3.0) instead of 1x.
+        double rs = 1.0;
+        @try {
+            UIScreen *screen = [UIScreen mainScreen];
+            if (screen) {
+                double sc = (double)screen.scale;
+                if (sc >= 1.0 && sc <= 4.0) rs = sc;
+            }
+        } @catch (id e) { rs = 1.0; }
+        gRenderScale = rs;
+        gBufW = (int)lround(w * gRenderScale);
+        gBufH = (int)lround(h * gRenderScale);
         if (gBufW < 1) gBufW = 1;
         if (gBufH < 1) gBufH = 1;
         gBufStride = gBufW * 4;
@@ -1122,10 +1374,30 @@ static BOOL sc_setup_native(NSString **error) {
             CGContextSetShouldAntialias(gSlotCtx[i], true);
             CGContextSetAllowsAntialiasing(gSlotCtx[i], true);
         }
+        sc_text_cache_clear();
+        // Persistent SpringBoard-side zero-copy CGImages: each slot's CGImage has a CGDataProvider pointing at the
+        // shared-memory mapping in SpringBoard. Per frame only setContents: (one remote call) is needed; no 4-16 MB
+        // copy or per-frame CGBitmapContextCreate/CreateImage/release.
+        for (int i = 0; i < SC_SLOTS; i++) { gSlotProvider[i] = 0; gSlotImage[i] = 0; }
+        gSlotHasImages = YES;
+        for (int i = 0; i < SC_SLOTS; i++) {
+            uint64_t baseT = gShmRemoteBase + (uint64_t)i * (uint64_t)gSlotSize;
+            gSlotProvider[i] = rl_c("CGDataProviderCreateWithData", 4, 0ull, baseT, (uint64_t)gSlotSize, 0ull);
+            if (!gSlotProvider[i]) { gSlotHasImages = NO; break; }
+            gSlotImage[i] = sc_remote_create_cgimage((uint64_t)gBufW, (uint64_t)gBufH, (uint64_t)gBufStride,
+                                                     gShmColorSpace, SC_BITMAP_INFO, gSlotProvider[i]);
+            if (!gSlotImage[i]) { gSlotHasImages = NO; break; }
+        }
+        if (!gSlotHasImages) {
+            rl_log(@"[scriptcanvas] zero-copy shared CGImage unavailable; using legacy per-frame bitmap copy");
+        } else {
+            rl_log(@"[scriptcanvas] zero-copy shared CGImage ready: slots=%d provider=CGDataProviderCreateWithData image=CGImageCreate", SC_SLOTS);
+        }
         // SpringBoard-side CALayer displaying the shared-memory frames (contents updated with CGImage).
         gLayer = [CALayer layer];
         if (!gLayer) { if (error) *error = @"SpringBoard CALayer could not be created"; sc_teardown_native(); return NO; }
         gLayer.frame = gBounds;
+        gLayer.contentsScale = (CGFloat)gRenderScale;
         gLayer.contentsGravity = @"resize";
         gLayer.opaque = NO;
         gLayer.backgroundColor = [UIColor clearColor].CGColor;
@@ -1155,7 +1427,9 @@ static BOOL sc_setup_native(NSString **error) {
         gTargetFps = 0; gDrawFps = 0; gFps = 0; gDrawMs = 0; gOpsCount = 0; gRenderRot = 0;
         gPushes = 0; gDropped = 0; gProbeSends = 0; gBackpressureDrops = 0; gBackpressured = NO;
         gLastDropReason = nil; gLastBytes = 0; gSendEwmaMs = 0; gLastSendMs = 0; gLastSendAt = 0; gLastDropAt = 0;
-        gViewW = w; gViewH = h; gDpr = SC_RENDER_SCALE; gOffTop = 0; gOffLeft = 0; gVH = h;
+        gViewW = w; gViewH = h; gDpr = gRenderScale; gOffTop = 0; gOffLeft = 0; gVH = h;
+        gDrawClearMs = 0; gDrawRenderMs = 0; gDrawPresentMs = 0; gLastClearMs = 0; gLastRenderMs = 0; gLastPresentMs = 0;
+        gPresentCalls = 0; gLegacyPresentCalls = 0;
         gLastTickTime = 0; gTickAcc = 0; gTickCnt = 0; gFpsWindowDraws = 0; gTotalTicks = 0; gLastDrawTime = 0;
         gFpsWindowStart = CACurrentMediaTime();
         gTitleLast = nil; gTitleSeen = YES; gTitleReady = YES; gLastTitleChange = 0;
@@ -1181,8 +1455,9 @@ static BOOL sc_setup_native(NSString **error) {
         if ([gCaptureProtection isEqualToString:@"保護（スクショ・画面録画に映らない）"]) {
             sc_apply_capture_protection(YES);
         }
-        rl_log(@"[scriptcanvas] native renderer ready: mode=native layer=0x%llx bounds=%.0fx%.0f buffer=%dx%d slots=%d stride=%d shared=%@ driver=%@ deviceMax=%d",
-              (unsigned long long)gLayerRemote, w, h, gBufW, gBufH, SC_SLOTS, gBufStride,
+        rl_log(@"[scriptcanvas] native renderer ready: mode=native layer=0x%llx bounds=%.0fx%.0f scale=%.2f buffer=%dx%d slots=%d stride=%d present=%@ shared=%@ driver=%@ deviceMax=%d",
+              (unsigned long long)gLayerRemote, w, h, gRenderScale, gBufW, gBufH, SC_SLOTS, gBufStride,
+              gSlotHasImages ? @"zeroCopySharedCGImage(1 remote call/frame)" : @"legacyCGBitmapCopy(5 remote calls/frame)",
               [NSString stringWithUTF8String:gShmPath], gUseTimerDriver ? @"timer" : @"CADisplayLink", gDeviceMaxFps);
         return YES;
     } @catch (id e) {
@@ -1262,6 +1537,9 @@ static void sc_display_tick(void) {
         gLastDrawTime = now;
         gFpsWindowDraws++;
         gDrawMs = gDrawMs > 0 ? gDrawMs * 0.8 + ms * 0.2 : ms;
+        gDrawClearMs = gDrawClearMs > 0 ? gDrawClearMs * 0.8 + gLastClearMs * 0.2 : gLastClearMs;
+        gDrawRenderMs = gDrawRenderMs > 0 ? gDrawRenderMs * 0.8 + gLastRenderMs * 0.2 : gLastRenderMs;
+        gDrawPresentMs = gDrawPresentMs > 0 ? gDrawPresentMs * 0.8 + gLastPresentMs * 0.2 : gLastPresentMs;
         pthread_mutex_unlock(&gRenderLock);
     }
 }
@@ -1316,7 +1594,7 @@ void script_canvas_reset(void) {
     sc_teardown_native();
     gRecordMode = @"見せる";
     gCaptureProtection = @"通常（スクショ・録画に映る）";
-    gCaptureProtectedActive = NO; gCaptureProbeDone = NO; gCaptureProbeSummary = nil; gCaptureMethod[0] = 0;
+    gCaptureProtectedActive = NO; gCaptureProbeDone = NO; gCaptureProbeSummary = nil; gCaptureMethod[0] = 0; gCaptureMethodHint = nil;
     gCaptured = NO; gHiddenForRecording = NO; gLastCapturePoll = 0;
     gCustomHTML = nil;
     gFps = 0; gDrawMs = 0; gOpsCount = 0; gRenderRot = 0; gTargetFps = 0; gDrawFps = 0;
@@ -1477,6 +1755,11 @@ NSDictionary *script_canvas_status(void) {
     BOOL titleSeen = gTitleSeen, titleReady = gTitleReady;
     BOOL recordingSnap = gCaptured, hiddenRecSnap = gHiddenForRecording;
     BOOL capProtectedSnap = gCaptureProtectedActive;
+    double clearMsSnap = gDrawClearMs, renderMsSnap = gDrawRenderMs, presentMsSnap = gDrawPresentMs;
+    BOOL slotImagesSnap = gSlotHasImages;
+    double scaleSnap = gRenderScale;
+    int bufWSnap = gBufW, bufHSnap = gBufH;
+    uint64_t presentCallsSnap = gPresentCalls, legacyCallsSnap = gLegacyPresentCalls;
     pthread_mutex_unlock(&gRenderLock);
     NSString *recordModeSnap = sc_record_mode_name();
     NSString *capModeSnap = script_canvas_capture_protection();
@@ -1502,6 +1785,9 @@ NSDictionary *script_canvas_status(void) {
         @"captureProtected": @(capProtectedSnap ? YES : NO),
         @"captureMethod": capMethodSnap,
         @"captureCandidates": capProbeSnap,
+        @"captureMethodHint": script_canvas_capture_protection_method(),
+        @"captureReparented": @(gCaptureReparented ? YES : NO),
+        @"captureTextField": @((gSecureField != nil) ? YES : NO),
         @"owner": gOwner ?: @"",
         @"title": title ?: @"",
         @"fps": @(fps),
@@ -1515,7 +1801,22 @@ NSDictionary *script_canvas_status(void) {
         @"draw_ms": @(drawMs),
         @"ops": @(ops),
         @"renderRotation": @(rrot),
-        @"rendererScale": @(SC_RENDER_SCALE),
+        @"rendererScale": @(scaleSnap),
+        @"renderScale": @(scaleSnap),
+        @"pixelWidth": @(bufWSnap),
+        @"pixelHeight": @(bufHSnap),
+        @"native": @{
+            @"renderScale": @(scaleSnap),
+            @"pixelWidth": @(bufWSnap), @"pixelHeight": @(bufHSnap), @"stride": @(gBufStride),
+            @"slotCount": @(SC_SLOTS),
+            @"presentMode": slotImagesSnap ? @"zeroCopySharedCGImage" : @"legacyCGBitmapCopy",
+            @"remoteCallsPerFrame": @(slotImagesSnap ? 1 : 5),
+            @"presentCalls": @((double)presentCallsSnap), @"legacyPresentCalls": @((double)legacyCallsSnap),
+            @"drawMs": @(drawMs), @"clearMs": @(clearMsSnap), @"renderMs": @(renderMsSnap),
+            @"presentMs": @(presentMsSnap), @"sceneParseMs": @(ewma), @"lastSceneParseMs": @(lastSendMs),
+            @"fps": @(fps), @"drawFps": @(dfps), @"targetFps": @(target),
+            @"textCache": @{ @"fonts": @(gFontCount), @"lines": @(gLineCount) },
+        },
         @"viewport": @{
             @"innerWidth": @(gViewW), @"innerHeight": @(gViewH), @"dpr": @(gDpr),
             @"visualViewportOffsetTop": @(gOffTop), @"visualViewportOffsetLeft": @(gOffLeft),

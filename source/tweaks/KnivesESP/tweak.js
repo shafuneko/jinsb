@@ -428,7 +428,7 @@ var CONFIG_DEFAULTS = {
     palette: '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA',
     maxEntities: 24, maxDistance: 500, distanceTopN: 5, updateHz: 30, renderFps: '60',
     boneHz: 20, statsPosition: 'topLeft', lineWidth: 1.0, showHeadMarker: true,
-    headFill: false, headColor: '#FF3B30', captureProtection: '通常（スクショ・録画に映る）'
+    headFill: false, headColor: '#FF3B30', captureProtection: '通常（スクショ・録画に映る）', captureProtectionMethod: '自動'
 };
 var cfg = {};
 var overrides = {};
@@ -544,6 +544,7 @@ function loadConfig() {
     c.headColor = validColor(pstr('headColor', CONFIG_DEFAULTS.headColor), '#FF3B30');
     c.statsPosition = normStatsPosition(pstr('statsPosition', CONFIG_DEFAULTS.statsPosition));
     c.captureProtection = normCaptureProtection(pstr('captureProtection', CONFIG_DEFAULTS.captureProtection));
+    c.captureProtectionMethod = pstr('captureProtectionMethod', CONFIG_DEFAULTS.captureProtectionMethod);
     for (var k in overrides) {
         if (overrides.hasOwnProperty(k)) c[k] = overrides[k];
     }
@@ -564,6 +565,7 @@ function loadConfig() {
     c.headColor = validColor(c.headColor, '#FF3B30');
     c.statsPosition = normStatsPosition(c.statsPosition);
     c.captureProtection = normCaptureProtection(c.captureProtection);
+    c.captureProtectionMethod = String(c.captureProtectionMethod || '自動');
     palette = parsePalette(c.palette, CONFIG_DEFAULTS.palette);
     cfg = c;
     renderInfo.lastTitleAt = 0;
@@ -615,7 +617,9 @@ var engineInfo = { carrier: '', socket: false, bulk: false, lastPollAt: 0 };
 var rotationState = { rot: 90, lastLandscape: 90, logicalW: 874, logicalH: 402, windowW: 402, windowH: 874, source: 'none', device: 0, statusBar: 0, deviceMaxFps: 60 };
 var lastOri = null;
 var entityStats = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0, unresolved: 0 };
-var renderInfo = { fps: 0, draw: 0, ops: 0, title: '', lastTitleAt: 0, drawFps: 0, targetFps: 0 };
+var detectStats = { resolvedCount: 0, delaySum: 0, delayMaxMs: 0, lastDelayMs: -1 };
+var renderInfo = { fps: 0, draw: 0, ops: 0, title: '', lastTitleAt: 0, drawFps: 0, targetFps: 0,
+    native: null, renderScale: 0, jsBuildMs: 0, jsDrawMs: 0 };
 var recordInfo = { recording: false, captureProtection: '通常（スクショ・録画に映る）', captureProtected: false, visible: true, renderer: '', driver: '', method: '' };
 var lastLogAt = 0, tickCount = 0, loopMsAvg = 0, loopFps = 0, progressText = '';
 var lastTickTime = 0, timerStop = null, started = false, lastTickError = '';
@@ -1768,20 +1772,28 @@ function propEnsureChain(rec, now) {
     return true;
 }
 
-function applyHealthReading(rec, hp, mhp) {
+function applyHealthReading(rec, hp, mhp, nowMs) {
     if (hp === null || hp === undefined || !fin(hp)) {
         rec.hasHp = false; rec.propHealth = null; rec.propMaxHealth = null;
         return;
     }
+    if (nowMs === undefined || nowMs === null) nowMs = Date.now();
     rec.propHealth = hp;
     rec.propMaxHealth = (mhp !== null && mhp !== undefined && fin(mhp)) ? mhp : null;
-    if (rec.propMaxHealth !== null && rec.propMaxHealth > 0) {
-        rec.hasHp = true; rec.hp = clamp(hp / rec.propMaxHealth, 0, 1); rec.alive = hp > 0;
-    } else if (hp <= 0) {
-        rec.hasHp = true; rec.hp = 0; rec.alive = false;
-    } else {
-        rec.hasHp = true; rec.hp = 1; rec.alive = true;
+    if (hp > 0) {
+        rec.zeroHpSince = 0;
+        rec.hasHp = true;
+        rec.alive = true;
+        if (rec.propMaxHealth !== null && rec.propMaxHealth > 0) rec.hp = clamp(hp / rec.propMaxHealth, 0, 1);
+        else rec.hp = 1;
+        return;
     }
+    // HP == 0: treat as dead only after it has been stably 0 for 300 ms and the record is at least 1 s old;
+    // a just-spawned entity can report 0/null health for a moment while its properties sync.
+    if (!rec.zeroHpSince) rec.zeroHpSince = nowMs;
+    var stableZero = (nowMs - rec.zeroHpSince) >= 300 && (nowMs - (rec.initAt || 0)) >= 1000;
+    rec.hasHp = true; rec.hp = 0;
+    rec.alive = !stableZero;
 }
 
 // Called every second from entityStaticUpdate(): refresh the chain, class map and the slow-changing properties.
@@ -1820,7 +1832,7 @@ function entityPropsUpdate(rec, now) {
         var hp = (hs && typeof hs.value === 'number' && fin(hs.value)) ? hs.value : null;
         var mhp = (ms && typeof ms.value === 'number' && fin(ms.value)) ? ms.value : null;
         if (hs) PROP_STATS.healthReads++;
-        applyHealthReading(rec, hp, mhp);
+        applyHealthReading(rec, hp, mhp, now);
         rec.lastHealthRead = now;
     } else {
         rec.hasHp = false; rec.propHealth = null; rec.propMaxHealth = null;
@@ -1883,7 +1895,7 @@ function entityReadHealth(rec, now) {
 function refreshEntityHealth(rec) {
     if (!cfg.showHpBar) return;
     var h = entityReadHealth(rec, 0);
-    if (h) applyHealthReading(rec, h.hp, h.max);
+    if (h) applyHealthReading(rec, h.hp, h.max, Date.now());
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -2043,7 +2055,7 @@ function initRecord(cand) {
     var metaRobot = !!(meta && (meta.isRobot || meta.isBattleRobot));
     var rec = {
         ptr: cand.ptr, key: cand.key || 0, typeName: tn, id: '',
-        slots: {}, resolved: false, initAt: Date.now(),
+        slots: {}, resolved: false, initAt: Date.now(), firstSeenAt: Date.now(), resolvedAt: 0, resolveDelayMs: -1, zeroHpSince: 0,
         isSelf: isSelfAvatar(cand.ptr, tn),
         baseBot: nameRobot || metaRobot, robotFlag: false, isBot: nameRobot || metaRobot,
         isTeammate: false, isEnemy: false, inTeamKnown: false, isInTeam: false,
@@ -2082,7 +2094,12 @@ function resetModelResolution(rec) {
 }
 
 function entityStaticUpdate(rec, now) {
-    if (now - rec.lastStatic < 1500) return;
+    // New or unresolved entities: re-collect model/is_in_team slots every 250 ms so a placeholder that is replaced by
+    // the real *Model is resolved immediately instead of waiting up to 1.5-2.5 s for the slow static refresh.
+    var unresolvedNow = !rec.modelResolved || !isPtr(rec.native) || !rec.hasWorld;
+    var newFast = (now - (rec.initAt || now)) < 3000;
+    var staticInterval = (unresolvedNow || newFast) ? 250 : 1500;
+    if (now - (rec.lastStatic || 0) < staticInterval) return;
     rec.lastStatic = now;
     // Re-collect the attribute slots once a second. The instance dict can resize or turn inline values into a
     // materialised __dict__, which moves the value slots; a cached (key pointer, value slot) pair would then
@@ -2102,6 +2119,7 @@ function entityStaticUpdate(rec, now) {
     v = sv('model');
     var mv = isPtr(v) ? v : 0;
     if (mv !== rec.modelRaw) { resetModelResolution(rec); rec.modelRaw = mv; }
+    if (!rec.modelResolved) rec.lastModelTry = 0;   // fresh slots -> try model resolution immediately this tick
     if (cfg.showNames) {
         v = sv('ori_name');
         if (v !== null && isPtr(v)) {
@@ -2135,7 +2153,7 @@ function entityStaticUpdate(rec, now) {
 
 function entityResolveModel(rec, now) {
     if (rec.modelResolved) return;
-    if (now - (rec.lastModelTry || 0) < 1000) return;
+    if (now - (rec.lastModelTry || 0) < 250) return;
     rec.lastModelTry = now;
     var mo = rec.slots['model'] ? slotGet(rec.slots['model']) : null;
     if (!isPtr(mo)) return;
@@ -2163,6 +2181,14 @@ function entityResolveModel(rec, now) {
     invalidateSkeleton(rec);
     rec.lastSkelTry = 0;
     rec.modelResolved = true;
+    if (!rec.resolvedAt) {
+        rec.resolvedAt = now;
+        rec.resolveDelayMs = Math.max(0, now - (rec.firstSeenAt || rec.initAt || now));
+        detectStats.resolvedCount++;
+        detectStats.delaySum += rec.resolveDelayMs;
+        detectStats.lastDelayMs = rec.resolveDelayMs;
+        if (rec.resolveDelayMs > detectStats.delayMaxMs) detectStats.delayMaxMs = rec.resolveDelayMs;
+    }
 }
 
 var NEW_RECORD_BUDGET = 2;
@@ -2498,6 +2524,9 @@ function pollRenderTitle(now) {
             recordInfo.renderer = os.renderer || os.mode || '';
             recordInfo.driver = os.driver || '';
             recordInfo.method = os.captureMethod || os.recordMethod || '';
+            if (os.native && typeof os.native === 'object') renderInfo.native = os.native;
+            if (typeof os.renderScale === 'number' && os.renderScale > 0) renderInfo.renderScale = os.renderScale;
+            else if (os.native && typeof os.native.renderScale === 'number') renderInfo.renderScale = os.native.renderScale;
         }
     } catch (e) {}
 }
@@ -2605,7 +2634,6 @@ function buildOps(now) {
         // stale ghost after they disappeared from the candidate lists.
         if (!r.lastSeen || now - r.lastSeen > 1200) return;
         if (r.isSelf) return;
-        if (!r.alive) return;
         if (cfg.hideBots && r.isBot) return;
         if (!cfg.showTeam && r.isTeammate) return;
         if (cfg.maxDistance > 0 && r.dist > cfg.maxDistance) return;
@@ -2617,6 +2645,7 @@ function buildOps(now) {
     for (var i = 0; i < maxN; i++) {
         var rr = candidates[i];
         updateDrawCandidateProps(rr, now);
+        if (!rr.alive && (now - (rr.initAt || 0) >= 1000)) continue;
         var vis = buildEntityVisual(rr, now);
         if (!vis || !vis.box) continue;
         items.push({
@@ -2747,6 +2776,7 @@ function tick() {
         }
         updateOrientation();
         try { if (typeof overlay.setCaptureProtection === 'function') overlay.setCaptureProtection(cfg.captureProtection); } catch (e0) {}
+        try { if (typeof overlay.setCaptureProtectionMethod === 'function') overlay.setCaptureProtectionMethod((cfg.captureProtectionMethod === '自動') ? 'auto' : cfg.captureProtectionMethod); } catch (e0m) {}
         pollRenderTitle(now);
         // Engine carrier diagnostics (refreshed every 2 s, demo or not): "socket" on MTE iPhones, "ane+bulk" on
         // 42-bit non-MTE iPads (ANE carrier is slower, see espStatus().engine.recommendedUpdateHz).
@@ -2776,9 +2806,12 @@ function tick() {
         } else {
             entityStats = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0, unresolved: 0 };
         }
+        var tJs0 = Date.now();
         var ops = buildOps(now);
         var scene = { rotation: rotationState.rot, ops: ops, targetFps: resolveRenderFps() };
         var sceneKey = JSON.stringify(scene);
+        var jsBuildMs = Math.max(0, Date.now() - tJs0);
+        renderInfo.jsBuildMs = renderInfo.jsBuildMs ? renderInfo.jsBuildMs * 0.8 + jsBuildMs * 0.2 : jsBuildMs;
         if (!lastDrawOkAt) lastDrawOkAt = now;
         var paused = now < recoverPauseUntil;
         if (!shown) {
@@ -2795,7 +2828,10 @@ function tick() {
             drawFailStreak = 0;
             lastDrawOkAt = now;
         } else {
+            var tDraw0 = Date.now();
             var ok = overlay.draw(scene);
+            var jsDrawMs = Math.max(0, Date.now() - tDraw0);
+            renderInfo.jsDrawMs = renderInfo.jsDrawMs ? renderInfo.jsDrawMs * 0.8 + jsDrawMs * 0.2 : jsDrawMs;
             if (ok) {
                 drawFailStreak = 0;
                 lastDrawOkAt = now;
@@ -2846,6 +2882,8 @@ function tick() {
                 + ' enemy=' + entityStats.enemy + ' bot=' + entityStats.bot + ' drawn=' + entityStats.drawn
                 + ' pending=' + entityStats.pending + ' unresolved=' + (entityStats.unresolved || 0) + ' fps=' + (renderInfo.fps || 0).toFixed(1)
                 + ' loop=' + loopFps.toFixed(1) + ' reqHz=' + cfg.updateHz + ' reads=' + readStats.lastReads + ' skel=' + readStats.lastSkelReads
+                + ' headAvg=' + (Math.round(readStats.headOnlyReadsAvg * 10) / 10) + ' headOnly=' + (cfg.showBones ? 0 : 1)
+                + (renderInfo.native ? (' drawMs=' + (Math.round((renderInfo.native.drawMs || 0) * 100) / 100) + ' drawRender=' + (Math.round((renderInfo.native.renderMs || 0) * 100) / 100) + ' drawClear=' + (Math.round((renderInfo.native.clearMs || 0) * 100) / 100) + ' drawPresent=' + (Math.round((renderInfo.native.presentMs || 0) * 100) / 100)) : '')
                 + ' draws=' + drawCount + ' skipped=' + drawSkipped + ' carrier=' + (engineInfo.carrier || '?')
                 + ' rot=' + rotationState.rot + ' demo=' + (cfg.demo ? 1 : 0)
                 + ' recovers=' + recoverCount + (lastRecoverWhy ? ' [' + lastRecoverWhy + ']' : '')
@@ -2878,7 +2916,7 @@ function cfgSummary() {
         maxEntities: cfg.maxEntities, maxDistance: cfg.maxDistance, distanceTopN: cfg.distanceTopN, updateHz: cfg.updateHz,
         renderFps: cfg.renderFps, boneHz: cfg.boneHz, lineWidth: cfg.lineWidth, showHeadMarker: cfg.showHeadMarker,
         headFill: cfg.headFill, headColor: cfg.headColor, statsPosition: cfg.statsPosition, captureProtection: cfg.captureProtection,
-        overrides: overrides
+        captureProtectionMethod: cfg.captureProtectionMethod, overrides: overrides
     };
 }
 
@@ -2905,6 +2943,8 @@ function buildStatus() {
             propMaxHealth: (r.propMaxHealth === null || r.propMaxHealth === undefined) ? -1 : r.propMaxHealth,
             roleId: r.roleId || '', headUrl: r.headUrl || '', isDying: !!r.isDying,
             modelResolved: !!r.modelResolved, lastSeenAgeMs: r.lastSeen ? Math.max(0, Date.now() - r.lastSeen) : -1,
+            resolveDelayMs: r.resolveDelayMs >= 0 ? r.resolveDelayMs : -1,
+            firstSeenAgeMs: r.firstSeenAt ? Math.max(0, Date.now() - r.firstSeenAt) : -1,
             baseBot: !!r.baseBot, robotFlag: !!r.robotFlag,
             boneCached: !!r.boneLocalReady, boneCacheAgeMs: (r.boneLocalReady && r.boneLocalAt) ? Math.max(0, Date.now() - r.boneLocalAt) : -1
         });
@@ -2925,6 +2965,13 @@ function buildStatus() {
         },
         self: { obj: selfState.obj ? '0x' + selfState.obj.toString(16) : '', native: selfState.native ? '0x' + selfState.native.toString(16) : '', world: selfState.world, ok: selfState.ok },
         stats: entityStats,
+        detect: {
+            pending: entityStats.pending, unresolved: entityStats.unresolved,
+            resolved: detectStats.resolvedCount,
+            delayAvgMs: detectStats.resolvedCount ? Math.round(detectStats.delaySum / detectStats.resolvedCount * 10) / 10 : 0,
+            delayMaxMs: Math.round(detectStats.delayMaxMs * 10) / 10,
+            lastDelayMs: detectStats.lastDelayMs
+        },
         propStats: {
             mapBuilds: PROP_STATS.mapBuilds, mapFails: PROP_STATS.mapFails, chainFails: PROP_STATS.chainFails,
             slotReads: PROP_STATS.slotReads, healthReads: PROP_STATS.healthReads, healthFails: PROP_STATS.healthFails,
@@ -2962,7 +3009,9 @@ function buildStatus() {
         render: {
             fps: renderInfo.fps, draw: renderInfo.draw, ops: renderInfo.ops, title: renderInfo.title, lastTitleAt: renderInfo.lastTitleAt,
             drawFps: renderInfo.drawFps, rendererTargetFps: renderInfo.targetFps,
-            targetFps: resolveRenderFps(), requestedFps: cfg.renderFps, maximumFramesPerSecond: rotationState.deviceMaxFps
+            targetFps: resolveRenderFps(), requestedFps: cfg.renderFps, maximumFramesPerSecond: rotationState.deviceMaxFps,
+            renderScale: renderInfo.renderScale || 0, jsBuildMs: Math.round(renderInfo.jsBuildMs * 100) / 100,
+            jsDrawMs: Math.round(renderInfo.jsDrawMs * 100) / 100, native: renderInfo.native || null
         },
         capture: {
             mode: cfg.captureProtection,

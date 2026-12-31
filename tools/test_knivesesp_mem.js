@@ -847,6 +847,26 @@ function runMemoryTests(tweakCode, check) {
     check('mem fixture: entityReadHealth updates HP within 500 ms (25/50 -> hp 0.5)',
         eNow.hasHp === true && eNow.hp === 0.5 && eNow.propHealth === 25 && eNow.propMaxHealth === 50 && st.propStats.healthReads > healthReads1,
         JSON.stringify({ hp: eNow.hp, ph: eNow.propHealth, pm: eNow.propMaxHealth }));
+    // fixes12: a transient HP=0 right after spawn/reading is not treated as dead; sustained 0 for >300 ms is dead.
+    img.f64(enemyProps.slots.health, 0.0);
+    tick(520);
+    st = status();
+    eNow = entById(st, 'enemy1');
+    check('mem fixture: transient HP=0 keeps the entity alive/drawn during the grace window',
+        eNow.alive === true && st.drawnItems.some((d) => d.id === 'enemy1'),
+        JSON.stringify({ alive: eNow.alive, hp: eNow.propHealth, drawn: st.drawnItems.map((d) => d.id) }));
+    tick(700);
+    st = status();
+    eNow = entById(st, 'enemy1');
+    check('mem fixture: sustained HP=0 (>300 ms) marks the entity dead and hides it',
+        eNow.alive === false && !st.drawnItems.some((d) => d.id === 'enemy1'),
+        JSON.stringify({ alive: eNow.alive, hp: eNow.propHealth, drawn: st.drawnItems.map((d) => d.id) }));
+    img.f64(enemyProps.slots.health, 75.0);
+    tick(600);
+    st = status();
+    check('mem fixture: entity becomes alive/drawn again when HP returns positive',
+        entById(st, 'enemy1').alive === true && st.drawnItems.some((d) => d.id === 'enemy1'),
+        JSON.stringify({ alive: entById(st, 'enemy1').alive }));
     // showNames ON displays the property name (truncated to 16 chars) for enemies and teammates
     sandbox.espSetConfig({ showNames: true }); tick(50);
     st = status();
@@ -1059,6 +1079,7 @@ function runMemoryTests(tweakCode, check) {
     check('v1.0.6: bone locals refresh again after the 50 ms bone interval',
         st.diag.skelReads >= 14 * st.diag.skelRefreshed && st.diag.skelRefreshed >= 5, JSON.stringify(st.diag));
     // Identical-scene draw skip (static / lobby). Demo scenes are never skipped.
+    sandbox.espSetConfig({ showProgress: false });      // progress text contains loop Hz (fake-clock dependent)
     tick(100);
     st = status();
     const drawCount0 = st.diag.draws, skip0 = st.diag.drawSkipped;
@@ -1114,6 +1135,33 @@ function runMemoryTests(tweakCode, check) {
     const statusLogs = logs.filter((l) => l.indexOf('[KnivesESP] engine=') === 0);
     check('mem fixture: periodic status log is throttled to every 5 s',
         statusLogs.length === 1 && statusLogs[0].indexOf('recovers=2') >= 0, statusLogs.join(' | '));
+
+    // fixes12: a newly appearing placeholder CombatAvatar is polled at 250 ms, resolves quickly after the real
+    // model syncs, and diagnostics report the detection latency (no 1.5-2.5 s blind window).
+    const lateAv = inlineObj(T.CombatAvatar, [['is_in_team', FALSE], ['ori_name', 0], ['model', GOBJ.ptr]]);
+    const lateModel = buildModel([4, 1, -12], [0, 0, 0], skelMain);
+    img.u64(spaceObj.slots.avatars, pyDict([['self1', selfAv.ptr]]));
+    img.u64(spaceObj.slots.entities, pyDict([['self1', selfAv.ptr], ['late1', lateAv.ptr]]));
+    img.u64(spaceObj.slots.lookup_entities, pyDict([['CombatAvatar', pyDict([['late1', lateAv.ptr]])],
+        ['PlayerCombatAvatar', pyDict([['self1', selfAv.ptr]])]]));
+    img.u64(spaceObj.slots.robots, pyDict([]));
+    sandbox.espResetConfig(); sandbox.espSetConfig({ showBones: true, showNames: true, useTeamPalette: false });
+    tick(30); tick(30); tick(30);
+    let stLate = status();
+    const latePend = entById(stLate, 'late1');
+    check('mem fixture: new placeholder CombatAvatar is registered as pending/unresolved within ~100 ms',
+        !!latePend && latePend.modelResolved === false && stLate.detect && stLate.detect.unresolved >= 1,
+        JSON.stringify({ e: latePend && { mr: latePend.modelResolved }, detect: stLate.detect }));
+    img.u64(lateAv.slots.model, lateModel.ptr);
+    tick(100); tick(100); tick(100); tick(100);
+    stLate = status();
+    const lateInfo = entById(stLate, 'late1');
+    check('mem fixture: new placeholder resolves to the real model within ~400 ms via 250 ms static polling',
+        !!lateInfo && lateInfo.modelResolved === true && lateInfo.hasWorld === true &&
+        stLate.drawnItems.some((d) => d.id === 'late1') &&
+        lateInfo.resolveDelayMs >= 0 && lateInfo.resolveDelayMs < 600 &&
+        stLate.detect && stLate.detect.lastDelayMs >= 0 && stLate.detect.lastDelayMs < 600,
+        JSON.stringify({ e: lateInfo && { mr: lateInfo.modelResolved, rd: lateInfo.resolveDelayMs }, detect: stLate.detect, drawn: stLate.drawnItems.map((d) => d.id) }));
 
     // 8. Detached target: mem reads are refused for other pids; engine reports no attached target when att=0.
     const mem2 = makeMem(img, PID, BASE);

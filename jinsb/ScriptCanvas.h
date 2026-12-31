@@ -57,6 +57,8 @@ void script_canvas_set_record_mode(NSString * _Nullable mode);
 NSString *script_canvas_record_mode(void);
 void script_canvas_set_capture_protection(NSString * _Nullable mode);
 NSString *script_canvas_capture_protection(void);
+void script_canvas_set_capture_protection_method(NSString * _Nullable method);
+NSString *script_canvas_capture_protection_method(void);
 NSString *script_canvas_title(void);
 NSDictionary *script_canvas_orientation(void);
 NSDictionary *script_canvas_status(void);
