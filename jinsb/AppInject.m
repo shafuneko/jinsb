@@ -78,7 +78,8 @@ static NSString *enter(NSString *bundle) {
     engine *e = NULL; for (int i = 0; i < NE && !e; i++) if (!gE[i].used) e = &gE[i];
     if (!e) return T(@"This run of jinsb has entered as many apps as it can. Close jinsb, open it again and tap Inject.");
     TargetApp *a = nil; @try { a = describe([(id)rl_getClass("LSApplicationProxy") applicationProxyForIdentifier:bundle]); if (a) locations(a); } @catch (id x) { rl_log(@"[APPS] %@: %@", bundle, x); }
-    if (!a.path.length || !a.container.length) return T(@"This app is not installed.");
+    if (!a.path.length) return T(@"This app is not installed.");
+    if (!a.container.length) return T(@"Apps that come with iOS are not supported.");
     if (!pid_of(bundle)) {          // it has to run, asleep behind this app
         rl_log(@"[APPS] starting %@ in the background", a.name); open_app(bundle, YES);
         for (int i = 0; i < 40 && !pid_of(bundle); i++) usleep(250000);
