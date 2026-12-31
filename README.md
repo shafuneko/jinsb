@@ -50,15 +50,19 @@ A source of your own: `source_template/`.
     TEAM=<team id> BID=<bundle id> ./build.sh
     tools/make_fat.sh build/Build/Products/Debug-iphoneos/jinsb.app out     # one app for every device
 
-## MCP server, memory reference, overlay HUD, screenshots and EspDemo (`mcp-overlay` branch)
+## MCP server, memory reference, overlay HUD, screenshots, EspDemo and scripted ESP (`mcp-overlay` / `esp` branches)
 
 The `mcp-overlay` branch adds a LAN **MCP server**, a persistent **Terminus KRW memory-reference engine**, a
 **SpringBoard overlay HUD** (with the existing jinsb RLTweak/Bridge runtime), **screen capture** and the
 **EspDemo** dummy-data ESP overlay (rendering-mode comparison: canvas / layers / image; FPS/ms readout and logs;
 touch-through) on top of upstream jinsb 2.0 (`83559cc1`). The existing tweaks (MilkyWay, NetHUD, 2nd, Atria, Dock5, DuoMirror, Cylinder,
 and the app tweaks) and the UI are kept as they are; the Log tab only gains a small header with the MCP URL/token
-and a **Stop KRW** button, and the Tweaks tab gains an `EspDemo` entry. See [MCP.md](MCP.md) and
-[ESPDEMO.md](ESPDEMO.md) for the detailed Japanese reports, tool arguments, measurement table and owner checklist.
+and a **Stop KRW** button, and the Tweaks tab gains an `EspDemo` entry. The `esp` branch adds a **persistent script
+engine** with generic **read-only `mem`** and **SpringBoard canvas `overlay`** APIs (MCP `script_load` / `script_eval` /
+`script_status` / `script_stop`), a built-in **Knives Out ESP** script (`com.34306.knivesesp`, updatable without
+reinstalling the IPA via Sources or MCP) and **batched/quiet logging** (log levels `quiet`/`info`/`debug` through
+`run_action {"action":"loglevel",...}`). See [MCP.md](MCP.md), [ESPDEMO.md](ESPDEMO.md) and [ESP.md](ESP.md) for the
+detailed Japanese reports, tool arguments, measurement table and owner checklist.
 
 ### Unsigned IPA, signing and direct install
 
@@ -93,7 +97,10 @@ and a **Stop KRW** button, and the Tweaks tab gains an `EspDemo` entry. See [MCP
   `X-API-Key: <token>`. The URL and token are shown:
   - on the **Log tab** header (`MCP http://<lan-ip>:<port>/mcp ... Token ...`), and
   - in the log line **`[mcp] server listening on http://<lan-ip>:<port>/mcp (0.0.0.0:<port>) token=<token>`**
-    (also in `Documents/jinsb_log.txt`, fsynced; every `tools/call` is logged as `[mcp] tools/call <name> -> ok|error`).
+    (also in `Documents/jinsb_log.txt`; the file is written in background batches and critical lines are fsynced).
+    Per-call `tools/call` logs and per-read `read_memory` / `get_value` logs are **off by default** (counters live in
+    `jinsb_status.mcp` / `engine_status.timings`); errors are logged at most once a second. `run_action
+    {"action":"loglevel","level":"quiet|info|debug"}` switches the level (NSUserDefaults `log.level`).
 - `GET /screenshot.png` (token via header or `?token=...`) returns a fresh full-screen PNG. `GET /` prints usage,
   `GET /mcp` is 405, `OPTIONS` is 204. Notifications get 204; JSON responses are used unless the client asks only
   for `text/event-stream` (then a single SSE `event: message` is returned).
@@ -112,6 +119,30 @@ Screenshot: `screenshot`.
 
 EspDemo: `esp_demo`, `esp_demo_status` (also `run_action {"action":"esp_demo",...}`; `hud_status.esp_demo` /
 `jinsb_status.esp_demo` include the same status).
+
+Persistent scripts (mem + overlay APIs; the ESP is a script): `script_load`, `script_eval`, `script_status`, `script_stop`
+(also `run_action {"action":"loglevel","level":"quiet|info|debug"}`). Default script id is `com.34306.knivesesp`.
+
+### Script engine and Knives Out ESP
+
+Scripts in the persistent engine (Sources script tweaks, MCP `script_load`, `script_eval` console) get two extra objects:
+`mem` (read-only memory through the KRW engine: `pid/attachedPid/attachedName/module/u8/u16/u32/s32/u64/s64/f32/f64/vec3f/readBytes/readHex/readCString/status`)
+and `overlay` (generic touch-through SpringBoard canvas overlay: `show/hide/shown/draw(scene)/loadHTML/eval/title/orientation/status`,
+built-in primitive renderer for `rect/corners/line/poly/circle/text` in logical upright screen coordinates + `rotation`).
+`overlay.orientation()` follows the device/status-bar/scene orientation; the measured landscape transform is
+`rotation 90 = translate(W,0) rotate(+π/2)` (home button right) and `270` for the other side.
+
+`com.34306.knivesesp` is a JS implementation of the ESP (entity enumeration from `space.entities` / `space.avatars`,
+camera + W2S, native IEntity transform `+0x7C/+0x18C`, 321-bone skeleton `_skeleton` → head/limb points,
+team/enemy via `is_in_team`, bot via type/robot flags, boxes/corner brackets, bones, HP bar, top-centre snap lines,
+teammate green / enemy white / bot dashed, names & nearest-N distances off by default, top players+FPS stats and
+edge progress line; demo data for renderer/orientation tests). Settings are in the Tweaks tab (Knives Out ESP → settings).
+It is auto-installed from the built-in source (switch OFF by default). Enable it from the Tweaks tab or
+`set_tweak {"name":"com.34306.knivesesp","enabled":true}`. Updates never need a new IPA: use MCP
+`script_load {"url":"https://raw.githubusercontent.com/shafuneko/jinsb/esp/source/tweaks/KnivesESP/tweak.js",...}`
+or add `https://raw.githubusercontent.com/shafuneko/jinsb/esp/esp-repo` as a jinsb Source; debug with
+`script_eval {"name":"com.34306.knivesesp","code":"espStatus()"}` / `espSetConfig({...})` / `espDemo(true)`.
+See [ESP.md](ESP.md) for the chains, prefs, tools and limitations.
 
 ### EspDemo (dummy ESP overlay for FPS / touch-passthrough measurement)
 
@@ -218,6 +249,11 @@ remote `hitTest` result. Real-device FPS/draw_ms numbers are **not yet measured*
 | `tools/mcp_smoke.py` | standard-library MCP smoke-test client (`--full` HUD/screenshot, `--esp` EspDemo, `--memory` run_exploit) |
 | `MCP.md` | detailed report, tool reference, owner verification checklist, limitations |
 | `ESPDEMO.md` | EspDemo modes, implementation, scene investigation memo, measurement table, touch-through steps |
+| `jinsb/AppLog.h` | log levels (`0 quiet / 1 info / 2 debug`), batch flush, dropped counter |
+| `jinsb/ScriptCanvas.h`, `tweak_sources/ScriptCanvas/*` | generic SpringBoard canvas overlay for scripts (built-in primitive renderer, orientation, touch-through, safe-area inset fix) |
+| `jinsb/Script.h/.m` (extended) | `mem` (read-only) + `overlay` script APIs, persistent script control (`script_control_load/eval/status/stop`, `script_reload`) |
+| `source/tweaks/KnivesESP/*`, `esp-repo/*` | Knives Out ESP JS script, Tweaks prefs schema, Sources distribution repo |
+| `ESP.md` | ESP architecture, mem/overlay APIs, script tools, chains, logging changes, limitations |
 
 ### Credits / licences
 

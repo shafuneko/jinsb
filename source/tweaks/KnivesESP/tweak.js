@@ -319,8 +319,8 @@ function dictEntries(dictPtr) {
     if (!hdr) return null;
     var used = le64(hdr, 0), version = le64(hdr, 8), keys = le64(hdr, 0x10), values = le64(hdr, 0x18);
     var cached = dictScanCache.get(dictPtr);
-    if (cached && cached.version === version && cached.keys === keys && cached.values === values && cached.used === used) return cached;
-    var out = { used: used, version: version, keys: keys, values: values, nentries: 0, kind: 0, entries: [] };
+    if (cached && cached.version === version && cached.keys === keys && cached.values === values && cached.used === used && (Date.now() - (cached.at || 0)) < 1000) return cached;
+    var out = { used: used, version: version, keys: keys, values: values, nentries: 0, kind: 0, entries: [], at: Date.now() };
     if (isPtr(keys)) {
         var kh = blob(keys + 0x08, 0x20);
         if (kh) {
@@ -716,7 +716,7 @@ function boneWorld(rot, pos, local) {
 function pickBone(map, names, word, side) {
     for (var i = 0; i < names.length; i++) if (map.hasOwnProperty(names[i])) return map[names[i]];
     if (word) {
-        var sideWords = side === 'l' ? ['l', 'left'] : (side === 'r' ? ['r', 'right'] : []);
+        var sideWords = side === 'l' ? [' l ', 'left', '_l_', '.l.'] : (side === 'r' ? [' r ', 'right', '_r_', '.r.'] : []);
         for (var key in map) {
             if (!map.hasOwnProperty(key) || key.indexOf(word) < 0) continue;
             if (!sideWords.length) return map[key];
@@ -850,7 +850,7 @@ function avatarCandidatesFromDict(dictPtr, maxEntries) {
     var entries = dictEntries(dictPtr);
     if (!entries) return [];
     var hit = candidateCache.get(dictPtr);
-    if (hit && hit.version === entries.version && hit.keys === entries.keys && hit.values === entries.values && hit.used === entries.used) return hit.avatars;
+    if (hit && hit.version === entries.version && hit.keys === entries.keys && hit.values === entries.values && hit.used === entries.used && (Date.now() - (hit.at || 0)) < 1000) return hit.avatars;
     var arr = [];
     var n = Math.min(entries.entries.length, maxEntries);
     for (var i = 0; i < n; i++) {
@@ -861,7 +861,7 @@ function avatarCandidatesFromDict(dictPtr, maxEntries) {
         if (!isAvatarTypeName(tn)) continue;
         arr.push({ ptr: e.val, key: e.key, typeName: tn });
     }
-    candidateCache.set(dictPtr, { version: entries.version, keys: entries.keys, values: entries.values, used: entries.used, avatars: arr });
+    candidateCache.set(dictPtr, { version: entries.version, keys: entries.keys, values: entries.values, used: entries.used, avatars: arr, at: Date.now() });
     return arr;
 }
 
@@ -1255,6 +1255,14 @@ function buildOps(now) {
     lastDrawnItems = [];
     if (cfg.demo) {
         var demos = buildDemoItems(now, LW, LH);
+        var filtered = [];
+        for (var df = 0; df < demos.length; df++) {
+            if (cfg.hideBots && demos[df].isBot) continue;
+            if (!cfg.showTeam && demos[df].isTeammate) continue;
+            if (cfg.maxDistance > 0 && demos[df].dist > cfg.maxDistance) continue;
+            filtered.push(demos[df]);
+        }
+        demos = filtered;
         var st = { avatars: demos.length + 1, team: 0, enemy: 0, bot: 0, detected: 0, drawn: demos.length, inFront: demos.length, onScreen: demos.length, self: 1, pending: 0 };
         for (var d = 0; d < demos.length; d++) {
             if (demos[d].isBot) st.bot++;

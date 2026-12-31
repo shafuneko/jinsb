@@ -329,3 +329,42 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
 - [ ] EspDemo: `esp_demo` を `canvas` / `layers` / `image` で各 10 秒動かし、`[espdemo]` ログと `esp_demo_status` の FPS / draw_ms を ESPDEMO.md の表へ記入
 - [ ] EspDemo: オーバーレイ表示中に下のアプリ/ゲームのタップ・スクロールが効くこと（`esp_demo_status.window.hitTestRemoteNil` / `isAXUIPassiveWindow` / `forcedHitTestNil`、`[espdemo] passthrough verify:` ログ）と `screenshot` の見た目を確認
 - [ ] **Stop KRW** / `stop_exploit` 後に `krw_deinit=0` を確認（パニックなし）
+
+---
+
+## 追加（branch `esp`, 2026-12-31）: 永続スクリプトエンジン・汎用 mem/overlay API・接近禁止のログ軽量化
+
+詳細は [ESP.md](ESP.md)。要点:
+
+- **新ツール 4 つ（計 40 tools）**: `script_load`, `script_eval`, `script_status`, `script_stop`。
+  - `script_load {source|code|script | url, name|id, title?, enabled?/start?, install? (既定 true), version?, prefs?, description?, author?}`:
+    永続 Script.m エンジンで JS を即時ロード/差し替え。既定 id は `com.34306.knivesesp`。install=true なら
+    Sources のインストール済みパッケージにも保存（Tweaks タブに出る・再起動後も有効）。`install:false` は実行時のみ。
+  - `script_eval {code, name?|id?}`: 既存の永続 JSContext で評価（`name` 省略時は永続 `console`）。fresh JSContext の
+    `eval_js` と違い、`mem` / `overlay` とスクリプトのグローバル（例 `espStatus()`）が使える。
+  - `script_status {}`: スクリプト一覧（enabled/active/running, script_bytes, hooks/fixed/timers/switches, lastError, startedAt, mcp）と
+    `overlay` の状態（shown/ready/htmlMode/owner/title/fps/draw_ms/ops/pushes/dropped/send_ewma_ms/viewport/orientation/window 検証）。
+  - `script_stop {name|id, uninstall?}`: 停止（JSContext 破棄・タイマー cancel・`always()` 復元・owner なら overlay 非表示）。
+- **スクリプト API 追加**:
+  - `mem.engineReady() / attachedPid() / attachedName() / pid(name) / module(pid, name) / status() /
+    u8,u16,u32,s32,u64,s64,f32,f64(pid,addr) / vec3f(pid,addr) / readBytes(pid,addr,len) / readHex(pid,addr,len) / readCString(pid,addr,maxLen)`。
+    read-only（書き込み API なし）、`jinsb_engine_read_fast` 経由、**per-read ログなし**。
+  - `overlay.show() / hide() / reset() / shown() / draw(scene) / loadHTML(html) / eval(js) / title() / orientation() / status()`。
+    内蔵レンダラは `{rotation, ops:[rect/corners/line/poly/circle/text]}` を論理正立座標で描画し、`rotation` で
+    portrait キャンバスへ回転（90/270/180/0）。`AXUIPassiveWindow` + タッチ貫通 + safe-area inset 無効化。
+- **KnivesESP スクリプト**: `com.34306.knivesesp`（built-in source に `auto:true` で同梱、スイッチ既定 OFF）。
+  `tweak.js` は `space.entities`/`space.avatars` 列挙、カメラ/W2S、IEntity 座標、_skeleton ボーン、is_in_team 味方/敵、
+  bot 型/フラグ、枠/ボーン/HPバー/上中央スナップライン/色/統計/進捗、`demo` データを実装。
+  `script_eval {"name":"com.34306.knivesesp","code":"espStatus()"}` でデバッグ、`espSetConfig({...})` / `espDemo(true)` で実行時切替。
+  更新は `script_load {url|source,...}` か Sources（`esp-repo/` の repo.json）。IPA 再インストール不要。
+- **ログ軽量化**:
+  - `read_memory` / `get_value` の per-call `[mng]` ログを削除。`mem.*` / `jinsb_engine_read_fast` はログなし。
+  - MCP `tools/call` ログは既定で抑止（成功は debug のみ、エラーは 1 秒 1 行に集約）。`jinsb_status.mcp` に `toolCalls/toolErrors`。
+  - `AppLog`: リングバッファ即時 + ファイルは 0.35 秒ごとの背景バッチ（クラッシュ安全行 `[INJ]/===/[HOOK]/[K]/[mng] WARNING` は即時 fsync）、
+    Log タブ通知は 4 Hz に間引き、`NSLog` は debug のみ。上限超過は drop カウント。
+  - レベル: `0 quiet`（クリティカル行のみ）/ `1 info`（既定）/ `2 debug`。`run_action {"action":"loglevel","level":"quiet|info|debug"}`
+    または `0|1|2`。`jinsb_status.log` / `get_logs` に level/dropped/pending。
+  - `engine_status.timings` に `readMemoryCalls/readMemoryFailures/getValueCalls/getValueFailures/fastReadCalls/fastReadFailures/fastReadBytes`。
+  - 実機確認: 既定 info で ESP 動作中に `get_logs` へ読み取りログが流れないこと、`run_action loglevel debug` で出ること、
+    `engine_status.timings.fastReadCalls` が増えること、Log タブが更新されること、`get_logs {"file":"jinsb_log.txt"}` に
+    バッチ書き込みされていること、を確認する。
