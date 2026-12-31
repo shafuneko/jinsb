@@ -142,6 +142,8 @@ VA の機種のみ**対応（iPhone18,3 / 24B156 は v3-clean で検証済みの
 
 座標は画面ポイント（UIKit point、左上原点）。色は `#RRGGBB` / `#RRGGBBAA`（`0xRRGGBB[AA]` と整数も MCP 層で正規化）。
 ステージ容量は boxes 192 / texts 128 / lines 128 / circles 128 / 合計 512。
+`hud_status.window.frame` はポイント、`screenshot` の `width`/`height` はピクセルです（例: 3x 端末では
+ピクセル座標 ÷ 3 = HUD のポイント座標。`scale = screenshot.width / window.frame の幅`）。
 
 #### スクリーンショット
 
@@ -171,6 +173,9 @@ VA の機種のみ**対応（iPhone18,3 / 24B156 は v3-clean で検証済みの
    タスクキルすると、カーネルの受信キュー状態が残り、**カーネルパニック（sbflush）**を起こす可能性があります
    （Cyanide PoC と同種の注意）。必ず Stop KRW / `stop_exploit` で閉じてからアプリを閉じてください。
    UI の Stop ボタンは確認アラート付きで、実行中は赤枠、非実行時はグレー表示になります。
+   セッション開始時にもログへ `[mng] WARNING: the persistent KRW session stays open ...` を出し、
+   セッション中は Log タブのヘッダにも `KRW session OPEN - tap Stop KRW before closing (crash can panic kernel)`
+   と表示します。
 6. Inject 中に永続 KRW セッションが開いている場合は、Inject の前に自動で永続セッションを閉じます
    （1 プロセス 1 Terminus セッション）。MCP の `run_exploit` と UI Inject は `kernel_session_lock` で直列化。
 7. 既存の注意（README 準拠）: 注入中はアプリを閉じない（閉じる/リスプリングでフックと tweak が外れる）。

@@ -141,7 +141,8 @@ Screenshot: `screenshot`.
   `hud_commit` renders them in one batch with pooled `CAShapeLayer`/`CATextLayer` objects (implicit animations
   disabled). `hud_clear` clears the stage and hides rendered layers. `hud_status` reports window id/frame/level,
   staged/rendered/layer counts, `passthrough` and the last error. Verify visually with `screenshot` or
-  `GET /screenshot.png`.
+  `GET /screenshot.png`. HUD coordinates are screen **points**; `screenshot` width/height are **pixels**
+  (`scale = screenshot.width / hud_status.window.frame width`).
 - The drawing API is declared in `jinsb/OverlayHUD.h` and implemented by the self-authored tweak source
   `tweak_sources/OverlayHUD/OverlayHUD.m` (plain ObjC; compiled with
   `tools/add_tweak.sh tweak_sources/OverlayHUD OverlayHUD`, which needs no Theos for `.m` sources). Future ESP tweak
