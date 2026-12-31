@@ -114,7 +114,6 @@ static int gDeviceMaxFps = 60;
 static float gPrefFpsMin, gPrefFpsMax, gPrefFpsPreferred;
 static BOOL gPrefFpsApplied;
 static char gPrefFpsSelector[64];
-static NSMutableArray<NSString *> *gFrameRateSetCandidate, *gHighRefreshSetCandidate;
 static double gTargetFps, gDrawFps;
 
 static void sc_error(NSString *message) {
@@ -130,74 +129,22 @@ static int sc_device_max_fps(void) {
     @try { NSInteger m = [UIScreen mainScreen].maximumFramesPerSecond; if (m > 0) value = (int)m; } @catch (id e) {}
     return value > 0 ? value : 60;
 }
-// Send setPreferredFrameRateRange: (or the private spelling) to a SpringBoard view with the CAFrameRateRange HFA
-// (3 floats in v0/v1/v2 = q0/q1/q2 of the call frame). The remote proxy path only handles plain register/integer
-// arguments well, so the message is issued directly through the pump's register frame.
-static BOOL sc_remote_set_frame_rate(id view, const char *selectorName, float lo, float hi, float preferred) {
+// Public API only: setPreferredFrameRateRange: is sent only when the view answers -respondsToSelector: for the
+// public setter. No method enumeration, no private selector guesses and no configuration/preferences writes.
+// The CAFrameRateRange argument is a homogeneous float aggregate (v0/v1/v2 = q0/q1/q2 of the pump call frame).
+// If the public setter is not available nothing is sent and applied stays 0.
+static BOOL sc_remote_set_frame_rate(id view, float lo, float hi, float preferred) {
     RLProxy *p = rl_as_proxy(view);
     uint64_t r = p ? p.remote : 0;
-    if (!r || !selectorName) return NO;
-    if (!(rl_m(r, "respondsToSelector:", 1, rl_sel(selectorName)) & 1)) return NO;
+    if (!r) return NO;
+    if (![view respondsToSelector:@selector(setPreferredFrameRateRange:)]) return NO;
     uint8_t frame[0xE0], ret[0xE0];
     memset(frame, 0, sizeof frame); memset(ret, 0, sizeof ret);
-    ((uint64_t *)frame)[0] = r; ((uint64_t *)frame)[1] = rl_sel(selectorName);
+    ((uint64_t *)frame)[0] = r; ((uint64_t *)frame)[1] = rl_sel("setPreferredFrameRateRange:");
     memcpy(frame + 0x50, &lo, sizeof(float));
     memcpy(frame + 0x50 + 16, &hi, sizeof(float));
     memcpy(frame + 0x50 + 32, &preferred, sizeof(float));
     return rl_raw(pump_fn("objc_msgSend"), frame, (uint32_t)sizeof frame, ret, 0) == 0;
-}
-static void sc_probe_methods(const char *className, const char *const *needles, int nneedles) {
-    uint64_t cls = rl_c("objc_getClass", 1, rl_cstr(className));
-    if (!cls) return;
-    uint64_t tPtr = 0; unsigned int *cp = rl_scratch(sizeof(unsigned int), &tPtr);
-    if (!cp) return;
-    *cp = 0;
-    uint64_t list = rl_c("class_copyMethodList", 2, cls, tPtr);
-    unsigned int n = *cp;
-    if (list && n > 0) {
-        if (n > 600) n = 600;
-        uint64_t t2 = 0; uint64_t *sels = rl_scratch((size_t)n * 8, &t2);
-        if (sels) {
-            rl_c("memcpy", 3, t2, list, (uint64_t)n * 8);
-            NSMutableArray *hits = [NSMutableArray array];
-            for (unsigned i = 0; i < n && hits.count < 16; i++) {
-                NSString *name = rl_string(rl_c("sel_getName", 1, sels[i]));
-                if (!name.length) continue;
-                NSString *low = name.lowercaseString;
-                for (int k = 0; k < nneedles; k++) {
-                    NSString *needle = [NSString stringWithUTF8String:needles[k]];
-                    if (needle.length && [low containsString:needle]) {
-                        NSString *types = nil;
-                        if (rl_c("class_getInstanceMethod", 2, cls, rl_sel(name.UTF8String))) {
-                            types = rl_string(rl_c("method_getTypeEncoding", 1, rl_c("class_getInstanceMethod", 2, cls, rl_sel(name.UTF8String))));
-                        }
-                        [hits addObject:types.length ? [NSString stringWithFormat:@"%@(%@)", name, types] : name];
-                        if ([name hasPrefix:@"set"]) {
-                            if ([low containsString:@"framerat"] && types.length && [types rangeOfString:@"fff"].location != NSNotFound) {
-                                if (!gFrameRateSetCandidate) gFrameRateSetCandidate = [NSMutableArray arrayWithObjects:@"setPreferredFrameRateRange:", @"_setPreferredFrameRateRange:", nil];
-                                if (![gFrameRateSetCandidate containsObject:name] && gFrameRateSetCandidate.count < 12) [gFrameRateSetCandidate addObject:name];
-                            } else if (([low containsString:@"highrefresh"] || [low containsString:@"framerat"]) &&
-                                       ([types hasSuffix:@"B16"] || [types containsString:@":8B"])) {
-                                if (!gHighRefreshSetCandidate) gHighRefreshSetCandidate = [NSMutableArray array];
-                                if (![gHighRefreshSetCandidate containsObject:name] && gHighRefreshSetCandidate.count < 8) [gHighRefreshSetCandidate addObject:name];
-                            }
-                        }
-                        break;
-                    }
-                }
-            }
-            if (hits.count) rl_log(@"[scriptcanvas] frame-rate SPI probe %s: %@", className, [hits componentsJoinedByString:@", "]);
-        }
-    }
-    if (list) rl_c("free", 1, list);
-}
-static void sc_probe_frame_rate_api(void) {
-    static int done;
-    if (done) return;
-    done = 1;
-    static const char *const needles[] = { "framerat", "refreshrate", "highrefresh", "preferredframe", "framespersec" };
-    const char *classes[] = { "UIView", "UIScrollView", "WKWebView", "CALayer", "UIWindow", "UIScreen", "UIWindowScene", "UIScene", "WKContentView", "WKPreferences", "WKWebViewConfiguration", "CADisplayLink" };
-    for (int i = 0; i < (int)(sizeof classes / sizeof classes[0]); i++) sc_probe_methods(classes[i], needles, 5);
 }
 static BOOL sc_apply_frame_rate_range(id view) {
     if (!view) return NO;
@@ -207,70 +154,12 @@ static BOOL sc_apply_frame_rate_range(id view) {
     const float hi = (float)maxFps;
     const float preferred = hi;
     @try {
-        if (!gFrameRateSetCandidate) gFrameRateSetCandidate = [NSMutableArray arrayWithObjects:@"setPreferredFrameRateRange:", @"_setPreferredFrameRateRange:", nil];
-        for (NSString *name in [gFrameRateSetCandidate copy]) {
-            if (sc_remote_set_frame_rate(view, name.UTF8String, lo, hi, preferred)) {
-                gPrefFpsMin = lo; gPrefFpsMax = hi; gPrefFpsPreferred = preferred; gPrefFpsApplied = YES;
-                strlcpy(gPrefFpsSelector, name.UTF8String, sizeof gPrefFpsSelector);
-                return YES;
-            }
-        }
-        RLProxy *p = rl_as_proxy(view);
-        uint64_t r = p ? p.remote : 0;
-        if (r && gHighRefreshSetCandidate.count) {
-            for (NSString *name in [gHighRefreshSetCandidate copy]) {
-                if (!(rl_m(r, "respondsToSelector:", 1, rl_sel(name.UTF8String)) & 1)) continue;
-                rl_m(r, name.UTF8String, 1, 1ull);
-                gPrefFpsMin = lo; gPrefFpsMax = hi; gPrefFpsPreferred = preferred; gPrefFpsApplied = YES;
-                strlcpy(gPrefFpsSelector, name.UTF8String, sizeof gPrefFpsSelector);
-                rl_log(@"[scriptcanvas] frame-rate bool setter %s applied to view", name.UTF8String);
-                return YES;
-            }
-        }
+        if (!sc_remote_set_frame_rate(view, lo, hi, preferred)) return NO;
+        gPrefFpsMin = lo; gPrefFpsMax = hi; gPrefFpsPreferred = preferred; gPrefFpsApplied = YES;
+        strlcpy(gPrefFpsSelector, "setPreferredFrameRateRange:", sizeof gPrefFpsSelector);
+        return YES;
     } @catch (id e) {}
     return NO;
-}
-static void sc_apply_frame_rate_preferences(id webView) {
-    if (!gHighRefreshSetCandidate.count) return;
-    RLProxy *p = rl_as_proxy(webView);
-    uint64_t wv = p ? p.remote : 0;
-    if (!wv) return;
-    @try {
-        uint64_t cfg = rl_m(wv, "configuration", 0);
-        uint64_t prefs = cfg ? rl_m(cfg, "preferences", 0) : 0;
-        uint64_t targets[2] = { cfg, prefs };
-        const char *labels[2] = { "configuration", "preferences" };
-        for (int t = 0; t < 2; t++) {
-            if (!targets[t]) continue;
-            for (NSString *name in [gHighRefreshSetCandidate copy]) {
-                if (!(rl_m(targets[t], "respondsToSelector:", 1, rl_sel(name.UTF8String)) & 1)) continue;
-                rl_m(targets[t], name.UTF8String, 1, 1ull);
-                float lo = gDeviceMaxFps > 60 ? 60.0f : (float)gDeviceMaxFps;
-                gPrefFpsMin = lo; gPrefFpsMax = (float)gDeviceMaxFps; gPrefFpsPreferred = (float)gDeviceMaxFps;
-                gPrefFpsApplied = YES;
-                if (!gPrefFpsSelector[0]) strlcpy(gPrefFpsSelector, name.UTF8String, sizeof gPrefFpsSelector);
-                rl_log(@"[scriptcanvas] frame-rate bool setter %s applied to WKWebView %s", name.UTF8String, labels[t]);
-            }
-        }
-    } @catch (id e) {}
-}
-static NSString *sc_frame_rate_responders(NSArray *views, NSArray<NSString *> *names) {
-    NSMutableArray *out = [NSMutableArray array];
-    NSUInteger n = MIN(views.count, names.count);
-    for (NSUInteger i = 0; i < n; i++) {
-        id view = views[i];
-        RLProxy *p = (view && view != NSNull.null) ? rl_as_proxy(view) : nil;
-        uint64_t r = p ? p.remote : 0;
-        BOOL pub = NO, priv = NO;
-        if (r) {
-            @try {
-                pub = (rl_m(r, "respondsToSelector:", 1, rl_sel("setPreferredFrameRateRange:")) & 1) != 0;
-                priv = (rl_m(r, "respondsToSelector:", 1, rl_sel("_setPreferredFrameRateRange:")) & 1) != 0;
-            } @catch (id e) {}
-        }
-        [out addObject:[NSString stringWithFormat:@"%@=%d/%d", names[i], pub ? 1 : 0, priv ? 1 : 0]];
-    }
-    return [out componentsJoinedByString:@", "];
 }
 
 // Backpressure state is reset whenever the WebView/page is replaced or the overlay is hidden/shown, so an
@@ -638,21 +527,10 @@ static BOOL sc_setup_webview(NSString **error) {
         [gRoot addSubview:wv];
         gWebView = wv;
         gDeviceMaxFps = sc_device_max_fps();
-        sc_probe_frame_rate_api();
         sc_apply_frame_rate_range(gWin);
         sc_apply_frame_rate_range(gRoot);
         sc_apply_frame_rate_range(wv);
         @try { sc_apply_frame_rate_range(wv.scrollView); } @catch (id e) {}
-        @try { sc_apply_frame_rate_range(wv.layer); } @catch (id e) {}
-        @try { sc_apply_frame_rate_range(gWin.layer); } @catch (id e) {}
-        @try { sc_apply_frame_rate_range([UIScreen mainScreen]); } @catch (id e) {}
-        @try { sc_apply_frame_rate_range(gWin.windowScene); } @catch (id e) {}
-        sc_apply_frame_rate_preferences(wv);
-        NSMutableArray *frViews = [NSMutableArray array];
-        for (id v in @[gWin ?: NSNull.null, gRoot ?: NSNull.null, wv ?: NSNull.null]) [frViews addObject:v];
-        @try { [frViews addObject:wv.scrollView ?: NSNull.null]; } @catch (id e) { [frViews addObject:NSNull.null]; }
-        @try { [frViews addObject:wv.layer ?: NSNull.null]; } @catch (id e) { [frViews addObject:NSNull.null]; }
-        NSString *frResponders = sc_frame_rate_responders(frViews, @[@"window", @"root", @"webview", @"scrollView", @"layer"]);
         RLProxy *p = rl_as_proxy(wv);
         gWebViewRemote = p ? p.remote : 0;
         gStartTime = CACurrentMediaTime();
@@ -666,11 +544,10 @@ static BOOL sc_setup_webview(NSString **error) {
         NSString *html = gCustomHTML.length ? gCustomHTML : script_canvas_html();
         [wv loadHTMLString:html baseURL:nil];
         sc_reinforce_passthrough();
-        rl_log(@"[scriptcanvas] WKWebView created id=0x%llx bounds=%.0fx%.0f html=%s chars; frame rate deviceMax=%d preferredFrameRateRange=%.0f/%.0f/%.0f applied=%d selector=%s responders=[%@]",
+        rl_log(@"[scriptcanvas] WKWebView created id=0x%llx bounds=%.0fx%.0f html=%s chars; frame rate deviceMax=%d preferredFrameRateRange=%.0f/%.0f/%.0f applied=%d",
               (unsigned long long)gWebViewRemote, (double)gBounds.size.width, (double)gBounds.size.height,
               gCustomHTML.length ? "custom" : "default", gDeviceMaxFps,
-              (double)gPrefFpsMin, (double)gPrefFpsMax, (double)gPrefFpsPreferred, gPrefFpsApplied ? 1 : 0,
-              gPrefFpsSelector[0] ? gPrefFpsSelector : "-", frResponders);
+              (double)gPrefFpsMin, (double)gPrefFpsMax, (double)gPrefFpsPreferred, gPrefFpsApplied ? 1 : 0);
         return YES;
     } @catch (id e) {
         if (error) *error = [NSString stringWithFormat:@"canvas setup exception: %@", e];

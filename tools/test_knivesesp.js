@@ -545,21 +545,21 @@ check('ScriptCanvas status exposes backpressure diagnostics', statusFields.every
 const infoPlistM = fs.readFileSync(path.join(root, 'jinsb/Info.plist'), 'utf8');
 check('Info.plist enables ProMotion high frame rates (CADisableMinimumFrameDurationOnPhone = YES)',
     /<key>CADisableMinimumFrameDurationOnPhone<\/key>\s*<true\/>/.test(infoPlistM));
-check('ScriptCanvas probes and applies setPreferredFrameRateRange/_setPreferredFrameRateRange via remote msgSend HFA frame to window/root/webview/scrollView/layer',
+check('ScriptCanvas applies preferredFrameRateRange via public setPreferredFrameRateRange: only when respondsToSelector says YES (no SPI probe, no private/bool/preferences setters)',
     /sc_device_max_fps\(void\)/.test(canvasM) && /UIScreen mainScreen\]\.maximumFramesPerSecond/.test(canvasM) &&
-    /sc_remote_set_frame_rate\(id view, const char \*selectorName, float lo, float hi, float preferred\)/.test(canvasM) &&
-    /rl_m\(r, "respondsToSelector:", 1, rl_sel\(selectorName\)\)/.test(canvasM) &&
+    /sc_remote_set_frame_rate\(id view, float lo, float hi, float preferred\)/.test(canvasM) &&
+    /if \(!\[view respondsToSelector:@selector\(setPreferredFrameRateRange:\)\]\) return NO;/.test(canvasM) &&
     /memcpy\(frame \+ 0x50, &lo, sizeof\(float\)\)/.test(canvasM) && /memcpy\(frame \+ 0x50 \+ 16, &hi, sizeof\(float\)\)/.test(canvasM) &&
     /memcpy\(frame \+ 0x50 \+ 32, &preferred, sizeof\(float\)\)/.test(canvasM) &&
     /rl_raw\(pump_fn\("objc_msgSend"\), frame, \(uint32_t\)sizeof frame, ret, 0\)/.test(canvasM) &&
-    /@"setPreferredFrameRateRange:", @"_setPreferredFrameRateRange:"/.test(canvasM) &&
-    /sc_probe_frame_rate_api\(void\)/.test(canvasM) && /class_copyMethodList/.test(canvasM) && /frame-rate SPI probe/.test(canvasM) &&
-    /method_getTypeEncoding/.test(canvasM) && /gFrameRateSetCandidate/.test(canvasM) && /gHighRefreshSetCandidate/.test(canvasM) &&
-    /sc_apply_frame_rate_preferences\(wv\)/.test(canvasM) && /frame-rate bool setter %s applied to WKWebView %s/.test(canvasM) &&
     /sc_apply_frame_rate_range\(gWin\)/.test(canvasM) && /sc_apply_frame_rate_range\(gRoot\)/.test(canvasM) &&
     /sc_apply_frame_rate_range\(wv\)/.test(canvasM) && /sc_apply_frame_rate_range\(wv\.scrollView\)/.test(canvasM) &&
-    /sc_apply_frame_rate_range\(wv\.layer\)/.test(canvasM) &&
-    /\[scriptcanvas\] WKWebView created .*frame rate deviceMax=%d preferredFrameRateRange=%.0f\/%.0f\/%.0f applied=%d selector=%s responders=\[%@\]/.test(canvasM));
+    /\[scriptcanvas\] WKWebView created .*frame rate deviceMax=%d preferredFrameRateRange=%.0f\/%.0f\/%.0f applied=%d"/.test(canvasM) &&
+    !/sc_probe_frame_rate_api/.test(canvasM) && !/sc_probe_methods/.test(canvasM) && !/class_copyMethodList/.test(canvasM) &&
+    !/gFrameRateSetCandidate/.test(canvasM) && !/gHighRefreshSetCandidate/.test(canvasM) && !/sc_apply_frame_rate_preferences/.test(canvasM) &&
+    !/_setPreferredFrameRateRange:/.test(canvasM) && !/frame-rate SPI probe/.test(canvasM) && !/frame-rate bool setter/.test(canvasM) &&
+    !/method_getTypeEncoding/.test(canvasM) && !/sc_apply_frame_rate_range\(wv\.layer\)/.test(canvasM) &&
+    !/sc_apply_frame_rate_range\(\[UIScreen mainScreen\]\)/.test(canvasM) && !/respondsToSelector:\(SEL\)/.test(canvasM));
 const scOrientFn = sliceBetween(canvasM, 'NSDictionary *script_canvas_orientation', 'static NSDictionary *sc_window_dict');
 check('ScriptCanvas status/orientation expose maximumFramesPerSecond, preferredFrameRateRange, targetFps and drawFps',
     /@"maximumFramesPerSecond": @\(sc_device_max_fps\(\)\)/.test(scOrientFn) &&
@@ -745,8 +745,7 @@ check('krw_socket: file-backed MAP_SHARED carrier page, guardian arm before publ
     /carrier_guardian_set_emergency_handler\(krw_guardian_emergency_close\)/.test(krwSocketM) &&
     /carrier_guardian_disarm\(\);/.test(krwSocketM) && /_socket\.pageFD = pageFD/.test(krwSocketM) &&
     /unlink\(_socket\.pagePath\)/.test(krwSocketM) && /int krw_guardian_emergency_close\(void\)/.test(krwApiM) &&
-    /\[lock tryLock\]/.test(krwApiM) && /"UIView", "UIScrollView", "WKWebView", "CALayer", "UIWindow", "UIScreen"/.test(canvasM) &&
-    /sc_apply_frame_rate_range\(\[UIScreen mainScreen\]\)/.test(canvasM));
+    /\[lock tryLock\]/.test(krwApiM));
 check('BackgroundKeeper: CoreLocation background updates (Always request, low accuracy, 50 m, background indicator) + audio fallback',
     /CLLocationManager/.test(bgKeeperM) && /requestAlwaysAuthorization/.test(bgKeeperM) &&
     /m\.allowsBackgroundLocationUpdates = YES/.test(bgKeeperM) && /m\.pausesLocationUpdatesAutomatically = NO/.test(bgKeeperM) &&
