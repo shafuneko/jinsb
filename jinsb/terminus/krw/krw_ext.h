@@ -30,6 +30,16 @@ FOUNDATION_EXPORT NSString *krw_ext_last_error(void);
 /// krw-engine-v2 v3-clean fork's krw_private (added here as an [ext] addition).
 FOUNDATION_EXPORT int krw_physical_aperture_globals(uint64_t *countPointerAddress, uint64_t *tablePointerAddress);
 
+/// Runtime (slid) address of the PID-hash descriptor resolved by the exact
+/// kernelcache. The descriptor carries the bucket-mask shift in bits 55:48 and
+/// the bucket table address in its low virtual-address bits. Same helper as
+/// krw-engine-v2 v3-clean's krw_private (added here as an [ext] addition).
+FOUNDATION_EXPORT int krw_pid_hash_descriptor(uint64_t *address);
+
+/// YES when the active session runs on the socket carrier (ANE stopped;
+/// buffer reads and writes are direct copies). Same as krw_ext_socket_carrier().
+FOUNDATION_EXPORT BOOL krw_uses_socket_carrier(void);
+
 /// Sets exactly eight bytes to zero. On the ANE carrier this is the zero
 /// model alone, which touches nothing but the target (the unsigned-max model
 /// also reads 0x40 past its target).

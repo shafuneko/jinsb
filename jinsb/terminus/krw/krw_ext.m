@@ -277,6 +277,38 @@ int krw_physical_aperture_globals(uint64_t *countPointerAddress, uint64_t *table
     }
 }
 
+// Runtime address of the PID-hash descriptor (unslid layout value + kernel
+// slide), resolved by the kernel patchfinder for the running build. Mirrors
+// krw-engine-v2 v3-clean's krw_pid_hash_descriptor.
+int krw_pid_hash_descriptor(uint64_t *address) {
+    NSRecursiveLock *lock = KRWAPILock();
+    [lock lock];
+    @try {
+        KRWContext *context = KRWAPIContext();
+        uint64_t runtime = 0;
+        if (!address) {
+            return KRWAPISetError(KRWStatusInvalidArgument,
+                @"missing PID-hash output");
+        }
+        if (!context.primitiveActive ||
+            context->_target.socketPIDHashDescriptor == 0 ||
+            __builtin_add_overflow(context->_target.socketPIDHashDescriptor,
+                                   context.slide, &runtime)) {
+            return KRWAPISetError(KRWStatusNotReady,
+                @"resolved PID-hash descriptor is unavailable");
+        }
+        *address = runtime;
+        KRWAPIClearError();
+        return KRWStatusOK;
+    } @finally {
+        [lock unlock];
+    }
+}
+
+BOOL krw_uses_socket_carrier(void) {
+    return krw_ext_socket_carrier();
+}
+
 BOOL krw_ext_socket_carrier(void) {
     NSRecursiveLock *lock = KRWAPILock();
     [lock lock];

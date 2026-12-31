@@ -486,6 +486,7 @@ static NSDictionary *MCPViewsAction(NSDictionary *arguments, BOOL *isError) {
 }
 
 static NSDictionary *MCPToolEspDemo(NSDictionary *arguments, BOOL *isError);
+static NSDictionary *MCPToolMemBench(NSDictionary *arguments, BOOL *isError);
 
 static NSDictionary *MCPToolRunAction(NSDictionary *arguments, BOOL *isError) {
     NSString *action = [[MCPStringArg(arguments, @"action") ?: @"" lowercaseString] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
@@ -553,8 +554,18 @@ static NSDictionary *MCPToolRunAction(NSDictionary *arguments, BOOL *isError) {
         out[@"action"] = @"esp_demo";
         return out;
     }
+    if ([action isEqualToString:@"mem_bench"] || [action isEqualToString:@"bench"]) {
+        NSMutableDictionary *merged = [args mutableCopy] ?: [NSMutableDictionary dictionary];
+        for (NSString *key in @[@"pid", @"reads", @"count", @"pages", @"pageReads", @"scanBytes", @"maxBytes"]) {
+            if (arguments[key] != nil && ![arguments[key] isKindOfClass:NSNull.class] && merged[key] == nil) merged[key] = arguments[key];
+        }
+        NSDictionary *r = MCPToolMemBench(merged, isError);
+        NSMutableDictionary *out = [r mutableCopy] ?: [NSMutableDictionary dictionary];
+        out[@"action"] = @"mem_bench";
+        return out;
+    }
     *isError = YES;
-    return MCPErrorDict([NSString stringWithFormat:@"unknown action: %@ (supported: inject, respring, keepalive, stop_engine, run_exploit, views, screenshot, esp_demo)", action]);
+    return MCPErrorDict([NSString stringWithFormat:@"unknown action: %@ (supported: inject, respring, keepalive, stop_engine, run_exploit, views, screenshot, esp_demo, mem_bench)", action]);
 }
 
 static NSDictionary *MCPToolEvalJS(NSDictionary *arguments, BOOL *isError) {
@@ -830,6 +841,13 @@ static NSDictionary *MCPToolClearResults(NSDictionary *arguments, BOOL *isError)
     (void)arguments;
     (void)isError;
     return jinsb_engine_clear_results();
+}
+
+static NSDictionary *MCPToolMemBench(NSDictionary *arguments, BOOL *isError) {
+    NSString *error = nil;
+    NSDictionary *r = jinsb_engine_benchmark(arguments, &error);
+    if (!r) { *isError = YES; return MCPErrorDict(error ?: @"memory benchmark failed"); }
+    return r;
 }
 
 #pragma mark - Tool implementations: overlay / HUD
@@ -1116,10 +1134,12 @@ static void MCPRegisterTools(void) {
             @{@"bundle": @{@"type": @"string", @"description": @"Bundle identifier, e.g. com.example.game"}},
             @[@"bundle"], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolInjectApp(a, e); });
         MCPRegisterTool(@"run_action",
-            @"Run a jinsb action: inject (bootstrap + bridge + tweaks; stops an open KRW memory session first), respring, keepalive, stop_engine (alias stop_exploit), run_exploit, views {class}, screenshot.",
-            @{@"action": @{@"type": @"string", @"enum": @[@"inject", @"respring", @"keepalive", @"stop_engine", @"stop_exploit", @"stop_krw", @"stop", @"run_exploit", @"start_engine", @"views", @"screenshot", @"esp_demo"]},
+            @"Run a jinsb action: inject (bootstrap + bridge + tweaks; stops an open KRW memory session first), respring, keepalive, stop_engine (alias stop_exploit), run_exploit, views {class}, screenshot, mem_bench (alias bench; memory-engine benchmark).",
+            @{@"action": @{@"type": @"string", @"enum": @[@"inject", @"respring", @"keepalive", @"stop_engine", @"stop_exploit", @"stop_krw", @"stop", @"run_exploit", @"start_engine", @"views", @"screenshot", @"esp_demo", @"mem_bench", @"bench"]},
               @"enabled": @{@"type": @"boolean"}, @"mode": @{@"type": @"string"}, @"entities": @{@"type": @"integer"},
               @"fps": @{@"type": @"integer"}, @"stats": @{@"type": @"boolean"},
+              @"pid": @{@"type": @"integer"}, @"reads": @{@"type": @"integer"},
+              @"pages": @{@"type": @"integer"}, @"scanBytes": @{@"type": @"integer"},
               @"args": @{@"type": @"object", @"description": @"Action arguments (e.g. {class:\"SBFooView\"} for views)"}},
             @[@"action"], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolRunAction(a, e); });
         MCPRegisterTool(@"eval_js",
@@ -1136,7 +1156,7 @@ static void MCPRegisterTools(void) {
             @"Stop the persistent KRW session (krw_deinit after ending the bulk read session), clear scan results, attached target and close the write gate. Call this before closing/force-quitting the app.",
             @{}, @[], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolStopExploit(a, e); });
         MCPRegisterTool(@"engine_status",
-            @"Persistent KRW memory engine status: kernel_ready/krwReady, kernelBase, kernelSlide, carrier, vaBits, apertureReady, attached target (pid/name/uid/gid/kaddr), writeGate, scan state and result count.",
+            @"Persistent KRW memory engine status: kernel_ready/krwReady, kernelBase, kernelSlide, carrier, socketCarrier, bulkRead, vaBits, apertureReady, attached target (pid/name/uid/gid/kaddr), writeGate, scan state, result count, perf timings (timings: krwInitMs/sessionStartMs/listProcessesMs/attachMs/listRegionsMs/readMemoryMs/getValueMs/scanMs/scanThroughputMBps) and the last mem_bench result (bench).",
             @{}, @[], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolEngineStatus(a, e); });
         MCPRegisterTool(@"list_processes",
             @"List running processes from the kernel allproc list: pid, name, uid, gid, kaddr, nameSource. Optional search filters case-insensitively over name, pid, uid, gid or kaddr.",
@@ -1188,6 +1208,15 @@ static void MCPRegisterTools(void) {
         MCPRegisterTool(@"clear_results",
             @"Clear scan results so the next scan_number starts fresh.", @{}, @[],
             ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolClearResults(a, e); });
+        MCPRegisterTool(@"mem_bench",
+            @"Read-only memory-engine benchmark (defaults to jinsb's own pid, so no attach is needed). Measures raw KRW carrier reads (kernelRead8 / kernelRead64), page-table walk (pageWalk), 16 KiB page read throughput (pageRead16K), the full 64-byte process read path (readMemory64), and a bounded I32=1 first scan (scan; existing scan results are saved and restored). Args: pid, reads (default 100 on socket / 5 on ANE), pages (default 16 / 1), scanBytes (default 1 MiB on socket / 16 KiB on ANE; 16 MiB max, 64 KiB max on ANE). Results are also cached in engine_status.bench and logged as [mng] mem_bench.",
+            @{@"pid": @{@"type": @"integer", @"description": @"Process id (default: jinsb's own pid)"},
+              @"reads": @{@"type": @"integer", @"description": @"Iterations per read/walk measurement (default 100 on socket, 5 on ANE)"},
+              @"count": @{@"type": @"integer", @"description": @"Alias of reads"},
+              @"pages": @{@"type": @"integer", @"description": @"16 KiB page reads (default 16 on socket, 1 on ANE)"},
+              @"scanBytes": @{@"type": @"integer", @"description": @"Scan byte budget (default 1 MiB on socket, 16 KiB on ANE)"},
+              @"maxBytes": @{@"type": @"integer", @"description": @"Alias of scanBytes"}},
+            @[], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolMemBench(a, e); });
 
         // ---- overlay / HUD ----
         MCPRegisterTool(@"overlay_show",

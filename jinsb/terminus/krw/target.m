@@ -2,6 +2,8 @@
 
 #import <dlfcn.h>
 #import <objc/message.h>
+#import <string.h>
+#import <sys/sysctl.h>
 
 typedef struct {
     const char *name;
@@ -64,6 +66,29 @@ static BOOL KRWTargetFail(NSString * _Nullable * _Nullable errorMessage,
                           NSString *message) {
     if (errorMessage) *errorMessage = message;
     return NO;
+}
+
+// The iPad Air 5 M1 kernel is the one 42-bit kernel that signs heap pointers
+// with PAC in bits 59:56 instead of carrying the four-bit MTE allocation tag.
+// Rebuilding the tag there turns a valid kernel pointer into a non-canonical
+// address. 24A437 and 24A435 carry the same kernel as 24A446 for these
+// machines (same alias as Cyanide Terminus beta-9).
+static BOOL KRWIsIPadAir5M1(void) {
+    char machine[32] = {0};
+    char build[32] = {0};
+    size_t machineSize = sizeof(machine);
+    size_t buildSize = sizeof(build);
+    if (sysctlbyname("hw.machine", machine, &machineSize, NULL, 0) != 0 ||
+        sysctlbyname("kern.osversion", build, &buildSize, NULL, 0) != 0) {
+        return NO;
+    }
+    if (strcmp(machine, "iPad13,16") != 0 &&
+        strcmp(machine, "iPad13,17") != 0) {
+        return NO;
+    }
+    return strcmp(build, "24A446") == 0 ||
+        strcmp(build, "24A437") == 0 ||
+        strcmp(build, "24A435") == 0;
 }
 
 static void KRWUseTemplates(KRWTarget *target,
@@ -185,10 +210,23 @@ BOOL KRWTargetConfigure(const KRWKernelLayout *layout,
     // the carrier itself was shown working on an iPhone 11 Pro with 27.0.1
     // in wh1te4ever/tfp0_fun). If its setup fails cleanly the session stays
     // on the ANE carrier; see activatePrimitivesWithError:.
+    // 42-bit kernels (0xfffffe address band, iOS 27 + A19/A20) use the same
+    // socket carrier: krw_socket.m handles their 6-bit L1 index, MTE tag bits
+    // and 0xfffffd physical-aperture page-table aliases. Require the four
+    // resolved socket globals so an unresolved kernelcache stays on ANE.
+    const uint64_t addressPrefix = layout->staticKernelBase >> 40;
+    const BOOL allSocketGlobals = layout->socketPIDHashDescriptor &&
+        layout->socketApertureCountPointer &&
+        layout->socketApertureTablePointer && layout->socketDebug;
     configured.socketCompatible =
-        (legacyGeometry || hwxCPUSubtype == 3) &&
-        (layout->staticKernelBase >> 40) == 0xffffff;
-    configured.socketOptional = !legacyGeometry;
+        allSocketGlobals &&
+        ((addressPrefix == 0xffffff &&
+          (legacyGeometry || hwxCPUSubtype == 3)) ||
+         addressPrefix == 0xfffffe);
+    // On 42-bit targets the verified ANE carrier is always an acceptable
+    // fallback if the socket setup fails cleanly.
+    configured.socketOptional =
+        !legacyGeometry || addressPrefix == 0xfffffe;
 
     // The live ANE service supplies the subtype. The exact kernelcache
     // supplies the plane geometry. Together they select one sealed carrier
@@ -318,6 +356,7 @@ BOOL KRWTargetConfigure(const KRWKernelLayout *layout,
     configured.bulkReadAckDataBase = layout->bulkReadAckDataBase;
     configured.bulkReadAckFlavor = 5;
     configured.bulkReadAckCount = 12;
+    configured.kernelUsesMTE = !KRWIsIPadAir5M1();
     *target = configured;
     return YES;
 }

@@ -50,6 +50,10 @@ NSDictionary * _Nullable jinsb_engine_scan_number(NSString *value, NSString *typ
 NSDictionary *jinsb_engine_get_results(NSInteger count, NSInteger offset);
 NSDictionary *jinsb_engine_clear_results(void);
 
+// ---- simple carrier / page-walk / read / scan benchmark (read-only; defaults to jinsb's own pid) ----
+NSDictionary * _Nullable jinsb_engine_benchmark(NSDictionary * _Nullable arguments,
+                                                NSString * _Nullable * _Nullable error);
+
 // ---- helpers shared with the MCP layer ----
 BOOL jinsb_parse_address(NSString * _Nullable text, uint64_t *address);
 NSDictionary *jinsb_engine_last_error_dict(NSString *message);

@@ -69,6 +69,7 @@ static const uint32_t kMEProcMaxWalk = 16384;
 static const NSUInteger kMEProcessMaxResults = 2048;
 static const uint32_t kMEProcCommOffset = 0x55c;   // struct proc p_comm (iPhone18,3 / 24B156 profile, v3-clean)
 static const uint32_t kMEProcNameOffset = 0x56d;   // struct proc p_name
+static const uint64_t kMEProcPidHashLink = 0xa0;   // struct proc p_pidhashlink (24B156 / v3-clean)
 static const uint64_t kMEProcROUcredOffset = 0x30; // struct proc_ro p_ucred (fallback when KPF layout lacks it)
 static const uint64_t kMEUcredUIDOffset = 0x18;
 static const uint64_t kMEUcredGIDOffset = 0x28;
@@ -100,6 +101,7 @@ static KRWInfo gInfo;
 static uint32_t gVaBits;
 static uint64_t gApertureCountAddress, gApertureTableAddress;
 static uint64_t gSelfProc, gSelfTask;
+static _Atomic uint64_t gPidHashDescriptorAddress;
 static pid_t gAttachedPid;
 static NSString *gAttachedName;
 static uint32_t gAttachedUid, gAttachedGid;
@@ -107,6 +109,27 @@ static uint64_t gAttachedKaddr;
 static NSString *gLastError;
 static NSString *gCarrierText;
 static volatile double gStartTime;
+
+// Performance metrics reported by engine_status and the mem_bench tool.
+// All fields are written under gStateLock (operations themselves are
+// serialized by gOpLock).
+typedef struct {
+    double krwInitMs;
+    double sessionStartMs;
+    double listProcessesMs;
+    double attachMs;
+    double listRegionsMs;
+    double readMemoryMs;
+    double getValueMs;
+    double scanMs;
+    double scanMBps;
+    double resolveMs;
+    double rangeReadMs;
+    uint64_t lastReadBytes;
+    uint64_t lastScanBytes;
+} METimings;
+static METimings gTimings;
+static NSDictionary *gLastBench;
 
 static uint64_t *gResults;
 static NSUInteger gResultCount, gResultCap;
@@ -149,6 +172,14 @@ static void MELog(NSString *format, ...) {
     NSString *s = [[NSString alloc] initWithFormat:format arguments:ap];
     va_end(ap);
     app_log(s.UTF8String ?: "?");
+}
+
+static double MEDoubleMs(void) {
+    static mach_timebase_info_data_t timebase;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ mach_timebase_info(&timebase); });
+    return (double)mach_absolute_time() * (double)timebase.numer /
+        (double)timebase.denom / 1000000.0;
 }
 
 static void MEInit(void) {
@@ -553,19 +584,34 @@ static BOOL MERead(pid_t pid, uint64_t address, size_t length, NSData **output, 
         }
         NSMutableData *data = [NSMutableData dataWithLength:length];
         if (!data) return MEFail(error, @"allocation failed");
+        double kernelStart = MEDoubleMs();
         int status = krw_kreadbuf(address, data.mutableBytes, length);
+        double kernelMs = MEDoubleMs() - kernelStart;
         if (status != KRWStatusOK) {
             return MEFail(error, [NSString stringWithFormat:@"kernel read at 0x%016llx failed: %@", (unsigned long long)address, krw_last_error()]);
         }
+        pthread_mutex_lock(&gStateLock);
+        gTimings.resolveMs = 0;
+        gTimings.rangeReadMs = kernelMs;
+        gTimings.lastReadBytes = length;
+        pthread_mutex_unlock(&gStateLock);
         if (output) *output = [data copy];
         return YES;
     }
     if (end > kMEUserVAMax) return MEFail(error, @"address range is not a user virtual address");
     MEContext context;
+    double resolveStart = MEDoubleMs();
     if (!MEResolveContext(pid, &context, NULL, NULL, NULL, error)) return NO;
+    double readStart = MEDoubleMs();
     NSMutableData *data = [NSMutableData dataWithLength:length];
     if (!data) return MEFail(error, @"allocation failed");
     if (!MEReadRangeWithContext(&context, address, length, data.mutableBytes, error)) return NO;
+    double readEnd = MEDoubleMs();
+    pthread_mutex_lock(&gStateLock);
+    gTimings.resolveMs = readStart - resolveStart;
+    gTimings.rangeReadMs = readEnd - readStart;
+    gTimings.lastReadBytes = length;
+    pthread_mutex_unlock(&gStateLock);
     if (output) *output = [data copy];
     return YES;
 }
@@ -697,16 +743,66 @@ static NSDictionary *MEProcEntry(uint64_t proc) {
     };
 }
 
-// Walk allproc and return the process entry of `wanted` (requires the session state fields; no gReady check).
+// The kernel's process hash table uses the same 32-bit mixer as Terminus's
+// socket carrier. A bucket link points 0xa0 bytes into its struct proc; the
+// PID is verified at proc + procPidOffset before accepting a bucket entry.
+static uint32_t MEPIDHash(uint32_t pid) {
+    pid ^= pid >> 16;
+    pid *= UINT32_C(0x7feb352d);
+    pid ^= pid >> 15;
+    pid *= UINT32_C(0x846ca68b);
+    pid ^= pid >> 16;
+    return pid;
+}
+
+static BOOL MEPIDHashFind(pid_t wanted, uint32_t bits, uint64_t *procOut) {
+    uint64_t descriptorAddress = atomic_load(&gPidHashDescriptorAddress);
+    if (!descriptorAddress || wanted <= 0) return NO;
+    uint64_t descriptor = 0;
+    if (!MERead64(descriptorAddress, &descriptor)) return NO;
+    unsigned shift = (unsigned)((descriptor >> 48) & 0xff);
+    if (shift < 32 || shift > 63) return NO;
+    uint64_t mask = UINT64_MAX >> shift;
+    if (mask < 7 || mask > UINT32_MAX || (mask & (mask + 1)) != 0 || mask + 1 > 65536) return NO;
+    uint64_t table = MEPointerForAccess(descriptor, bits);
+    if (!MEIsKernelPointer(table, bits) || (table & 7) != 0) return NO;
+    uint64_t index = MEPIDHash((uint32_t)wanted) & mask;
+    uint64_t rawLink = 0;
+    if (!MERead64(table + index * 8, &rawLink)) return NO;
+    for (unsigned depth = 0; depth < 64 && rawLink; ++depth) {
+        uint64_t link = MEPointerForAccess(rawLink, bits);
+        if (!MEIsKernelPointer(link, bits) || link < kMEProcPidHashLink) return NO;
+        uint64_t proc = link - kMEProcPidHashLink;
+        uint32_t pid = UINT32_MAX;
+        if (!MERead32(proc + gLayout.procPidOffset, &pid)) return NO;
+        if ((pid_t)pid == wanted) {
+            if (procOut) *procOut = proc;
+            return YES;
+        }
+        uint64_t nextRaw = 0;
+        if (!MERead64(link, &nextRaw)) return NO;
+        rawLink = nextRaw;
+    }
+    return NO;
+}
+
+// Resolve `wanted` through the PID hash (a handful of reads) and fall back to
+// the allproc list walk when the descriptor is unavailable or misses.
 static BOOL MEAllProcFind(pid_t wanted, uint64_t *procOut, NSDictionary **entryOut) {
     if (wanted <= 0) return NO;
     uint32_t bits = gVaBits;
+    uint64_t proc = 0;
+    if (MEPIDHashFind(wanted, bits, &proc) && proc && MEIsKernelPointer(proc, bits)) {
+        if (procOut) *procOut = proc;
+        if (entryOut) *entryOut = MEProcEntry(proc);
+        return YES;
+    }
     uint64_t unslid = gLayout.allproc;
     if (!unslid) return NO;
     uint64_t allprocAddress = unslid + gInfo.kernelSlide;
     uint64_t raw = 0;
     if (krw_kreadbuf(allprocAddress, &raw, 8) != KRWStatusOK) return NO;
-    uint64_t proc = MEPointerForAccess(raw, bits);
+    proc = MEPointerForAccess(raw, bits);
     if (!proc || !MEIsKernelPointer(proc, bits)) return NO;
     for (uint32_t step = 0; step < kMEProcMaxWalk && proc; ++step) {
         if (!MEIsKernelPointer(proc, bits)) return NO;
@@ -730,6 +826,7 @@ NSArray<NSDictionary *> *jinsb_engine_process_list(NSString *search, NSString **
     MEInit();
     if (error) *error = nil;
     if (!MESnapshotReady()) { MEFail(error, @"KRW session is not running; call run_exploit first"); return nil; }
+    double listStart = MEDoubleMs();
     [gOpLock lock];
     @try {
         uint32_t bits = gVaBits;
@@ -787,6 +884,10 @@ NSArray<NSDictionary *> *jinsb_engine_process_list(NSString *search, NSString **
         }];
     } @finally {
         [gOpLock unlock];
+        double elapsed = MEDoubleMs() - listStart;
+        pthread_mutex_lock(&gStateLock);
+        gTimings.listProcessesMs = elapsed;
+        pthread_mutex_unlock(&gStateLock);
     }
 }
 
@@ -795,6 +896,7 @@ NSDictionary *jinsb_engine_attach(NSDictionary *arguments, NSString **error) {
     if (error) *error = nil;
     if (!arguments || ![arguments isKindOfClass:NSDictionary.class]) arguments = @{};
     if (!MESnapshotReady()) { MEFail(error, @"KRW session is not running; call run_exploit first"); return nil; }
+    double attachStart = MEDoubleMs();
     [gOpLock lock];
     @try {
         if (!MESnapshotReady()) { MEFail(error, @"KRW session is not running; call run_exploit first"); return nil; }
@@ -815,14 +917,29 @@ NSDictionary *jinsb_engine_attach(NSDictionary *arguments, NSString **error) {
         havePid = YES;
     }
     if (!havePid && !name.length) { MEFail(error, @"pid or name is required"); return nil; }
-    NSString *listError = nil;
-    NSArray<NSDictionary *> *list = jinsb_engine_process_list(nil, &listError);
-    if (!list) { if (error) *error = listError ?: @"process listing failed"; return nil; }
     NSDictionary *match = nil;
+    NSArray<NSDictionary *> *list = nil;
+    double lookupMs = 0;
     if (havePid) {
-        for (NSDictionary *e in list) if ([e[@"pid"] intValue] == (int)wantedPid) { match = e; break; }
-        if (!match) { MEFail(error, [NSString stringWithFormat:@"pid %d was not found", wantedPid]); return nil; }
-    } else {
+        double lookupStart = MEDoubleMs();
+        uint64_t procAddr = 0;
+        NSDictionary *entry = nil;
+        if (MEAllProcFind(wantedPid, &procAddr, &entry) && entry) {
+            match = entry;
+            list = @[entry];
+        }
+        lookupMs = MEDoubleMs() - lookupStart;
+    }
+    if (!match) {
+        NSString *listError = nil;
+        double listStart = MEDoubleMs();
+        list = jinsb_engine_process_list(nil, &listError);
+        lookupMs = MEDoubleMs() - listStart;
+        if (!list) { if (error) *error = listError ?: @"process listing failed"; return nil; }
+        if (havePid) {
+            for (NSDictionary *e in list) if ([e[@"pid"] intValue] == (int)wantedPid) { match = e; break; }
+            if (!match) { MEFail(error, [NSString stringWithFormat:@"pid %d was not found", wantedPid]); return nil; }
+        } else {
         NSString *trimmed = [name stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         NSMutableArray<NSDictionary *> *exact = [NSMutableArray array], *folded = [NSMutableArray array];
         for (NSDictionary *e in list) {
@@ -839,6 +956,7 @@ NSDictionary *jinsb_engine_attach(NSDictionary *arguments, NSString **error) {
             return nil;
         }
         match = hits.firstObject;
+        }
     }
     pthread_mutex_lock(&gStateLock);
     gAttachedPid = (pid_t)[match[@"pid"] intValue];
@@ -848,7 +966,13 @@ NSDictionary *jinsb_engine_attach(NSDictionary *arguments, NSString **error) {
     gAttachedKaddr = strtoull([match[@"kaddr"] UTF8String], NULL, 0);
     pthread_mutex_unlock(&gStateLock);
     jinsb_engine_clear_results();
-    MELog(@"[mng] attach pid=%d name=%@ uid=%u gid=%u kaddr=%@", (int)gAttachedPid, gAttachedName ?: @"?", gAttachedUid, gAttachedGid, match[@"kaddr"]);
+    double attachMs = MEDoubleMs() - attachStart;
+    pthread_mutex_lock(&gStateLock);
+    gTimings.attachMs = attachMs;
+    pthread_mutex_unlock(&gStateLock);
+    MELog(@"[mng] attach pid=%d name=%@ uid=%u gid=%u kaddr=%@ in %.2f ms (lookup %.2f ms, %lu processes)",
+          [match[@"pid"] intValue], match[@"name"] ?: @"?", [match[@"uid"] unsignedIntValue],
+          [match[@"gid"] unsignedIntValue], match[@"kaddr"], attachMs, lookupMs, (unsigned long)list.count);
     return @{
         @"ok": @YES,
         @"pid": match[@"pid"],
@@ -857,6 +981,10 @@ NSDictionary *jinsb_engine_attach(NSDictionary *arguments, NSString **error) {
         @"gid": match[@"gid"],
         @"kaddr": match[@"kaddr"],
         @"nameSource": match[@"nameSource"],
+        @"elapsedMs": @(attachMs),
+        @"lookupMs": @(lookupMs),
+        @"processCount": @(list.count),
+        @"directLookup": @(list.count == 1),
     };
     } @finally {
         [gOpLock unlock];
@@ -1023,21 +1151,39 @@ NSDictionary *jinsb_engine_regions(pid_t pid, NSString **error) {
     MEInit();
     if (error) *error = nil;
     if (!MESnapshotReady()) { MEFail(error, @"KRW session is not running; call run_exploit first"); return nil; }
+    double regionsStart = MEDoubleMs();
     [gOpLock lock];
     @try {
         pid_t target = 0;
         if (!MEResolveTargetPid(pid, &target, error)) return nil;
         MEContext context;
         uint64_t map = 0;
+        double resolveStart = MEDoubleMs();
         if (!MEResolveContext(target, &context, NULL, &map, NULL, error)) return nil;
+        double resolveMs = MEDoubleMs() - resolveStart;
         NSArray<NSDictionary *> *regions = nil;
+        double walkStart = MEDoubleMs();
         if (!MEReadRegions(&context, map, &regions, error)) return nil;
+        double walkMs = MEDoubleMs() - walkStart;
         NSString *processName = nil;
         pthread_mutex_lock(&gStateLock);
         processName = gAttachedName;
         pthread_mutex_unlock(&gStateLock);
+        double modulesStart = MEDoubleMs();
         NSArray<NSDictionary *> *modules = MEBuildModules(&context, target, processName, regions);
-        return @{@"ok": @YES, @"pid": @(target), @"regions": regions, @"modules": modules ?: @[], @"count": @(regions.count), @"moduleCount": @(modules.count)};
+        double modulesMs = MEDoubleMs() - modulesStart;
+        double regionsMs = MEDoubleMs() - regionsStart;
+        pthread_mutex_lock(&gStateLock);
+        gTimings.listRegionsMs = regionsMs;
+        gTimings.resolveMs = resolveMs;
+        pthread_mutex_unlock(&gStateLock);
+        MELog(@"[mng] list_regions pid=%d -> %lu regions, %lu modules in %.2f ms (resolve %.2f, vm_map %.2f, modules %.2f)",
+              (int)target, (unsigned long)regions.count, (unsigned long)modules.count,
+              regionsMs, resolveMs, walkMs, modulesMs);
+        return @{@"ok": @YES, @"pid": @(target), @"regions": regions, @"modules": modules ?: @[],
+                 @"count": @(regions.count), @"moduleCount": @(modules.count),
+                 @"elapsedMs": @(regionsMs), @"resolveMs": @(resolveMs),
+                 @"walkMs": @(walkMs), @"modulesMs": @(modulesMs)};
     } @finally {
         [gOpLock unlock];
     }
@@ -1067,6 +1213,7 @@ NSDictionary *jinsb_engine_read_memory(uint64_t address, uint64_t length, pid_t 
     if (error) *error = nil;
     if (!MESnapshotReady()) { MEFail(error, @"KRW session is not running; call run_exploit first"); return nil; }
     if (length == 0 || length > 65536) { MEFail(error, @"length must be 1..65536"); return nil; }
+    double readStart = MEDoubleMs();
     [gOpLock lock];
     @try {
         NSData *data = nil;
@@ -1080,6 +1227,16 @@ NSDictionary *jinsb_engine_read_memory(uint64_t address, uint64_t length, pid_t 
         const uint8_t *bytes = data.bytes;
         NSMutableString *hex = [NSMutableString stringWithCapacity:data.length * 2];
         for (NSUInteger i = 0; i < data.length; ++i) [hex appendFormat:@"%02x", bytes[i]];
+        double readMs = MEDoubleMs() - readStart;
+        pthread_mutex_lock(&gStateLock);
+        gTimings.readMemoryMs = readMs;
+        double resolveMs = gTimings.resolveMs;
+        double rangeMs = gTimings.rangeReadMs;
+        uint64_t kreadBytes = gTimings.lastReadBytes;
+        pthread_mutex_unlock(&gStateLock);
+        MELog(@"[mng] read_memory addr=0x%llx len=%llu -> %.2f ms (resolve %.2f, walk/read %.2f, %llu bytes)",
+              (unsigned long long)address, (unsigned long long)data.length, readMs,
+              resolveMs, rangeMs, (unsigned long long)kreadBytes);
         return @{
             @"ok": @YES,
             @"address": MEHex(address),
@@ -1087,6 +1244,9 @@ NSDictionary *jinsb_engine_read_memory(uint64_t address, uint64_t length, pid_t 
             @"hex": hex,
             @"ascii": MEAsciiDump(data, 4096),
             @"base64": [data base64EncodedStringWithOptions:0] ?: @"",
+            @"elapsedMs": @(readMs),
+            @"resolveMs": @(resolveMs),
+            @"rangeReadMs": @(rangeMs),
         };
     } @finally {
         [gOpLock unlock];
@@ -1317,6 +1477,7 @@ NSDictionary *jinsb_engine_get_value(uint64_t address, NSString *typeText, pid_t
     MEEngineType type = MEEngineTypeError;
     if (!METypeFromString(typeText, &type)) { MEFail(error, @"unsupported value type (use I8/U8/I16/U16/I32/U32/I64/U64/F32/F64)"); return nil; }
     size_t valueSize = METypeSize(type);
+    double valueStart = MEDoubleMs();
     [gOpLock lock];
     @try {
         NSData *data = nil;
@@ -1329,6 +1490,15 @@ NSDictionary *jinsb_engine_get_value(uint64_t address, NSString *typeText, pid_t
         }
         if (data.length < valueSize) { MEFail(error, @"memory read failed"); return nil; }
         NSString *formatted = MEFormatValue(data.bytes, type);
+        double valueMs = MEDoubleMs() - valueStart;
+        pthread_mutex_lock(&gStateLock);
+        gTimings.getValueMs = valueMs;
+        double resolveMs = gTimings.resolveMs;
+        double rangeMs = gTimings.rangeReadMs;
+        pthread_mutex_unlock(&gStateLock);
+        MELog(@"[mng] get_value addr=0x%llx %@ -> %@ in %.2f ms (resolve %.2f, walk/read %.2f)",
+              (unsigned long long)address, METypeName(type), formatted ?: @"", valueMs,
+              resolveMs, rangeMs);
         return @{
             @"ok": @YES,
             @"address": MEHex(address),
@@ -1337,6 +1507,9 @@ NSDictionary *jinsb_engine_get_value(uint64_t address, NSString *typeText, pid_t
             @"formatted": formatted ?: @"",
             @"number": MENumericValue(data.bytes, type) ?: [NSNull null],
             @"size": @(valueSize),
+            @"elapsedMs": @(valueMs),
+            @"resolveMs": @(resolveMs),
+            @"rangeReadMs": @(rangeMs),
         };
     } @finally {
         [gOpLock unlock];
@@ -1451,11 +1624,14 @@ static NSDictionary *MEFirstScanLocked(pid_t pid, const MEMatch *match, uint64_t
     if (to <= from || from >= kMEUserAddressLimit) { MEFail(error, @"invalid search range"); return nil; }
     size_t valueSize = METypeSize(match->type);
     if (valueSize == 0) { MEFail(error, @"unsupported value type"); return nil; }
+    double scanBegin = MEDoubleMs();
     MEContext context;
     uint64_t map = 0;
     if (!MEResolveContext(pid, &context, NULL, &map, NULL, error)) return nil;
+    double scanResolved = MEDoubleMs();
     NSArray<NSDictionary *> *regions = nil;
     if (!MEReadRegions(&context, map, &regions, error)) return nil;
+    double scanRegions = MEDoubleMs();
     uint64_t budget = maxBytes ? maxBytes : gScanBudget;
     if (budget > kMEMaxScanBudget) budget = kMEMaxScanBudget;
     if (budget < kMEPageSize) budget = kMEPageSize;
@@ -1531,6 +1707,7 @@ static NSDictionary *MEFirstScanLocked(pid_t pid, const MEMatch *match, uint64_t
     NSUInteger count = gResultCount;
     pthread_mutex_unlock(&gResultsLock);
     if (capReached) truncated = YES;
+    double scanEnd = MEDoubleMs();
     return @{
         @"count": @(count),
         @"total": @(count),
@@ -1541,6 +1718,10 @@ static NSDictionary *MEFirstScanLocked(pid_t pid, const MEMatch *match, uint64_t
         @"pagesSkipped": @(pagesSkipped),
         @"regions": @(regionsConsidered),
         @"budget": @(budget),
+        @"resolveMs": @(scanResolved - scanBegin),
+        @"regionWalkMs": @(scanRegions - scanResolved),
+        @"scanMs": @(scanEnd - scanRegions),
+        @"elapsedMs": @(scanEnd - scanBegin),
     };
 }
 
@@ -1614,6 +1795,7 @@ NSDictionary *jinsb_engine_scan_number(NSString *value, NSString *type, NSString
         MEFail(error, @"mode must be auto, new or next");
         return nil;
     }
+    double scanStart = MEDoubleMs();
     [gOpLock lock];
     @try {
         pid_t pid = 0;
@@ -1656,7 +1838,22 @@ NSDictionary *jinsb_engine_scan_number(NSString *value, NSString *type, NSString
         pthread_mutex_lock(&gResultsLock);
         out[@"total"] = @(gResultCount);
         pthread_mutex_unlock(&gResultsLock);
-        MELog(@"[mng] scan_number %@=%@ -> %@ hit(s)%@", METypeName(match.type), value ?: @"", out[@"count"], [out[@"truncated"] boolValue] ? @" (incomplete: budget/time/cap)" : @"");
+        double scanElapsedMs = MEDoubleMs() - scanStart;
+        uint64_t bytesScanned = [out[@"bytesScanned"] unsignedLongLongValue];
+        double scanMBps = scanElapsedMs > 0.05 && bytesScanned > 0
+            ? ((double)bytesScanned / (scanElapsedMs / 1000.0)) / 1048576.0 : 0.0;
+        out[@"elapsedMs"] = @(scanElapsedMs);
+        out[@"throughputMBps"] = @(scanMBps);
+        pthread_mutex_lock(&gStateLock);
+        gTimings.scanMs = scanElapsedMs;
+        gTimings.scanMBps = scanMBps;
+        gTimings.lastScanBytes = bytesScanned;
+        pthread_mutex_unlock(&gStateLock);
+        MELog(@"[mng] scan_number %@=%@ -> %@ hit(s), %llu bytes in %.1f ms (%.2f MB/s, %s)%@",
+              METypeName(match.type), value ?: @"", out[@"count"],
+              (unsigned long long)bytesScanned, scanElapsedMs, scanMBps,
+              [requested isEqualToString:@"next"] ? "refine" : "first scan",
+              [out[@"truncated"] boolValue] ? @" (incomplete: budget/time/cap)" : @"");
         return out;
     } @finally {
         [gOpLock unlock];
@@ -1709,6 +1906,240 @@ NSDictionary *jinsb_engine_clear_results(void) {
     return @{@"ok": @YES, @"count": @0, @"total": @0};
 }
 
+// Small, self-contained benchmark for Breaker/owner verification over MCP.
+// Defaults to jinsb's own process (safe: read-only). It measures the raw KRW
+// carrier latency, the page-table walk, a 16 KiB page read, the full 64-byte
+// process read path, and an I32=1 first scan over a bounded byte budget.
+// Scan results are saved and restored around the benchmark.
+static uint64_t gBenchMarker[8] = {
+    0x4a696e7362555345ULL, 0x1122334455667788ULL, 0x0f0e0d0c0b0a0908ULL,
+    0x8070605040302010ULL, 1, 2, 3, 4,
+};
+
+NSDictionary *jinsb_engine_benchmark(NSDictionary *arguments, NSString **error) {
+    MEInit();
+    if (error) *error = nil;
+    if (!MESnapshotReady()) { MEFail(error, @"KRW session is not running; call run_exploit first"); return nil; }
+    if (!arguments || ![arguments isKindOfClass:NSDictionary.class]) arguments = @{};
+    BOOL onSocket = atomic_load(&gSocket) ? YES : NO;
+
+    id rawReads = arguments[@"reads"] ?: arguments[@"count"];
+    NSInteger reads = [rawReads respondsToSelector:@selector(longLongValue)] ? (NSInteger)[rawReads longLongValue] : 0;
+    if (reads <= 0) reads = onSocket ? 100 : 5;
+    NSInteger maxReads = onSocket ? 5000 : 20;
+    if (reads > maxReads) reads = maxReads;
+
+    id rawPages = arguments[@"pages"] ?: arguments[@"pageReads"];
+    NSInteger pages = [rawPages respondsToSelector:@selector(longLongValue)] ? (NSInteger)[rawPages longLongValue] : 0;
+    if (pages <= 0) pages = onSocket ? 16 : 1;
+    if (pages > 512) pages = 512;
+
+    id rawScan = arguments[@"scanBytes"] ?: arguments[@"maxBytes"];
+    long long requestedScan = [rawScan respondsToSelector:@selector(longLongValue)] ? [rawScan longLongValue] : 0;
+    uint64_t scanBytes = requestedScan > 0 ? (uint64_t)requestedScan : 0;
+    if (scanBytes == 0) scanBytes = onSocket ? (1ULL << 20) : kMEPageSize;
+    if (scanBytes > (16ULL << 20)) scanBytes = 16ULL << 20;
+    if (!onSocket && scanBytes > (64ULL << 10)) scanBytes = 64ULL << 10;
+    scanBytes &= ~(uint64_t)(kMEPageSize - 1);
+
+    id rawPid = arguments[@"pid"];
+    long long requestedPid = [rawPid respondsToSelector:@selector(longLongValue)] ? [rawPid longLongValue] : 0;
+    pid_t benchPid = requestedPid > 0 ? (pid_t)requestedPid : getpid();
+
+    [gOpLock lock];
+    NSMutableDictionary *result = [NSMutableDictionary dictionary];
+    @try {
+        double t0 = MEDoubleMs();
+        MEContext context;
+        uint64_t map = 0;
+        if (!MEResolveContext(benchPid, &context, NULL, &map, NULL, error)) return nil;
+        double resolveMs = MEDoubleMs() - t0;
+        result[@"ok"] = @YES;
+        result[@"pid"] = @(benchPid);
+        result[@"carrier"] = atomic_load(&gSocket) ? @"socket" : (atomic_load(&gBulk) ? @"ane+bulk" : @"ane");
+        result[@"reads"] = @(reads);
+        result[@"pages"] = @(pages);
+        result[@"resolveMs"] = @(resolveMs);
+
+        uint64_t targetVA = 0;
+        if (benchPid == getpid()) {
+            targetVA = (uint64_t)(uintptr_t)&gBenchMarker;
+        } else {
+            NSArray<NSDictionary *> *regions = nil;
+            if (MEReadRegions(&context, map, &regions, NULL)) {
+                for (NSDictionary *region in regions) {
+                    if (([region[@"prot"] unsignedIntValue] & 1U) == 0) continue;
+                    uint64_t start = [region[@"startNum"] unsignedLongLongValue];
+                    uint64_t end = [region[@"endNum"] unsignedLongLongValue];
+                    if (start >= 0x1000 && end >= start + 64) { targetVA = start; break; }
+                }
+            }
+        }
+        if (targetVA) result[@"targetVA"] = MEHex(targetVA);
+
+        // 1. Raw KRW carrier reads (no process walk, no page-table walk).
+        uint64_t kernel8Addr = gLayout.allproc ? gLayout.allproc + gInfo.kernelSlide : 0;
+        if (kernel8Addr) {
+            uint64_t successes = 0;
+            double start = MEDoubleMs();
+            for (NSInteger i = 0; i < reads; ++i) {
+                uint64_t value = 0;
+                if (krw_kreadbuf(kernel8Addr, &value, sizeof(value)) == KRWStatusOK) ++successes;
+            }
+            double elapsed = MEDoubleMs() - start;
+            result[@"kernelRead8"] = @{
+                @"addr": MEHex(kernel8Addr), @"count": @(reads), @"ok": @(successes),
+                @"totalMs": @(elapsed), @"usPerRead": @(reads ? elapsed * 1000.0 / reads : 0.0),
+            };
+        }
+        uint64_t kernel64Addr = gSelfProc ? gSelfProc : kernel8Addr;
+        if (kernel64Addr) {
+            uint8_t buffer[64];
+            uint64_t successes = 0;
+            double start = MEDoubleMs();
+            for (NSInteger i = 0; i < reads; ++i) {
+                if (krw_kreadbuf(kernel64Addr, buffer, sizeof(buffer)) == KRWStatusOK) ++successes;
+            }
+            double elapsed = MEDoubleMs() - start;
+            result[@"kernelRead64"] = @{
+                @"addr": MEHex(kernel64Addr), @"count": @(reads), @"ok": @(successes),
+                @"totalMs": @(elapsed), @"usPerRead": @(reads ? elapsed * 1000.0 / reads : 0.0),
+            };
+        }
+
+        if (targetVA) {
+            // 2. Page-table walk on the target address.
+            uint64_t walkVA = targetVA & ~kMEPageMask;
+            uint64_t physical = 0, walkOK = 0;
+            double walkStart = MEDoubleMs();
+            for (NSInteger i = 0; i < reads; ++i) {
+                uint64_t p = 0;
+                if (METranslate(&context, walkVA, &p, NULL)) { physical = p; ++walkOK; }
+            }
+            double walkMs = MEDoubleMs() - walkStart;
+            result[@"pageWalk"] = @{
+                @"va": MEHex(walkVA), @"count": @(reads), @"ok": @(walkOK),
+                @"totalMs": @(walkMs), @"usPerWalk": @(reads ? walkMs * 1000.0 / reads : 0.0),
+            };
+
+            // 3. 16 KiB page reads through the physical-aperture alias.
+            uint64_t alias = 0;
+            if (walkOK && MEMapPhysical(&context, physical & ~kMEPageMask, &alias, NULL)) {
+                NSMutableData *pageData = [NSMutableData dataWithLength:(NSUInteger)kMEPageSize];
+                uint64_t pageOK = 0;
+                double pageStart = MEDoubleMs();
+                for (NSInteger i = 0; i < pages; ++i) {
+                    if (pageData && krw_kreadbuf(alias, pageData.mutableBytes, (size_t)kMEPageSize) == KRWStatusOK) ++pageOK;
+                }
+                double pageMs = MEDoubleMs() - pageStart;
+                double mbps = pageMs > 0.05 ? ((double)pageOK * (double)kMEPageSize / (pageMs / 1000.0)) / 1048576.0 : 0.0;
+                result[@"pageRead16K"] = @{
+                    @"alias": MEHex(alias), @"pages": @(pages), @"ok": @(pageOK),
+                    @"totalMs": @(pageMs), @"mbps": @(mbps),
+                };
+            } else {
+                result[@"pageRead16K"] = @{@"error": @"page translate or physical map failed"};
+            }
+
+            // 4. Full 64-byte process read path (resolve + page walk + kread).
+            uint64_t readOK = 0;
+            double readSum = 0, readMin = 0, readMax = 0;
+            for (NSInteger i = 0; i < reads; ++i) {
+                NSData *data = nil;
+                double readStart = MEDoubleMs();
+                BOOL ok = MERead(benchPid, targetVA, 64, &data, NULL) && data.length == 64;
+                double readMs = MEDoubleMs() - readStart;
+                if (!ok) continue;
+                ++readOK;
+                readSum += readMs;
+                if (readOK == 1 || readMs < readMin) readMin = readMs;
+                if (readMs > readMax) readMax = readMs;
+            }
+            double readAvg = readOK ? readSum / (double)readOK : 0.0;
+            result[@"readMemory64"] = @{
+                @"count": @(reads), @"ok": @(readOK), @"avgMs": @(readAvg),
+                @"minMs": @(readMin), @"maxMs": @(readMax),
+            };
+
+            // 5. Bounded I32=1 first scan (results restored afterwards).
+            if (scanBytes >= kMEPageSize) {
+                pthread_mutex_lock(&gResultsLock);
+                NSUInteger savedCount = gResultCount;
+                uint64_t *savedResults = (savedCount && gResults) ? malloc(savedCount * sizeof(uint64_t)) : NULL;
+                if (savedResults) memcpy(savedResults, gResults, savedCount * sizeof(uint64_t));
+                BOOL savedFirstDone = gFirstSearchDone;
+                MEEngineType savedType = gLastSearchType;
+                pthread_mutex_unlock(&gResultsLock);
+                if (savedCount && !savedResults) savedCount = 0;
+
+                MEMatch match;
+                memset(&match, 0, sizeof(match));
+                match.type = MEEngineTypeI32;
+                match.loI = 1;
+                match.hiI = 1;
+                NSString *scanError = nil;
+                double scanStart = MEDoubleMs();
+                NSDictionary *stats = MEFirstScanLocked(benchPid, &match, 0, kMEUserAddressLimit, scanBytes, &scanError);
+                double scanMs = MEDoubleMs() - scanStart;
+
+                pthread_mutex_lock(&gResultsLock);
+                free(gResults);
+                gResults = savedResults;
+                gResultCount = savedResults ? savedCount : 0;
+                gResultCap = savedResults ? savedCount : 0;
+                gFirstSearchDone = savedFirstDone;
+                gLastSearchType = savedType;
+                pthread_mutex_unlock(&gResultsLock);
+
+                if (stats) {
+                    uint64_t bytes = [stats[@"bytesScanned"] unsignedLongLongValue];
+                    double mbps = scanMs > 0.05 && bytes ? ((double)bytes / (scanMs / 1000.0)) / 1048576.0 : 0.0;
+                    result[@"scan"] = @{
+                        @"ok": @YES, @"budget": stats[@"budget"] ?: @(scanBytes),
+                        @"bytesScanned": @(bytes), @"pagesRead": stats[@"pagesRead"] ?: @0,
+                        @"hits": stats[@"count"] ?: @0, @"truncated": stats[@"truncated"] ?: @NO,
+                        @"regionWalkMs": stats[@"regionWalkMs"] ?: @0,
+                        @"ms": @(scanMs), @"mbps": @(mbps),
+                    };
+                    pthread_mutex_lock(&gStateLock);
+                    gTimings.scanMs = scanMs;
+                    gTimings.scanMBps = mbps;
+                    gTimings.lastScanBytes = bytes;
+                    pthread_mutex_unlock(&gStateLock);
+                } else {
+                    result[@"scan"] = @{@"ok": @NO, @"error": scanError ?: @"scan failed", @"ms": @(scanMs)};
+                }
+            }
+        }
+
+        pthread_mutex_lock(&gStateLock);
+        gTimings.resolveMs = resolveMs;
+        NSDictionary *readMetrics = result[@"readMemory64"];
+        if (readMetrics) gTimings.readMemoryMs = [readMetrics[@"avgMs"] doubleValue];
+        gLastBench = [result copy];
+        pthread_mutex_unlock(&gStateLock);
+
+        NSDictionary *k8 = result[@"kernelRead8"], *k64 = result[@"kernelRead64"], *walk = result[@"pageWalk"];
+        NSDictionary *page = result[@"pageRead16K"], *r64 = result[@"readMemory64"], *scan = result[@"scan"];
+        MELog(@"[mng] mem_bench carrier=%@ pid=%d: kread8=%.1f us, kread64=%.1f us, resolve=%.2f ms, walk=%.1f us, page16k=%.2f MB/s, read64=%.2f ms (min %.2f/max %.2f), scan=%llu B in %.1f ms (%.2f MB/s)",
+              result[@"carrier"], (int)benchPid,
+              k8 ? [k8[@"usPerRead"] doubleValue] : 0.0,
+              k64 ? [k64[@"usPerRead"] doubleValue] : 0.0,
+              resolveMs,
+              walk ? [walk[@"usPerWalk"] doubleValue] : 0.0,
+              page ? [page[@"mbps"] doubleValue] : 0.0,
+              r64 ? [r64[@"avgMs"] doubleValue] : 0.0,
+              r64 ? [r64[@"minMs"] doubleValue] : 0.0,
+              r64 ? [r64[@"maxMs"] doubleValue] : 0.0,
+              scan ? [scan[@"bytesScanned"] unsignedLongLongValue] : 0ULL,
+              scan ? [scan[@"ms"] doubleValue] : 0.0,
+              scan ? [scan[@"mbps"] doubleValue] : 0.0);
+        return [result copy];
+    } @finally {
+        [gOpLock unlock];
+    }
+}
+
 #pragma mark - Session lifecycle
 
 int jinsb_engine_start(NSString **error) {
@@ -1744,6 +2175,7 @@ int jinsb_engine_start(NSString **error) {
         @try {
             NSUserDefaults *ud = NSUserDefaults.standardUserDefaults;
             gKRWExtGenericS9 = [ud boolForKey:@"krw.genericS9"];
+            double krwStart = MEDoubleMs();
             int s = krw_init(logger);
             if (s != KRWStatusOK && !gKRWExtGenericS9 && [[krw_last_error() description] containsString:@"did not reach the pinned post-store failure: loaded=1"]) {
                 MELog(@"[K] the native zero model loaded completely on this device (%@): trying the generic models", krw_last_error());
@@ -1751,6 +2183,7 @@ int jinsb_engine_start(NSString **error) {
                 s = krw_init(logger);
                 if (s == KRWStatusOK) [ud setBool:YES forKey:@"krw.genericS9"]; else gKRWExtGenericS9 = 0;
             }
+            double krwInitMs = MEDoubleMs() - krwStart;
             if (s != KRWStatusOK) {
                 failure = [NSString stringWithFormat:@"kernel read/write not available (%d): %@", s, krw_last_error()];
                 failed = YES;
@@ -1770,6 +2203,8 @@ int jinsb_engine_start(NSString **error) {
                     }
                     uint64_t countAddr = 0, tableAddr = 0;
                     BOOL aperture = krw_physical_aperture_globals(&countAddr, &tableAddr) == KRWStatusOK;
+                    uint64_t pidHashAddr = 0;
+                    BOOL pidHash = krw_pid_hash_descriptor(&pidHashAddr) == KRWStatusOK && pidHashAddr != 0;
                     uint32_t bits = MEKernelVABits(info.kernelBase);
                     pthread_mutex_lock(&gStateLock);
                     gInfo = info;
@@ -1790,6 +2225,7 @@ int jinsb_engine_start(NSString **error) {
                     atomic_store(&gBulk, bulkOpen);
                     atomic_store(&gSocket, socket);
                     atomic_store(&gApertureOK, aperture);
+                    atomic_store(&gPidHashDescriptorAddress, pidHash ? pidHashAddr : 0);
                     atomic_store(&gLayoutOK, YES);
                     atomic_store(&gWriteGate, NO);
                     MEClearResultsInternal();
@@ -1808,9 +2244,16 @@ int jinsb_engine_start(NSString **error) {
                     }
                     atomic_store(&gReady, YES);
                     rc = 0;
-                    MELog(@"[K] persistent KRW session ready: slide 0x%llx, %s carrier, %u-bit VA, allproc 0x%llx, pid+0x%x, proc_ro+0x%x, aperture %s",
+                    double sessionMs = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0;
+                    pthread_mutex_lock(&gStateLock);
+                    gTimings.krwInitMs = krwInitMs;
+                    gTimings.sessionStartMs = sessionMs;
+                    pthread_mutex_unlock(&gStateLock);
+                    MELog(@"[K] persistent KRW session ready: slide 0x%llx, %s carrier, %u-bit VA, allproc 0x%llx, pid+0x%x, proc_ro+0x%x, aperture %s, pidhash %s (krw_init %.0f ms, session %.0f ms)",
                           (unsigned long long)info.kernelSlide, gCarrierText.UTF8String, bits,
-                          (unsigned long long)layout.allproc, layout.procPidOffset, layout.procROOffset, aperture ? "ok" : "unavailable");
+                          (unsigned long long)layout.allproc, layout.procPidOffset, layout.procROOffset, aperture ? "ok" : "unavailable",
+                          pidHash ? "ok" : "unavailable",
+                          krwInitMs, sessionMs);
                     MELog(@"[mng] WARNING: the persistent KRW session stays open (carrier: %@). A crash or force-quit now can leave the carrier behind and panic the kernel (sbflush); tap Stop KRW on the Log tab or call MCP stop_exploit before closing jinsb.", gCarrierText);
                 }
             }
@@ -1830,6 +2273,7 @@ int jinsb_engine_start(NSString **error) {
                 gCarrierText = @"none";
                 pthread_mutex_unlock(&gStateLock);
                 atomic_store(&gApertureOK, NO);
+                atomic_store(&gPidHashDescriptorAddress, 0);
                 atomic_store(&gLayoutOK, NO);
                 atomic_store(&gReady, NO);
                 NSString *message = failure ?: @"kernel read/write is not available";
@@ -1871,6 +2315,7 @@ int jinsb_engine_stop(void) {
             atomic_store(&gReady, NO);
             atomic_store(&gWriteGate, NO);
             atomic_store(&gApertureOK, NO);
+            atomic_store(&gPidHashDescriptorAddress, 0);
             atomic_store(&gLayoutOK, NO);
             atomic_store(&gBulk, NO);
             atomic_store(&gSocket, NO);
@@ -1976,6 +2421,8 @@ NSDictionary *jinsb_engine_status(void) {
     uint64_t countAddr, tableAddr, selfProc, selfTask, attachedKaddr;
     pid_t attachedPid;
     NSString *attachedName, *lastError, *carrier;
+    METimings timings;
+    NSDictionary *bench = nil;
     pthread_mutex_lock(&gStateLock);
     info = gInfo;
     bits = gVaBits;
@@ -1989,6 +2436,8 @@ NSDictionary *jinsb_engine_status(void) {
     attachedKaddr = gAttachedKaddr;
     lastError = gLastError;
     carrier = gCarrierText;
+    timings = gTimings;
+    bench = gLastBench;
     pthread_mutex_unlock(&gStateLock);
     bulk = atomic_load(&gBulk);
     socket = atomic_load(&gSocket);
@@ -2033,5 +2482,21 @@ NSDictionary *jinsb_engine_status(void) {
     d[@"scan"] = @{@"firstDone": @(firstDone), @"type": METypeName(lastType), @"count": @(count), @"budget": @(budget)};
     d[@"resultCount"] = @(count);
     d[@"lastError"] = lastError ?: @"";
+    d[@"timings"] = @{
+        @"krwInitMs": @(timings.krwInitMs),
+        @"sessionStartMs": @(timings.sessionStartMs),
+        @"listProcessesMs": @(timings.listProcessesMs),
+        @"attachMs": @(timings.attachMs),
+        @"listRegionsMs": @(timings.listRegionsMs),
+        @"readMemoryMs": @(timings.readMemoryMs),
+        @"getValueMs": @(timings.getValueMs),
+        @"scanMs": @(timings.scanMs),
+        @"scanThroughputMBps": @(timings.scanMBps),
+        @"resolveMs": @(timings.resolveMs),
+        @"rangeReadMs": @(timings.rangeReadMs),
+        @"lastReadBytes": @(timings.lastReadBytes),
+        @"lastScanBytes": @(timings.lastScanBytes),
+    };
+    if (bench) d[@"bench"] = bench;
     return d;
 }

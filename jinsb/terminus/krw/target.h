@@ -23,6 +23,9 @@ typedef struct {
     BOOL socketCompatible;
     // [ext] A failed, fully cleaned-up socket setup falls back to ANE.
     BOOL socketOptional;
+    // 42-bit heap pointers carry the four-bit MTE allocation tag in bits
+    // 59:56, except on the iPad Air 5 M1 kernel, where those bits are PAC.
+    BOOL kernelUsesMTE;
     // Some confirmed carriers return a live program after their mapped store.
     BOOL acceptsCompletedLoad;
     // Native and generic read models have different PlanarMap graph shapes.
