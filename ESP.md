@@ -388,6 +388,7 @@ espStatus()   // pid/base/cam/py/self/stats/drawnItems/orientation/render/loop/e
   Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は **3,603,634 bytes**、SHA256 **`701f1e3843a1d5b4955f519cede5d02af2134612aac66fec868c634c2d9fe000`**
   （fat `arm64e + arm64e.x1`、cpusubtypes `[2, 12]`、bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK` 2 slices / 13 シンボル）。
   競合解決・取り込み内容・テスト・注意点は [ESP_UPSTREAM_MERGE.md](ESP_UPSTREAM_MERGE.md) を参照。
+  CI artifact（Release `generated-tweaks.tar.gz`）と比較し、`EspDemo_EspDemo.s` の 1 行（`_jinsb_timer_handler` 書き換え）を CI 生成物に同期済み。
 - **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
   `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`）と、監査前 `80848aa`
   （run 52985513834、SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`）。

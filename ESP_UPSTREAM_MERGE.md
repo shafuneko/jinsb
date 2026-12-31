@@ -9,6 +9,8 @@
 - 後続コミット:
   - `cc23f32` tools: `make_app_engine.py` / `make_source.py` が Windows でも LF で生成するよう修正（生成物の改行ゆれ防止）
   - `9c19bbb` AppDelegate: Shortcuts テスト補助の `app_log` 宣言を追加（取り込み時に落とした upstream のローカル extern を復元）
+  - `7407ede` Docs: 本レポートと `ESP.md` の追記
+  - 最終コミット（本レポートの更新＋CI 生成の EspDemo assembly 同期、`[skip ci]`）: `jinsb/Tweaks/EspDemo/EspDemo_EspDemo.s` の 1 行のみ。CI run 53001689323 のビルドは同じ再生成済み assembly を使っているため、Release の IPA/SHA256 はこのコミットの内容と等価。
 - `main` の fast-forward: `origin/main` を `83559cc` → `ef64bc1` に ff 更新済み（`git push origin upstream/main:main`、履歴書き換えなし）。
 
 ## 取り込んだ上流修正（2.0.1〜2.2.1）
@@ -55,7 +57,10 @@
 - `python3 tools/make_app_engine.py`: 実行済み（差分は上記 AppEngine ヘッダのみ）。
 - `python3 tools/make_source.py source --inline jinsb/default_source.json`: 実行済み、コミット済み内容と一致（差分なし）。
 - `python3 tools/make_source.py source --only com.34306.knivesesp -o esp-repo`: 実行済み、`esp-repo/repo.json` / package と一致（差分なし）。
-- `tools/add_tweak.sh` による OverlayHUD / EspDemo / ScriptCanvas の `.s` 再生成は macOS の Xcode ツールチェーンが必要なためローカルでは未実行。CI がビルド前に同じ手順で再生成する（上流の tweak_sources / 生成 `.s` はコミット済みのものをそのまま取り込み）。ScriptCanvas の既存 `.s` は esp 最新の監査修正済み生成物のまま（上流は ScriptCanvas を変更していない）。
+- `tools/add_tweak.sh` による OverlayHUD / EspDemo / ScriptCanvas の `.s` 再生成は macOS の Xcode ツールチェーンが必要なためローカルでは未実行。CI run 53001689323 がビルド前に同じ手順で再生成し、生成物は Release asset `generated-tweaks.tar.gz` に含まれる。ローカルで比較した結果:
+  - `OverlayHUD_OverlayHUD.s` / `ScriptCanvas_ScriptCanvas.s` / `ScriptCanvas_ScriptCanvasHtml.s`: リポジトリと完全一致（SHA256 同一）。
+  - `EspDemo_EspDemo.s`: 1 行のみ相異（上流 `tweak_asm.py` の `_dispatch_source_set_event_handler` → `_jinsb_timer_handler` 書き換え、2.0.6 バッテリー改善）。CI ビルドは書き換え後の assembly をコンパイルしているため、`.github/workflows/mcp-overlay.yml` の paths-ignore 対象でもあるこの生成物を CI artifact の内容に同期してコミットした（最終コミット）。これによりリポジトリの生成物は CI のビルド内容と一致する。
+  - 上流が追加・変更した tweak の `.s`（ClipLog / RealActionButton / Themes / 2nd / Atria / NetHUD 等）は上流 main のコミット済み生成物をそのまま取り込んだ（上流の `tweak_asm.py` は既に同書き換えを含む）。
 - `node tools/test_knivesesp.js`: **79 checks PASS / 0 FAIL**（`test_knivesesp_mem.js` のメモリチェーン fixture を含む。単体実行は export のみで出力なし・exit 0）。
 - `git diff --exit-code -- jinsb/default_source.json esp-repo`: 一致。
 - マージ後の競合マーカー残りなし（`git grep` 確認、Cylinder の Lua コメント区切りを除く）。
@@ -74,7 +79,7 @@
   - Release asset digest（GitHub API）も上記 SHA256 と一致。`jinsb-mcp-overlay-unsigned.ipa.sha256` の内容も一致。
   - `generated-tweaks.tar.gz`: 153,951 bytes（SHA256 `60fa425af994ac0df0238b494c24b9a4b726fc35e7e607d0a6bfd9cfda904357`）
   - 注: Release の target commitish 表示は初回作成時のもの（workflow は `gh release edit --notes` + `upload --clobber` のみで target を変更しない）。ビルド対象はノートと上記のとおり `9c19bbb`。
-- このレポートと `ESP.md` の追記は docs-only コミット（`[skip ci]`）で push し、上記のコード commit `9c19bbb` の CI/Release をそのまま最終値とする（IPA 非決定的のため再ビルドしない）。
+- このレポートと `ESP.md` の追記、および CI 生成 EspDemo assembly の同期は、CI 対象外（paths-ignore の docs / EspDemo `.s`）のみのコミットを `[skip ci]` で push し、上記のコード commit `9c19bbb` の CI/Release をそのまま最終値とする（IPA 非決定的のため再ビルドしない）。同期した EspDemo assembly は run 53001689323 が実際にコンパイルしたものと同一（Release の `generated-tweaks.tar.gz` より取得）。
 
 ## 注意点・未解決
 
