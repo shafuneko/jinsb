@@ -257,7 +257,7 @@ script_stop    {"name":"com.34306.knivesesp"}
   名前は `biped Head/Neck/Pelvis/L|R UpperArm/Forearm/Hand/Thigh/Calf/Foot`（実リグの頭骨は `FACIAL_head` のことがあるため
   `headBoneScore` で `biped head` → `facial_head`/`head` → token `head` の順に優先、IK/socket/attach は除外）を解決する
   （前腕名が無い場合は肩と手の中点で補間）。**頭ボーンが無いコスチューム rig**（例: 334 bones で `biped Neck` まで）は、
-  neck local + 0.22m（モデル空間 +Y）を `R_entity` で変換した点を頭位置として頭丸・箱上端に使い、`headApprox=true` を status に出す。
+  neck local + 0.22m（モデル空間 +Y）を `R_entity` で変換した点を頭位置として頭→首ラインの先端・箱上端に使い、`headApprox=true` を status に出す。
   最初の 3 skeleton で見つけた骨名を `[KnivesESP] skeleton bones=... head=... neck=... major=... names=[...]` ログに出す。
   **スケルトン再生成対策**: 描画対象ごとに 1 秒毎に候補（entity comp / `_skeleton` / `+0xa1`）と poseCtx・holder begin/end を
   再検証し、変化していれば index 表を再解決する。bone local の NaN/Inf/|値|>256 は不採用とし、15 本中 8 本以上が壊れていれば
@@ -295,7 +295,7 @@ script_stop    {"name":"com.34306.knivesesp"}
 ### 4.2 描画（すべて JS 側）
 
 - 上部 stats（1 行・サイズ 9）: `N players  FPS | team T | enemy E | bot B`（内訳は `showBreakdown` で OFF 可、
-  OFF 時は `N players  FPS`）。`statsPosition`（既定 `topLeft`、`topRight` / `topCenter` 選択可）で位置を変更でき、
+  OFF 時は `N players  FPS`）。`statsPosition`（prefs 表示は `左上`（既定）/ `中央上` / `右上`、内部値 `topLeft` / `topCenter` / `topRight`）で位置を変更でき、
   既定は上部左端（x=8, y=12）。旧来の上中央 2 行表示はゲームのコンパス/チーム HUD/NetHUD と重なるため廃止した。
   FPS は内蔵レンダラの `document.title`（rAF fps / draw ms）を `overlay.title()` から 0.5 秒毎に取得。取れない間はループ Hz。
 - 下端（物理的な画面端）の progress: `ESP: engine OK / cam OK / pos OK / avatars N (team T, enemy E, bot B)`
@@ -306,14 +306,17 @@ script_stop    {"name":"com.34306.knivesesp"}
   - スナップライン: 論理上端中央 `(LW/2, 0)` → 箱の下端中央。細線 0.8、チーム色、遠いほど薄い。
   - 箱: `corners`（既定、細いコーナーブラケット）または `box`（細枠）。ボーンがあれば骨格の投影範囲から箱を算出
     （骨が読めない/壊れている個体は足元投影 + 距離ベースの箱にフォールバック）。
-  - ボーン: 関節 polyline（neck-spine, shoulders-neck, arms, hips-legs）+ 頭の小丸（circle）。近いほど太く/濃く、遠いほど細く/薄く。
+  - ボーン（v1.0.7）: **線だけの棒人間**。関節 polyline は `[0,1,2]`（頭→首→腰）/ `[3,1,6]`（肩→首→肩）/
+    `[3,4,5]`・`[6,7,8]`（両腕）/ `[2,9,10,11]`・`[2,12,13,14]`（両脚）。**頭の丸（circle）は描かず**、
+    頭は頭→首ラインの端点（頭ボーンが無い個体は neck+0.22m の推定頭）で表現する。線は alpha `0.85 * alpha`、
+    太さ `clamp(lw * 1.1, 0.7, 1.0)` pt（枠・スナップの細さは従来どおり）。近いほど太く/濃く、遠いほど細く/薄く。
 - HP バー: 箱のすぐ下、fill 高さ 2pt（背景 3pt）、割合で長さ、`>0.5 緑 / >0.25 黄 / それ以下 赤`。数値なし。既定 ON（HP が取れる場合のみ表示）。
   - 名前: 箱上 15pt、既定 OFF（`showNames`）。
   - 距離: 近い順 `distanceTopN` 体だけ箱上に `Nm`、既定 OFF（`showDistance`）。
 - 色: bot=`botColor`（既定 `#FF2D95` ピンク、破線 `[3,3]` + 0.72 透明度 + 細線）、味方=`teammateColor`（常に既定 `#30D158` 緑）、
   敵=`enemyColor`（既定 `#FFFFFF` 白）。`useTeamPalette` ON なら**敵チームのみ** `palette[abs(team) % len]`
   （チーム ID が取れた場合）。`palette` はカンマ区切り hex（既定は緑を含まない
-  `#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA`）。線は細め（枠 0.55〜0.9pt、スナップ α0.30/0.5pt、骨 α0.58）。
+  `#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA`）。線は細め（枠 0.55〜0.9pt、スナップ α0.30/0.5pt、骨は視認性優先で α0.85・0.7〜1.0pt）。
   - 遠距離フェード: `alpha = 1 - 0.6 * min(1, dist / (maxDistance || 300))`、線幅 `0.9 + 0.7*(1-df)`。
 - デモデータ: `demo` pref ON または `espDemo(true)` で 8 体（team2/enemy5/bot1）のダミーを同じ描画経路で表示
   （メモリ読みなし、レンダラ・向き・色・トグルの確認用）。
@@ -328,12 +331,49 @@ script_stop    {"name":"com.34306.knivesesp"}
 
 ### 4.3 Tweaks 設定（KnivesESP の package.json prefs → スクリプト設定画面）
 
-`demo`(OFF), `rotation`(auto/0/90/180/270), `boxStyle`(corners/box), `showBox`(ON), `showBones`(ON), `showHpBar`(ON),
-`showSnapline`(ON), `showNames`(OFF), `showDistance`(OFF), `hideBots`(OFF), `showTeam`(ON), `showStats`(ON),
-`showBreakdown`(ON), `showProgress`(ON), `useTeamPalette`(OFF), `enemyColor`(#FFFFFF), `teammateColor`(#30D158),
-`botColor`(#FF2D95), `palette`(#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA),
-`statsPosition`(topLeft/topRight/topCenter), `maxEntities`(24, 1..64), `maxDistance`(500m, 0..1000),
-`distanceTopN`(5, 1..32), `updateHz`(30, slider 5..60)。`boneHz` は prefs に出さず実行時上書きのみ（既定 20、clamp 1..60）。
+**v1.0.7: prefs の title と choice の選択肢は日本語表示**（所有者要望）。内部・旧保存値は英語のまま解釈できる
+（tweak.js の `normRotation` / `normBoxStyle` / `normStatsPosition` が日本語ラベルと旧英語値の両方を正規化する。
+既存インストールの保存値 `auto` / `corners` / `topLeft` 等もそのまま有効）。
+
+| key | 日本語タイトル | 値（表示 → 内部） | 既定 |
+|---|---|---|---|
+| `demo` | デモ表示（ゲームなしで見た目確認） | OFF/ON | OFF |
+| `rotation` | 画面の回転 | `自動`/`0`/`90`/`180`/`270` → `auto`/`0`/`90`/`180`/`270` | `自動` |
+| `boxStyle` | 枠のスタイル | `コーナー枠`/`四角枠` → `corners`/`box` | `コーナー枠` |
+| `showBox` | 枠を表示 | ON/OFF | ON |
+| `showBones` | ボーン（骨格ライン）を表示 | ON/OFF | ON |
+| `showHpBar` | HPバーを表示 | ON/OFF | ON |
+| `showSnapline` | スナップライン（上中央から） | ON/OFF | ON |
+| `showNames` | 名前を表示 | ON/OFF | OFF |
+| `showDistance` | 距離を表示 | ON/OFF | OFF |
+| `hideBots` | ボットを隠す | ON/OFF | OFF |
+| `showTeam` | 味方を表示 | ON/OFF | ON |
+| `showStats` | 検出人数とFPSを表示 | ON/OFF | ON |
+| `showBreakdown` | チーム/敵/ボット内訳を表示 | ON/OFF | ON |
+| `statsPosition` | 統計の位置 | `左上`/`中央上`/`右上` → `topLeft`/`topCenter`/`topRight` | `左上` |
+| `showProgress` | 端の進捗表示 | ON/OFF | ON |
+| `useTeamPalette` | チームごとに色分け | ON/OFF | OFF |
+| `enemyColor` / `teammateColor` / `botColor` | 敵の色 / 味方の色 / ボットの色 | `#RRGGBB` | `#FFFFFF` / `#30D158` / `#FF2D95` |
+| `palette` | チームパレット | `#hex,...` | `#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA` |
+| `maxEntities` | 最大表示数 | 1..64 | 24 |
+| `maxDistance` | 最大距離(m) | 0..1000（10 刻み、0=無制限） | 500 |
+| `distanceTopN` | 距離表示：近い順N体 | 1..32 | 5 |
+| `updateHz` | 更新レート(Hz) | 5..60 | 30 |
+
+`boneHz` は prefs に出さず実行時上書きのみ（既定 20、clamp 1..60）。
+
+**説明文（NOTE 行）**: script prefs の `{"kind":"note","title":"..."}` は既存の `Sources.m`（`PrefNote`）→
+`PrefsUI.m`（表のフッターに `notes` を改行連結で表示）でそのまま表示できる（ネイティブ対応不要）。
+package.json に 9 個の NOTE を追加し、フッターに次の順で表示する（各文末に改行を入れて段落間を空ける）:
+1. 概要: 「荒野行動用ESP。Inject＋KRWセッション（Logタブの Start KRW）が必要です。デモ表示をONにするとゲームなしで実際の見た目を確認できます。」
+2. ボーン: 「頭→首→肩→両腕→腰→両脚を細い線でつないだ骨格（棒人間）…頭は線の先端で、丸は描きません。人数・車両などでは出ないことがあります。」
+3. 枠: 「コーナー枠＝四隅だけの細い枠（対象が見やすい）/ 四角枠＝通常の枠。遠い対象は薄く表示されます。」
+4. 色: 「味方は常に緑。敵は白、チーム分けONならチームパレット色。ボットはピンクの破線＋半透明です。」
+5. スナップライン: 「画面上端の中央から各対象へ細い線を引きます。」
+6. HP/名前/距離: 「HPは取得できた対象のみバー表示。名前/距離は既定OFF（ONで表示、距離は近い順N体まで）。」
+7. 統計/進捗: 「上部に検出人数とFPS、必要なら内訳。画面端に取得状況の進捗を表示。統計の位置は左上/中央上/右上から選べます。」
+8. 更新レート: 「30推奨。上げるほど滑らかだがメモリ読み回数が増える（5〜60）。」
+9. デモ: 「ダミー8体で枠・ボーン・色・スナップライン・HPバー・統計の実際の見え方を確認できます。」
 
 スクリプト内の実行時上書き（prefs は変更しない、テスト/自動検証用）:
 
@@ -408,7 +448,7 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
 
 - ブランチ: `esp`（`mem-fast` 0dfc9a6 ベース）。CI: `.github/workflows/mcp-overlay.yml`（push to `esp` で起動）。
 - ホスト側テスト（実機不要）: `node tools/test_knivesesp.js` — ScriptCanvas 内蔵レンダラ HTML の `<script>` 構文、
-  `tweak.js` の構文、モックエンジン上でのデモ描画オプション（コーナー/ボックス/ボーン/頭丸/HPバー/スナップ線/テキスト、
+  `tweak.js` の構文、モックエンジン上でのデモ描画オプション（コーナー/ボックス/棒人間の骨ライン（丸なし）/HPバー/スナップ線/テキスト、
   64 KiB 上限、既定で名前・距離 OFF、`espSetConfig` による回転 270/色/パレット/bot 非表示/距離上位 N/box スタイル、
   `espStatus`/`espResetConfig`/`onSwitch`/`onPrefs`、エンジン未接続時の `ESP: engine NO` 進捗）、
   `source/` → `jinsb/default_source.json` / `esp-repo/` の同一性と prefs キー参照を検査する（CI でも実行）。

@@ -647,8 +647,10 @@ function runMemoryTests(tweakCode, check) {
     check('mem fixture: drawn items carry 15 projected joints and a box', st.drawnItems.every((d) => d.bones === 15 && d.box && d.box.r > d.box.l && d.box.b > d.box.t));
     // enemy at [3,1,-10] with camera [3,1,5]: logical x = 437; head world y=2.6 -> expected logical y 163.87, box top ~161.8, bottom ~200.6
     const eDraw = st.drawnItems.find((d) => d.id === 'enemy1');
-    const headCircle = scene1.ops.filter((o) => o.t === 'circle');
-    check('mem fixture: W2S/bone projection matches the computed logical coordinates (enemy head circle at x=437,y~163.9)', headCircle.some((o) => Math.abs(o.x - 437) < 0.2 && Math.abs(o.y - 163.87) < 0.3), headCircle.map((o) => o.x + ',' + o.y).join(' '));
+    const enemyHeadChain = scene1.ops.filter((o) => o.t === 'poly' && o.pts.length === 6 && o.pts[0] === o.pts[2] && o.pts[2] === o.pts[4] &&
+        Math.abs(o.pts[0] - 437) < 0.2 && Math.abs(o.pts[1] - 163.87) < 0.3 && o.pts[3] > o.pts[1] && o.pts[5] > o.pts[3]);
+    check('mem fixture: W2S/bone projection matches the computed logical coordinates (head->neck->pelvis line starts at x=437,y~163.9)',
+        enemyHeadChain.length > 0 && !scene1.ops.some((o) => o.t === 'circle'), JSON.stringify({ chains: enemyHeadChain.length, poly: scene1.ops.filter((o) => o.t === 'poly').length }));
     check('mem fixture: enemy box spans the projected skeleton (top ~161.8, bottom ~200.6)', near(eDraw.box.l + (eDraw.box.r - eDraw.box.l) / 2, 437, 2.5) && eDraw.box.t > 158 && eDraw.box.t < 166 && eDraw.box.b > 198 && eDraw.box.b < 203, JSON.stringify(eDraw.box));
     const mateDraw = st.drawnItems.find((d) => d.id === 'mate1'), botDraw = st.drawnItems.find((d) => d.id === 'bot1');
     check('mem fixture: teammate projects right of centre (~467.7)', near((mateDraw.box.l + mateDraw.box.r) / 2, 467.7, 3), JSON.stringify(mateDraw.box));
@@ -670,10 +672,12 @@ function runMemoryTests(tweakCode, check) {
         JSON.stringify(corners1.map((o) => ({ dash: !!o.dash, c: o.c }))));
     const snap1 = scene1.ops.filter((o) => o.t === 'line');
     const poly1 = scene1.ops.filter((o) => o.t === 'poly');
-    check('mem fixture: thin style (short corners, 0.55-0.9 lw, 0.5pt snap alpha 0.30, bones alpha 0.58 / 0.45-0.7pt)',
+    check('mem fixture: thin box/snap style kept; bones are line-only stick-figure polylines (alpha 0.85*alpha, lw 0.7-1.0pt, head chain included, no circle)',
         corners1.every((o) => o.len >= 4 && o.lw >= 0.55 && o.lw <= 0.9) &&
         snap1.length > 0 && snap1.every((o) => o.lw === 0.5 && parseFloat(o.c.split(',')[3]) <= 0.3) &&
-        poly1.length > 0 && poly1.every((o) => o.lw >= 0.45 && o.lw <= 0.75 && parseFloat(o.c.split(',')[3]) <= 0.58),
+        poly1.length === 5 * 6 && poly1.every((o) => o.lw >= 0.7 && o.lw <= 1.0 && parseFloat(o.c.split(',')[3]) <= 0.85 && (o.pts.length === 6 || o.pts.length === 8)) &&
+        poly1.filter((o) => o.pts.length === 6 && o.pts[0] === o.pts[2] && o.pts[2] === o.pts[4]).length >= 5 &&
+        poly1.some((o) => parseFloat(o.c.split(',')[3]) >= 0.75) && !scene1.ops.some((o) => o.t === 'circle'),
         JSON.stringify({ corner: corners1[0], snap: snap1[0], poly: poly1[0] }));
     check('mem fixture: HP bar fill is 2 pt (backdrop 3 pt)',
         scene1.ops.some((o) => o.t === 'rect' && o.fill === true && o.h === 2) &&
@@ -847,9 +851,11 @@ function runMemoryTests(tweakCode, check) {
         !!costumeDraw && costumeDraw.bones === 15 && costumeDraw.headApprox === true && costumeDraw.box && costumeDraw.box.t < costumeDraw.box.b,
         JSON.stringify(costumeDraw && { h: costumeDraw.headApprox, b: costumeDraw.bones, box: costumeDraw.box }));
     // head world y = entity y 1 + neck local y 1.4 + 0.22 = 2.62; camera origin y=1, depth 17, fov 60, LH 402 -> 167.82
-    const costumeCircle = scene().ops.filter((o) => o.t === 'circle' && Math.abs(o.x - 437) < 0.2 && Math.abs(o.y - 167.82) < 0.5);
-    check('mem fixture: synthetic head projects at the expected logical position (x=437, y~167.8)',
-        costumeCircle.length > 0, scene().ops.filter((o) => o.t === 'circle').map((o) => o.x + ',' + o.y).join(' '));
+    const costumeHeadChain = scene().ops.filter((o) => o.t === 'poly' && o.pts.length === 6 && o.pts[0] === o.pts[2] && o.pts[2] === o.pts[4] &&
+        Math.abs(o.pts[0] - 437) < 0.2 && Math.abs(o.pts[1] - 167.82) < 0.5 && Math.abs(o.pts[3] - 172.33) < 0.5);
+    check('mem fixture: synthetic head is the endpoint of the head->neck->pelvis line (x=437, y~167.8 -> neck ~172.3), no circle op',
+        costumeHeadChain.length > 0 && !scene().ops.some((o) => o.t === 'circle'),
+        scene().ops.filter((o) => o.t === 'poly' && o.pts.length === 6 && Math.abs(o.pts[0] - 437) < 0.2).slice(0, 8).map((o) => o.pts.join(',')).join(' | '));
     check('mem fixture: rigs with a head bone do not set headApprox',
         st.drawnItems.filter((d) => d.id === 'enemy1' || d.id === 'mate1').every((d) => d.headApprox === false));
     check('mem fixture: missing/invalid entity component falls back to the _skeleton attribute',

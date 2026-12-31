@@ -103,8 +103,8 @@ const scene = m.draws[m.draws.length - 1];
 check('demo scene is drawn', !!scene && Array.isArray(scene.ops));
 check('default rotation 90 (landscape-left)', scene.rotation === 90);
 const types = new Set(scene.ops.map(o => o.t));
-check('demo scene draws corner boxes, bones, head circle, HP bars, snap lines, text',
-    ['corners', 'poly', 'circle', 'rect', 'line', 'text'].every(t => types.has(t)), Array.from(types).join(','));
+check('demo scene draws corner boxes, bone lines, HP bars, snap lines, text and no head circle',
+    ['corners', 'poly', 'rect', 'line', 'text'].every(t => types.has(t)) && !types.has('circle'), Array.from(types).join(','));
 const texts = scene.ops.filter(o => o.t === 'text').map(o => o.s);
 const statsOp = scene.ops.find(o => o.t === 'text' && /^8 players\s+60fps/.test(o.s));
 check('top stats is one small line with players + fps + breakdown team/enemy/bot',
@@ -127,11 +127,17 @@ check('demo colours: bots dashed pink (#FF2D95, translucent), teammates green',
     demoTeam.length === 2, JSON.stringify(demoCorners.map(o => ({ d: !!o.dash, c: o.c }))));
 const demoSnap = scene.ops.filter(o => o.t === 'line');
 const demoPoly = scene.ops.filter(o => o.t === 'poly');
-check('demo thin style: corners lw 0.55-0.9 with short len, snap 0.5pt alpha<=0.30, bones alpha<=0.58 and lw<=0.75',
+check('demo thin style: corners lw 0.55-0.9 with short len, snap 0.5pt alpha<=0.30, bones alpha 0.85*alpha and lw 0.7-1.0pt',
     demoCorners.length === 8 && demoCorners.every(o => o.lw >= 0.55 && o.lw <= 0.9 && o.len >= 4) &&
     demoSnap.length === 8 && demoSnap.every(o => o.lw === 0.5 && parseFloat(o.c.split(',')[3]) <= 0.3) &&
-    demoPoly.length > 0 && demoPoly.every(o => o.lw >= 0.45 && o.lw <= 0.75 && parseFloat(o.c.split(',')[3]) <= 0.58),
+    demoPoly.length > 0 && demoPoly.every(o => o.lw >= 0.7 && o.lw <= 1.0 && parseFloat(o.c.split(',')[3]) <= 0.85) &&
+    demoPoly.some(o => parseFloat(o.c.split(',')[3]) >= 0.75),
     JSON.stringify({ corner: demoCorners[0], snap: demoSnap[0], poly: demoPoly[0] }));
+// Stick-figure skeleton: every chains polyline is lines only, and the head(0) -> neck(1) -> pelvis(2) chain is present.
+const demoHeadChains = demoPoly.filter(o => o.pts.length === 6 && o.pts[0] === o.pts[2] && o.pts[2] === o.pts[4] && o.pts[1] < o.pts[3] && o.pts[3] < o.pts[5]);
+check('demo bones are a stick figure: head->neck->pelvis chain in line polylines, no circle ops',
+    demoHeadChains.length > 0 && demoPoly.every(o => o.t === 'poly' && Array.isArray(o.pts) && o.pts.length >= 6) &&
+    !scene.ops.some(o => o.t === 'circle'), JSON.stringify({ headChains: demoHeadChains.length, poly: demoPoly.length }));
 const demoRects = scene.ops.filter(o => o.t === 'rect' && o.fill === true);
 check('demo HP bar: fill is 2 pt, backdrop 3 pt', demoRects.some(o => o.h === 2) && demoRects.some(o => o.h === 3 && o.c.indexOf('rgba(0,0,0,') === 0));
 
@@ -236,6 +242,35 @@ check('diag exposes readCalls/skelReads/draw skip counters and loop ms', (() => 
         typeof st2.diag.drawSkipped === 'number' && typeof st2.diag.draws === 'number' && typeof st2.loop.ms === 'number' &&
         typeof st2.draw.skipped === 'number';
 })());
+
+// 2b2. Japanese pref labels (new) and old English values (backward compatible) for choice prefs.
+const pj = makeSandbox({ demo: true, rotation: '自動', boxStyle: '四角枠', statsPosition: '右上', updateHz: 60 });
+const pjCfg = pj.sandbox.espStatus().config;
+check('Japanese choice labels map to canonical config (自動, 四角枠, 右上, 60Hz)',
+    pjCfg.rotation === 'auto' && pjCfg.boxStyle === 'box' && pjCfg.statsPosition === 'topRight' && pjCfg.updateHz === 60 &&
+    Math.abs(pj.sandbox._everySec - 1 / 60) < 1e-9, JSON.stringify({ r: pjCfg.rotation, b: pjCfg.boxStyle, s: pjCfg.statsPosition, h: pjCfg.updateHz }));
+pj.tick(); pj.tick();
+const pjScene = pj.draws[pj.draws.length - 1];
+const pjStats = pjScene.ops.find(o => o.t === 'text' && /players\s+\d+fps/.test(o.s));
+check('四角枠 draws rect boxes, 右上 puts stats at the right edge, no circle bones',
+    pjStats && pjStats.align === 'right' && pjScene.ops.some(o => o.t === 'rect' && o.fill !== true) &&
+    !pjScene.ops.some(o => o.t === 'corners') && !pjScene.ops.some(o => o.t === 'circle'),
+    JSON.stringify({ stats: pjStats, types: Array.from(new Set(pjScene.ops.map(o => o.t))) }));
+const pj2 = makeSandbox({ demo: true, rotation: '270', boxStyle: 'コーナー枠', statsPosition: '中央上' });
+pj2.tick(); pj2.tick();
+const pj2Scene = pj2.draws[pj2.draws.length - 1];
+const pj2Stats = pj2Scene.ops.find(o => o.t === 'text' && /players\s+\d+fps/.test(o.s));
+check('Japanese 270 / コーナー枠 / 中央上 are honoured', pj2Scene.rotation === 270 && pj2Stats && pj2Stats.align === 'center' &&
+    pj2Scene.ops.some(o => o.t === 'corners') && pj2.sandbox.espStatus().config.rotation === '270', JSON.stringify({ rot: pj2Scene.rotation, stats: pj2Stats }));
+const pjLeft = makeSandbox({ demo: true, statsPosition: '左上' });
+check('Japanese statsPosition 左上 maps to topLeft', pjLeft.sandbox.espStatus().config.statsPosition === 'topLeft');
+const legacyCfg = makeSandbox({ demo: true, rotation: 'auto', boxStyle: 'corners', statsPosition: 'topLeft' });
+check('legacy English choice values stay accepted', legacyCfg.sandbox.espStatus().config.rotation === 'auto' &&
+    legacyCfg.sandbox.espStatus().config.boxStyle === 'corners' && legacyCfg.sandbox.espStatus().config.statsPosition === 'topLeft');
+const overrideCfg = makeSandbox({ demo: true, rotation: '自動' });
+overrideCfg.sandbox.espSetConfig({ boxStyle: 'コーナー枠', statsPosition: '中央上', rotation: '180' });
+check('espSetConfig accepts both Japanese and canonical values', overrideCfg.sandbox.espStatus().config.boxStyle === 'corners' &&
+    overrideCfg.sandbox.espStatus().config.statsPosition === 'topCenter' && overrideCfg.sandbox.espStatus().config.rotation === '180');
 
 // 2c. Decoders: strict UTF-8 first, Shift-JIS (TextDecoder('shift_jis') or built-in kana/digit table) on invalid UTF-8.
 function hexBytes(hex) {
@@ -345,10 +380,39 @@ check('all package prefs keys are referenced by tweak.js', missingPrefs.length =
 check('package has the ESP prefs (colors, toggles, limits)', ['showBox', 'showBones', 'showHpBar', 'showSnapline', 'showNames', 'showDistance', 'hideBots', 'showProgress', 'enemyColor', 'teammateColor', 'botColor', 'palette', 'useTeamPalette', 'maxEntities', 'maxDistance', 'updateHz'].every(k => prefKeys.includes(k)));
 const prefDef = (k) => { const r = pkg.prefs.find((x) => x.key === k); return r ? r.default : undefined; };
 const updPref = pkg.prefs.find((x) => x.key === 'updateHz');
-check('package v1.0.6 prefs defaults: botColor #FF2D95, palette without green, updateHz 30 (slider 5-60), statsPosition topLeft',
-    pkg.version === '1.0.6' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 && updPref.min === 5 && updPref.max === 60 &&
-    prefDef('statsPosition') === 'topLeft' && prefDef('palette') === '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA',
+check('package v1.0.7 prefs defaults: botColor #FF2D95, palette without green, updateHz 30 (slider 5-60), Japanese choice labels',
+    pkg.version === '1.0.7' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 && updPref.min === 5 && updPref.max === 60 &&
+    prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' &&
+    prefDef('palette') === '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA',
     JSON.stringify({ v: pkg.version, bot: prefDef('botColor'), hz: prefDef('updateHz'), min: updPref.min, max: updPref.max, stats: prefDef('statsPosition') }));
+// v1.0.7: every pref title is Japanese, choice options are Japanese labels (default is one of them), and the package
+// carries grouped NOTE rows (result previews) that the prefs UI shows in the footer.
+const jpRe = /[\u3040-\u30ff\u4e00-\u9fff]/;
+const settingRows = pkg.prefs.filter((r) => r.kind !== 'note');
+const noteRows = pkg.prefs.filter((r) => r.kind === 'note');
+check('all setting titles are Japanese and non-empty', settingRows.length >= 20 && settingRows.every((r) => typeof r.title === 'string' && r.title.length > 0 && jpRe.test(r.title)),
+    settingRows.filter((r) => !(typeof r.title === 'string' && jpRe.test(r.title))).map((r) => r.key + ':' + r.title).join(' | '));
+const choiceRows = settingRows.filter((r) => r.kind === 'choice');
+check('choice options are Japanese labels and every default is one of its options',
+    choiceRows.length === 3 && choiceRows.every((r) => Array.isArray(r.options) && r.options.length >= 2 && r.options.every((o) => typeof o === 'string' && o.length > 0) && r.options.includes(r.default)),
+    JSON.stringify(choiceRows.map((r) => ({ k: r.key, o: r.options, d: r.default }))));
+check('choice labels: rotation 自動/0/90/180/270, boxStyle コーナー枠/四角枠, statsPosition 左上/中央上/右上',
+    JSON.stringify(prefDef('rotation') && pkg.prefs.find((r) => r.key === 'rotation').options) === JSON.stringify(['自動', '0', '90', '180', '270']) &&
+    JSON.stringify(pkg.prefs.find((r) => r.key === 'boxStyle').options) === JSON.stringify(['コーナー枠', '四角枠']) &&
+    JSON.stringify(pkg.prefs.find((r) => r.key === 'statsPosition').options) === JSON.stringify(['左上', '中央上', '右上']));
+const notesAll = noteRows.map((r) => r.title || '');
+const noteWith = (needle) => notesAll.filter((t) => t.indexOf(needle) >= 0);
+check('NOTE rows exist: overview names 荒野行動用ESP, Start KRW and デモ表示',
+    noteRows.length >= 9 && noteWith('荒野行動用ESP').length >= 1 && noteWith('Start KRW').length >= 1 && noteWith('デモ表示をON').length >= 1,
+    'notes=' + noteRows.length);
+check('NOTE rows preview bone lines (頭→首→肩→両腕→腰→両脚, 棒人間, 丸は描きません) and mention 人数・車両',
+    noteWith('頭→首→肩→両腕→腰→両脚').length >= 1 && noteWith('棒人間').length >= 1 && noteWith('丸は描きません').length >= 1 && noteWith('人数・車両').length >= 1);
+check('NOTE rows cover 枠 / 色 / スナップライン / HP・名前・距離 / 統計・進捗 / 更新レート / デモ',
+    noteWith('コーナー枠＝四隅だけの細い枠').length >= 1 && noteWith('四角枠＝通常の枠').length >= 1 && noteWith('味方は常に緑').length >= 1 &&
+    noteWith('ピンクの破線＋半透明').length >= 1 && noteWith('画面上端の中央から各対象へ細い線').length >= 1 &&
+    noteWith('HPは取得できた対象のみバー表示').length >= 1 && noteWith('名前/距離は既定OFF').length >= 1 &&
+    noteWith('検出人数とFPS').length >= 1 && noteWith('進捗を表示').length >= 1 &&
+    noteWith('30推奨').length >= 1 && noteWith('5〜60').length >= 1 && noteWith('ダミー8体').length >= 1);
 
 // 4. Native ScriptCanvas orientation mapping (both UIDeviceOrientation and UIInterfaceOrientation use numeric
 //    1->0, 2->180, 3->90 (home button right), 4->270 (home button left); nursehound calibration).
@@ -433,6 +497,47 @@ const scriptM = fs.readFileSync(path.join(root, 'jinsb/Script.m'), 'utf8');
 check('mem bindings read through jinsb_engine_read_fast only', (scriptM.match(/jinsb_engine_read_fast\(/g) || []).length >= 5 && !/jinsb_engine_read_memory/.test(scriptM));
 check('mem read helpers guard the pid with mem_pid_is_target', (scriptM.match(/mem_pid_is_target\(pid\)/g) || []).length >= 6 && /pid == attached/.test(scriptM));
 check('Script.m binds no memory write primitive', !/jinsb_engine_(set_value|write_memory|write_bytes|pm_write)/.test(scriptM));
+
+// 5b. M1 iPad Inject panic fix (target.m): kernelUsesMTE comes from hw.optional.arm.FEAT_MTE when available, else
+//     from the machine family (iPad* -> NO, iPhone* -> YES); no build-restricted iPad13,16/17 list; logged at init.
+const targetM = fs.readFileSync(path.join(root, 'jinsb/terminus/krw/target.m'), 'utf8');
+const targetH = fs.readFileSync(path.join(root, 'jinsb/terminus/krw/target.h'), 'utf8');
+const krwM = fs.readFileSync(path.join(root, 'jinsb/terminus/krw/krw.m'), 'utf8');
+const krwSocketM = fs.readFileSync(path.join(root, 'jinsb/terminus/krw/krw_socket.m'), 'utf8');
+const mteFn = sliceBetween(targetM, 'BOOL KRWKernelUsesMTE(', 'static void KRWUseTemplates');
+check('target: KRWKernelUsesMTE prefers sysctl hw.optional.arm.FEAT_MTE (value != 0)',
+    /sysctlbyname\("hw\.optional\.arm\.FEAT_MTE", &value, &size, NULL, 0\) == 0/.test(mteFn) && /return value != 0;/.test(mteFn) && /"sysctl"/.test(mteFn));
+check('target: fallback is hw.machine family (iPad* -> NO, iPhone* -> YES, unknown -> NO) with no build list',
+    /strncmp\(machine, "iPad", 4\) == 0\) return NO;/.test(mteFn) && /strncmp\(machine, "iPhone", 6\) == 0\) return YES;/.test(mteFn) &&
+    /return NO;\s*\}\s*$/.test(mteFn) && !/KRWIsIPadAir5M1/.test(targetM + targetH) && !/iPad13,16/.test(targetM) &&
+    !/24A446|24A437|24A435|iPad13,17/.test(mteFn) && !/kern\.osversion/.test(mteFn) && /"machine"/.test(mteFn));
+check('target: KRWTargetConfigure sets kernelUsesMTE from KRWKernelUsesMTE and target.h declares it',
+    /configured\.kernelUsesMTE = KRWKernelUsesMTE\(NULL, NULL\);/.test(targetM) &&
+    /FOUNDATION_EXPORT BOOL KRWKernelUsesMTE\(\s*int \* _Nullable featMTE,\s*NSString \* _Nullable \* _Nullable source\);/.test(targetH));
+check('krw.m logs kernelUsesMTE with machine/build/FEAT_MTE/source', /KRW target derived: ANE subtype %u \(%@\/%@\), kernelUsesMTE=%d \(detected=%d, FEAT_MTE=%@, source=%@\)/.test(krwM));
+check('socket carrier pointer tagging stays gated on kernelUsesMTE (42-bit MTE vs canonical/PAC stripping)',
+    /bits == 42 && kernelUsesMTE \?/.test(krwSocketM) && /const BOOL kernelUsesMTE = _target\.kernelUsesMTE;/.test(krwSocketM) &&
+    /SocketPreflightPointer\(raw, vaBits, kernelUsesMTE\)/.test(krwSocketM));
+
+// 5c. Upstream 2.2.2 / 2.3.0 merge presence (Fonts, KeyboardStyle, layout-constraint guard, version 2.3.0).
+const pbx = fs.readFileSync(path.join(root, 'jinsb.xcodeproj/project.pbxproj'), 'utf8');
+const bridgeM = fs.readFileSync(path.join(root, 'jinsb/Bridge.m'), 'utf8');
+const bridgeH = fs.readFileSync(path.join(root, 'jinsb/Bridge.h'), 'utf8');
+const injectM = fs.readFileSync(path.join(root, 'jinsb/Inject.m'), 'utf8');
+const appInjectM = fs.readFileSync(path.join(root, 'jinsb/AppInject.m'), 'utf8');
+const appEngine1 = fs.readFileSync(path.join(root, 'jinsb/AppEngine/AppEngine1.h'), 'utf8');
+check('upstream 2.3.0 merged: marketing version 2.3.0 and Fonts/KeyboardStyle sources + assembly present',
+    (pbx.match(/MARKETING_VERSION = 2\.3\.0;/g) || []).length === 2 &&
+    ['jinsb/Fonts.m', 'jinsb/KeyboardStyle.m', 'jinsb/Tweaks/Fonts/Fonts_Tweak.s', 'jinsb/Tweaks/KeyboardStyle/KeyboardStyle_Tweak.s',
+     'tweak_sources/Fonts/Tweak.x', 'tweak_sources/KeyboardStyle/Tweak.x'].every(p => fs.existsSync(path.join(root, p))));
+check('upstream 2.2.2 merged: rl_refused guard in Bridge/Script and AppEngine headers carry rl_refused + fork symbols',
+    /__thread const char \*rl_refused;/.test(bridgeM) && /extern __thread const char \*rl_refused;/.test(bridgeH) &&
+    /constraints_refused\(sel, r, rcls, f\)/.test(bridgeM) && /if \(rl_refused\) \{ fail\(c, @"%@: %s", name, rl_refused\)/.test(scriptM) &&
+    /#define rl_refused ae1_rl_refused/.test(appEngine1) && /#define script_control_load ae1_script_control_load/.test(appEngine1));
+check('upstream 2.3.0 runtime guards merged: keyboard/live target paths, rl_start hook thread guard, Prefs Fonts/KeyboardStyle rows',
+    /if \(g_inj_excname\) pthread_create/.test(bridgeM) && /keyboard_channel_rest\(void\)/.test(injectM) && /KeyboardApp = @"com\.apple\.InputUI"/.test(appInjectM) &&
+    /@"Fonts": @\[/.test(fs.readFileSync(path.join(root, 'jinsb/Prefs.m'), 'utf8')) &&
+    /@"KeyboardStyle": @\[/.test(fs.readFileSync(path.join(root, 'jinsb/Prefs.m'), 'utf8')));
 
 // 6. Synthetic memory-image fixture test of the KnivesESP Python-heap / camera / IEntity / skeleton chains.
 require('./test_knivesesp_mem.js').runMemoryTests(tweakCode, check);

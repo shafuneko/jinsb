@@ -14,6 +14,7 @@ on:
       - 'ESP.md'
       - 'ESP_FIXES2.md'
       - 'ESP_FIXES3.md'
+      - 'ESP_FIXES4.md'
       - 'JETSAM_INVESTIGATION.md'
       - 'TOUCH_PASSTHROUGH.md'
       - 'jinsb/Tweaks/EspDemo/EspDemo_EspDemo.s'
@@ -222,6 +223,9 @@ jobs:
             "- Includes the generic script engine APIs (read-only mem.* + SpringBoard canvas overlay.*) and persistent script tools script_load / script_eval / script_status / script_stop; the Knives Out ESP (com.34306.knivesesp) is an updatable JS script (source/tweaks/KnivesESP, esp-repo/repo.json) that can be updated from Sources or MCP without reinstalling the IPA." \
             "- Log tab header: \"Start KRW\" starts the persistent Terminus KRW session in the background (same engine as MCP run_exploit, single-session serialized) and auto-attaches the process Game when it is running; \"Stop KRW\" closes the session and detaches the target." \
             "- KnivesESP v1.0.6: bone-local cache (read at boneHz 20, re-projected with the latest entity pos/rot every tick), identical-scene overlay.draw skip, full-biped skeleton validation (rejects 50/80-bone partial rigs; retry + box fallback), strict UTF-8 -> Shift-JIS decode for bot names, one-line stats at statsPosition (topLeft default), updateHz slider 5-60 (default 30), read diagnostics in espStatus().diag." \
+            "- KnivesESP v1.0.7: bones are a stick figure drawn only with lines (head->neck->pelvis, shoulders, arms, legs; alpha 0.85, 0.7-1.0 pt, head circle removed, headless rigs still draw the neck->estimated head line); all Tweaks settings titles/choices are Japanese with grouped NOTE descriptions/result previews (old English choice values stay accepted)." \
+            "- M1 iPad Inject panic fix: kernelUsesMTE now comes from sysctl hw.optional.arm.FEAT_MTE when available, else from hw.machine (iPad* -> NO / PAC bits, iPhone* -> YES), no build-specific iPad list; logged as \"KRW target derived: ... kernelUsesMTE=... (FEAT_MTE=..., source=...)\". iPhone 17 keeps the MTE-tagged 42-bit socket carrier." \
+            "- Includes upstream jinsb 2.2.2 + 2.3.0 (31eaece): layout-constraint calls iOS would refuse are left out (rl_refused), Fonts and KeyboardStyle tweaks (Sources: tweak_sources/Fonts, tweak_sources/KeyboardStyle), keyboard (InputUI) live-target support; fork ESP/MCP/ScriptCanvas/logging kept." \
             "- Logging is batched/async by default (log.level 0 quiet / 1 info default / 2 debug; per-read and per-MCP-call logs are suppressed unless debug); use run_action {action:loglevel, level:debug} for verbose logs." \
             "- Sign with a signing tool that keeps arm64e / arm64e.x1 and install directly. Do NOT use LiveContainer." \
             "- MCP endpoint: http://<LAN-IP>:8765/mcp (POST, JSON-RPC 2.0, Authorization: Bearer <token> or X-API-Key)." \

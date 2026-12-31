@@ -14,7 +14,8 @@ typedef NS_ENUM(uint8_t, KRWReadCarrierKind) {
 // records. Bulk flavors select host_statistics64 data, and bulk counts count
 // 32-bit words. The live ANE CPU subtype and the carrier geometry derived from
 // the kernelcache select the sealed model resources. No machine or build row
-// contributes a value.
+// selects a model resource; the pointer tagging policy (kernelUsesMTE) uses
+// the hardware feature sysctl or the machine family as a fallback.
 typedef struct {
     // A composed exact write clears one 8-byte target before the max store.
     // The caller must keep that target quiescent between both model loads.
@@ -24,7 +25,9 @@ typedef struct {
     // [ext] A failed, fully cleaned-up socket setup falls back to ANE.
     BOOL socketOptional;
     // 42-bit heap pointers carry the four-bit MTE allocation tag in bits
-    // 59:56, except on the iPad Air 5 M1 kernel, where those bits are PAC.
+    // 59:56 when YES (iPhone A19/A20 kernels); NO means those bits are PAC
+    // signatures (M1/M2 iPads). Detected by hw.optional.arm.FEAT_MTE when
+    // available, else by hw.machine family (see KRWKernelUsesMTE).
     BOOL kernelUsesMTE;
     // Some confirmed carriers return a live program after their mapped store.
     BOOL acceptsCompletedLoad;
@@ -93,5 +96,15 @@ FOUNDATION_EXPORT BOOL KRWTargetConfigure(
     uint32_t hwxCPUSubtype,
     KRWTarget *target,
     NSString * _Nullable * _Nullable errorMessage);
+
+// Whether 42-bit kernel heap pointers carry the four-bit MTE allocation tag
+// in bits 59:56 (YES) or PAC signatures (NO). Tries sysctl
+// hw.optional.arm.FEAT_MTE first; when it is unavailable falls back to
+// hw.machine (iPad* -> NO, iPhone* -> YES, anything else -> NO).
+// *featMTE receives the sysctl value or -1 when it could not be read;
+// *source receives "sysctl" or "machine" for the log line.
+FOUNDATION_EXPORT BOOL KRWKernelUsesMTE(
+    int * _Nullable featMTE,
+    NSString * _Nullable * _Nullable source);
 
 NS_ASSUME_NONNULL_END

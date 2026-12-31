@@ -777,9 +777,15 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         return [self fail:@"runtime target derivation did not complete"
                          code:13 error:error];
     }
+    int featMTE = -1;
+    NSString *mteSource = nil;
+    const BOOL detectedMTE = KRWKernelUsesMTE(&featMTE, &mteSource);
     [self emit:[NSString stringWithFormat:
-        @"KRW target derived: ANE subtype %u (%@/%@)",
-        hwxCPUSubtype, machine, build]];
+        @"KRW target derived: ANE subtype %u (%@/%@), kernelUsesMTE=%d (detected=%d, FEAT_MTE=%@, source=%@)",
+        hwxCPUSubtype, machine, build, _target.kernelUsesMTE ? 1 : 0,
+        detectedMTE ? 1 : 0,
+        featMTE >= 0 ? [NSString stringWithFormat:@"%d", featMTE] : @"unavailable",
+        mteSource ?: @"?"]];
     if (![self loadTemplates:error]) return NO;
 
     uint64_t scratch = 0;

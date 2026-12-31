@@ -68,27 +68,34 @@ static BOOL KRWTargetFail(NSString * _Nullable * _Nullable errorMessage,
     return NO;
 }
 
-// The iPad Air 5 M1 kernel is the one 42-bit kernel that signs heap pointers
-// with PAC in bits 59:56 instead of carrying the four-bit MTE allocation tag.
-// Rebuilding the tag there turns a valid kernel pointer into a non-canonical
-// address. 24A437 and 24A435 carry the same kernel as 24A446 for these
-// machines (same alias as Cyanide Terminus beta-9).
-static BOOL KRWIsIPadAir5M1(void) {
+// 42-bit kernel heap pointers either carry the four-bit MTE allocation tag in
+// bits 59:56 (iPhone A19/A20 kernels) or use those bits for PAC signatures
+// (M1/M2 iPad kernels). Rebuilding an MTE tag from PAC bits turns a valid
+// kernel pointer into a non-canonical address (kernel data abort in the
+// socket carrier preflight on iPad13,4 / 24B119). Decide from the hardware
+// feature sysctl when it exists; otherwise fall back to the machine family:
+// iPad* = PAC / no MTE, iPhone* = MTE, unknown = no MTE (never rebuild tags
+// blindly). Build numbers are not used: all builds of a machine share its
+// pointer tagging policy.
+BOOL KRWKernelUsesMTE(int * _Nullable featMTE, NSString * _Nullable * _Nullable source) {
+    if (featMTE) *featMTE = -1;
+    if (source) *source = @"machine";
+    int value = 0;
+    size_t size = sizeof(value);
+    if (sysctlbyname("hw.optional.arm.FEAT_MTE", &value, &size, NULL, 0) == 0 &&
+        size == sizeof(value)) {
+        if (featMTE) *featMTE = value;
+        if (source) *source = @"sysctl";
+        return value != 0;
+    }
     char machine[32] = {0};
-    char build[32] = {0};
     size_t machineSize = sizeof(machine);
-    size_t buildSize = sizeof(build);
-    if (sysctlbyname("hw.machine", machine, &machineSize, NULL, 0) != 0 ||
-        sysctlbyname("kern.osversion", build, &buildSize, NULL, 0) != 0) {
+    if (sysctlbyname("hw.machine", machine, &machineSize, NULL, 0) != 0) {
         return NO;
     }
-    if (strcmp(machine, "iPad13,16") != 0 &&
-        strcmp(machine, "iPad13,17") != 0) {
-        return NO;
-    }
-    return strcmp(build, "24A446") == 0 ||
-        strcmp(build, "24A437") == 0 ||
-        strcmp(build, "24A435") == 0;
+    if (strncmp(machine, "iPad", 4) == 0) return NO;
+    if (strncmp(machine, "iPhone", 6) == 0) return YES;
+    return NO;
 }
 
 static void KRWUseTemplates(KRWTarget *target,
@@ -356,7 +363,7 @@ BOOL KRWTargetConfigure(const KRWKernelLayout *layout,
     configured.bulkReadAckDataBase = layout->bulkReadAckDataBase;
     configured.bulkReadAckFlavor = 5;
     configured.bulkReadAckCount = 12;
-    configured.kernelUsesMTE = !KRWIsIPadAir5M1();
+    configured.kernelUsesMTE = KRWKernelUsesMTE(NULL, NULL);
     *target = configured;
     return YES;
 }

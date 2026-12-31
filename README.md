@@ -60,15 +60,18 @@ A source of your own: `source_template/`.
 The `mcp-overlay` branch adds a LAN **MCP server**, a persistent **Terminus KRW memory-reference engine**, a
 **SpringBoard overlay HUD** (with the existing jinsb RLTweak/Bridge runtime), **screen capture** and the
 **EspDemo** dummy-data ESP overlay (rendering-mode comparison: canvas / layers / image; FPS/ms readout and logs;
-touch-through) on top of upstream jinsb 2.0 (`83559cc1`). The existing tweaks (MilkyWay, NetHUD, 2nd, Atria, Dock5, DuoMirror, Cylinder,
+touch-through) on top of upstream jinsb 2.3.0 (`31eaece`, including 2.2.2/2.3.0 Fonts and KeyboardStyle tweaks and the layout-constraint guard). The existing tweaks (MilkyWay, NetHUD, 2nd, Atria, Dock5, DuoMirror, Cylinder, Fonts, KeyboardStyle,
 and the app tweaks) and the UI are kept as they are; the Log tab only gains a small header with the MCP URL/token
 and **Start KRW** / **Stop KRW** buttons, and the Tweaks tab gains an `EspDemo` entry. The `esp` branch adds a **persistent script
 engine** with generic **read-only `mem`** and **SpringBoard canvas `overlay`** APIs (MCP `script_load` / `script_eval` /
 `script_status` / `script_stop`), a built-in **Knives Out ESP** script (`com.34306.knivesesp`, updatable without
 reinstalling the IPA via Sources or MCP) and **batched/quiet logging** (log levels `quiet`/`info`/`debug` through
-`run_action {"action":"loglevel",...}`). KnivesESP v1.0.6 caches bone locals (boneHz 20), skips identical-scene
+`run_action {"action":"loglevel",...}`). KnivesESP v1.0.7 draws the skeleton as a line-only stick figure (no head
+circle), has Japanese settings with result-preview notes, caches bone locals (boneHz 20), skips identical-scene
 draws, validates full biped skeletons, decodes Shift-JIS bot names and shows a one-line stats HUD (see
-[ESP_FIXES3.md](ESP_FIXES3.md)). See [MCP.md](MCP.md), [ESPDEMO.md](ESPDEMO.md) and [ESP.md](ESP.md) for the
+[ESP_FIXES3.md](ESP_FIXES3.md) and [ESP_FIXES4.md](ESP_FIXES4.md)). The KRW engine detects 42-bit pointer tagging
+from `hw.optional.arm.FEAT_MTE` / machine family so M1 iPads (PAC bits) no longer panic on Inject. See
+[MCP.md](MCP.md), [ESPDEMO.md](ESPDEMO.md) and [ESP.md](ESP.md) for the
 detailed Japanese reports, tool arguments, measurement table and owner checklist.
 
 ### Unsigned IPA, signing and direct install

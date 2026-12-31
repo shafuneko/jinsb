@@ -42,9 +42,11 @@
 //                         health/max_health (double), faction (int, -1=unset), name/role_id/head_url (tag 2
 //                         string), is_dying (int). Map scan is cached per class (P3); health is re-read per tick.
 //   palette / style       teammates always teammateColor (green), bots botColor (#FF2D95, dashed/translucent),
-//                         enemies enemyColor or team palette (enemies only); thin lines/corners, thin snap/bones,
-//                         2 pt HP bar; default updateHz 30; one-line stats (players + FPS + breakdown) at
-//                         statsPosition (topLeft default / topRight / topCenter), size 9.
+//                         enemies enemyColor or team palette (enemies only); thin lines/corners, thin snap,
+//                         2 pt HP bar; bones are a stick figure drawn only with lines (head->neck->pelvis spine,
+//                         shoulders/arms, hips/legs; alpha 0.85, 0.7-1.0 pt, no head circle); default updateHz 30;
+//                         one-line stats (players + FPS + breakdown) at statsPosition (topLeft default / topRight /
+//                         topCenter), size 9. Prefs titles/options are Japanese; old English values stay accepted.
 //   update cost           camera/positions/boxes/snap lines every tick; bone local reads are cached per entity
 //                         and refreshed at boneHz (default 20 Hz, <= 15 Hz at updateHz 30); cached locals are
 //                         re-transformed with the latest entity pos/rot every tick. Identical scenes (non-demo,
@@ -458,11 +460,31 @@ function parsePalette(s, def) {
     if (!out.length) out = [validColor(def, '#FFFFFF') || '#FFFFFF'];
     return out;
 }
+// Choice prefs are shown with Japanese labels (the prefs UI stores the selected label), while older installs may
+// still hold the previous English values and espSetConfig overrides / tests use the canonical English identifiers.
+// Normalize both to the internal canonical values: rotation auto|0|90|180|270, boxStyle corners|box,
+// statsPosition topLeft|topCenter|topRight.
+function normRotation(v) {
+    if (typeof v === 'number') v = String(v);
+    if (v === 'auto' || v === '自動') return 'auto';
+    return (v === '0' || v === '90' || v === '180' || v === '270') ? v : 'auto';
+}
+function normBoxStyle(v) {
+    if (v === 'box' || v === '四角枠' || v === '四角') return 'box';
+    if (v === 'corners' || v === 'コーナー枠' || v === 'コーナー') return 'corners';
+    return 'corners';
+}
+function normStatsPosition(v) {
+    if (v === 'topRight' || v === '右上') return 'topRight';
+    if (v === 'topCenter' || v === '中央上' || v === '上中央' || v === '中央') return 'topCenter';
+    if (v === 'topLeft' || v === '左上') return 'topLeft';
+    return 'topLeft';
+}
 function loadConfig() {
     var c = {};
     c.demo = pbool('demo', CONFIG_DEFAULTS.demo);
-    c.rotation = pstr('rotation', CONFIG_DEFAULTS.rotation);
-    c.boxStyle = pstr('boxStyle', CONFIG_DEFAULTS.boxStyle) === 'box' ? 'box' : 'corners';
+    c.rotation = normRotation(pstr('rotation', CONFIG_DEFAULTS.rotation));
+    c.boxStyle = normBoxStyle(pstr('boxStyle', CONFIG_DEFAULTS.boxStyle));
     c.showBox = pbool('showBox', CONFIG_DEFAULTS.showBox);
     c.showBones = pbool('showBones', CONFIG_DEFAULTS.showBones);
     c.showHpBar = pbool('showHpBar', CONFIG_DEFAULTS.showHpBar);
@@ -484,11 +506,12 @@ function loadConfig() {
     c.distanceTopN = clamp(Math.round(pnum('distanceTopN', CONFIG_DEFAULTS.distanceTopN)), 1, 32);
     c.updateHz = clamp(Math.round(pnum('updateHz', CONFIG_DEFAULTS.updateHz)), 5, 60);
     c.boneHz = clamp(Math.round(pnum('boneHz', CONFIG_DEFAULTS.boneHz)), 1, 60);
-    c.statsPosition = pstr('statsPosition', CONFIG_DEFAULTS.statsPosition);
+    c.statsPosition = normStatsPosition(pstr('statsPosition', CONFIG_DEFAULTS.statsPosition));
     for (var k in overrides) {
         if (overrides.hasOwnProperty(k)) c[k] = overrides[k];
     }
-    if (c.boxStyle !== 'box') c.boxStyle = 'corners';
+    c.rotation = normRotation(c.rotation);
+    c.boxStyle = normBoxStyle(c.boxStyle);
     c.enemyColor = validColor(c.enemyColor, '#FFFFFF');
     c.teammateColor = validColor(c.teammateColor, '#30D158');
     c.botColor = validColor(c.botColor, '#FF2D95');
@@ -497,7 +520,7 @@ function loadConfig() {
     c.distanceTopN = clamp(Math.round(c.distanceTopN || 5), 1, 32);
     c.updateHz = clamp(Math.round(c.updateHz || 30), 5, 60);
     c.boneHz = clamp(Math.round(c.boneHz || 20), 1, 60);
-    if (c.statsPosition !== 'topRight' && c.statsPosition !== 'topCenter') c.statsPosition = 'topLeft';
+    c.statsPosition = normStatsPosition(c.statsPosition);
     palette = parsePalette(c.palette, CONFIG_DEFAULTS.palette);
     cfg = c;
     return c;
@@ -2012,10 +2035,13 @@ function drawEntitiesOps(items, ops, LW, LH) {
             }
         }
         if (cfg.showBones && it.bones && it.bones.length >= 15) {
+            // Stick-figure skeleton drawn only with lines: head(0) -> neck(1) -> pelvis(2) spine, shoulders/arms and
+            // hips/legs. No head circle: the head is the endpoint of the head-neck line (rigs without a head bone get
+            // the neck + 0.22 m estimated head point from buildEntityVisual, so the head line is still drawn).
             var pts = it.bones;
-            var chains = [[1, 2], [3, 1, 6], [3, 4, 5], [6, 7, 8], [2, 9, 10, 11], [2, 12, 13, 14]];
-            var bc = rgba(base, 0.58 * alpha);
-            var blw = pad4(Math.max(0.45, lw * 0.75));
+            var chains = [[0, 1, 2], [3, 1, 6], [3, 4, 5], [6, 7, 8], [2, 9, 10, 11], [2, 12, 13, 14]];
+            var bc = rgba(base, 0.85 * alpha);
+            var blw = pad4(clamp(lw * 1.1, 0.7, 1.0));
             for (var c = 0; c < chains.length; c++) {
                 var ch = chains[c], poly = [];
                 for (var k = 0; k < ch.length; k++) {
@@ -2026,8 +2052,6 @@ function drawEntitiesOps(items, ops, LW, LH) {
                 }
                 if (poly.length >= 4) ops.push({ t: 'poly', pts: poly, c: bc, lw: blw });
             }
-            var head = pts[0];
-            if (head) ops.push({ t: 'circle', x: pad4(head.x), y: pad4(head.y), r: pad4(Math.max(1.8, h * 0.045)), c: bc, lw: blw });
         }
         if (cfg.showHpBar && it.hasHp) {
             var hp = clamp(it.hp, 0, 1), by = b.b + 3;

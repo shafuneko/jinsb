@@ -305,6 +305,16 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   v3-clean の 42-bit 差分（6-bit L1 index、MTE tag、0xfffffd aperture alias、64 ranges）を jinsb terminus へ
   バックポート済み。socket 初期化がクリーンに失敗した場合は ANE+bulk へフォールバックし、ログに
   `KRW socket carrier unavailable (...); staying on ANE` が出る。39-bit / 47-bit カーネルでは pm 系は非対応。
+  **42-bit のポインタタグ判定（v1.0.7）**: 42-bit カーネルのヒープポインタは上位 4bit（59:56）が
+  iPhone（A19/A20）では MTE タグ、M1/M2 iPad では PAC 署名になる。以前は iPad Air 5（iPad13,16/17）の
+  特定ビルドだけを PAC 扱いにしており、M1 iPad（iPad13,4 / 24B119 等）で PAC ビットを MTE タグとして
+  再構築して non-canonical ポインタを作り、Inject 時に kernel data abort を起こしていた。
+  現在は `sysctlbyname("hw.optional.arm.FEAT_MTE")` が読めればその値（`!= 0` で MTE）、読めなければ
+  `hw.machine` の系統（`iPad*` → PAC/MTE なし、`iPhone*` → MTE、それ以外 → MTE なし）で判定する
+  （`KRWKernelUsesMTE`、ビルド番号の限定リストは廃止）。判定結果は session 開始ログ
+  `KRW target derived: ANE subtype N (<machine>/<build>), kernelUsesMTE=0|1 (detected=0|1, FEAT_MTE=0|1|unavailable, source=sysctl|machine)`
+  に出る。iPhone 17 は従来どおり MTE タグ付き 42-bit socket carrier を使う。iPad M1 は `kernelUsesMTE=0` で
+  canonical ポインタを使い、socket carrier / bulk read が panic しない。
 - HUD 描画（twin クラス、`CAShapeLayer`/`CATextLayer` のリモート生成、ポンプ経由のプロパティ設定）と
   タッチ貫通、スクリーンショットの実機動作は未確認。SpringBoard のメインスレッド負荷や描画性能は未計測。
 - 汎用 HUD（`hud_*`）は UIKit/QuartzCore のレイヤー描画（`CAShapeLayer`/`CATextLayer`）です。WKWebView は
