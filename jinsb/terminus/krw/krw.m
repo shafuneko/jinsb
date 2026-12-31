@@ -867,7 +867,10 @@ static void KSLideLogToContext(void *opaque, const char *message) {
 
     if (![self supportsStableSocketCarrier]) {
         [self selectRuntimePrimitives];
-        [self emit:@"KRW carrier selected: ANE"];
+        [self emit:[NSString stringWithFormat:
+            @"KRW carrier selected: ANE (kernelUsesMTE=%d, socketCompatible=%d)",
+            _target.kernelUsesMTE ? 1 : 0,
+            _target.socketCompatible ? 1 : 0]];
         return YES;
     }
 
@@ -886,7 +889,9 @@ static void KSLideLogToContext(void *opaque, const char *message) {
             _target.socketCompatible = NO;
             _lastError = @"";
             [self selectRuntimePrimitives];
-            [self emit:@"KRW carrier selected: ANE"];
+            [self emit:[NSString stringWithFormat:
+                @"KRW carrier selected: ANE (socket unavailable, kernelUsesMTE=%d)",
+                _target.kernelUsesMTE ? 1 : 0]];
             return YES;
         }
         if (error) *error = carrierError;
@@ -908,7 +913,9 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                          code:99 error:error];
     }
     [self selectRuntimePrimitives];
-    [self emit:@"KRW carrier selected: socket"];
+    [self emit:[NSString stringWithFormat:
+        @"KRW carrier selected: socket (kernelUsesMTE=%d)",
+        _target.kernelUsesMTE ? 1 : 0]];
     return YES;
 }
 

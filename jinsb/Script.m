@@ -482,8 +482,11 @@ static void script_bind_mem_overlay(JSContext *c, NSString *identifier) {
     mem[@"status"] = ^JSValue *(void) {
         JSContext *mc = [JSContext currentContext];
         NSDictionary *t = jinsb_engine_target_status();
+        NSDictionary *engine = jinsb_engine_status() ?: @{};
         id n = t[@"name"];
-        NSDictionary *d = @{@"engineReady": @(jinsb_engine_running() ? YES : NO), @"attachedPid": @((double)jinsb_engine_attached_pid()), @"attachedName": [n isKindOfClass:NSString.class] ? n : @""};
+        NSString *carrier = [engine[@"carrier"] isKindOfClass:NSString.class] ? engine[@"carrier"] : @"";
+        NSDictionary *d = @{@"engineReady": @(jinsb_engine_running() ? YES : NO), @"attachedPid": @((double)jinsb_engine_attached_pid()), @"attachedName": [n isKindOfClass:NSString.class] ? n : @"",
+                            @"carrier": carrier, @"socketCarrier": @([engine[@"socketCarrier"] boolValue] ? YES : NO), @"bulkRead": @([engine[@"bulkRead"] boolValue] ? YES : NO)};
         return obj_to_js(d, mc);
     };
     // Read helpers accept both (pid, addr) and the convenience form (addr) for the attached process.

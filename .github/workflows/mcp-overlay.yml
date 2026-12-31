@@ -16,6 +16,7 @@ on:
       - 'ESP_FIXES3.md'
       - 'ESP_FIXES4.md'
       - 'ESP_FIXES5.md'
+      - 'ESP_FIXES6.md'
       - 'JETSAM_INVESTIGATION.md'
       - 'TOUCH_PASSTHROUGH.md'
       - 'jinsb/Tweaks/EspDemo/EspDemo_EspDemo.s'
@@ -227,6 +228,8 @@ jobs:
             "- KnivesESP v1.0.7: bones are a stick figure drawn only with lines (head->neck->pelvis, shoulders, arms, legs; alpha 0.85, 0.7-1.0 pt, head circle removed, headless rigs still draw the neck->estimated head line); all Tweaks settings titles/choices are Japanese with grouped NOTE descriptions/result previews (old English choice values stay accepted)." \
             "- M1 iPad Inject panic fix: kernelUsesMTE now comes from sysctl hw.optional.arm.FEAT_MTE when available, else from hw.machine (iPad* -> NO / PAC bits, iPhone* -> YES), no build-specific iPad list; logged as \"KRW target derived: ... kernelUsesMTE=... (FEAT_MTE=..., source=...)\". iPhone 17 keeps the MTE-tagged 42-bit socket carrier." \
             "- Fixes5 (M1 iPad reads after attach): on 42-bit non-MTE kernels (kernelUsesMTE=0, M1/M2 iPads with PAC signatures in bits 59:56) KRWCanonicalizeKernelAddress strips bits above bit 41 (sign-extending bit 41) before any carrier sees the address: readAtAddress/writeAtAddress in krw.m plus ANE read/write, bulk observed write and socket carrier entries. 0xfffffd physical-aperture aliases, MTE-tagged iPhone pointers and 39-bit addresses are unchanged. Fixes EFAULT on regions/module scans (e.g. /Game module not found) after Game attach." \
+            "- Fixes6 (M1 iPad sbflush panic protection): 42-bit non-MTE targets (kernelUsesMTE=0, M1/M2 iPads with PAC signatures) now keep the ANE carrier (socketCompatible requires kernelUsesMTE for the 0xfffffe band; socketOptional stays YES) so a killed/terminated jinsb leaves no socket carrier behind to panic sbflush in uipc_socket2.c. 42-bit MTE iPhones and 39-bit targets keep the socket carrier. Logs: \"KRW carrier selected: ANE|socket (kernelUsesMTE=...)\"; applicationWillTerminate/SIGTERM log and best-effort close an open KRW session." \
+            "- KnivesESP v1.0.8: espStatus().engine reports the KRW carrier (socket / ane+bulk), socketCarrier/bulkRead and recommendedUpdateHz (15 on ANE, 30 on socket); the 5 s status log includes carrier=...; Japanese settings note recommends 15-20 Hz on ANE connections." \
             "- Includes upstream jinsb 2.2.2 + 2.3.0 (31eaece): layout-constraint calls iOS would refuse are left out (rl_refused), Fonts and KeyboardStyle tweaks (Sources: tweak_sources/Fonts, tweak_sources/KeyboardStyle), keyboard (InputUI) live-target support; fork ESP/MCP/ScriptCanvas/logging kept." \
             "- Logging is batched/async by default (log.level 0 quiet / 1 info default / 2 debug; per-read and per-MCP-call logs are suppressed unless debug); use run_action {action:loglevel, level:debug} for verbose logs." \
             "- Sign with a signing tool that keeps arm64e / arm64e.x1 and install directly. Do NOT use LiveContainer." \

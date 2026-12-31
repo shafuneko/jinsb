@@ -242,6 +242,22 @@ check('diag exposes readCalls/skelReads/draw skip counters and loop ms', (() => 
         typeof st2.diag.drawSkipped === 'number' && typeof st2.diag.draws === 'number' && typeof st2.loop.ms === 'number' &&
         typeof st2.draw.skipped === 'number';
 })());
+// v1.0.8: engine carrier diagnostics (socket on MTE iPhones, ane+bulk on 42-bit non-MTE iPads) + recommended rate.
+const aneEngine = makeSandbox({ demo: true }, { mem: memStub({ status() { return { engineReady: true, carrier: 'ane+bulk', socketCarrier: false, bulkRead: true }; } }) });
+aneEngine.tick();
+const aneEngineSt = aneEngine.sandbox.espStatus().engine;
+check('espStatus().engine reports the ANE carrier with recommendedUpdateHz 15 and carrier in the status log',
+    aneEngineSt && aneEngineSt.carrier === 'ane+bulk' && aneEngineSt.ane === true && aneEngineSt.bulkRead === true &&
+    aneEngineSt.socketCarrier === false && aneEngineSt.recommendedUpdateHz === 15 &&
+    aneEngine.logs.some(l => l.indexOf('[KnivesESP] engine=') === 0 && l.indexOf('carrier=ane+bulk') > 0),
+    JSON.stringify({ e: aneEngineSt, log: aneEngine.logs.filter(l => l.indexOf('carrier=') >= 0)[0] }));
+const sockEngine = makeSandbox({ demo: true }, { mem: memStub({ status() { return { engineReady: true, carrier: 'socket', socketCarrier: true, bulkRead: false }; } }) });
+sockEngine.tick();
+const sockEngineSt = sockEngine.sandbox.espStatus().engine;
+check('espStatus().engine reports the socket carrier with recommendedUpdateHz 30',
+    sockEngineSt && sockEngineSt.carrier === 'socket' && sockEngineSt.socketCarrier === true && sockEngineSt.ane === false &&
+    sockEngineSt.recommendedUpdateHz === 30 && sockEngine.logs.some(l => l.indexOf('carrier=socket') > 0),
+    JSON.stringify(sockEngineSt));
 
 // 2b2. Japanese pref labels (new) and old English values (backward compatible) for choice prefs.
 const pj = makeSandbox({ demo: true, rotation: '自動', boxStyle: '四角枠', statsPosition: '右上', updateHz: 60 });
@@ -380,8 +396,8 @@ check('all package prefs keys are referenced by tweak.js', missingPrefs.length =
 check('package has the ESP prefs (colors, toggles, limits)', ['showBox', 'showBones', 'showHpBar', 'showSnapline', 'showNames', 'showDistance', 'hideBots', 'showProgress', 'enemyColor', 'teammateColor', 'botColor', 'palette', 'useTeamPalette', 'maxEntities', 'maxDistance', 'updateHz'].every(k => prefKeys.includes(k)));
 const prefDef = (k) => { const r = pkg.prefs.find((x) => x.key === k); return r ? r.default : undefined; };
 const updPref = pkg.prefs.find((x) => x.key === 'updateHz');
-check('package v1.0.7 prefs defaults: botColor #FF2D95, palette without green, updateHz 30 (slider 5-60), Japanese choice labels',
-    pkg.version === '1.0.7' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 && updPref.min === 5 && updPref.max === 60 &&
+check('package v1.0.8 prefs defaults: botColor #FF2D95, palette without green, updateHz 30 (slider 5-60), Japanese choice labels',
+    pkg.version === '1.0.8' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 && updPref.min === 5 && updPref.max === 60 &&
     prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' &&
     prefDef('palette') === '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA',
     JSON.stringify({ v: pkg.version, bot: prefDef('botColor'), hz: prefDef('updateHz'), min: updPref.min, max: updPref.max, stats: prefDef('statsPosition') }));
@@ -412,7 +428,7 @@ check('NOTE rows cover 枠 / 色 / スナップライン / HP・名前・距離 
     noteWith('ピンクの破線＋半透明').length >= 1 && noteWith('画面上端の中央から各対象へ細い線').length >= 1 &&
     noteWith('HPは取得できた対象のみバー表示').length >= 1 && noteWith('名前/距離は既定OFF').length >= 1 &&
     noteWith('検出人数とFPS').length >= 1 && noteWith('進捗を表示').length >= 1 &&
-    noteWith('30推奨').length >= 1 && noteWith('5〜60').length >= 1 && noteWith('ダミー8体').length >= 1);
+    noteWith('30推奨').length >= 1 && noteWith('5〜60').length >= 1 && noteWith('ANE接続').length >= 1 && noteWith('ダミー8体').length >= 1);
 
 // 4. Native ScriptCanvas orientation mapping (both UIDeviceOrientation and UIInterfaceOrientation use numeric
 //    1->0, 2->180, 3->90 (home button right), 4->270 (home button left); nursehound calibration).
@@ -512,7 +528,8 @@ check('target: fallback is hw.machine family (iPad* -> NO, iPhone* -> YES, unkno
     /return NO;\s*\}\s*$/.test(mteFn) && !/KRWIsIPadAir5M1/.test(targetM + targetH) && !/iPad13,16/.test(targetM) &&
     !/24A446|24A437|24A435|iPad13,17/.test(mteFn) && !/kern\.osversion/.test(mteFn) && /"machine"/.test(mteFn));
 check('target: KRWTargetConfigure sets kernelUsesMTE from KRWKernelUsesMTE and target.h declares it',
-    /configured\.kernelUsesMTE = KRWKernelUsesMTE\(NULL, NULL\);/.test(targetM) &&
+    /const BOOL kernelUsesMTE = KRWKernelUsesMTE\(NULL, NULL\);/.test(targetM) &&
+    /configured\.kernelUsesMTE = kernelUsesMTE;/.test(targetM) &&
     /FOUNDATION_EXPORT BOOL KRWKernelUsesMTE\(\s*int \* _Nullable featMTE,\s*NSString \* _Nullable \* _Nullable source\);/.test(targetH));
 check('krw.m logs kernelUsesMTE with machine/build/FEAT_MTE/source', /KRW target derived: ANE subtype %u \(%@\/%@\), kernelUsesMTE=%d \(detected=%d, FEAT_MTE=%@, source=%@\)/.test(krwM));
 check('socket carrier pointer tagging stays gated on kernelUsesMTE (42-bit MTE vs canonical/PAC stripping)',
@@ -568,6 +585,31 @@ check('krw ANE write / bulk observed write / socket carrier entries canonicalize
     (krwSocketM.match(/address = \[self canonicalKernelAddress:address\];/g) || []).length >= 3 &&
     /noteCanonicalizedAddress:\(uint64_t\)raw to:\(uint64_t\)canonical/.test(krwM) &&
     /KRW 42-bit non-MTE kernel address canonicalized for the carrier/.test(krwM));
+
+// 5b3. Fixes6: 42-bit non-MTE iPads (kernelUsesMTE=0, PAC signatures) must stay on the ANE carrier. The 42-bit
+//       socket carrier plants an app-owned page in the socket mbuf header, so a kill/termination with the session
+//       open leaves the carrier behind and panics sbflush. MTE 42-bit iPhones and 39-bit targets keep the socket.
+const appDelegateM = fs.readFileSync(path.join(root, 'jinsb/AppDelegate.m'), 'utf8');
+check('target: socketCompatible enables the 42-bit (0xfffffe) socket carrier only when kernelUsesMTE == YES (ANE on M1/M2 iPad)',
+    /const BOOL kernelUsesMTE = KRWKernelUsesMTE\(NULL, NULL\);/.test(targetM) &&
+    /configured\.socketCompatible =[\s\S]*?addressPrefix == 0xffffff[\s\S]*?\(addressPrefix == 0xfffffe && kernelUsesMTE\)/.test(targetM) &&
+    !/addressPrefix == 0xfffffe\);/.test(targetM) &&
+    /configured\.socketOptional =\s*!legacyGeometry \|\| addressPrefix == 0xfffffe;/.test(targetM) &&
+    /configured\.kernelUsesMTE = kernelUsesMTE;/.test(targetM));
+check('krw: carrier selection logs include kernelUsesMTE for both ANE and socket',
+    /KRW carrier selected: ANE \(kernelUsesMTE=%d, socketCompatible=%d\)/.test(krwM) &&
+    /KRW carrier selected: ANE \(socket unavailable, kernelUsesMTE=%d\)/.test(krwM) &&
+    /KRW carrier selected: socket \(kernelUsesMTE=%d\)/.test(krwM) &&
+    !/"KRW carrier selected: ANE"/.test(krwM) && !/"KRW carrier selected: socket"/.test(krwM));
+check('termination hooks best-effort close an open KRW session and log it (applicationWillTerminate + SIGTERM)',
+    /applicationWillTerminate:[\s\S]*?jinsb_engine_stop\(\)/.test(appDelegateM) &&
+    (appDelegateM.match(/jinsb_engine_stop\(\)/g) || []).length >= 2 &&
+    /applicationWillTerminate: closing the open persistent KRW session/.test(appDelegateM) &&
+    /SIGTERM: closing the open persistent KRW session/.test(appDelegateM));
+check('Script.m mem.status exposes carrier/socketCarrier/bulkRead for ESP engine diagnostics',
+    /mem\[@"status"\][\s\S]*?@"carrier": carrier/.test(scriptM) &&
+    /@"socketCarrier": @\(\[engine\[@"socketCarrier"\] boolValue\] \? YES : NO\)/.test(scriptM) &&
+    /@"bulkRead": @\(\[engine\[@"bulkRead"\] boolValue\] \? YES : NO\)/.test(scriptM));
 
 // 5c. Upstream 2.2.2 / 2.3.0 merge presence (Fonts, KeyboardStyle, layout-constraint guard, version 2.3.0).
 const pbx = fs.readFileSync(path.join(root, 'jinsb.xcodeproj/project.pbxproj'), 'utf8');

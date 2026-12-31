@@ -286,8 +286,9 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
    下のアプリ/ゲームにタッチが通ることも確認（HUD 上をタップしても反応しない＝透過）。
 7. Log タブの **Start KRW**（バックグラウンド開始 → `[mng] Start KRW (Log tab): persistent KRW session ready; attached Game pid=...`、
    Game 起動中なら `engine_status.attachedName` が `Game`）または `run_exploit` → `attach {"name":"Game"}`。
-   `engine_status` で `krwReady`, `carrier`（**`socket`** が期待値。`ane+bulk` は退避動作）,
-   `socketCarrier`, `kernelSlide`, `apertureReady`, `pidhash`（ログ）, `timings.krwInitMs` を確認。
+  `engine_status` で `krwReady`, `carrier`（MTE 機 iPhone 17 は **`socket`**、42-bit 非MTE の M1/M2 iPad は仕様上
+  **`ane+bulk`**。`ane+bulk` は socket 不可時の退避でもある）, `socketCarrier`, `kernelSlide`, `apertureReady`,
+  `pidhash`（ログ）, `timings.krwInitMs` を確認。
    `run_action {"action":"mem_bench"}`（または MCP `mem_bench {}`）で `kernelRead8`/`pageWalk`/`pageRead16K`/`readMemory64`/`scan` の数値を記録。
    `list_processes` → `attach {"name":"SpringBoard"}`（または pid）→ `list_regions` → `read_memory` / `get_value`。
    `scan_number {"value":"1","type":"I32","maxBytes":16777216}` → `get_results {"count":5}` → `clear_results`。
@@ -324,6 +325,20 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   最初に正規化したときだけログに
   `KRW 42-bit non-MTE kernel address canonicalized for the carrier (0x... -> 0x...; PAC bits 59:56 stripped)`
   が出る（`[K] ...` として記録）。
+  **42-bit 非MTE は ANE carrier 固定（Fixes6）**: 42-bit socket carrier はアプリ所有ページをソケットの mbuf
+  ヘッダに差し込むため、セッションを開いたまま jinsb がクラッシュ/SIGKILL/終了するとカーネルの後始末
+  （`sbflush` @ `uipc_socket2.c:1768`）でパニックする（iPad13,4 / 24B119 で実機発生）。`KRWKernelUsesMTE` が
+  NO の 42-bit（M1/M2 iPad）では `socketCompatible` を NO にし、上流 2.3.0 でも実績のある **ANE carrier**
+  （`carrier="ane+bulk"`, `socketCarrier=false`）を使う。MTE の 42-bit（iPhone A19/A20）と 39-bit は従来どおり
+  socket。ログは `KRW carrier selected: ANE (kernelUsesMTE=0, socketCompatible=0)` または
+  `KRW carrier selected: socket (kernelUsesMTE=1)`。ANE 経路でも Fixes5 の `KRWCanonicalizeKernelAddress` が
+  read/write 入口で効く。`applicationWillTerminate` / SIGTERM ハンドラは開いている KRW セッションを
+  ベストエフォートで閉じ、`[mng] applicationWillTerminate: closing the open persistent KRW session` /
+  `[mng] SIGTERM: closing the open persistent KRW session` をログに残す（SIGKILL では実行されないが、
+  ANE carrier はソケットを残さないためパニックしない）。
+  ESP 側は `espStatus().engine` で `carrier`（`socket` / `ane+bulk`）、`socketCarrier`、`bulkRead`、
+  `recommendedUpdateHz`（ANE 時 15、socket 時 30）を確認できる。ANE 接続では読みが遅いため、必要なら
+  `updateHz` を 15〜20 程度に下げる（既定は 30 のまま）。
 - HUD 描画（twin クラス、`CAShapeLayer`/`CATextLayer` のリモート生成、ポンプ経由のプロパティ設定）と
   タッチ貫通、スクリーンショットの実機動作は未確認。SpringBoard のメインスレッド負荷や描画性能は未計測。
 - 汎用 HUD（`hud_*`）は UIKit/QuartzCore のレイヤー描画（`CAShapeLayer`/`CATextLayer`）です。WKWebView は

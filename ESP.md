@@ -328,6 +328,12 @@ script_stop    {"name":"com.34306.knivesesp"}
   `drawSkipped`/`draws` を出し、`espStatus().draw` に `draws`/`skipped`/`lastSkippedAgeMs`/`lastSceneBytes`、
   `espStatus().loop` に `fps`/`ms`/`ticks`、各 entity に `boneCached`/`boneCacheAgeMs` を出す。
   5 秒定期ログにも `reads=N skel=N draws=N skipped=N` を含める。
+- **エンジン接続方式の診断（v1.0.8）**: `mem.status()` が `carrier`（`socket` / `ane+bulk` / `ane`）、
+  `socketCarrier`、`bulkRead` を返し、`espStatus().engine` に `carrier`, `socketCarrier`, `bulkRead`,
+  `ane`, `recommendedUpdateHz`（ANE 時 15、socket 時 30）を出す。5 秒定期ログにも `carrier=...` を含める。
+  42-bit 非MTE の M1/M2 iPad は Fixes6 で **ANE carrier（`ane+bulk`）固定**（socket carrier を残して kill されると
+  `sbflush` パニックになるため）。ANE は socket より読みが遅いので、重い場合は `updateHz` を 15〜20 程度に下げる
+  （既定は 30 のまま、自動変更はしない）。
 
 ### 4.3 Tweaks 設定（KnivesESP の package.json prefs → スクリプト設定画面）
 
@@ -358,7 +364,7 @@ script_stop    {"name":"com.34306.knivesesp"}
 | `maxEntities` | 最大表示数 | 1..64 | 24 |
 | `maxDistance` | 最大距離(m) | 0..1000（10 刻み、0=無制限） | 500 |
 | `distanceTopN` | 距離表示：近い順N体 | 1..32 | 5 |
-| `updateHz` | 更新レート(Hz) | 5..60 | 30 |
+| `updateHz` | 更新レート(Hz) | 5..60（ANE 接続時は 15〜20 推奨、`espStatus().engine.recommendedUpdateHz`） | 30 |
 
 `boneHz` は prefs に出さず実行時上書きのみ（既定 20、clamp 1..60）。
 
@@ -372,7 +378,7 @@ package.json に 9 個の NOTE を追加し、フッターに次の順で表示�
 5. スナップライン: 「画面上端の中央から各対象へ細い線を引きます。」
 6. HP/名前/距離: 「HPは取得できた対象のみバー表示。名前/距離は既定OFF（ONで表示、距離は近い順N体まで）。」
 7. 統計/進捗: 「上部に検出人数とFPS、必要なら内訳。画面端に取得状況の進捗を表示。統計の位置は左上/中央上/右上から選べます。」
-8. 更新レート: 「30推奨。上げるほど滑らかだがメモリ読み回数が増える（5〜60）。」
+8. 更新レート: 「30推奨。上げるほど滑らかだがメモリ読み回数が増える（5〜60）。ANE接続（M1 iPad等）では15〜20程度がおすすめです（espStatus().engineで接続方式を確認できます）。」
 9. デモ: 「ダミー8体で枠・ボーン・色・スナップライン・HPバー・統計の実際の見え方を確認できます。」
 
 スクリプト内の実行時上書き（prefs は変更しない、テスト/自動検証用）:

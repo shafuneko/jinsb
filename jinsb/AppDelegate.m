@@ -3,9 +3,10 @@
 #import "AppDelegate.h"
 #import "MCP.h"
 #import "AppLog.h"
+#import "MemoryEngine.h"
 
 extern int g_rl_ready; extern void rl_hooks_remove_all(void);
-extern int jinsb_engine_stop(void);
+extern void app_log(const char *line);
 
 @interface AppDelegate ()
 
@@ -17,14 +18,23 @@ extern int jinsb_engine_stop(void);
 // Hooks point at this app: without it SpringBoard would crash at the next hooked call, so they are removed first.
 - (void)applicationWillTerminate:(UIApplication *)application {
     // An open persistent KRW session must be closed here: krw_deinit restores the kernel state (socket carrier queue).
-    jinsb_engine_stop();
+    // Best effort: a SIGKILL/crash cannot run this hook (on 42-bit non-MTE iPads the socket carrier is not used at all,
+    // so even a leftover ANE session cannot panic sbflush; see target.m socketCompatible).
+    if (jinsb_engine_running()) app_log("[mng] applicationWillTerminate: closing the open persistent KRW session");
+    int stop = jinsb_engine_stop();
+    if (stop != 0 || jinsb_engine_running()) app_log("[mng] applicationWillTerminate: KRW session close reported a failure");
     if (g_rl_ready) rl_hooks_remove_all();
     app_log_flush();
 }
 
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
     signal(SIGTERM, SIG_IGN); static dispatch_source_t term; term = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, SIGTERM, 0, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0));
-    dispatch_source_set_event_handler(term, ^{ jinsb_engine_stop(); if (g_rl_ready) rl_hooks_remove_all(); app_log_flush(); exit(0); }); dispatch_resume(term);
+    dispatch_source_set_event_handler(term, ^{
+        if (jinsb_engine_running()) app_log("[mng] SIGTERM: closing the open persistent KRW session");
+        int stop = jinsb_engine_stop();
+        if (stop != 0 || jinsb_engine_running()) app_log("[mng] SIGTERM: KRW session close reported a failure");
+        if (g_rl_ready) rl_hooks_remove_all(); app_log_flush(); exit(0);
+    }); dispatch_resume(term);
     [[JinsbMCP shared] startIfNeeded];       // LAN MCP server: POST /mcp (URL and per-launch token on the Log tab and in "[mcp] server listening ...")
     // test aid: what the action of the Shortcuts app does, for a start without a window (devicectl ... --no-activate)
     extern void inject_in_background(void (^)(NSString *)); extern void app_log(const char *);

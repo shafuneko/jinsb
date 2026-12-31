@@ -51,7 +51,8 @@
 //                         and refreshed at boneHz (default 20 Hz, <= 15 Hz at updateHz 30); cached locals are
 //                         re-transformed with the latest entity pos/rot every tick. Identical scenes (non-demo,
 //                         static/lobby) skip overlay.draw. espStatus().diag exposes readCalls/tick, skelReads,
-//                         skelCached, skelRefreshed, draws/drawSkipped and loop ms.
+//                         skelCached, skelRefreshed, draws/drawSkipped and loop ms; espStatus().engine exposes
+//                         the KRW carrier (socket / ane+bulk) and recommendedUpdateHz (15 on ANE, 30 on socket).
 //   skeleton validation   only full biped rigs are adopted (>= 128 bones + Pelvis/Neck/Spine + limb markers);
 //                         small/other component skeletons (50/80 bones) are rejected, retried after 1 s and
 //                         fall back to the box meanwhile.
@@ -541,6 +542,7 @@ var boneMapCache = new Map();
 var skeletonLogged = false;
 var lastPidCheck = 0, lastBaseCheck = 0, lastPid = 0;
 var lastErrors = { engine: '', cam: '', py: '', entity: '' };
+var engineInfo = { carrier: '', socket: false, bulk: false, lastPollAt: 0 };
 var rotationState = { rot: 90, lastLandscape: 90, logicalW: 874, logicalH: 402, windowW: 402, windowH: 874, source: 'none', device: 0, statusBar: 0 };
 var lastOri = null;
 var entityStats = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0, unresolved: 0 };
@@ -2286,6 +2288,19 @@ function tick() {
             shown = overlay.shown();
         }
         updateOrientation();
+        // Engine carrier diagnostics (refreshed every 2 s, demo or not): "socket" on MTE iPhones, "ane+bulk" on
+        // 42-bit non-MTE iPads (ANE carrier is slower, see espStatus().engine.recommendedUpdateHz).
+        if (now - (engineInfo.lastPollAt || 0) > 2000) {
+            engineInfo.lastPollAt = now;
+            try {
+                var es = (typeof mem.status === 'function') ? mem.status() : null;
+                if (es) {
+                    engineInfo.carrier = (typeof es.carrier === 'string') ? es.carrier : '';
+                    engineInfo.socket = !!es.socketCarrier;
+                    engineInfo.bulk = !!es.bulkRead;
+                }
+            } catch (e3) {}
+        }
         if (cfg.demo) {
             /* demo data needs no memory reads */
         } else if (ensureTarget(now)) {
@@ -2370,7 +2385,8 @@ function tick() {
                 + ' enemy=' + entityStats.enemy + ' bot=' + entityStats.bot + ' drawn=' + entityStats.drawn
                 + ' pending=' + entityStats.pending + ' unresolved=' + (entityStats.unresolved || 0) + ' fps=' + (renderInfo.fps || 0).toFixed(1)
                 + ' loop=' + loopFps.toFixed(1) + ' reads=' + readStats.lastReads + ' skel=' + readStats.lastSkelReads
-                + ' draws=' + drawCount + ' skipped=' + drawSkipped + ' rot=' + rotationState.rot + ' demo=' + (cfg.demo ? 1 : 0)
+                + ' draws=' + drawCount + ' skipped=' + drawSkipped + ' carrier=' + (engineInfo.carrier || '?')
+                + ' rot=' + rotationState.rot + ' demo=' + (cfg.demo ? 1 : 0)
                 + ' recovers=' + recoverCount + (lastRecoverWhy ? ' [' + lastRecoverWhy + ']' : '')
                 + ' propMap=' + PROP_STATS.mapBuilds + '/' + PROP_STATS.mapFails
                 + (lastErrors.engine ? ' err=' + lastErrors.engine : '') + (lastErrors.py ? ' pyerr=' + lastErrors.py : '')
@@ -2473,6 +2489,13 @@ function buildStatus() {
             device: rotationState.device, statusBar: rotationState.statusBar, lastOrientation: lastOri
         },
         render: renderInfo, loop: { fps: Math.round(loopFps * 10) / 10, ms: Math.round(loopMsAvg * 100) / 100, ticks: tickCount },
+        engine: {
+            carrier: engineInfo.carrier || '',
+            socketCarrier: !!engineInfo.socket,
+            bulkRead: !!engineInfo.bulk,
+            ane: engineInfo.carrier === 'ane' || engineInfo.carrier === 'ane+bulk',
+            recommendedUpdateHz: (engineInfo.carrier === 'ane' || engineInfo.carrier === 'ane+bulk') ? 15 : 30
+        },
         errors: lastErrors, lastTickError: lastTickError,
         config: cfgSummary(), entities: ents
     };
