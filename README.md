@@ -77,9 +77,11 @@ canonicalizes PAC pointers before carriers (read/write EFAULT fix), and protects
 a SpringBoard **CarrierGuardian** (file-backed shared carrier page, SCM_RIGHTS duplicate fds, dead-man exit restore) so a
 killed jinsb restores the queue instead of panicking `sbflush`; on 42-bit targets the ANE fallback is disabled, so a
 failed socket/guardian setup fails KRW initialization with an explicit error instead of silently running on ANE
-(39-bit targets keep their old optional fallback). Start KRW no longer waits for Game auto-attach (bounded 8 s walk),
+(39-bit targets keep their old optional fallback; the temporary Inject bootstrap session is the only 42-bit phase
+allowed to use ANE because it runs before the sandbox extension and bridge exist). Start KRW no longer waits for
+Game auto-attach (bounded 8 s walk),
 and the background keeper uses a single background task per background entry to avoid the previous 20 s renewal leak
-(see [ESP_FIXES8.md](ESP_FIXES8.md)).
+(see [ESP_FIXES8.md](ESP_FIXES8.md) and [ESP_FIXES9.md](ESP_FIXES9.md)).
 While KRW is open a CoreLocation background keeper (with silent-audio fallback and periodic RBS/BKS assertion refresh)
 keeps jinsb alive; its mode is in Settings > バックグラウンド維持 (位置情報（推奨）/オーディオ/なし). See [MCP.md](MCP.md), [ESPDEMO.md](ESPDEMO.md) and [ESP.md](ESP.md) for the
 detailed Japanese reports, tool arguments, measurement table and owner checklist.

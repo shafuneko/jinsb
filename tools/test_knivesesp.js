@@ -697,12 +697,26 @@ check('target: 42-bit (0xfffffe) socket carrier enabled with CarrierGuardian; so
     /configured\.socketCompatible =[\s\S]*?addressPrefix == 0xffffff[\s\S]*?addressPrefix == 0xfffffe\);/.test(targetM) &&
     /configured\.socketOptional =\s*addressPrefix != 0xfffffe && !legacyGeometry;/.test(targetM) &&
     /configured\.kernelUsesMTE = kernelUsesMTE;/.test(targetM));
-check('krw: ANE fallback disabled for 42-bit; socket/guardian failure fails KRW init with explicit error and log',
-    /const uint32_t vaBits = KRWTargetVABits\(&_target\);/.test(krwM) && /const BOOL socketRequired = vaBits == 42;/.test(krwM) &&
+const kernelM8 = fs.readFileSync(path.join(root, 'jinsb/Kernel.m'), 'utf8');
+const krwPrivH8 = fs.readFileSync(path.join(root, 'jinsb/terminus/krw/krw_private.h'), 'utf8');
+check('krw: persistent 42-bit requires socket (ANE fallback disabled; explicit error/log) and Inject phase is the only ANE allowance',
+    /const uint32_t vaBits = KRWTargetVABits\(&_target\);/.test(krwM) &&
+    /const BOOL injectPhase = krw_is_inject_phase\(\);/.test(krwM) &&
+    /const BOOL socketRequired = !injectPhase && vaBits == 42;/.test(krwM) &&
+    /if \(injectPhase && vaBits == 42\)[\s\S]*?KRW carrier selected: ANE \(inject phase; fallback allowed\)/.test(krwM) &&
+    /const BOOL aneFallbackAllowed = injectPhase \|\| \(!socketRequired && _target\.socketOptional\);/.test(krwM) &&
     /if \(!\[self supportsStableSocketCarrier\]\) \{[\s\S]*?if \(socketRequired\)[\s\S]*?ANE fallback disabled; socket carrier required/.test(krwM) &&
-    /if \(!socketRequired && _target\.socketOptional && !unclean/.test(krwM) &&
     /KRW carrier selected: ANE \(socket unavailable, kernelUsesMTE=%d\)/.test(krwM) &&
-    /@\"ANE fallback disabled; socket carrier required: %@\", why/.test(krwM));
+    /@\"ANE fallback disabled; socket carrier required: %@\", why/.test(krwM) &&
+    /FOUNDATION_EXPORT void krw_set_inject_phase\(BOOL enabled\);/.test(krwPrivH8) &&
+    /FOUNDATION_EXPORT BOOL krw_is_inject_phase\(void\);/.test(krwPrivH8) &&
+    /static _Atomic BOOL gKRWInjectPhase;/.test(krwM) &&
+    /void krw_set_inject_phase\(BOOL enabled\) \{ atomic_store\(&gKRWInjectPhase/.test(krwM) &&
+    /BOOL krw_is_inject_phase\(void\) \{ return atomic_load\(&gKRWInjectPhase\)/.test(krwM) &&
+    /#import "krw_private\.h"/.test(kernelM8) &&
+    /krw_set_inject_phase\(YES\);\s*int s = krw_init\(logger\);/.test(kernelM8) &&
+    /s = krw_init\(logger\);[\s\S]{0,220}?krw_set_inject_phase\(NO\);/.test(kernelM8) &&
+    !/krw_set_inject_phase\(YES\)/.test(meM) && !/krw_set_inject_phase/.test(fs.readFileSync(path.join(root, 'jinsb/MemoryEngine.m'), 'utf8')));
 check('krw: carrier selection logs include kernelUsesMTE for both ANE and socket',
     /KRW carrier selected: ANE \(kernelUsesMTE=%d, socketCompatible=%d\)/.test(krwM) &&
     /KRW carrier selected: ANE \(socket unavailable, kernelUsesMTE=%d\)/.test(krwM) &&

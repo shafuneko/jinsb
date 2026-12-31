@@ -22,6 +22,11 @@ static NSString *const KRWErrorDomain = @"com.0xjohnny.krw";
 static const unsigned kKASLRDisclosureTimeoutSeconds = 60;
 static const NSTimeInterval kActivationQuiesceTimeout = 180.0;
 
+// [fixes9] Set only around Kernel.m kernel_run's temporary Inject session (see krw_private.h).
+static _Atomic BOOL gKRWInjectPhase;
+void krw_set_inject_phase(BOOL enabled) { atomic_store(&gKRWInjectPhase, enabled ? YES : NO); }
+BOOL krw_is_inject_phase(void) { return atomic_load(&gKRWInjectPhase) ? YES : NO; }
+
 static void FsyncParentDirectory(NSURL *url) {
     NSURL *parent = [url URLByDeletingLastPathComponent];
     int fd = open(parent.fileSystemRepresentation, O_RDONLY);
@@ -865,8 +870,18 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                          code:99 error:error];
     }
 
+    const BOOL injectPhase = krw_is_inject_phase();
     const uint32_t vaBits = KRWTargetVABits(&_target);
-    const BOOL socketRequired = vaBits == 42;
+    const BOOL socketRequired = !injectPhase && vaBits == 42;
+    if (injectPhase && vaBits == 42) {
+        // [fixes9] Inject runs krw_init before the sandbox extension and SpringBoard bridge exist, so the
+        // socket carrier file/guardian cannot work there. The Inject session is temporary (closed at the end of
+        // kernel_run); use the upstream-verified ANE carrier for this phase only. Persistent sessions keep
+        // socket+guardian required and never fall back to ANE on 42-bit targets.
+        [self selectRuntimePrimitives];
+        [self emit:@"KRW carrier selected: ANE (inject phase; fallback allowed)"];
+        return YES;
+    }
     if (![self supportsStableSocketCarrier]) {
         if (socketRequired) {
             // [fixes8] The owner disabled the ANE fallback: ANE is too slow to be usable, so 42-bit targets
@@ -894,10 +909,12 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         const BOOL unclean = [why containsString:@"cleanup"] ||
             [why containsString:@"restore failed"] ||
             [why containsString:@"retained"];
-        if (!socketRequired && _target.socketOptional && !unclean &&
+        const BOOL aneFallbackAllowed = injectPhase || (!socketRequired && _target.socketOptional);
+        if (aneFallbackAllowed && !unclean &&
             ![self isStableSocketCarrierActive]) {
             [self emit:[NSString stringWithFormat:
-                @"KRW socket carrier unavailable (%@); staying on ANE (39-bit optional fallback; ANE fallback disabled for 42-bit)", why]];
+                @"KRW socket carrier unavailable (%@); staying on ANE (%@)", why,
+                injectPhase ? @"inject phase; fallback allowed" : @"39-bit optional fallback; ANE fallback disabled for 42-bit"]];
             _target.socketCompatible = NO;
             _lastError = @"";
             [self selectRuntimePrimitives];

@@ -352,7 +352,10 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   guardian 確立成功時は `KRW carrier selected: socket (kernelUsesMTE=0)`。**Fixes8 で 42-bit の ANE フォールバックを
   廃止**したため、guardian やソケット初期化に失敗した 42-bit 端末では ANE で動かず
   `ANE fallback disabled; socket carrier required: ...` のエラーで `run_exploit` / Start KRW が失敗する
-  （`socketOptional=NO`、engine は ready にならない）。**Inject でブリッジ・dead-man チャネル・
+  （`socketOptional=NO`、engine は ready にならない）。ただし **Inject ブートストラップの一時セッションだけは
+  ANE を許可**（Fixes9: `krw_set_inject_phase` を `Kernel.m kernel_run` の `krw_init` 周囲だけ設定、
+  `KRW carrier selected: ANE (inject phase; fallback allowed)`、persistent engine はフラグ NO のまま）。
+  **Inject でブリッジ・dead-man チャネル・
   `/private/var` sandbox extension を用意してから Start KRW / run_exploit すること**。iPhone 17 MTE と 39-bit の
   socket 経路は維持（39-bit のみ従来の optional ANE フォールバックが残る）。
   **Fixes8 Guardian AF_UNIX bind EPERM 対策**: `/private/var/tmp` への unix socket bind が EPERM になるため、

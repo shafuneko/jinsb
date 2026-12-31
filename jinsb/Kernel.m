@@ -1,6 +1,7 @@
 // Kernel.m - see Kernel.h.
 #import "Kernel.h"
 #import "krw_ext.h"
+#import "krw_private.h"
 #import "sandbox_token.h"
 #import <UIKit/UIKit.h>
 #include <mach/mach.h>
@@ -127,12 +128,16 @@ int kernel_run(void (*hook)(void)) {
         L(@"[K] RESULT: %@", krw_ext_last_error()); if (task != UIBackgroundTaskInvalid) [app endBackgroundTask:task];
         kernel_session_unlock();
         return -1; }
+    // [fixes9] The Inject kernel session is temporary and runs before the sandbox extension and bridge/hooks
+    // exist, so 42-bit targets may use ANE here; persistent Start KRW / run_exploit sessions still require socket.
+    krw_set_inject_phase(YES);
     int s = krw_init(logger);
     if (s != KRWStatusOK && !gKRWExtGenericS9 && [krw_last_error() containsString:@"did not reach the pinned post-store failure: loaded=1"]) {
         L(@"[K] the native zero model loaded completely on this device (%@): trying the generic models", krw_last_error());
         gKRWExtGenericS9 = 1; s = krw_init(logger);
         if (s == KRWStatusOK) [ud setBool:YES forKey:@"krw.genericS9"]; else gKRWExtGenericS9 = 0;
     }
+    krw_set_inject_phase(NO);
     if (s != KRWStatusOK) {
         NSArray *lines; @synchronized (tail) { lines = [tail copy]; } for (NSString *line in lines) app_log(line.UTF8String);
         L(@"[K] RESULT: kernel read/write not available (%d): %@ (footprint %d MB)", s, krw_last_error(), jinsb_phys_footprint_mb()); purge_models();

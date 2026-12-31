@@ -85,6 +85,11 @@
     ANE にフォールバックし、`KRW carrier selected: ANE (socket unavailable, kernelUsesMTE=...)` を出す。
   - `socketCompatible = NO` にして ANE を選ぶのは 39-bit の optional 経路のみ。
 - 結果:
+  - **追記（Fixes9）**: Inject の `Kernel.m kernel_run` は sandbox extension / bridge 発行前に一時的な
+    `krw_init` を行うため、その Inject フェーズだけは 42-bit でも ANE を許可するよう修正した
+    （`KRW carrier selected: ANE (inject phase; fallback allowed)`）。persistent engine（Start KRW /
+    MCP `run_exploit`）では引き続き ANE フォールバック禁止・socket+guardian 必須。詳細は
+    [ESP_FIXES9.md](ESP_FIXES9.md)。
   - 42-bit で guardian/socket が失敗すると `krw_init` がエラーを返し、`jinsb_engine_start` が失敗。
     Start KRW は **Start KRW failed** アラートに理由を表示（`ANE fallback disabled; socket carrier required: ...`）、
     MCP `run_exploit` もエラーを返す。`engine_status` は ready にならず、ESP から ANE で動いているようには

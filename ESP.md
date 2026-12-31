@@ -336,11 +336,13 @@ script_stop    {"name":"com.34306.knivesesp"}
   **Fixes8 で ANE フォールバックを廃止**: 42-bit（0xfffffe）は socket carrier 必須（`socketOptional=NO`）で、
   guardian やソケット初期化に失敗した場合は ANE で動かず
   `ANE fallback disabled; socket carrier required: ...` の明確なエラーで KRW 初期化を失敗させる
-  （39-bit のみ従来の ANE フォールバックが残る）。guardian の AF_UNIX bind は `/private/var/tmp` で EPERM に
+  （39-bit のみ従来の ANE フォールバックが残る）。ただし **Inject の一時セッションだけは ANE を許可**
+  （Fixes9: `KRW carrier selected: ANE (inject phase; fallback allowed)`、persistent は socket 必須のまま）。
+  guardian の AF_UNIX bind は `/private/var/tmp` で EPERM に
   なるため Fixes8 でコンテナ tmp（`NSTemporaryDirectory`）/SpringBoard 側 bind を試す多段戦略に変更し、
   各段階の path/errno をログに出す。Start KRW の前に Inject してブリッジ・dead-man チャネル・
   `/private/var` sandbox extension を用意する必要がある。詳細は [ESP_FIXES7.md](ESP_FIXES7.md) /
-  [ESP_FIXES8.md](ESP_FIXES8.md)。
+  [ESP_FIXES8.md](ESP_FIXES8.md) / [ESP_FIXES9.md](ESP_FIXES9.md)。
 - **ProMotion / 120fps 描画（v1.0.9）**: `jinsb/Info.plist` に `CADisableMinimumFrameDurationOnPhone=YES` を追加。
   ScriptCanvas が overlay ウィンドウ/ルート/WKWebView/scrollView に
   `preferredFrameRateRange = CAFrameRateRangeMake(60, UIScreen.maximumFramesPerSecond, 最大)` を設定し、
