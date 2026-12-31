@@ -21,7 +21,7 @@ REQUIRED_TOOLS = [
     # memory reference
     "run_exploit", "stop_exploit", "engine_status", "list_processes", "attach",
     "list_regions", "read_memory", "get_value", "write_gate", "set_value",
-    "scan_number", "get_results", "clear_results",
+    "scan_number", "get_results", "clear_results", "mem_bench",
     # overlay / HUD
     "overlay_show", "overlay_hide", "hud_clear", "hud_rect", "hud_box", "hud_line",
     "hud_text", "hud_circle", "hud_commit", "hud_status",
@@ -240,6 +240,10 @@ def main():
         status, _, result = call_tool(args.url, args.token, 41, "engine_status")
         check("engine_status krwReady", status == 200 and result is not None and not result[1] and '"krwReady":true' in result[0],
               f"status={status} result={result}")
+        status, _, result = call_tool(args.url, args.token, 45, "mem_bench",
+                                      {"reads": 20, "pages": 4, "scanBytes": 262144}, timeout=120)
+        check("mem_bench", status == 200 and result is not None and not result[1] and '"carrier"' in result[0],
+              f"status={status} result={str(result)[:500]}")
         status, _, result = call_tool(args.url, args.token, 42, "list_processes")
         check("list_processes", status == 200 and result is not None and not result[1],
               f"status={status} result={result}")

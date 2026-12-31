@@ -90,7 +90,7 @@ CI の最新実行 URL・IPA SHA256・`lipo -archs` は Release ノート / ジ�
     ツール内エラーは `{ok:false,error:"..."}` + `isError:true`、未知ツールは `isError:true` の
     `unknown tool: <name>`。プロトコルエラーは `-32700/-32600/-32601/-32602`。
 
-### ツール一覧（35 個）
+### ツール一覧（36 個）
 
 #### 基本
 
@@ -102,27 +102,28 @@ CI の最新実行 URL・IPA SHA256・`lipo -archs` は Release ノート / ジ�
 | `set_tweak` | `{name, enabled}` | コンパイル済み tweak は NSUserDefaults に保存（次回 Inject で反映）。script tweak は即時反映 |
 | `list_apps` | `{}` | SpringBoard が知るユーザーアプリ（bundle/name/executable）。Inject 必須 |
 | `inject_app` | `{bundle}` | Apps タブの Inject 相当（`app_inject`）。最大 100 秒待機。Inject 必須 |
-| `run_action` | `{action, args?}` | `inject`（bootstrap + bridge + tweaks、開始前に KRW セッションを閉じる）、`respring`、`keepalive`、`stop_engine`/`stop_exploit`/`stop_krw`、`run_exploit`/`start_engine`、`views {class}`、`screenshot`、`esp_demo`（`mode`/`entities`/`fps`/`stats` をトップレベルまたは `args` で指定） |
+| `run_action` | `{action, args?}` | `inject`（bootstrap + bridge + tweaks、開始前に KRW セッションを閉じる）、`respring`、`keepalive`、`stop_engine`/`stop_exploit`/`stop_krw`、`run_exploit`/`start_engine`、`views {class}`、`screenshot`、`esp_demo`（`mode`/`entities`/`fps`/`stats` をトップレベルまたは `args` で指定）、`mem_bench`/`bench`（`reads`/`pages`/`scanBytes`/`pid` をトップレベルまたは `args` で指定） |
 | `eval_js` | `{code, timeout_ms?}` | アプリ内に毎回新規作成する JavaScriptCore コンテキストで簡易評価。`log()`/`console.log()`/`print()` はログへ。結果は文字列/JSON、例外は `exception`/`stack`、timeout は `timedOut:true`（既定 5000 ms、50..60000 ms） |
 
 #### メモリ参照（KRW セッション保持）
 
 | tool | 引数 | 説明 |
 |---|---|---|
-| `run_exploit` | `{}` | 永続 Terminus KRW セッションを開始して保持（`krw_init` → layout → bulk read → aperture globals）。blocking。初回は kernelcache ダウンロードあり。write gate は OFF に戻る |
+| `run_exploit` | `{}` | 永続 Terminus KRW セッションを開始して保持（`krw_init` → layout → socket carrier、socket 不可時は ANE+bulk read → aperture globals）。blocking。初回は kernelcache ダウンロードあり。write gate は OFF に戻る |
 | `stop_exploit` | `{}` | bulk read 終了 → `krw_deinit` → カーネル状態復元、結果/attach/write gate クリア |
-| `engine_status` | `{}` | `ready`/`krwReady`/`kernel_ready`, `kernelBase`, `kernelSlide`, `vaBits`, `carrier`, `socketCarrier`, `bulkRead`, `layoutReady`, `apertureReady`, `selfProc`/`selfTask`, `attachedPid`/`attachedName`/`attachedUid`/`attachedGid`/`attachedKaddr`, `target`, `writeGate`, `readOnly`, `scan:{firstDone,type,count,budget}`, `resultCount`, `busy`, `lastError` |
+| `engine_status` | `{}` | `ready`/`krwReady`/`kernel_ready`, `kernelBase`, `kernelSlide`, `vaBits`, `carrier`, `socketCarrier`, `bulkRead`, `layoutReady`, `apertureReady`, `selfProc`/`selfTask`, `attachedPid`/`attachedName`/`attachedUid`/`attachedGid`/`attachedKaddr`, `target`, `writeGate`, `readOnly`, `scan:{firstDone,type,count,budget}`, `resultCount`, `busy`, `lastError`, `timings:{krwInitMs,sessionStartMs,layoutMs,bulkBeginMs,stopMs,listProcessesMs,listProcessesKreadCalls,attachMs,listRegionsMs,readMemoryMs,getValueMs,scanMs,scanThroughputMBps,resolveMs,rangeReadMs,lastReadBytes,lastScanBytes,lastKreadCalls,lastKreadBytes,kreadCallsTotal,kreadBytesTotal}`, `bench`（直近の `mem_bench` 結果） |
 | `list_processes` | `{search?}` | allproc 走査。`[{pid,name,uid,gid,kaddr,nameSource}]` を pid 昇順。`search` は name/pid/uid/gid/kaddr の部分一致 |
-| `attach` | `{pid?|name?}` | pid または名前（完全一致→大文字小文字無視。重複名は pid 必須）。スキャン結果クリア |
-| `list_regions` | `{pid?}` | 対象プロセスの vm_map regions（`start/end/size/prot/protString/isSubMap`）と Mach-O modules（`name/start/end/isMain`） |
-| `read_memory` | `{addr, length, pid?}` | ユーザー VA（attached/pid）または検証済みカーネル VA を 1..65536 バイト読み、`hex` / `ascii` / `base64` を返す |
-| `get_value` | `{addr, type, pid?}` | 型付き読み（I8/U8/I16/U16/I32/U32/I64/U64/F32/F64）。`value`/`formatted` は文字列、`number` は 32bit 以下/浮動小数のみ |
+| `attach` | `{pid?|name?}` | pid または名前（完全一致→大文字小文字無視。重複名は pid 必須）。スキャン結果クリア。pid 指定は PID hash で直接解決（`elapsedMs` / `lookupMs` / `kreadCalls` / `directLookup`） |
+| `list_regions` | `{pid?}` | 対象プロセスの vm_map regions（`start/end/size/prot/protString/isSubMap`）と Mach-O modules（`name/start/end/isMain`）。`elapsedMs` / `resolveMs` / `walkMs` / `modulesMs` / `kreadCalls` 付き |
+| `read_memory` | `{addr, length, pid?}` | ユーザー VA（attached/pid）または検証済みカーネル VA を 1..65536 バイト読み、`hex` / `ascii` / `base64` を返す。`elapsedMs` / `resolveMs` / `rangeReadMs` 付き |
+| `get_value` | `{addr, type, pid?}` | 型付き読み（I8/U8/I16/U16/I32/U32/I64/U64/F32/F64）。`value`/`formatted` は文字列、`number` は 32bit 以下/浮動小数のみ。`elapsedMs` 付き |
 | `write_gate` | `{enabled}` | write gate の開閉（既定 OFF）。開くときに自分のマーカーで pm_write/readback セルフテスト。失敗したら閉じたまま |
 | `set_value` | `{addr, value, type, pid?}` | 型付き書き込み（readback 検証付き）。gate 必須。ユーザー VA のみ |
 | `write_memory` | `{addr, hexdata, pid?}` | hex バイト書き込み（readback 検証付き）。gate 必須（追加ツール） |
-| `scan_number` | `{value, type, start?, end?, maxBytes?, mode?}` | H5GG `searchNumber` 互換。`value` は完全値または範囲 `a~b`/`a～b`。`mode=auto`（既定: 初回スキャン→以降 refine）/`new`（クリアして初回）/`next`（refine 強制）。書込み可能リージョンのみ、既定予算 16 MiB・最大 256 MiB、90 秒上限、結果上限 200,000 |
+| `scan_number` | `{value, type, start?, end?, maxBytes?, mode?}` | H5GG `searchNumber` 互換。`value` は完全値または範囲 `a~b`/`a～b`。`mode=auto`（既定: 初回スキャン→以降 refine）/`new`（クリアして初回）/`next`（refine 強制）。書込み可能リージョンのみ、既定予算 16 MiB・最大 256 MiB、90 秒上限、結果上限 200,000。`elapsedMs` / `throughputMBps` / `resolveMs` / `regionWalkMs` / `scanMs` 付き |
 | `get_results` | `{count?, offset?}` | 候補 `[{address,value,type}]`（count 既定 100・最大 10000） |
 | `clear_results` | `{}` | 候補クリア |
+| `mem_bench` | `{pid?, reads?, count?, pages?, scanBytes?, maxBytes?}` | 読み取り専用の簡易ベンチ（既定は jinsb 自身の pid なので attach 不要）。`kernelRead8`/`kernelRead64`（KRW carrier の生 read レイテンシ、us、`kreadCalls`）、`pageWalk`（ページテーブル walk、us、`kreadCallsPerWalk`）、`pageRead16K`（16 KiB ページ読み、MB/s、`kreadCallsPerPage`）、`readMemory64`（64B プロセス read 全体、avg/min/max ms、`kreadCallsPerRead`）、`scan`（I32=1 の初回スキャン、bytes/ms/MB/s、`kreadCalls`/`resolveKreadCalls`/`regionWalkKreadCalls`/`scanKreadCalls`。既存のスキャン結果は保存・復元）を返す。socket では既定 reads=100・pages=16・scanBytes=1 MiB、ANE では既定 reads=5・pages=1・scanBytes=16 KiB（上限 64 KiB）に自動縮小。結果は `[mng] mem_bench ...` ログと `engine_status.bench` にも残る |
 
 `read_memory`/`get_value` で `0xffff...` のカーネル VA を指定した場合は、カーネル VA 空間の妥当性を検査した
 うえで `krw_kreadbuf` で直接読みます。ユーザー VA の pm_read / pm_write / regions / scan は **42-bit カーネル
@@ -270,9 +271,11 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
    `hud_circle {"cx":220,"cy":420,"r":30,"color":"#0A84FF","fill":true}` → `hud_commit` →
    `hud_status` / `screenshot {"inline":false}` で描画とタッチ貫通を確認。
    下のアプリ/ゲームにタッチが通ることも確認（HUD 上をタップしても反応しない＝透過）。
-7. `run_exploit` → `engine_status` で `krwReady`, `carrier`, `kernelSlide`, `apertureReady` を確認。
-   `list_processes` → `attach {"name":"SpringBoard"}` → `list_regions` → `read_memory` / `get_value`。
-   `scan_number {"value":"1","type":"I32","maxBytes":262144}` → `get_results {"count":5}` → `clear_results`。
+7. `run_exploit` → `engine_status` で `krwReady`, `carrier`（**`socket`** が期待値。`ane+bulk` は退避動作）,
+   `socketCarrier`, `kernelSlide`, `apertureReady`, `pidhash`（ログ）, `timings.krwInitMs` を確認。
+   `run_action {"action":"mem_bench"}`（または MCP `mem_bench {}`）で `kernelRead8`/`pageWalk`/`pageRead16K`/`readMemory64`/`scan` の数値を記録。
+   `list_processes` → `attach {"name":"SpringBoard"}`（または pid）→ `list_regions` → `read_memory` / `get_value`。
+   `scan_number {"value":"1","type":"I32","maxBytes":16777216}` → `get_results {"count":5}` → `clear_results`。
    `write_gate {"enabled":true}` のセルフテスト結果を確認し、必要なら `set_value`。
 8. 最後に必ず **Stop KRW**（または MCP `stop_exploit`）を実行し、ログに
    `[K] persistent KRW session closed (krw_deinit=0)` と `[mng] stop_exploit: ...` が出ることを確認してから
@@ -283,7 +286,10 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
 - 実機（iPhone18,3 / iOS 27.2.1 24B156）での bootstrap（`inj_discover`）成否・offset 検出結果は未確認。
   失敗時はログの `[INJ] FAILED: ...` を保存して報告してください（上流 issues #9/#36/#50 等に他機種の失敗報告あり）。
 - 永続 KRW セッション、pm_read/pm_write/scan、write gate セルフテスト、`krw_physical_aperture_globals` の
-  実機動作は未確認（v3-clean の 42-bit プロファイルを移植）。39-bit / 47-bit カーネルでは pm 系は非対応。
+  実機動作は未確認（v3-clean の 42-bit プロファイルを移植）。42-bit socket carrier は Cyanide Terminus beta-9 /
+  v3-clean の 42-bit 差分（6-bit L1 index、MTE tag、0xfffffd aperture alias、64 ranges）を jinsb terminus へ
+  バックポート済み。socket 初期化がクリーンに失敗した場合は ANE+bulk へフォールバックし、ログに
+  `KRW socket carrier unavailable (...); staying on ANE` が出る。39-bit / 47-bit カーネルでは pm 系は非対応。
 - HUD 描画（twin クラス、`CAShapeLayer`/`CATextLayer` のリモート生成、ポンプ経由のプロパティ設定）と
   タッチ貫通、スクリーンショットの実機動作は未確認。SpringBoard のメインスレッド負荷や描画性能は未計測。
 - 汎用 HUD（`hud_*`）は UIKit/QuartzCore のレイヤー描画（`CAShapeLayer`/`CATextLayer`）です。WKWebView は
@@ -312,12 +318,13 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
 - [x] IPA SHA256: `a2aed0f07a9e28bd4f5b7e499cfeab2da426b5bdea1db14509ca7c488c0c9bca` / `lipo -archs`: `arm64e unknown(16777228,12)`（fat cpusubtypes `[2, 12]`）
 - [ ] 署名・直接インストール成功（arm64e / arm64e.x1 保持、LiveContainer 不使用）
 - [ ] 起動時の `[mcp] server listening ...` と Log タブの URL/token 表示
-- [ ] `initialize` / `ping` / `tools/list`（35 tools）/ `jinsb_status` / `get_logs`
+- [ ] `initialize` / `ping` / `tools/list`（36 tools）/ `jinsb_status` / `get_logs`
 - [ ] Inject（UI または `run_action inject`）と `bootstrap.ready` / `offsets_found` / `last_failure` の記録
 - [ ] サイドロードツールのメモリ制限バイパス系機能を OFF にして Inject（ON だと Jetsam になることがある）。`[INJ]`/`[KS]`/`[K]` ログと footprint を記録
 - [ ] `eval_js`（結果・例外・timeout）
 - [ ] `overlay_show` / `hud_*` / `hud_commit` / `hud_status` / `screenshot` の目視確認とタッチ貫通
 - [ ] `run_exploit` / `engine_status` / `list_processes` / `attach` / `list_regions` / `read_memory` / `get_value` / `scan_number` / `get_results`
+- [ ] `mem_bench`（または `run_action mem_bench`）の数値（carrier=socket、readMemory64<10ms、scan 数 MB/s）を記録
 - [ ] `write_gate {enabled:true}` セルフテストと `set_value`
 - [ ] EspDemo: `esp_demo` を `canvas` / `layers` / `image` で各 10 秒動かし、`[espdemo]` ログと `esp_demo_status` の FPS / draw_ms を ESPDEMO.md の表へ記入
 - [ ] EspDemo: オーバーレイ表示中に下のアプリ/ゲームのタップ・スクロールが効くこと（`esp_demo_status.window.hitTestRemoteNil` / `isAXUIPassiveWindow` / `forcedHitTestNil`、`[espdemo] passthrough verify:` ログ）と `screenshot` の見た目を確認
