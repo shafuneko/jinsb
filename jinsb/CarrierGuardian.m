@@ -131,6 +131,19 @@ static BOOL g_make_unix_addr(struct sockaddr_un *addr, const char *dir, const ch
     return YES;
 }
 
+// Container tmp directory (with a trailing slash) as a C string. Kept in a helper so no __strong ObjC variable is
+// declared after the arm function's goto labels (ARC forbids jumps over their initialization).
+static void g_container_tmp_dir(char *buf, size_t size) {
+    if (!buf || size == 0) return;
+    buf[0] = '\0';
+    @autoreleasepool {
+        NSString *tmpDir = NSTemporaryDirectory();
+        if (!tmpDir.length) tmpDir = @"/tmp";
+        if (![tmpDir hasSuffix:@"/"]) tmpDir = [tmpDir stringByAppendingString:@"/"];
+        strlcpy(buf, tmpDir.UTF8String ?: "/tmp/", size);
+    }
+}
+
 // SpringBoard is alive and the background pump can still be used? (A dead or respringing SpringBoard must not
 // block normal teardown for 10 s per pump call.)
 static BOOL g_sb_alive(void) {
@@ -244,10 +257,7 @@ BOOL carrier_guardian_arm(const char *pagePath, int pageFD, const int fds[2], co
     struct sockaddr_un addr;
     socklen_t addrlen = 0;
     char tmpDirBuf[160] = {0};
-    NSString *tmpDir = NSTemporaryDirectory();
-    if (!tmpDir.length) tmpDir = @"/tmp";
-    if (![tmpDir hasSuffix:@"/"]) tmpDir = [tmpDir stringByAppendingString:@"/"];
-    strlcpy(tmpDirBuf, tmpDir.UTF8String ?: "/tmp/", sizeof tmpDirBuf);
+    g_container_tmp_dir(tmpDirBuf, sizeof tmpDirBuf);
     char nameA[48], nameB[48];
     snprintf(nameA, sizeof nameA, "g%x%x.sock", (unsigned)getpid(), seq);
     snprintf(nameB, sizeof nameB, "g%x%x_b.sock", (unsigned)getpid(), seq);
