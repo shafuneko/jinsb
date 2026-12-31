@@ -144,3 +144,15 @@
 "The injection failed. Open jinsb to see the log." = "注入失败。请打开 jinsb 查看日志。";
 "iOS does not let jinsb run in the background. Open jinsb instead." = "iOS 不允许 jinsb 在后台运行。请直接打开 jinsb。";
 "Starts the tweaks without opening jinsb." = "无需打开 jinsb 即可启动插件。";
+"Look" = "外观";
+"Black" = "黑色";
+"Picture" = "图片";
+"Colour" = "颜色";
+"As in iOS" = "与 iOS 相同";
+"Darken the picture (%)" = "调暗图片 (%)";
+"Colour (RRGGBB)" = "颜色 (RRGGBB)";
+"Font" = "字体";
+"Size (%)" = "大小 (%)";
+"The keyboard could not be prepared, see the Log tab. Try once more." = "无法准备键盘，请查看日志标签页，然后再试一次。";
+"For the keyboard of all apps. In the Files app put pictures into On My iPhone > jinsb > Keyboard, then open this app again. After Inject the keyboard shows for a few seconds; keep jinsb open until it is gone. The look also stays when this tweak is turned off or jinsb is closed: choose \"As in iOS\" to take it away." = "适用于所有 App 的键盘。在“文件”App 中把图片放入 我的 iPhone > jinsb > Keyboard，然后重新打开本 App。注入后键盘会显示几秒钟，请保持 jinsb 打开直到它消失。关闭此插件或 jinsb 后外观仍会保留：选择“与 iOS 相同”即可恢复。";
+"The font of the home screen, the lock screen, notifications and Control Centre; no file of iOS is changed. For a font of your own put the ttf or otf file, or a folder with its regular and bold files, into On My iPhone > jinsb > Fonts in the Files app, then open this app again. Apps, the status bar clock and some texts of iOS keep their font." = "主屏幕、锁定屏幕、通知和控制中心的字体；不会更改 iOS 的任何文件。使用自己的字体：在“文件”App 中把 ttf 或 otf 文件，或包含常规体和粗体文件的文件夹，放入 我的 iPhone > jinsb > Fonts，然后重新打开本 App。App、状态栏时钟和 iOS 的部分文字保持原字体。";

@@ -10,6 +10,7 @@
 //   pref <tweak> <key> <value>   a tweak's setting (YES / NO / number / "text" / default)
 //   x <receiver> <sel> [args]..  messages, left to right: receiver = a class name or $n (an earlier result);
 //                                arguments: 12  1.5  "text"  nil  $n  @sel:name:  {x,y,w,h}   Result -> $n
+#import <objc/message.h>
 #import "AppInject.h"
 #import "Sources.h"
 #import <UIKit/UIKit.h>
@@ -160,10 +161,20 @@ void rl_cmd_loop(void) {
                     else if ([t[0] isEqualToString:@"hooks"]) rl_log(@"[CMD]   %@", rl_hook_stats());       // calls and time per hook
                     else if ([t[0] isEqualToString:@"x"]) cmd_x(t);
                     else if ([t[0] isEqualToString:@"pref"] && t.count > 3) { extern void prefs_set(NSString *, NSString *, id); extern id prefs_get(NSString *, NSString *);       // a tweak's setting, as the "Tweaks" tab would set it
-                        NSString *v = [t[3] hasPrefix:@"\""] ? [t[3] substringWithRange:NSMakeRange(1, t[3].length - 2)] : t[3]; id value = [v isEqualToString:@"default"] ? nil : [v isEqualToString:@"YES"] ? (id)@YES : [v isEqualToString:@"NO"] ? (id)@NO : ((isdigit([v characterAtIndex:0]) || [v characterAtIndex:0] == '-') ? (id)@(v.doubleValue) : (id)v);
+                        NSString *v = [[t subarrayWithRange:NSMakeRange(3, t.count - 3)] componentsJoinedByString:@" "]; if ([v hasPrefix:@"\""] && v.length > 1) v = [v substringWithRange:NSMakeRange(1, v.length - 2)]; id value = [v isEqualToString:@"default"] ? nil : [v isEqualToString:@"YES"] ? (id)@YES : [v isEqualToString:@"NO"] ? (id)@NO : ((isdigit([v characterAtIndex:0]) || [v characterAtIndex:0] == '-') ? (id)@(v.doubleValue) : (id)v);
                         prefs_set(t[1], t[2], value); rl_log(@"[CMD]   %@.%@ = %@", t[1], t[2], prefs_get(t[1], t[2])); }
                     else if ([t[0] isEqualToString:@"js"] && line.length > 3) { extern NSString *script_eval(NSString *); rl_log(@"[CMD]   %@", script_eval([line substringFromIndex:3])); }      // a line of JavaScript, as a script tweak would run it
                     else if ([t[0] isEqualToString:@"enter"] && t.count > 1) app_inject(t[1], nil);       // tweaks into an app, as the "Apps" tab does it
+                    else if ([t[0] isEqualToString:@"kb"] && t.count > 1) { extern void show_keyboard(BOOL); show_keyboard([t[1] intValue] != 0); }       // this app asks for a keyboard (1) or lets it go (0)
+                    else if ([t[0] isEqualToString:@"ctx"]) dispatch_sync(dispatch_get_main_queue(), ^{      // render contexts of this app, and all of its scenes
+                        for (id c in [NSClassFromString(@"CAContext") valueForKey:@"allContexts"]) { CALayer *l = [c valueForKey:@"layer"]; UIWindow *w = (UIWindow *)l.delegate; BOOL win = [w isKindOfClass:UIWindow.class];
+                            rl_log(@"[CMD]   context %@ %@ %@ scene %@", [c valueForKey:@"contextId"], win ? w.class : l.class, win ? NSStringFromCGRect(w.frame) : @"", win ? w.windowScene.class : nil);
+                            if (win && t.count > 1 && [NSStringFromClass(w.class) containsString:t[1]]) for (NSString *line in [[w valueForKey:@"recursiveDescription"] componentsSeparatedByString:@"\n"]) rl_log(@"[CMD]   %@", line); }
+                        SEL inc = NSSelectorFromString(@"_scenesIncludingInternal:"); if ([UIScene respondsToSelector:inc]) for (id sc in ((id (*)(id, SEL, BOOL))objc_msgSend)(UIScene.class, inc, YES)) rl_log(@"[CMD]   scene %@", [sc class]); });
+                    else if ([t[0] isEqualToString:@"own"]) dispatch_sync(dispatch_get_main_queue(), ^{      // this app's own scenes and windows
+                        for (UIScene *sc in UIApplication.sharedApplication.connectedScenes) { rl_log(@"[CMD]   SCENE %@ %@ state %ld", sc.class, sc.session.persistentIdentifier, (long)sc.activationState);
+                            SEL all = NSSelectorFromString(@"_allWindows"); NSArray *ws = [sc respondsToSelector:all] ? [sc valueForKey:@"_allWindows"] : [sc isKindOfClass:UIWindowScene.class] ? ((UIWindowScene *)sc).windows : nil;
+                            for (UIWindow *w in ws) { rl_log(@"[CMD]   WINDOW %@ %@ hidden %d", w.class, NSStringFromCGRect(w.frame), w.hidden); if (t.count > 1 && [NSStringFromClass(w.class) containsString:t[1]]) rl_log(@"[CMD]   %@", [w valueForKey:@"recursiveDescription"]); } } });
                     else if ([t[0] isEqualToString:@"apps"]) for (TargetApp *a in app_list()) rl_log(@"[CMD]   %@ %@ (%@)", a.bundle, a.name, a.executable);
                     else if ([t[0] isEqualToString:@"app"] && line.length > 4) rl_log(@"[CMD]   %@", app_eval([line substringFromIndex:4]));       // a line of JavaScript in the app entered last
                     else if ([t[0] isEqualToString:@"apphooks"]) rl_log(@"[CMD]   %@", app_hook_stats());
