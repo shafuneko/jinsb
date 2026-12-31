@@ -1,0 +1,334 @@
+# ESP (荒野行動) — スクリプト方式・汎用ネイティブ API・ログ軽量化
+
+対象: `shafuneko/jinsb` ブランチ **`esp`**（`mem-fast` f55012a + docs 0dfc9a6 から分岐）。
+関連: [README.md](README.md), [MCP.md](MCP.md), [ESPDEMO.md](ESPDEMO.md), [TOUCH_PASSTHROUGH.md](TOUCH_PASSTHROUGH.md)
+
+> **方針（2026-12-31 22:55 オーナー判断）**: ESP 本体はネイティブに閉じず、**JS スクリプト**として実装し、
+> IPA を入れ直さずに **MCP (`script_load` / `script_eval`) または Sources (`repo.json`)** で更新できるようにした。
+> ネイティブ層に足したのは「読み取り専用メモリアクセス」と「汎用 canvas オーバーレイ」と「永続スクリプト制御」だけ。
+> 既存の EspDemo / HUD API / MCP メモリツール / UI / Tweaks / MilkyWay / NetHUD / 2nd 等はそのまま。
+
+---
+
+## 1. 何が入ったか（ファイル一覧）
+
+| ファイル | 内容 |
+|---|---|
+| `jinsb/MemoryEngine.h/.m` | `jinsb_engine_read_fast(pid, addr, buf, len, &err)` 追加（read-only・pmap コンテキストキャッシュ・ログなし）。`read_memory` / `get_value` の per-call ログを削除し、呼び出し回数/失敗回数/高速読み回数・バイト数を `engine_status.timings` に集計追加。 |
+| `jinsb/Script.h/.m` | 全スクリプト JSContext に **`mem`**（読み取り専用メモリ API）と **`overlay`**（canvas オーバーレイ API）を追加。永続スクリプト制御 `script_control_load/eval/status/stop`, `script_reload`, `script_stop_instance` を追加。 |
+| `jinsb/ScriptCanvas.h` + `tweak_sources/ScriptCanvas/*` | 汎用 SpringBoard canvas オーバーレイ（`AXUIPassiveWindow` + 透過 WKWebView + タッチ貫通、safe-area inset 無効化、向き検出、内蔵プリミティブレンダラ）。`tools/add_tweak.sh tweak_sources/ScriptCanvas ScriptCanvas` で `jinsb/Tweaks/ScriptCanvas/ScriptCanvas_*.s` を生成。 |
+| `jinsb/Sources.h/.m` | `sources_store_script_package(package, enable, &err)` 追加（MCP `script_load` の永続インストール用）。`ready_made()` が `"auto": true` の built-in パッケージ（KnivesESP）を自動インストール（スイッチは既定 OFF、`"mcp": true` のインストール済みは上書きしない）。 |
+| `jinsb/AppLog.h` + `jinsb/ViewController.m` + `jinsb/AppDelegate.m` | ログをリングバッファ即時 + **ファイルは非同期バッチ書き込み**（0.35 秒、クリティカル行のみ即時 fsync）、UI 通知を 4Hz に間引き、ログレベル `0 quiet / 1 info(既定) / 2 debug` と `run_action loglevel`。 |
+| `jinsb/MCP.m` | `script_load` / `script_eval` / `script_status` / `script_stop` ツール追加（計 40 tools）。`run_action {"action":"loglevel","level":"quiet\|info\|debug"}` 追加。`tools/call` ログは既定で抑止（成功は debug のみ、エラーは 1 秒 1 行にレート制限）。`get_logs` / `jinsb_status` に log level / dropped / MCP 呼び出し回数・エラー数を追加。 |
+| `source/tweaks/KnivesESP/package.json` + `tweak.js` | **ESP 本体（JS）**。Tweaks 設定スキーマ（色・トグル・上限・更新 Hz）、`espStatus()` / `espSetConfig()` / `espResetConfig()` / `espDemo()` を公開。 |
+| `jinsb/default_source.json` | 上記 KnivesESP を同梱（`auto: true`）。`tools/make_source.py source --inline` で再生成。 |
+| `esp-repo/` | KnivesESP だけの配布用ソース（`repo.json` + `packages/com.34306.knivesesp-1.0.0.json` + `icon.png`）。`tools/make_source.py source --only com.34306.knivesesp -o esp-repo` で再生成。GitHub raw の URL を jinsb の Sources に追加すれば、以後はアプリ内 Sources から更新可能。 |
+| `.github/workflows/mcp-overlay.yml` | `esp` ブランチでもビルド。ScriptCanvas の assembly 生成、`esp-repo` 再生成、シンボル検査（`_script_canvas_*` / `_script_control_*`）、artifact 追加、Release ノート更新。 |
+
+※ 初期実装のネイティブ ESP（`jinsb/ESP.h`, `EspProvider.*`, `tweak_sources/ESP/*`）は同ブランチ内で削除した（履歴 commit `076cd35` に参考として残る）。ネイティブ Prefs の ESP セクションも撤去し、設定は **KnivesESP の package.json prefs**（Tweaks タブのスクリプト設定ページ）に移した。
+
+---
+
+## 2. 汎用ネイティブ API
+
+### 2.1 `mem`（読み取り専用・書き込み API は存在しない）
+
+スクリプトの JSContext（Sources の script tweak / MCP `script_load` / `script_eval` の永続 `console`）から:
+
+```js
+mem.engineReady()            // KRW セッションが開いているか (bool)
+mem.attachedPid()            // MCP attach 済み pid (number)
+mem.attachedName()           // その名前 (Game 等)
+mem.pid("Game")              // 完全一致のプロセス pid（2 秒キャッシュ、無ければ 0）
+mem.module(pid, "/Game")     // { name, start, end, isMain } または null（list_regions を 5 秒キャッシュ）
+mem.status()                 // { engineReady, attachedPid, attachedName }
+mem.u8/u16/u32/s32/u64/s64/f32/f64(pid, addr)   // 数値 or null
+mem.vec3f(pid, addr)         // [x, y, z]（f32x3）or null
+mem.readBytes(pid, addr, len)// 0..255 の配列（最大 64 KiB）or null
+mem.readHex(pid, addr, len)  // 小文字 hex 文字列（最大 512 KiB read）or null
+mem.readCString(pid, addr, maxLen) // UTF-8/ISO-8859-1 文字列 or null（最大 4096）
+```
+
+- すべて `jinsb_engine_read_fast()`（既存 Terminus エンジン、carrier=socket、read-only、pmap コンテキストキャッシュ）を通る。
+- **per-read ログは一切出さない**。読み回数・失敗・バイト数は `engine_status.timings` の
+  `fastReadCalls / fastReadFailures / fastReadBytes`、`readMemoryCalls / readMemoryFailures`、`getValueCalls / getValueFailures`、
+  `kreadCallsTotal / kreadBytesTotal` で確認できる。
+- JS の Number は 2^53 まで正確。Game のユーザ空間ポインタ（42bit 程度）は安全。u64 の値をそのまま算術に使う場合は 2^53 超に注意。
+
+### 2.2 `overlay`（汎用 canvas オーバーレイ）
+
+```js
+overlay.show()               // AXUIPassiveWindow（無ければ ScriptCanvasWindow + 強制 hitTest nil）に透過 WKWebView を表示
+overlay.hide()               // ウィンドウを隠す
+overlay.reset()              // 非表示 + WKWebView 破棄 + カスタム HTML 破棄 + カウンタリセット
+overlay.shown()              // bool
+overlay.draw(scene)          // scene オブジェクトまたは JSON 文字列を内蔵レンダラへ push（上限 64 KiB、backpressure で drop）
+overlay.loadHTML(html)       // カスタムレンダラ HTML（空文字で内蔵レンダラに戻す）
+overlay.eval(js)             // WebContent 内で JS を評価（fire-and-forget; カスタムレンダラ用）
+overlay.title()              // WebContent の document.title（内蔵レンダラは rdy/fps/draw/ops/rot/vw/vh/dpr を報告）
+overlay.orientation()        // 下記
+overlay.status()             // shown/ready/htmlMode/owner/title/fps/draw_ms/ops/pushes/dropped/send_ewma_ms/viewport/orientation/window
+```
+
+内蔵レンダラ（`tweak_sources/ScriptCanvas/ScriptCanvasHtml.m`）の scene:
+
+```json
+{ "rotation": 90,
+  "ops": [
+    { "t": "rect", "x": 0, "y": 0, "w": 100, "h": 200, "c": "#FFFFFF", "lw": 1, "fill": false, "dash": [3,3] },
+    { "t": "corners", "x": 0, "y": 0, "w": 100, "h": 200, "c": "rgba(255,255,255,0.9)", "lw": 1.2 },
+    { "t": "line", "x1": 0, "y1": 0, "x2": 100, "y2": 100, "c": "#fff", "lw": 0.8 },
+    { "t": "poly", "pts": [x1,y1,x2,y2,...], "c": "#fff", "lw": 1, "closed": false },
+    { "t": "circle", "x": 10, "y": 10, "r": 3, "c": "#fff", "lw": 1, "fill": false },
+    { "t": "text", "x": 437, "y": 15, "s": "5 players  60fps", "size": 11, "c": "#fff", "align": "center", "weight": "600", "mono": false, "shadow": true, "maxw": 0 }
+  ] }
+```
+
+- 座標は **正立した論理画面のポイント**（landscape 874×402、portrait 402×874）。`rotation` は portrait キャンバス内での論理画面の時計回り回転:
+  - `90`:  `translate(W,0); rotate(+π/2)` → logical (lx,ly) → portrait (W-ly, lx)
+  - `270`: `translate(0,H); rotate(-π/2)` → (ly, H-lx)
+  - `180`: `translate(W,H); rotate(π)` / `0`: identity
+- WKWebView は `scrollView.contentInsetAdjustmentBehavior = Never` 等で safe-area 自動インセットを無効化する。
+  旧 EspDemo ではページ原点が 62pt 下にずれ innerHeight が 778 になっていた（実測）が、ScriptCanvas は viewport = 402×874 に固定される。
+- タッチ貫通: `AXUIPassiveWindow`（`_ignoresHitTest=YES`）を使い、使えない場合は `ScriptCanvasWindow` の remote
+  `hitTest:withEvent:` / `pointInside:withEvent:` を nil/NO 固定。全 subview（WKWebView / scrollView 含む）を
+  再帰的に `userInteractionEnabled=NO`。`overlay.status().window` で検証値（remoteClass/hitTestNil 等）を返す。
+- オーナー権: `overlay.show/draw/loadHTML/eval` を呼んだスクリプト ID を owner として記録し、
+  `script_stop` / tweak スイッチ OFF / `script_load` による再読込で owner 一致なら自動で hide / reset する。
+
+### 2.3 向き検出（`overlay.orientation()`）
+
+`UIDevice.currentDevice.orientation`（SpringBoard 経由）を第一に、statusBarOrientation → active window scene の
+interfaceOrientation → 直前の値の順でフォールバックし、0.25 秒キャッシュで返す:
+
+```json
+{ "deviceOrientation": 3, "statusBarOrientation": 4, "sceneOrientation": 0,
+  "rotation": 90, "source": "device",
+  "windowWidth": 402, "windowHeight": 874, "logicalWidth": 874, "logicalHeight": 402 }
+```
+
+- 実機キャリブレーション（2026-12-31, iPhone 18,3 / iOS 27.2.1、HUD マーカー実測）:
+  - overlay window/HUD 座標 `(px,py)` pt は raw screenshot `1206×2622` の `(3px, 3py)` に 1:1 対応（回転なし）。
+  - オーナーの横持ち（home button 右 = `UIDeviceOrientationLandscapeLeft` = 3）では、raw を 90° CCW 回転したものが
+    正立したゲーム画面。raw 内ではゲームが 90° CW 回転で描かれている → **logical 正立 → portrait は +90° 回転**。
+    HUD マーカー実測: portrait (0,0)-(40,20) magenta → raw px (0..120, 0..60)。portrait→正立 landscape は `(UX=py, UY=402-px)`。
+  - `UIDeviceOrientationLandscapeRight`（home button 左 = 4）は 270°。portrait 1 → 0、upside-down 2 → 180。
+  - `UIInterfaceOrientation`/`statusBarOrientation` は左右が UIDevice と逆（UI 3 = home button 左 → 270、UI 4 → 90）。
+- KnivesESP は `auto` のとき、カメラ w/h（2348×1080 = landscape）と検出回転が食い違えば補正する
+  （端末が FaceUp 等で回転不明のときは直前の landscape 回転を維持、無ければ 90 を既定に）。
+
+---
+
+## 3. 永続スクリプトエンジンと更新経路
+
+### 3.1 MCP ツール（4 追加、計 40 tools）
+
+| tool | 説明 |
+|---|---|
+| `script_load` | スクリプトを **永続エンジン**で即時ロード/差し替え。`source`/`code`/`script` か `url`（http(s) から取得）を渡す。既定で Sources のインストール済みパッケージにも保存（`install:false` で一時スクリプト）。`id`/`name` 既定は `com.34306.knivesesp`。`enabled`（別名 `start`）既定 true、false で停止のみ。`prefs` で Tweaks 設定スキーマ、`version` 省略時は `99.<unix>.<n>`。 |
+| `script_eval` | 既存の**永続 JSContext** でコード評価。`name` 省略時は永続 `console` コンテキスト（`mem`/`overlay` あり）。戻り値は JSON/文字列。fresh JSContext の `eval_js` とは別物。 |
+| `script_status` | bridge/engine 状態、インストール済みスクリプト（enabled/active/running, script_bytes, hooks/fixed/timers/switches, lastError, startedAt, mcp）、`overlay` の状態（shown/ready/htmlMode/owner/title/fps/draw_ms/ops/pushes/dropped/viewport/orientation/window 検証）。 |
+| `script_stop` | スクリプト停止（JSContext 破棄、タイマー cancel、`always()` 復元、owner なら overlay 非表示）。`uninstall:true` で Sources からも削除。 |
+
+例:
+
+```sh
+# GitHub raw の esp-repo/repo.json を経由して ESP スクリプトを更新（IPA 再インストール不要）
+curl -s http://<device>:8765/mcp -H 'Authorization: Bearer <token>' -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"script_load","arguments":{"url":"https://raw.githubusercontent.com/shafuneko/jinsb/esp/source/tweaks/KnivesESP/tweak.js","prefs":[...]}}}'
+# PC からソース文字列を直接送る / 評価する / 状態を見る / 止める
+script_load    {"source":"<tweak.js 全文>","prefs":[...]}
+script_eval    {"name":"com.34306.knivesesp","code":"espStatus()"}
+script_eval    {"name":"com.34306.knivesesp","code":"espDemo(true)"}
+script_eval    {"name":"com.34306.knivesesp","code":"espSetConfig({showNames:true,showDistance:true,enemyColor:'#FF453A'})"}
+script_status  {}
+script_stop    {"name":"com.34306.knivesesp"}
+```
+
+- `script_load` は `sources_store_script_package()` で `Application Support/sources/installed/com.34306.knivesesp.json` に保存し、
+  Tweaks タブ（From sources）にも出る。`mcp: true` を付けるので、`ready_made()` が同梱版で上書きしない。
+- `prefs` を省略した再ロードでは既存パッケージの prefs を引き継ぐ。
+- スクリプトは `mcp_scripts` 等の別フォルダではなく既存 Sources の仕組みに乗るため、**Sources タブから HTTP(S) の repo.json を追加**
+  しても更新できる。
+
+### 3.2 Sources 配布
+
+- 同梱: `jinsb/default_source.json` に `com.34306.knivesesp`（`"auto": true`）を含む。アプリ起動後、
+  `sources_installed()` が呼ばれた時点（Tweaks タブ/`list_tweaks` 等）で未インストールなら自動インストールされる。
+  **スイッチは既定 OFF**（勝手にゲームへ重ねない）。Tweaks タブ → From sources → **Knives Out ESP** のスイッチを ON にすると
+  スクリプトが起動し、`settings` から色/トグルを変更できる。MCP なら `set_tweak {"name":"com.34306.knivesesp","enabled":true}`。
+- 外部 Source（GitHub raw / Pages）: `esp-repo/repo.json` は KnivesESP だけのソース。
+  jinsb の Sources タブに `https://raw.githubusercontent.com/shafuneko/jinsb/esp/esp-repo`（または Pages URL）を追加 →
+  以後は `Sources` の更新ボタンで KnivesESP を更新可能。`esp-repo` は CI でも再生成される
+  （`python3 tools/make_source.py source --only com.34306.knivesesp -o esp-repo`）。
+
+---
+
+## 4. KnivesESP（ESP 本体の JS）
+
+### 4.1 データ経路（2026-12-31 実機で確定したもの）
+
+- `/Game` base: `mem.module(pid, "/Game").start`（ASLR; 2 秒毎に `_PyRuntime` cookie で検証）。
+- カメラ: `base+0x6E6C968 → +0x40 → +0x58 → +0x248 = ICamera`。行列 f32[12] `+0x434`、fov `+0x46C`、
+  w/h u16 `+0x420/+0x422`、origin f32[3] `+0x7C`。W2S は grampus report 66 / `knives_esp_core.js` の式:
+  `v = M·(w-origin)`（`vx=lx*m0+ly*m3+lz*m6`, …）、`u = 0.5 + 0.5*(h/w)*(vx/|vz|)*cot`, `v = 0.5 - 0.5*(vy/|vz|)*cot`,
+  `inFront = vz < 0`。正規化 (u,v) を論理画面 pt に `x=u*LW, y=v*LH`。
+- Python 3.14 ヒープ: `_PyRuntime base+0x6CDB9C0`（`"xdebugpy"`, version `0x030E00F0`）→ `+0x28` headOff →
+  interp → `+0x70` builtinsOff の builtins dict → `builtins['genv']`（ClientEnv）→ `genv.space` / `genv.combat_player`。
+  CPython 3.14 の managed dict / inline values / legacy dict / split dict / unicode / int (lv_tag) を JS で実装。
+  属性スロットは `keyObj/keySlot/valSlot` をキャッシュして検証付きで読む。dict は `ma_version_tag` で
+  エントリ一覧をキャッシュし、変更時だけ再走査。型名は type pointer ごとにキャッシュ。
+- エンティティ列挙（AOI）: `space.entities` と `space.avatars` の両 dict から型名が
+  `CombatAvatar` / `PlayerCombatAvatar` / `PlayerAvatar` / `*Avatar*` / `*Robot*` のオブジェクトを拾う
+  （`space.lookup_entities` は将来用に参照）。同一 ptr は dedupe。新規レコードは 1 tick に最大 2 体ずつ属性スキャン（初期スパイク回避）。
+- ワールド座標: `avatar.model`（BattleRoyaleModel）→ attr `model` = IEntity Python wrapper(48B) →
+  `wrapper+0x20` = PyIEntity → `+0x18` = native Messiah::IEntity →
+  `float3 @+0x7C..+0x87` + `int32[3] @+0x18C..+0x197`（全 `0x7fffffff` は 0、それ以外は符号付き加算）、
+  回転 3×3 row-major f32 `+0x58..+0x7B`。`PlayerAvatar.position`（Python list）は使わない。
+- ボーン: `model._skeleton`（ActorComponent wrapper 48B）→ `+0x20` PyActorComponent → `+0x18` native
+  ActorComponent → `+0xD0` poseCtx → `+0xA8` boneholder → `+0x10` begin / `+0x18` end（entry stride `0xA0`）。
+  `+0x30..+0x5F` = float[12]（回転 3×3 + local translation `+0x54/+0x58/+0x5C`）、`+0x88` = binfo（stride `0x88`）、
+  `+0x94` = parent int16。binfo `+0x58` = name record（stride `0x40`、長さ = `+0x0C` の u32、文字列 `+0x18`）。
+  bone world = `R_entity · local_trans + entity_world`。321 本を一括読みして名前→index を 1 回だけ作り、
+  描画対象（距離順・最大 `maxEntities`・画面内）だけ 15 本の local translation を読む。
+  名前は `biped Head/Neck/Pelvis/L|R UpperArm/ForeArm?/Hand/Thigh/Calf/Foot` を大文字小文字無視＋部分一致 fallback で解決
+  （前腕名が無い場合は肩と手の中点で補間）。最初の skeleton で見つけた `biped*` 名前一覧を `[KnivesESP] skeleton ...` ログに出す。
+- チーム/敵/bot: リモート `CombatAvatar` の `is_in_team` bool（true=味方, false=敵）。自分は
+  `PlayerCombatAvatar`/`PlayerAvatar` 型 or `genv.combat_player` と同一 ptr で除外。bot は型名に
+  `Robot`/`bot` を含む（例 `HelenBattleRoyaleRobot`）または `is_robot/IsRobot/robot/is_bot/IsBot` 属性が真。
+- HP/名前/チームID: `health`/`hp`/`max_health`/`max_hp`、`name`/`player_name`/`nickname`/`ori_name`、
+  `team`/`team_id`/`faction` の候補属性を instance dict から走査する best-effort。未確定フィールドが分かったら
+  **この JS を書き換えるだけ**（MCP `script_load` / Sources）で反映できる。現状は属性が無ければ HP バー非表示・名前は `id`/`ori_name`・
+  チームは `hasTeam=false`（パレットは白既定のまま）。
+- 単位: IEntity の座標はメートル相当（lobby 実測: camera-foot ≈ 3 units、head-foot ≈ 1.35 units）とみなし
+  `WORLD_TO_M = 1.0`, `ENTITY_HEIGHT = 1.8`。ボーンが取れない場合は足元投影 + 距離から箱を推定。
+- ローカル状態: `genv.combat_player.model` の IEntity 位置を `pos` として読む（progress の pos OK/NO）。
+
+### 4.2 描画（すべて JS 側）
+
+- 上中央 stats: `N players  FPS`（＋内訳 `team T | enemy E | bot B`、`showBreakdown`）。FPS は内蔵レンダラの
+  `document.title`（rAF fps / draw ms）を `overlay.title()` から 0.5 秒毎に取得。取れない間はループ Hz。
+- 下端（物理的な画面端）の progress: `ESP: engine OK / cam OK / pos OK / avatars N (team T, enemy E, bot B)`
+  失敗時は `[reason]` 付き。`showProgress` で切替。論理座標で描くので landscape では物理下端、portrait では物理下端に来る。
+- エンティティ: 生存者のみ（HP 既知で 0 は除外）、自分除外、`hideBots`、`showTeam`、`maxDistance` (m, 0=無制限)、
+  距離昇順で `maxEntities` 体まで、画面外（margin 20%）除外。
+  - スナップライン: 論理上端中央 `(LW/2, 0)` → 箱の下端中央。細線 0.8、チーム色、遠いほど薄い。
+  - 箱: `corners`（既定、細いコーナーブラケット）または `box`（細枠）。ボーンがあれば骨格の投影範囲から箱を算出。
+  - ボーン: 関節 polyline（neck-spine, shoulders-neck, arms, hips-legs）+ 頭の小丸（circle）。近いほど太く/濃く、遠いほど細く/薄く。
+  - HP バー: 箱のすぐ下、高さ 3pt、割合で長さ、`>0.5 緑 / >0.25 黄 / それ以下 赤`。数値なし。既定 ON（HP が取れる場合のみ表示）。
+  - 名前: 箱上 15pt、既定 OFF（`showNames`）。
+  - 距離: 近い順 `distanceTopN` 体だけ箱上に `Nm`、既定 OFF（`showDistance`）。
+  - 色: bot=`botColor`（破線 + 0.72 透明度 + 細線）、味方=`teammateColor`（既定 `#30D158` 緑）、敵=`enemyColor`（既定 `#FFFFFF` 白）。
+    `useTeamPalette` ON なら味方/敵とも `palette[abs(team) % len]`（チーム ID が取れた場合）。`palette` はカンマ区切り hex。
+  - 遠距離フェード: `alpha = 1 - 0.6 * min(1, dist / (maxDistance || 300))`、線幅 `0.9 + 0.7*(1-df)`。
+- デモデータ: `demo` pref ON または `espDemo(true)` で 8 体（team2/enemy5/bot1）のダミーを同じ描画経路で表示
+  （メモリ読みなし、レンダラ・向き・色・トグルの確認用）。
+
+### 4.3 Tweaks 設定（KnivesESP の package.json prefs → スクリプト設定画面）
+
+`demo`(OFF), `rotation`(auto/0/90/180/270), `boxStyle`(corners/box), `showBox`(ON), `showBones`(ON), `showHpBar`(ON),
+`showSnapline`(ON), `showNames`(OFF), `showDistance`(OFF), `hideBots`(OFF), `showTeam`(ON), `showStats`(ON),
+`showBreakdown`(ON), `showProgress`(ON), `useTeamPalette`(OFF), `enemyColor`(#FFFFFF), `teammateColor`(#30D158),
+`botColor`(#FFD60A), `palette`(#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#30D158,#64D2FF,#BF5AF2),
+`maxEntities`(24, 1..64), `maxDistance`(500m, 0..1000), `distanceTopN`(5, 1..32), `updateHz`(20, 5..30)。
+
+スクリプト内の実行時上書き（prefs は変更しない、テスト/自動検証用）:
+
+```js
+espSetConfig({showNames:true, showDistance:true, rotation:'90', enemyColor:'#FF453A', maxEntities:12})
+espResetConfig()
+espDemo(true|false)
+espStatus()   // pid/base/cam/py/self/stats/drawnItems/orientation/render/loop/errors/config/entities(64) の詳細
+```
+
+---
+
+## 5. ログ軽量化（オーナー要望・このビルドに同梱）
+
+- **読み取り系の per-call ログを削除**: `jinsb_engine_read_memory` / `jinsb_engine_get_value` の `[mng] read_memory ...` /
+  `[mng] get_value ...` を削除。`jinsb_engine_read_fast`（`mem.*` / ESP）は元々ログなし。
+  集計は `engine_status.timings`（下記）で見られる。
+- **MCP `tools/call` ログ**: 既定（level 1 info）では成功ログを出さない。エラーは 1 秒 1 行に集約
+  （`[suppressed N]` 付き）。`jinsb_status.mcp` に `toolCalls` / `toolErrors` を追加。
+  level 2 debug では従来どおり全呼び出しをログ。
+- **AppLog（`jinsb/AppLog.h`）**:
+  - リングバッファ（Log タブ / `get_logs` メモリ）は即時更新のまま。
+  - ファイル `Documents/jinsb_log.txt` へは **0.35 秒ごとの背景バッチ**（1 回の `fflush`）。上限 512 KiB の
+    バッファがあふれた分は drop して `app_log_dropped()` に加算。
+  - **クラッシュ安全ログ**（`[INJ]`, `===`, `[HOOK]`, `[K]`, `[mng] WARNING`, `[mng] stop_exploit`）は
+    従来どおり即時書き込み + `F_FULLFSYNC`。停止時は `app_log_flush()`（AppDelegate の terminate / SIGTERM）。
+  - `NSLog` は level 2 debug のみ。Log タブ通知は 4 Hz に間引き（メインスレッドを埋めない）。
+  - ログレベル: `0 quiet`（クリティカル行のみ、それ以外は drop カウント） / `1 info`（既定） / `2 debug`。
+    MCP: `run_action {"action":"loglevel","level":"debug"}`（`quiet`/`info`/`debug`/`0`/`1`/`2`）。
+    NSUserDefaults `log.level` に保存。`jinsb_status.log` に level/dropped/pending_bytes、`get_logs` にも logLevel/logDropped。
+- `engine_status.timings` 追加カウンタ:
+  `readMemoryCalls`, `readMemoryFailures`, `getValueCalls`, `getValueFailures`,
+  `fastReadCalls`, `fastReadFailures`, `fastReadBytes`（既存 `kreadCallsTotal/kreadBytesTotal` も継続）。
+- 重要ログ（`[esp]` に相当する `[JS com.34306.knivesesp]` の 1 秒サマリ、`[scriptcanvas]` の状態遷移・passthrough verify、
+  `[JS <id>] started/stopped`、`[K]` / `[mng] attach/list_regions/scan/stop`、`[SOURCES]` 等）は残している。
+
+---
+
+## 6. 使い方（実機インストール後）
+
+1. 署名ツール（arm64e / arm64e.x1 を保持、LiveContainer 不可）で IPA をインストール。
+2. jinsb を開き **Inject**（Log タブ or MCP `run_action inject`）。KRW セッションは Breaker が `run_exploit` で開く
+   （Game は通常起動のままでよい。**ゲームへの注入・書き込みは一切しない**）。
+3. ESP スクリプトを有効化:
+   - Tweaks タブ → From sources → **Knives Out ESP** を ON（初回は `list_tweaks` 等で `ready_made` が自動インストール）。
+   - または MCP `set_tweak {"name":"com.34306.knivesesp","enabled":true}`。
+   - または MCP `script_load {"url":"https://raw.githubusercontent.com/shafuneko/jinsb/esp/source/tweaks/KnivesESP/tweak.js"}`。
+4. ゲーム（荒野行動）を試合に入れると、`space.entities` の AOI 内アバターが表示される。ゲームがバックグラウンド/
+   ロビーでは HallSpace のため 0 体が正常（progress に `avatars ?` や `0` が出る）。
+5. 動きが重い/確認したいとき:
+   - `script_eval {"name":"com.34306.knivesesp","code":"espStatus()"}` で pid/base/cam/py/self/stats/entities/boneIdx/errors。
+   - `script_eval {"name":"com.34306.knivesesp","code":"espSetConfig({demo:true})"}` でデモ描画（向き/色/トグル確認）。
+   - `run_action {"action":"loglevel","level":"debug"}` で詳細ログ（既定 info では読み取り・MCP 呼び出しログは出ない）。
+   - `script_stop {"name":"com.34306.knivesesp"}` または Tweaks のスイッチ OFF で停止（overlay も消える）。
+   - `stop_exploit` は Breaker 管理。KRW を閉じる前に必ず ESP スクリプトを OFF にする。
+
+### スクリプト更新（IPA 不要）
+
+- **既存 Sources 経由**: Sources タブに `https://raw.githubusercontent.com/shafuneko/jinsb/esp/esp-repo` を追加 →
+  `Sources` 更新 → Knives Out ESP を install/update。
+- **MCP 経由**: `script_load {"url":".../tweak.js","prefs":[...]}` または `script_load {"source":"<全文>"}`。
+  既定 ID `com.34306.knivesesp` を更新し、即座に旧 JSContext を破棄して新スクリプトを起動する。
+- 変更したら `source/tweaks/KnivesESP/tweak.js` を編集 → `tools/make_source.py` で `jinsb/default_source.json` と
+  `esp-repo/` を再生成（CI でも再生成される）。
+
+---
+
+## 7. ビルド / CI / Release
+
+- ブランチ: `esp`（`mem-fast` 0dfc9a6 ベース）。CI: `.github/workflows/mcp-overlay.yml`（push to `esp` で起動）。
+- <!--CI-RESULT-->
+- IPA 成果物: `jinsb-mcp-overlay-unsigned.ipa`（Release `mcp-overlay-latest`）、fat `arm64e + arm64e.x1`。
+  SHA256 / run URL は Release ノートと下記に追記。
+- シンボル検査: `_overlay_hud_show _overlay_hud_commit _esp_demo_handle _esp_demo_status _script_canvas_show
+  _script_canvas_draw_json _script_canvas_orientation _script_canvas_status _script_canvas_reset
+  _script_control_load _script_control_eval _script_control_status _script_control_stop`。
+
+---
+
+## 8. 既知の制限・未解決点
+
+- **HP / 名前 / チーム ID / bot フラグの正確なフィールドは未確定**（並行 RE の結果待ち）。KnivesESP は候補属性を
+  best-effort で読む。確定したら `tweak.js` の `entityStaticUpdate()`（または C++ チェーン）を更新して
+  `script_load` するだけで反映できる（IPA 不要）。
+- **ワールド単位はメートル相当と仮定**（`WORLD_TO_M=1.0`）。実機の距離表示・`maxDistance` が合わない場合は定数を修正して
+  MCP/Sources で更新。
+- **ボーン名の対応**は `biped Head/Neck/Pelvis/UpperArm/ForeArm/Hand/Thigh/Calf/Foot` を想定。実機の初回 skeleton で
+  `[KnivesESP] skeleton bones=... biped=[...]` ログを確認し、名前が違えば `pickBones()` を更新する。
+  `UpperArm` 等の rotating matrix の行/列順は lobby 実測の `R*local+pos` 前提。骨格が崩れる場合は `boneWorld()` を列優先に修正。
+- `space.entities` の AOI 仕様上、遠距離の敵はクライアントに存在しない（表示されないのが正常）。
+- `overlay.draw(scene)` は 64 KiB 上限・backpressure drop あり（`script_status.overlay.dropped`）。`maxEntities` 24 体 +
+  ボーン 6 polyline/体で約 10〜25 KiB。64 体近く設定するとドロップし得る。
+- スクリプトの無限ループは JSContext 側で中断できない（`script_eval` は 10 秒でタイムアウトを返すが JS は走り続ける）。
+  `script_load` で別スクリプトに差し替えると旧コンテキストは破棄される。
+- ゲームプロセスが再起動した場合は `mem.pid("Game")` が 2 秒キャッシュで追従し、`_PyRuntime` cookie 検証で
+  base を再解決する。KRW セッション自体は Breaker の `run_exploit` が必要。
+- スリープ/バックグラウンドではタイマーが止まり、復帰後に再開（`onSwitch`/tick で overlay 表示を再確認）。
+- `ready_made()` は KnivesESP を既定 OFF でインストールする。既存 `mcp:true` のインストール済みは上書きしない。
+- `overlay.loadHTML()` を使うカスタムレンダラはスクリプト側で `overlay.eval()` により描画する（内蔵プリミティブは不要）。
+- EspDemo / HUD API / MCP メモリツールは従来どおり。ログ既定 info では `read_memory`/`get_value`/`tools/call` の行は出ないため、
+  デバッグ時は `run_action loglevel debug` を使う。

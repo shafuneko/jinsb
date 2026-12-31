@@ -392,7 +392,7 @@ static NSDictionary *MCPToolJinsbStatus(NSDictionary *arguments, BOOL *isError) 
         @"toolErrors": @((double)atomic_load(&gMCPToolErrors)),
     };
     d[@"memory"] = @{@"footprint_mb": @(jinsb_phys_footprint_mb()), @"eval_busy": @(atomic_load(&gMCPEvalRunning)), @"clients": @(atomic_load(&gMCPClients))};
-    d[@"log"] = @{@"level": @(app_log_level()), @"name": app_log_level() == 0 ? @"quiet" : (app_log_level() == 1 ? @"info" : @"debug"),
+    d[@"log"] = @{@"level": @(app_log_level()), @"name": (app_log_level() == 0 ? @"quiet" : (app_log_level() == 1 ? @"info" : @"debug")),
                   @"dropped": @((double)app_log_dropped()), @"pending_bytes": @((double)app_log_pending_bytes())};
     return d;
 }
@@ -588,7 +588,7 @@ static NSDictionary *MCPToolRunAction(NSDictionary *arguments, BOOL *isError) {
         if (lvl < 0) lvl = 0;
         if (lvl > 2) lvl = 2;
         app_log_set_level(lvl);
-        return @{@"ok": @YES, @"action": @"loglevel", @"level": @(lvl), @"name": lvl == 0 ? @"quiet" : (lvl == 1 ? @"info" : @"debug"), @"dropped": @((double)app_log_dropped())};
+        return @{@"ok": @YES, @"action": @"loglevel", @"level": @(lvl), @"name": (lvl == 0 ? @"quiet" : (lvl == 1 ? @"info" : @"debug")), @"dropped": @((double)app_log_dropped())};
     }
     *isError = YES;
     return MCPErrorDict([NSString stringWithFormat:@"unknown action: %@ (supported: inject, respring, keepalive, stop_engine, run_exploit, views, screenshot, esp_demo, loglevel, mem_bench)", action]);

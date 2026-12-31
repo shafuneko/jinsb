@@ -357,6 +357,7 @@ static ScriptFixed *fixed_make(ScriptTweak *tw, NSString *cname, NSString *sname
 }
 
 // ---------------- mem / overlay bindings (read-only memory + generic canvas overlay) ----------------
+#ifndef RL_APP_ENGINE
 static uint64_t script_addr(JSValue *v) {
     if (!v || v.isNull || v.isUndefined) return 0;
     if (v.isNumber) {
@@ -570,6 +571,7 @@ static void script_bind_mem_overlay(JSContext *c, NSString *identifier) {
     overlay[@"status"] = ^JSValue *(void) { return obj_to_js(script_canvas_status(), [JSContext currentContext]); };
     c[@"overlay"] = overlay;
 }
+#endif // !RL_APP_ENGINE
 
 static ScriptTweak *make_tweak(NSString *identifier) {
     once(); ScriptTweak *tw = [ScriptTweak new]; tw.identifier = identifier; tw.active = YES; tw.keep = [NSMutableArray array]; tw.switches = [NSMutableArray array]; tw.fixed = [NSMutableArray array]; tw.timers = [NSMutableArray array]; tw.startedAt = NSDate.date.timeIntervalSince1970;
@@ -622,7 +624,9 @@ static ScriptTweak *make_tweak(NSString *identifier) {
         return [JSValue valueWithObject:^{ dispatch_source_cancel(timer); } inContext:cc]; };
     struct utsname u; uname(&u); CGRect b = UIScreen.mainScreen.bounds;
     c[@"device"] = @{ @"model": @(u.machine), @"system": UIDevice.currentDevice.systemVersion ?: @"", @"width": @(b.size.width), @"height": @(b.size.height), @"scale": @(UIScreen.mainScreen.scale), @"duo": rl_device_is_duo() ? @YES : @NO };
+#ifndef RL_APP_ENGINE
     script_bind_mem_overlay(c, identifier);
+#endif
     [c evaluateScript:kPrelude];
     return tw;
 }
@@ -661,7 +665,9 @@ void script_set_active(NSString *identifier, BOOL active) {
         tw.active = active; rl_log(@"[JS %@] %@", identifier, active ? @"on" : @"off (its hooks pass the calls on)");
         // the script puts back what it changed (off) or applies it again (on)
         void (^tell)(void) = ^{ for (ScriptFixed *f in tw.fixed) fixed_apply(tw, f);
+#ifndef RL_APP_ENGINE
             if (!active && [script_canvas_owner() isEqualToString:identifier]) script_canvas_hide();
+#endif
             if (g_rl_ready) for (JSValue *fn in [tw.switches copy]) run_guarded(tw, @"onSwitch", ^{ [fn callWithArguments:@[@(active)]]; }); };
         if (rl_on_tweak_thread()) tell(); else dispatch_async(rl_tweak_queue(), tell);
     }
@@ -682,6 +688,7 @@ NSString *script_eval(NSString *code) {
 }
 
 // ---------------- persistent script engine control (MCP script_load / script_eval / script_status / script_stop) ----------------
+#ifndef RL_APP_ENGINE
 static BOOL script_bool_arg(id v, BOOL fallback) {
     if ([v isKindOfClass:NSNumber.class]) return [v boolValue];
     if ([v isKindOfClass:NSString.class]) {
@@ -1004,3 +1011,4 @@ NSDictionary *script_control_load(NSDictionary *arguments, NSString **error) {
     d[@"status"] = script_control_status(@{@"id": identifier}) ?: @{};
     return d;
 }
+#endif // !RL_APP_ENGINE
