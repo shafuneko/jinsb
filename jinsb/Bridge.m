@@ -675,6 +675,19 @@ int rl_start(void) {
 // SpringBoard takes a process assertion on this app (it may do that for any process): the app keeps running in the
 // background, which every installed hook depends on.
 static id g_assertion, g_guard; int g_rl_keepalive;
+static BOOL keep_valid(id o) {
+    if (!o) return NO;
+    @try {
+        if ([o respondsToSelector:@selector(isValid)]) return [o isValid] ? YES : NO;
+        if ([o respondsToSelector:@selector(valid)]) return [o valid] ? YES : NO;
+    } @catch (id e) {}
+    return NO;
+}
+NSString *rl_keepalive_state(void) {
+    return [NSString stringWithFormat:@"assertion=%@ guard=%@", keep_valid(g_assertion) ? @"valid" : @"invalid",
+            keep_valid(g_guard) ? @"valid" : @"invalid"];
+}
+int rl_keepalive_valid(void) { return (g_rl_keepalive && keep_valid(g_assertion)) ? 1 : 0; }
 // The process assertion below keeps the app running, but not safe: iOS still ranks it as a background app ("termination
 // resistance: none") and ends it first when memory runs short; the tweaks are gone then. SpringBoard may grant more:
 // resistance as for the app on screen (the user, an update or a respring can still close it) and a memory
@@ -682,6 +695,7 @@ static id g_assertion, g_guard; int g_rl_keepalive;
 static void keep_from_being_ended(int pid) {
     @try {
         if (!rl_class("RBSAssertion") || !rl_class("RBSResistTerminationGrant") || !rl_class("RBSJetsamPriorityGrant")) return;
+        if (keep_valid(g_guard)) return;
         id target = [(id)rl_getClass("RBSTarget") targetWithPid:pid], stay = [(id)rl_getClass("RBSResistTerminationGrant") grantWithResistance:40], band = [(id)rl_getClass("RBSJetsamPriorityGrant") grantWithBand:90];
         if (!target || !stay || !band) return;
         id a = [[(id)rl_getClass("RBSAssertion") alloc] initWithExplanation:@"jinsb" target:target attributes:@[stay, band]]; BOOL ok = a && [a acquireWithError:NULL];
@@ -692,6 +706,8 @@ int rl_keepalive(void) {
     @autoreleasepool {
         keep_from_being_ended(getpid());
         int pid = getpid();
+        if (g_rl_keepalive && keep_valid(g_assertion)) return 0;
+        g_rl_keepalive = 0; g_assertion = nil;
         if (rl_class("RBSAssertion") && rl_class("RBSDomainAttribute")) {
             for (NSArray *dn in @[ @[@"com.apple.common", @"FinishTaskUninterruptable"], @[@"com.apple.underlying", @"DefaultUnderlyingAppAssertion"] ]) {
                 id target = [(id)rl_getClass("RBSTarget") targetWithPid:pid]; id attr = [(id)rl_getClass("RBSDomainAttribute") attributeWithDomain:dn[0] name:dn[1]];
@@ -708,6 +724,21 @@ int rl_keepalive(void) {
             if (ok) { g_assertion = a; g_rl_keepalive = 1; return 0; }
         }
         rl_log(@"[BRIDGE] keep-alive: no assertion - keep this app in the foreground"); return -1;
+    }
+}
+int rl_keepalive_refresh(void) {
+    @autoreleasepool {
+        BOOL guardBefore = keep_valid(g_guard);
+        BOOL assertionBefore = keep_valid(g_assertion);
+        keep_from_being_ended(getpid());
+        BOOL guardAfter = keep_valid(g_guard);
+        if (!guardBefore && guardAfter) rl_log(@"[BRIDGE] keep-alive: protection assertion reacquired (%@)", rl_keepalive_state());
+        else if (!guardAfter) rl_log(@"[BRIDGE] keep-alive: protection assertion is not held (%@)", rl_keepalive_state());
+        if (assertionBefore) { g_rl_keepalive = 1; return 0; }
+        int rc = rl_keepalive();
+        if (rc == 0) rl_log(@"[BRIDGE] keep-alive: reacquired (%@)", rl_keepalive_state());
+        else rl_log(@"[BRIDGE] keep-alive: reacquire failed (%@)", rl_keepalive_state());
+        return rc;
     }
 }
 static uint64_t c_retained(const char *fn, uint64_t a0, uint64_t a1) { uint8_t f[RL_FRAME] = {0}, r[RL_FRAME] = {0}; RL_X(f, 0) = a0; RL_X(f, 1) = a1; return rl_raw(pump_fn(fn), f, RL_FRAME, r, 1) ? 0 : RL_X(r, 0); }

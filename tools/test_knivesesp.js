@@ -50,6 +50,9 @@ if (scriptMatch) {
     check('renderer sizes the canvas from innerWidth/innerHeight * DPR and reports viewport in the title', /c\.width=Math\.max\(1,Math\.floor\(W\*DPR\)\)/.test(rjs) && /vw='\+W\+';vh='\+H\+';dpr='\+DPR/.test(rjs));
     check('renderer keeps requestAnimationFrame running and throttles canvas draws to scene.targetFps',
         /requestAnimationFrame\(frame\);/.test(rjs) && /S\.targetFps/.test(rjs) && /1000\/tf/.test(rjs) && /lastDraw/.test(rjs) && /report\(t,tf\)/.test(rjs));
+    check('renderer skips drawing when no new scene was pushed (dirty flag; canvas keeps the last frame)',
+        /window\.__frame=function\(scene\)\{S=scene;dirty=true;\}/.test(rjs) && /if\(!S\|\|!dirty\)\{if\(t-titleT>500\)\{report\(t,tf\);\}return;\}/.test(rjs) &&
+        /lastDraw=t;dirty=false;/.test(rjs));
     check('renderer title reports rAF fps, draw fps and applied targetFps (dfps/tfps)',
         /'rdy=1;fps='\+raf\.toFixed\(1\)\+';dfps='\+drawFps\.toFixed\(1\)\+';tfps='\+tf/.test(rjs) && /drawAcc/.test(rjs));
 }
@@ -254,14 +257,19 @@ check('diag exposes readCalls/skelReads/draw skip counters and loop ms', (() => 
         typeof st2.loop.actualHz === 'number' &&
         typeof st2.draw.skipped === 'number';
 })());
-// v1.0.9: renderFps (ProMotion 120 Hz) + renderer diagnostics in espStatus().render.
+// v1.1.0: renderFps (default 60; auto = display maximum; 90/120 selectable) + renderer diagnostics in espStatus().render.
 const rf = makeSandbox({ demo: true });
 rf.tick(); rf.tick();
 const rfSt = rf.sandbox.espStatus();
-check('renderFps auto = device maximumFramesPerSecond (120 on ProMotion) and scene carries targetFps',
-    rfSt.config.renderFps === 'auto' && rfSt.render.maximumFramesPerSecond === 120 && rfSt.render.targetFps === 120 &&
-    rfSt.orientation.maximumFramesPerSecond === 120 && rf.draws[rf.draws.length - 1].targetFps === 120,
+check('renderFps defaults to 60 (scene.targetFps 60) while maximumFramesPerSecond reports 120 on ProMotion',
+    rfSt.config.renderFps === '60' && rfSt.render.maximumFramesPerSecond === 120 && rfSt.render.targetFps === 60 &&
+    rfSt.orientation.maximumFramesPerSecond === 120 && rf.draws[rf.draws.length - 1].targetFps === 60 &&
+    rfSt.render.requestedFps === '60',
     JSON.stringify({ cfg: rfSt.config.renderFps, render: rfSt.render }));
+rf.sandbox.espSetConfig({ renderFps: 'auto' }); rf.tick();
+check('renderFps auto = device maximumFramesPerSecond (120 on ProMotion) and scene carries targetFps',
+    rfSt && rf.sandbox.espStatus().render.targetFps === 120 && rf.draws[rf.draws.length - 1].targetFps === 120 &&
+    rf.sandbox.espStatus().config.renderFps === 'auto');
 rf.sandbox.espSetConfig({ renderFps: '60' }); rf.tick();
 check('renderFps 60 caps the draw target at 60 (scene.targetFps + espStatus.render.targetFps)',
     rf.draws[rf.draws.length - 1].targetFps === 60 && rf.sandbox.espStatus().render.targetFps === 60 && rf.sandbox.espStatus().render.requestedFps === '60');
@@ -275,6 +283,10 @@ const rfBogus = makeSandbox({ demo: true, renderFps: 'bogus' });
 rfAutoJp.tick(); rfBogus.tick();
 check('Japanese renderFps 自動 and unknown values map to auto', rfAutoJp.sandbox.espStatus().config.renderFps === 'auto' &&
     rfAutoJp.sandbox.espStatus().render.targetFps === 120 && rfBogus.sandbox.espStatus().config.renderFps === 'auto');
+const rfMissing = makeSandbox({ demo: true });
+rfMissing.tick();
+check('missing renderFps pref falls back to the 60 fps default', rfMissing.sandbox.espStatus().config.renderFps === '60' &&
+    rfMissing.draws[rfMissing.draws.length - 1].targetFps === 60);
 const ov60 = {
     _shown: false, show() { this._shown = true; return true; }, hide() { this._shown = false; }, reset() { this._shown = false; }, shown() { return this._shown; },
     orientation() { return { rotation: 90, source: 'device', deviceOrientation: 3, statusBarOrientation: 4, windowWidth: 402, windowHeight: 874, logicalWidth: 874, logicalHeight: 402, maximumFramesPerSecond: 60 }; },
@@ -442,9 +454,9 @@ check('all package prefs keys are referenced by tweak.js', missingPrefs.length =
 check('package has the ESP prefs (colors, toggles, limits)', ['showBox', 'showBones', 'showHpBar', 'showSnapline', 'showNames', 'showDistance', 'hideBots', 'showProgress', 'enemyColor', 'teammateColor', 'botColor', 'palette', 'useTeamPalette', 'maxEntities', 'maxDistance', 'updateHz'].every(k => prefKeys.includes(k)));
 const prefDef = (k) => { const r = pkg.prefs.find((x) => x.key === k); return r ? r.default : undefined; };
 const updPref = pkg.prefs.find((x) => x.key === 'updateHz');
-check('package v1.0.9 prefs defaults: botColor #FF2D95, palette without green, updateHz 30 (slider 5-120), renderFps 自動, Japanese choice labels',
-    pkg.version === '1.0.9' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
-    prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' && prefDef('renderFps') === '自動' &&
+check('package v1.1.0 prefs defaults: botColor #FF2D95, palette without green, updateHz 30 (slider 5-120), renderFps 60 (default), Japanese choice labels',
+    pkg.version === '1.1.0' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
+    prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' && prefDef('renderFps') === '60' &&
     prefDef('palette') === '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA',
     JSON.stringify({ v: pkg.version, bot: prefDef('botColor'), hz: prefDef('updateHz'), min: updPref.min, max: updPref.max, render: prefDef('renderFps'), stats: prefDef('statsPosition') }));
 // v1.0.7: every pref title is Japanese, choice options are Japanese labels (default is one of them), and the package
@@ -479,7 +491,8 @@ check('NOTE rows cover 枠 / 色 / スナップライン / HP・名前・距離 
 check('NOTE rows cover renderFps (ProMotion / 最大リフレッシュレート, 120にしてもデータ更新Hz, 発熱) and updateHz limits (5〜120, ANE carrier 頭打ち, loop fps)',
     noteWith('描画FPS').length >= 1 && noteWith('最大リフレッシュレート').length >= 1 && noteWith('iPad ProMotion').length >= 1 &&
     noteWith('120にしてもデータ更新Hz').length >= 1 && noteWith('発熱').length >= 1 && noteWith('60〜120').length >= 1 &&
-    noteWith('ANE carrier').length >= 1 && noteWith('頭打ち').length >= 1 && noteWith('loop fps').length >= 1 && noteRows.length >= 10,
+    noteWith('ANE carrier').length >= 1 && noteWith('頭打ち').length >= 1 && noteWith('loop fps').length >= 1 &&
+    noteWith('既定は60').length >= 1 && noteWith('新しいsceneが来ていないフレームは描画をスキップ').length >= 1 && noteRows.length >= 10,
     'notes=' + noteRows.length);
 
 // 4. Native ScriptCanvas orientation mapping (both UIDeviceOrientation and UIInterfaceOrientation use numeric
@@ -532,18 +545,27 @@ check('ScriptCanvas status exposes backpressure diagnostics', statusFields.every
 const infoPlistM = fs.readFileSync(path.join(root, 'jinsb/Info.plist'), 'utf8');
 check('Info.plist enables ProMotion high frame rates (CADisableMinimumFrameDurationOnPhone = YES)',
     /<key>CADisableMinimumFrameDurationOnPhone<\/key>\s*<true\/>/.test(infoPlistM));
-check('ScriptCanvas applies preferredFrameRateRange from UIScreen.maximumFramesPerSecond to window/root/WKWebView/scrollView',
+check('ScriptCanvas probes and applies setPreferredFrameRateRange/_setPreferredFrameRateRange via remote msgSend HFA frame to window/root/webview/scrollView/layer',
     /sc_device_max_fps\(void\)/.test(canvasM) && /UIScreen mainScreen\]\.maximumFramesPerSecond/.test(canvasM) &&
-    /CAFrameRateRangeMake\(lo, hi, preferred\)/.test(canvasM) && /setPreferredFrameRateRange:/.test(canvasM) &&
-    /sc_apply_frame_rate_range\(window\)/.test(canvasM) && /sc_apply_frame_rate_range\(root\)/.test(canvasM) &&
+    /sc_remote_set_frame_rate\(id view, const char \*selectorName, float lo, float hi, float preferred\)/.test(canvasM) &&
+    /rl_m\(r, "respondsToSelector:", 1, rl_sel\(selectorName\)\)/.test(canvasM) &&
+    /memcpy\(frame \+ 0x50, &lo, sizeof\(float\)\)/.test(canvasM) && /memcpy\(frame \+ 0x50 \+ 16, &hi, sizeof\(float\)\)/.test(canvasM) &&
+    /memcpy\(frame \+ 0x50 \+ 32, &preferred, sizeof\(float\)\)/.test(canvasM) &&
+    /rl_raw\(pump_fn\("objc_msgSend"\), frame, \(uint32_t\)sizeof frame, ret, 0\)/.test(canvasM) &&
+    /@"setPreferredFrameRateRange:", @"_setPreferredFrameRateRange:"/.test(canvasM) &&
+    /sc_probe_frame_rate_api\(void\)/.test(canvasM) && /class_copyMethodList/.test(canvasM) && /frame-rate SPI probe/.test(canvasM) &&
+    /method_getTypeEncoding/.test(canvasM) && /gFrameRateSetCandidate/.test(canvasM) && /gHighRefreshSetCandidate/.test(canvasM) &&
+    /sc_apply_frame_rate_preferences\(wv\)/.test(canvasM) && /frame-rate bool setter %s applied to WKWebView %s/.test(canvasM) &&
+    /sc_apply_frame_rate_range\(gWin\)/.test(canvasM) && /sc_apply_frame_rate_range\(gRoot\)/.test(canvasM) &&
     /sc_apply_frame_rate_range\(wv\)/.test(canvasM) && /sc_apply_frame_rate_range\(wv\.scrollView\)/.test(canvasM) &&
-    /\[scriptcanvas\] WKWebView created .*frame rate deviceMax=%d preferredFrameRateRange=/.test(canvasM));
+    /sc_apply_frame_rate_range\(wv\.layer\)/.test(canvasM) &&
+    /\[scriptcanvas\] WKWebView created .*frame rate deviceMax=%d preferredFrameRateRange=%.0f\/%.0f\/%.0f applied=%d selector=%s responders=\[%@\]/.test(canvasM));
 const scOrientFn = sliceBetween(canvasM, 'NSDictionary *script_canvas_orientation', 'static NSDictionary *sc_window_dict');
 check('ScriptCanvas status/orientation expose maximumFramesPerSecond, preferredFrameRateRange, targetFps and drawFps',
     /@"maximumFramesPerSecond": @\(sc_device_max_fps\(\)\)/.test(scOrientFn) &&
     /@"maximumFramesPerSecond": @\(sc_device_max_fps\(\)\)/.test(sliceBetween(canvasM, 'NSDictionary *script_canvas_status', '\0')) &&
     /@"preferredFrameRateRange": @\{/.test(canvasM) && /@"min": @\(gPrefFpsMin\), @"max": @\(gPrefFpsMax\), @"preferred": @\(gPrefFpsPreferred\)/.test(canvasM) &&
-    /@"applied": @\(gPrefFpsApplied \? YES : NO\)/.test(canvasM) &&
+    /@"applied": @\(gPrefFpsApplied \? YES : NO\), @"selector": @\(gPrefFpsSelector\)/.test(canvasM) &&
     /@"targetFps": @\(gTargetFps\)/.test(canvasM) && /@"drawFps": @\(gDrawFps\)/.test(canvasM) &&
     /@"dfps"\]\) gDrawFps = \[val doubleValue\]/.test(canvasM) && /@"tfps"\]\) gTargetFps = \[val doubleValue\]/.test(canvasM));
 
@@ -659,14 +681,13 @@ check('krw ANE write / bulk observed write / socket carrier entries canonicalize
     /noteCanonicalizedAddress:\(uint64_t\)raw to:\(uint64_t\)canonical/.test(krwM) &&
     /KRW 42-bit non-MTE kernel address canonicalized for the carrier/.test(krwM));
 
-// 5b3. Fixes6: 42-bit non-MTE iPads (kernelUsesMTE=0, PAC signatures) must stay on the ANE carrier. The 42-bit
-//       socket carrier plants an app-owned page in the socket mbuf header, so a kill/termination with the session
-//       open leaves the carrier behind and panics sbflush. MTE 42-bit iPhones and 39-bit targets keep the socket.
+// 5b3. Fixes6/7: the 42-bit socket carrier is used on iPads again, protected by the SpringBoard CarrierGuardian
+//       (file-backed page + SCM_RIGHTS fds + dead-man exit restore); if the guardian cannot be armed on a 42-bit
+//       target krw_socket.m abandons the socket carrier and stays on ANE (socketOptional stays YES).
 const appDelegateM = fs.readFileSync(path.join(root, 'jinsb/AppDelegate.m'), 'utf8');
-check('target: socketCompatible enables the 42-bit (0xfffffe) socket carrier only when kernelUsesMTE == YES (ANE on M1/M2 iPad)',
+check('target: 42-bit (0xfffffe) socket carrier is enabled with the CarrierGuardian and keeps ANE as optional fallback',
     /const BOOL kernelUsesMTE = KRWKernelUsesMTE\(NULL, NULL\);/.test(targetM) &&
-    /configured\.socketCompatible =[\s\S]*?addressPrefix == 0xffffff[\s\S]*?\(addressPrefix == 0xfffffe && kernelUsesMTE\)/.test(targetM) &&
-    !/addressPrefix == 0xfffffe\);/.test(targetM) &&
+    /configured\.socketCompatible =[\s\S]*?addressPrefix == 0xffffff[\s\S]*?addressPrefix == 0xfffffe\);/.test(targetM) &&
     /configured\.socketOptional =\s*!legacyGeometry \|\| addressPrefix == 0xfffffe;/.test(targetM) &&
     /configured\.kernelUsesMTE = kernelUsesMTE;/.test(targetM));
 check('krw: carrier selection logs include kernelUsesMTE for both ANE and socket',
@@ -683,6 +704,74 @@ check('Script.m mem.status exposes carrier/socketCarrier/bulkRead for ESP engine
     /mem\[@"status"\][\s\S]*?@"carrier": carrier/.test(scriptM) &&
     /@"socketCarrier": @\(\[engine\[@"socketCarrier"\] boolValue\] \? YES : NO\)/.test(scriptM) &&
     /@"bulkRead": @\(\[engine\[@"bulkRead"\] boolValue\] \? YES : NO\)/.test(scriptM));
+
+// 5b4. Fixes7: SpringBoard CarrierGuardian, ProMotion attempt, background survival (CoreLocation + audio fallback).
+const guardianM = fs.readFileSync(path.join(root, 'jinsb/CarrierGuardian.m'), 'utf8');
+const guardianH = fs.readFileSync(path.join(root, 'jinsb/CarrierGuardian.h'), 'utf8');
+const krwApiM = fs.readFileSync(path.join(root, 'jinsb/terminus/krw/krw_api.m'), 'utf8');
+const bgKeeperM = fs.readFileSync(path.join(root, 'jinsb/BackgroundKeeper.m'), 'utf8');
+const vcM7 = fs.readFileSync(path.join(root, 'jinsb/ViewController.m'), 'utf8');
+const meM7 = fs.readFileSync(path.join(root, 'jinsb/MemoryEngine.m'), 'utf8');
+const brM7 = fs.readFileSync(path.join(root, 'jinsb/Bridge.m'), 'utf8');
+check('CarrierGuardian: shared state file + SpringBoard mappings + SCM_RIGHTS fds + exit restore calls (memcpy/send/recv/close/unlink/munmap)',
+    /jinsb_guardian_%d_%u\.bin/.test(guardianM) && /jinsb_guard_%d_%u\.sock/.test(guardianM) &&
+    /SCM_RIGHTS/.test(guardianM) && /sendmsg\(cfd, &smh, 0\)/.test(guardianM) && /g_call\("recvmsg", 3, \(uint64_t\)sbSock, stateT \+ G_OFF_RECV_MSG/.test(guardianM) &&
+    /rl_guardian_set_calls\(fns, &args\[0\]\[0\], n\)/.test(guardianM) &&
+    /G_ADD\("memcpy", pageT \+ 0x100, stateT \+ G_OFF_HEADER_TPL/.test(guardianM) &&
+    /G_ADD\("send", \(uint64_t\)sbF0, stateT \+ G_OFF_FINAL_QUEUE, 48, \(uint64_t\)MSG_DONTWAIT\)/.test(guardianM) &&
+    /G_ADD\("recv", \(uint64_t\)sbF1, stateT \+ G_OFF_RECV_BYTE, 1, \(uint64_t\)MSG_DONTWAIT\)/.test(guardianM) &&
+    /G_ADD\("close", \(uint64_t\)sbF0/.test(guardianM) && /G_ADD\("unlink", stateT \+ G_OFF_CARRIER_PATH/.test(guardianM) &&
+    /G_ADD\("unlink", stateT \+ G_OFF_STATE_PATH/.test(guardianM) && /G_ADD\("munmap", stateT, G_PAGE_SIZE/.test(guardianM) &&
+    /\[guardian\] socket carrier restored after jinsb exit/.test(guardianM));
+check('CarrierGuardian: arm/disarm/emergency restore, SpringBoard alive check and respring/exit hooks',
+    /BOOL carrier_guardian_arm\(const char \*pagePath, int pageFD, const int fds\[2\], const void \*page/.test(guardianH) &&
+    /fq\[0\] = \(savedQueue\[0\] & UINT64_C\(0xffffffff00000000\)\) \| \(uint32_t\)\(0U - \(uint32_t\)\(sizeof\(uint64_t\) \* 6\)\)/.test(guardianM) &&
+    /void carrier_guardian_disarm\(void\)/.test(guardianM) && /rl_guardian_clear_calls\(\);/.test(guardianM) &&
+    /kill\(\(pid_t\)g_inj_sbpid, 0\)/.test(guardianM) && /void carrier_guardian_emergency_restore\(void\)/.test(guardianM) &&
+    /rl_hook_generic\(cls, sel, guardian_sb_exit_hook, NULL\)/.test(guardianM) && /"applicationWillTerminate:", "_respring", "respring"/.test(guardianM) &&
+    /gExitHookActive/.test(guardianM) && /\[guardian\] socket carrier guardian armed/.test(guardianM) && /\[guardian\] socket carrier guardian disarmed/.test(guardianM));
+check('Hook/Bridge: guardian exit call list runs fn(a0..a6) in SpringBoard when jinsb exits (dead-man gone array)',
+    /int  rl_guardian_available\(void\);/.test(fs.readFileSync(path.join(root, 'jinsb/Bridge.h'), 'utf8')) &&
+    /int  rl_guardian_set_calls\(const char \*const \*fns, const uint64_t \*args, int n\);/.test(fs.readFileSync(path.join(root, 'jinsb/Bridge.h'), 'utf8')) &&
+    /void rl_guardian_clear_calls\(void\);/.test(fs.readFileSync(path.join(root, 'jinsb/Bridge.h'), 'utf8')) &&
+    /g_guardian_trigger/.test(fs.readFileSync(path.join(root, 'jinsb/Hook.m'), 'utf8')) &&
+    /int rl_guardian_set_calls\(const char \*const \*fns, const uint64_t \*args, int n\)/.test(fs.readFileSync(path.join(root, 'jinsb/Hook.m'), 'utf8')) &&
+    /rl_m\(g_guardian_trigger, "setArgument:atIndex:", 2, t, 0ull\)/.test(fs.readFileSync(path.join(root, 'jinsb/Hook.m'), 'utf8')) &&
+    /rl_guardian_available\(void\)/.test(fs.readFileSync(path.join(root, 'jinsb/Hook.m'), 'utf8')));
+check('krw_socket: file-backed MAP_SHARED carrier page, guardian arm before publishing, 42-bit fallback to ANE, disarm on teardown',
+    /jinsb_carrier_%d_%u\.bin/.test(krwSocketM) && /MAP_SHARED, pageFD, 0\)/.test(krwSocketM) && /ftruncate\(pageFD, \(off_t\)kSocketPageSize\)/.test(krwSocketM) &&
+    /carrier_guardian_arm\(pagePath, pageFD, fds, page,\s*socketAddress, savedQueue, pageAlias,/.test(krwSocketM) &&
+    /if \(!guardianArmed && vaBits == 42\)/.test(krwSocketM) && /socket carrier guardian unavailable/.test(krwSocketM) &&
+    /carrier_guardian_set_emergency_handler\(krw_guardian_emergency_close\)/.test(krwSocketM) &&
+    /carrier_guardian_disarm\(\);/.test(krwSocketM) && /_socket\.pageFD = pageFD/.test(krwSocketM) &&
+    /unlink\(_socket\.pagePath\)/.test(krwSocketM) && /int krw_guardian_emergency_close\(void\)/.test(krwApiM));
+check('BackgroundKeeper: CoreLocation background updates (Always request, low accuracy, 50 m, background indicator) + audio fallback',
+    /CLLocationManager/.test(bgKeeperM) && /requestAlwaysAuthorization/.test(bgKeeperM) &&
+    /m\.allowsBackgroundLocationUpdates = YES/.test(bgKeeperM) && /m\.pausesLocationUpdatesAutomatically = NO/.test(bgKeeperM) &&
+    /m\.showsBackgroundLocationIndicator = YES/.test(bgKeeperM) && /m\.desiredAccuracy = kCLLocationAccuracyKilometer/.test(bgKeeperM) &&
+    /m\.distanceFilter = 50/.test(bgKeeperM) && /startUpdatingLocation/.test(bgKeeperM) && /stopUpdatingLocation/.test(bgKeeperM) &&
+    /locationManagerDidChangeAuthorization/.test(bgKeeperM) && /didUpdateLocations/.test(bgKeeperM) && /didFailWithError/.test(bgKeeperM) &&
+    /\[KEEPALIVE\] location updates active/.test(bgKeeperM) && /\[KEEPALIVE\] location error/.test(bgKeeperM) &&
+    /AVAudioPlayer/.test(bgKeeperM) && /startAudio/.test(bgKeeperM) && /fallback audio/.test(bgKeeperM) &&
+    /location permission needed/.test(bgKeeperM) && /位置情報の許可が必要です/.test(bgKeeperM));
+check('BackgroundKeeper: keepalive recheck/reacquire, background task renewal, lifecycle/signal/footprint reason logs',
+    /rl_keepalive_refresh\(\)/.test(bgKeeperM) && /rl_keepalive_valid\(\)/.test(bgKeeperM) &&
+    /beginBackgroundTaskWithName:@"KRW background keeper"/.test(bgKeeperM) && /background task renewed/.test(bgKeeperM) &&
+    /sigaction\(sigs\[i\], &sa, NULL\)/.test(bgKeeperM) && /bk_signal_handler/.test(bgKeeperM) &&
+    /UIApplicationDidEnterBackgroundNotification/.test(bgKeeperM) && /UIApplicationWillEnterForegroundNotification/.test(bgKeeperM) &&
+    /didReceiveMemoryWarning/.test(appDelegateM) && /jinsb_phys_footprint_mb/.test(bgKeeperM) &&
+    /int rl_keepalive_refresh\(void\)/.test(brM7) && /int rl_keepalive_valid\(void\)/.test(brM7) && /keep_valid\(id o\)/.test(brM7) &&
+    /\[BRIDGE\] keep-alive: reacquired/.test(brM7));
+check('Info.plist: UIBackgroundModes location+audio and Japanese NSLocation usage descriptions',
+    /<key>UIBackgroundModes<\/key>\s*<array>\s*<string>location<\/string>\s*<string>audio<\/string>\s*<\/array>/.test(infoPlistM) &&
+    /<key>NSLocationWhenInUseUsageDescription<\/key>\s*<string>[^<]*位置情報[^<]*<\/string>/.test(infoPlistM) &&
+    /<key>NSLocationAlwaysAndWhenInUseUsageDescription<\/key>\s*<string>[^<]*位置情報[^<]*<\/string>/.test(infoPlistM));
+check('Wiring: KRW start/stop keeps the keeper + status, background setting row (位置情報/オーディオ/なし) and respring guardian restore',
+    /jinsb_background_keeper_start\(\);/.test(meM7) && /jinsb_background_keeper_stop\(\);/.test(meM7) && /@"background"\] = jinsb_background_keeper_status\(\)/.test(meM7) &&
+    /jinsb_background_keeper_setup_signals\(\);/.test(appDelegateM) && /jinsb_background_keeper_log_event\("applicationWillTerminate"\)/.test(appDelegateM) &&
+    /jinsb_background_keeper_log_event\("SIGTERM"\)/.test(appDelegateM) && /jinsb_background_keeper_setup_signals/.test(bgKeeperM) &&
+    /バックグラウンド維持/.test(vcM7) && /位置情報（推奨）/.test(vcM7) && /@"オーディオ"/.test(vcM7) && /@"なし"/.test(vcM7) &&
+    /jinsb_background_keeper_set_mode\(o\[0\]\)/.test(vcM7) && /carrier_guardian_emergency_restore\(\); respring_present/.test(vcM7));
 
 // 5c. Upstream 2.2.2 / 2.3.0 merge presence (Fonts, KeyboardStyle, layout-constraint guard, version 2.3.0).
 const pbx = fs.readFileSync(path.join(root, 'jinsb.xcodeproj/project.pbxproj'), 'utf8');

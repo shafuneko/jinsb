@@ -111,6 +111,9 @@
 #define rl_generic_hook ae2_rl_generic_hook
 #define rl_getClass ae2_rl_getClass
 #define rl_guard ae2_rl_guard
+#define rl_guardian_available ae2_rl_guardian_available
+#define rl_guardian_clear_calls ae2_rl_guardian_clear_calls
+#define rl_guardian_set_calls ae2_rl_guardian_set_calls
 #define rl_hook_filter ae2_rl_hook_filter
 #define rl_hook_generic ae2_rl_hook_generic
 #define rl_hook_orig ae2_rl_hook_orig
@@ -128,6 +131,9 @@
 #define rl_ivar_getOffset ae2_rl_ivar_getOffset
 #define rl_ivar_getTypeEncoding ae2_rl_ivar_getTypeEncoding
 #define rl_keepalive ae2_rl_keepalive
+#define rl_keepalive_refresh ae2_rl_keepalive_refresh
+#define rl_keepalive_state ae2_rl_keepalive_state
+#define rl_keepalive_valid ae2_rl_keepalive_valid
 #define rl_layout ae2_rl_layout
 #define rl_layout_for ae2_rl_layout_for
 #define rl_leftovers ae2_rl_leftovers

@@ -658,9 +658,9 @@ function runMemoryTests(tweakCode, check) {
     check('mem fixture: overlay stays well under the 64 KiB scene cap', JSON.stringify(scene1).length < 65536, JSON.stringify(scene1).length + ' bytes');
     check('mem fixture: all memory reads are small (<=64 KiB) and inside user VA', mock.calls.maxHex <= 65536 && mock.calls.outOfRange === 0, 'maxHex=' + mock.calls.maxHex + ' bytesRead=' + mock.calls.hexBytes);
     // v1.0.5/v1.0.6 defaults / colours / thin style
-    check('mem fixture: v1.0.9 defaults (updateHz 30, renderFps auto, boneHz 20, statsPosition topLeft, botColor #FF2D95, palette without teammate green)',
-        st.config.updateHz === 30 && st.config.renderFps === 'auto' && st.config.boneHz === 20 && st.config.statsPosition === 'topLeft' && st.config.botColor === '#FF2D95' &&
-        st.render.targetFps === 120 && st.render.maximumFramesPerSecond === 120 && scene1.targetFps === 120 &&
+    check('mem fixture: v1.1.0 defaults (updateHz 30, renderFps 60, boneHz 20, statsPosition topLeft, botColor #FF2D95, palette without teammate green)',
+        st.config.updateHz === 30 && st.config.renderFps === '60' && st.config.boneHz === 20 && st.config.statsPosition === 'topLeft' && st.config.botColor === '#FF2D95' &&
+        st.render.targetFps === 60 && st.render.maximumFramesPerSecond === 120 && scene1.targetFps === 60 &&
         !st.config.palette.some((c) => String(c).toLowerCase() === '#30d158') && st.config.palette.indexOf('#5AC8FA') >= 0,
         JSON.stringify({ hz: st.config.updateHz, render: st.config.renderFps, target: st.render.targetFps, boneHz: st.config.boneHz, stats: st.config.statsPosition, bot: st.config.botColor }));
     const corners1 = scene1.ops.filter((o) => o.t === 'corners');

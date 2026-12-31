@@ -11,5 +11,7 @@ FOUNDATION_EXPORT int krw_kwrite64_observed(uint64_t kaddr, uint64_t value);
 FOUNDATION_EXPORT int krw_kmax64(uint64_t kaddr, uint64_t value);
 FOUNDATION_EXPORT int krw_kwrite64_exact(uint64_t kaddr, uint64_t value);
 FOUNDATION_EXPORT int krw_transport_quiesce(uint32_t timeout_ms);
+// Emergency socket carrier restore from a SpringBoard exit/respring hook (called on this app's hook thread).
+FOUNDATION_EXPORT int krw_guardian_emergency_close(void);
 
 NS_ASSUME_NONNULL_END

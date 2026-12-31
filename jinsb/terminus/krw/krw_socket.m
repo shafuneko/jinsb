@@ -1,17 +1,24 @@
 #import "krw_internal.h"
 #import "krw_ext.h"
+#import "krw_private.h"
+#import "CarrierGuardian.h"
 
 #import <errno.h>
+#import <fcntl.h>
 #import <limits.h>
+#import <stdatomic.h>
+#import <stdio.h>
 #import <string.h>
 #import <sys/mman.h>
 #import <sys/socket.h>
+#import <sys/stat.h>
 #import <unistd.h>
 
 static NSString *const KRWSocketErrorDomain = @"com.0xjohnny.krw";
 static const uint64_t kSocketPageSize = 0x4000ULL;
 static const uint64_t kSocketScratchSpan = 0x40ULL;
 static const size_t kSocketWriteBufferLimit = 1U << 20;
+static _Atomic unsigned gSocketPageSeq;
 
 // A live heap pointer can contain PAC bits above its virtual-address bits. On
 // 42-bit iPhone kernels, bits 59:56 instead carry the MTE allocation tag that
@@ -134,6 +141,7 @@ typedef struct {
     memset(&_socket, 0, sizeof(_socket));
     _socket.fds[0] = -1;
     _socket.fds[1] = -1;
+    _socket.pageFD = -1;
 }
 
 - (BOOL)supportsStableSocketCarrier {
@@ -188,6 +196,8 @@ typedef struct {
     const uint64_t originalMarker = UINT64_C(0x4d4255464f524947);
     const uint64_t changedMarker = UINT64_C(0x4d4255464348414e);
     void *page = MAP_FAILED;
+    int pageFD = -1;
+    char pagePath[160] = {0};
     BOOL locked = NO, passed = NO, queueRestored = NO;
     BOOL scratchSaved = NO, scratchNeedsRestore = NO;
     BOOL scratchRestored = NO;
@@ -198,6 +208,7 @@ typedef struct {
     uint64_t scratchAddress = 0, scratchBaseline = 0;
     unsigned setupWrites = 0;
     __block NSString *failure = nil;
+    NSString *guardianError = nil;
     __block NSError *operationError = nil;
     __block NSUInteger reads = 0;
     BOOL (^readWord)(uint64_t, uint64_t *, NSString *) =
@@ -285,16 +296,38 @@ typedef struct {
                 (uint64_t)(uint32_t)(highWater * wasteFactor) << 32;
             savedQueue[2] = (uint64_t)(uint32_t)lowWater << 32;
 
+            // [ext] File-backed MAP_SHARED page: the SpringBoard carrier guardian maps the same file, so the
+            // kernel's pageAlias stays valid even after this app ends (the guardian restores the queue).
+            unsigned pageSeq = atomic_fetch_add(&gSocketPageSeq, 1) + 1;
+            snprintf(pagePath, sizeof pagePath, "/private/var/tmp/jinsb_carrier_%d_%u.bin",
+                     (int)getpid(), pageSeq);
+            unlink(pagePath);
+            pageFD = open(pagePath, O_RDWR | O_CREAT | O_TRUNC, 0666);
+            if (pageFD < 0) {
+                failure = [NSString stringWithFormat:
+                    @"socket carrier page file open failed: %s", strerror(errno)];
+                break;
+            }
+            if (fchmod(pageFD, 0666) != 0 ||
+                ftruncate(pageFD, (off_t)kSocketPageSize) != 0) {
+                failure = [NSString stringWithFormat:
+                    @"socket carrier page file size failed: %s", strerror(errno)];
+                close(pageFD); pageFD = -1; unlink(pagePath); pagePath[0] = 0;
+                break;
+            }
             page = mmap(NULL, kSocketPageSize, PROT_READ | PROT_WRITE,
-                        MAP_ANON | MAP_PRIVATE, -1, 0);
+                        MAP_SHARED, pageFD, 0);
             if (page == MAP_FAILED || ((uintptr_t)page & pageMask)) {
-                failure = @"socket carrier could not allocate an aligned page";
+                failure = @"socket carrier could not allocate an aligned shared page";
+                if (page != MAP_FAILED) { munmap(page, kSocketPageSize); page = MAP_FAILED; }
+                close(pageFD); pageFD = -1; unlink(pagePath); pagePath[0] = 0;
                 break;
             }
             if (mlock(page, kSocketPageSize) != 0) {
                 failure = [NSString stringWithFormat:
-                    @"socket carrier could not lock its page: %s",
-                    strerror(errno)];
+                    @"socket carrier could not lock its page: %s", strerror(errno)];
+                munmap(page, kSocketPageSize); page = MAP_FAILED;
+                close(pageFD); pageFD = -1; unlink(pagePath); pagePath[0] = 0;
                 break;
             }
             locked = YES;
@@ -719,6 +752,23 @@ typedef struct {
                 failure = @"socket carrier normalization read failed";
                 break;
             }
+            // Arm the SpringBoard guardian before publishing the carrier. 42-bit targets require it: without a
+            // guardian a killed app leaves the socket carrier behind and the kernel panics in sbflush. 39-bit
+            // targets keep the previous behaviour if the guardian cannot be set up.
+            carrier_guardian_set_emergency_handler(krw_guardian_emergency_close);
+            BOOL guardianArmed = carrier_guardian_arm(pagePath, pageFD, fds, page,
+                                                      socketAddress, savedQueue, pageAlias,
+                                                      &guardianError);
+            if (!guardianArmed && vaBits == 42) {
+                failure = [NSString stringWithFormat:
+                    @"socket carrier guardian unavailable: %@", guardianError ?: @"unknown"];
+                break;
+            }
+            if (!guardianArmed) {
+                [self emit:[NSString stringWithFormat:
+                    @"KRW carrier guardian unavailable on 39-bit target (%@); continuing without guardian",
+                    guardianError ?: @"unknown"]];
+            }
             passed = YES;
         } while (0);
     } @finally {
@@ -761,6 +811,8 @@ typedef struct {
             _socket.fds[1] = fds[1];
             _socket.kernelSocket = socketAddress;
             memcpy(_socket.savedQueue, savedQueue, sizeof(savedQueue));
+            _socket.pageFD = pageFD; pageFD = -1;
+            strlcpy(_socket.pagePath, pagePath, sizeof _socket.pagePath);
             _socket.active = YES;
         } else {
             // This final short send is the ANE-free teardown. Its
@@ -819,6 +871,8 @@ typedef struct {
                     if (locked) munlock(page, kSocketPageSize);
                     munmap(page, kSocketPageSize);
                 }
+                if (pageFD >= 0) { close(pageFD); pageFD = -1; }
+                if (pagePath[0]) { unlink(pagePath); pagePath[0] = 0; }
             } else {
                 failure = failure ?: @"socket carrier cleanup retained resources";
             }
@@ -1048,6 +1102,8 @@ typedef struct {
 
     // A failed resource release stays recorded so a later DEINIT can retry
     // without sending another 48 bytes into the already restored queue.
+    // The queue is restored and verified: the SpringBoard guardian can let go of its duplicate descriptors now.
+    carrier_guardian_disarm();
     NSMutableArray<NSString *> *releaseErrors = [NSMutableArray array];
     for (unsigned index = 0; index < 2; ++index) {
         if (_socket.fds[index] < 0) continue;
@@ -1066,6 +1122,8 @@ typedef struct {
         }
         if (munmap(_socket.page, kSocketPageSize) == 0) {
             _socket.page = NULL;
+            if (_socket.pageFD >= 0) { close(_socket.pageFD); _socket.pageFD = -1; }
+            if (_socket.pagePath[0]) { unlink(_socket.pagePath); _socket.pagePath[0] = 0; }
         } else {
             [releaseErrors addObject:[NSString stringWithFormat:
                 @"munmap errno=%d", errno]];

@@ -14,6 +14,7 @@
 #import "krw_ext.h"
 #import "krw_private.h"
 #import "pm_walk.h"
+#import "BackgroundKeeper.h"
 
 #import <UIKit/UIKit.h>
 #import <errno.h>
@@ -2441,6 +2442,7 @@ int jinsb_engine_start(NSString **error) {
                           pidHash ? "ok" : "unavailable",
                           krwInitMs, layoutMs, bulkBeginMs, sessionMs);
                     MELog(@"[mng] WARNING: the persistent KRW session stays open (carrier: %@). A crash or force-quit now can leave the carrier behind and panic the kernel (sbflush); tap Stop KRW on the Log tab or call MCP stop_exploit before closing jinsb.", gCarrierText);
+                    jinsb_background_keeper_start();
                 }
             }
         } @finally {
@@ -2467,6 +2469,7 @@ int jinsb_engine_start(NSString **error) {
                 MESetLastError(message);
                 if (error) *error = message;
                 rc = -1;
+                jinsb_background_keeper_stop();
             }
             kernel_session_unlock();
             if (bg != UIBackgroundTaskInvalid) [app endBackgroundTask:bg];
@@ -2481,6 +2484,7 @@ int jinsb_engine_start(NSString **error) {
 int jinsb_engine_stop(void) {
     MEInit();
     atomic_store(&gStopRequested, YES);
+    jinsb_background_keeper_stop();
     [gOpLock lock];
     int rc = 0;
     @try {
@@ -2675,6 +2679,7 @@ NSDictionary *jinsb_engine_status(void) {
     d[@"scan"] = @{@"firstDone": @(firstDone), @"type": METypeName(lastType), @"count": @(count), @"budget": @(budget)};
     d[@"resultCount"] = @(count);
     d[@"lastError"] = lastError ?: @"";
+    d[@"background"] = jinsb_background_keeper_status();
     d[@"timings"] = @{
         @"krwInitMs": @(timings.krwInitMs),
         @"sessionStartMs": @(timings.sessionStartMs),

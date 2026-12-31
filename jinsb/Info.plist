@@ -11,6 +11,15 @@
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Reads a source of tweaks from a computer on your network and runs the LAN MCP server (port 8765) that lets a computer on the same network inspect the log, use the memory engine, draw the overlay HUD and take screenshots.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>ゲーム中のESPを維持するために位置情報を使用します。</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>ゲーム中のESPを維持するために位置情報を使用します（バックグラウンドでも実行を続けるため）。</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+		<string>audio</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

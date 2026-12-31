@@ -47,11 +47,12 @@
 //                         shoulders/arms, hips/legs; alpha 0.85, 0.7-1.0 pt, no head circle); default updateHz 30;
 //                         one-line stats (players + FPS + breakdown) at statsPosition (topLeft default / topRight /
 //                         topCenter), size 9. Prefs titles/options are Japanese; old English values stay accepted.
-//   render rate           renderFps (auto = device maximum refresh rate / 60 / 90 / 120, capped to the device's
-//                         maximumFramesPerSecond) is sent as scene.targetFps; the ScriptCanvas renderer keeps
+//   render rate           renderFps (default 60; auto = device maximum refresh rate; 60 / 90 / 120, capped to the
+//                         device's maximumFramesPerSecond) is sent as scene.targetFps; the ScriptCanvas renderer keeps
 //                         requestAnimationFrame at the display rate (120 Hz ProMotion with Info.plist
 //                         CADisableMinimumFrameDurationOnPhone + preferredFrameRateRange) and throttles canvas
-//                         draws to targetFps. updateHz (data/read rate) is 5..120, default 30; boneHz stays 20.
+//                         draws to targetFps; frames without a new scene are not redrawn. updateHz (data/read rate)
+//                         is 5..120, default 30; boneHz stays 20.
 //   update cost           camera/positions/boxes/snap lines every tick; bone local reads are cached per entity
 //                         and refreshed at boneHz (default 20 Hz, <= 15 Hz at updateHz 30); cached locals are
 //                         re-transformed with the latest entity pos/rot every tick. Identical scenes (non-demo,
@@ -425,7 +426,7 @@ var CONFIG_DEFAULTS = {
     showStats: true, showBreakdown: true, showProgress: true, useTeamPalette: false,
     enemyColor: '#FFFFFF', teammateColor: '#30D158', botColor: '#FF2D95',
     palette: '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA',
-    maxEntities: 24, maxDistance: 500, distanceTopN: 5, updateHz: 30, renderFps: 'auto',
+    maxEntities: 24, maxDistance: 500, distanceTopN: 5, updateHz: 30, renderFps: '60',
     boneHz: 20, statsPosition: 'topLeft'
 };
 var cfg = {};
@@ -525,7 +526,8 @@ function loadConfig() {
     c.maxDistance = clamp(Math.round(pnum('maxDistance', CONFIG_DEFAULTS.maxDistance)), 0, 5000);
     c.distanceTopN = clamp(Math.round(pnum('distanceTopN', CONFIG_DEFAULTS.distanceTopN)), 1, 32);
     c.updateHz = clamp(Math.round(pnum('updateHz', CONFIG_DEFAULTS.updateHz)), 5, 120);
-    c.renderFps = normRenderFps(pref('renderFps'));
+    var rfPref = pref('renderFps');
+    c.renderFps = normRenderFps((rfPref === undefined || rfPref === null || rfPref === '') ? CONFIG_DEFAULTS.renderFps : rfPref);
     c.boneHz = clamp(Math.round(pnum('boneHz', CONFIG_DEFAULTS.boneHz)), 1, 60);
     c.statsPosition = normStatsPosition(pstr('statsPosition', CONFIG_DEFAULTS.statsPosition));
     for (var k in overrides) {

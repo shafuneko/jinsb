@@ -84,6 +84,8 @@ typedef struct {
 typedef struct {
     int fds[2];
     void * _Nullable page;
+    int pageFD;                     // file-backed carrier page (MAP_SHARED; SpringBoard keeps a mapping)
+    char pagePath[128];             // /private/var/tmp/jinsb_carrier_<pid>_<n>.bin
     uint64_t kernelSocket;
     uint64_t savedQueue[6];
     BOOL active;

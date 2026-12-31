@@ -1,7 +1,7 @@
 {
  "id": "com.34306.knivesesp",
  "name": "Knives Out ESP",
- "version": "1.0.9",
+ "version": "1.1.0",
  "author": "jinsb",
  "description": "荒野行動用ESP（Canvasオーバーレイ）。jinsbのKRWエンジンで外部メモリを読み取り専用で参照し、ゲームへの注入は行いません。Sources または MCP script_load でIPAを再インストールせずに更新できます。",
  "section": "Tweaks",
@@ -30,7 +30,7 @@
   {"key": "maxEntities", "kind": "slider", "title": "最大表示数", "min": 1, "max": 64, "step": 1, "default": 24},
   {"key": "maxDistance", "kind": "slider", "title": "最大距離(m)", "min": 0, "max": 1000, "step": 10, "default": 500},
   {"key": "distanceTopN", "kind": "slider", "title": "距離表示：近い順N体", "min": 1, "max": 32, "step": 1, "default": 5},
-  {"key": "renderFps", "kind": "choice", "title": "描画FPS（リフレッシュレート）", "options": ["自動", "60", "90", "120"], "default": "自動"},
+  {"key": "renderFps", "kind": "choice", "title": "描画FPS（リフレッシュレート）", "options": ["自動", "60", "90", "120"], "default": "60"},
   {"key": "updateHz", "kind": "slider", "title": "更新レート(Hz)", "min": 5, "max": 120, "step": 1, "default": 30},
   {"kind": "note", "title": "荒野行動用ESP。Inject＋KRWセッション（Logタブの Start KRW）が必要です。デモ表示をONにするとゲームなしで実際の見た目を確認できます。\n"},
   {"kind": "note", "title": "ボーン: 頭→首→肩→両腕→腰→両脚を細い線でつないだ骨格（棒人間）を表示します。頭は線の先端で、丸は描きません。人数・車両などでは出ないことがあります。\n"},
@@ -40,7 +40,7 @@
   {"kind": "note", "title": "HP/名前/距離: HPは取得できた対象のみバー表示。名前/距離は既定OFF（ONで表示、距離は近い順N体まで）。\n"},
   {"kind": "note", "title": "統計/進捗: 上部に検出人数とFPS、必要なら内訳。画面端に取得状況の進捗を表示。統計の位置は左上/中央上/右上から選べます（既定は左上で、ゲームのコンパスと重なりにくい位置）。\n"},
   {"kind": "note", "title": "更新レート(Hz): 30推奨（5〜120）。上げるほど滑らかになるがメモリ読み回数・発熱・電池が増える。60〜120は特に負荷が大きい。ANE carrier の iPad では読み速度の上限で実測が頭打ちになる場合がある。実際の loop fps はログ/進捗/espStatus().loopで確認（ANE接続のM1 iPad等では15〜20程度がおすすめ。接続方式はespStatus().engineで確認）。\n"},
-  {"kind": "note", "title": "描画FPS: 端末の最大リフレッシュレート（iPad ProMotion等）まで。自動/60/90/120から選べ、60Hz端末では60が上限になります。120にしてもデータ更新Hz（更新レート）が低いと動きは増えません。高くすると発熱・電池消費が増えます。実測は overlay.status() の fps / espStatus().render で確認できます。\n"},
+  {"kind": "note", "title": "描画FPS: 既定は60。自動/60/90/120から選べ、端末の最大リフレッシュレート（iPad ProMotion等）で上限になります（60Hz端末では60が上限）。120fpsは120を選んだ時のみで、120にしてもデータ更新Hz（更新レート）が低いと動きは増えません。高くすると発熱・電池消費が増えます。新しいsceneが来ていないフレームは描画をスキップします。実測は overlay.status() の fps / drawFps / espStatus().render で確認できます。\n"},
   {"kind": "note", "title": "デモ: ダミー8体で枠・ボーン・色・スナップライン・HPバー・統計の実際の見え方を確認できます。"}
  ]
 }

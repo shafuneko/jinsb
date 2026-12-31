@@ -7,6 +7,8 @@
 #import "MCP.h"
 #import "MemoryEngine.h"
 #import "AppLog.h"
+#import "BackgroundKeeper.h"
+#import "CarrierGuardian.h"
 
 #import "Kernel.h"
 extern int inject_bootstrap(void);  // Inject.m
@@ -203,10 +205,31 @@ static void set_pref(NSString *key, BOOL on) { [NSUserDefaults.standardUserDefau
 - (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
 - (void)viewDidLoad { [super viewDidLoad]; self.title = T(@"Settings"); }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 1; }
-- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return 2; }
-- (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s { return T(@"If SpringBoard crashes during an injection or within a minute after it, jinsb waits for you to tap Inject.\n\nThe Shortcuts app has the action \"Inject\": it starts the tweaks without opening jinsb."); }
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return 3; }
+- (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s { return T(@"バックグラウンド維持: KRW セッション中に jinsb がバックグラウンドで止められないようにします。位置情報（推奨）は初回に位置情報の許可ダイアログが出るので「常に許可」を選んでください。位置情報が使えない端末ではオーディオ（無音ループ）にフォールバックします。\n\nIf SpringBoard crashes during an injection or within a minute after it, jinsb waits for you to tap Inject.\n\nThe Shortcuts app has the action \"Inject\": it starts the tweaks without opening jinsb."); }
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    if (ip.row == 2) {
+        cell.textLabel.text = T(@"バックグラウンド維持");
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        NSArray<NSArray<NSString *> *> *opts = @[ @[@"location", T(@"位置情報（推奨）")], @[@"audio", T(@"オーディオ")], @[@"none", T(@"なし")] ];
+        NSString *now = jinsb_background_keeper_mode();
+        NSMutableArray<UIAction *> *items = [NSMutableArray array];
+        __weak typeof(self) me = self;
+        for (NSArray<NSString *> *o in opts) {
+            UIAction *a = [UIAction actionWithTitle:o[1] image:nil identifier:nil handler:^(UIAction *act) {
+                jinsb_background_keeper_set_mode(o[0]); [me.tableView reloadData];
+            }];
+            a.state = [o[0] isEqualToString:now] ? UIMenuElementStateOn : UIMenuElementStateOff;
+            [items addObject:a];
+        }
+        UIButtonConfiguration *conf = [UIButtonConfiguration plainButtonConfiguration];
+        UIButton *button = [UIButton buttonWithConfiguration:conf primaryAction:nil];
+        button.menu = [UIMenu menuWithChildren:items]; button.showsMenuAsPrimaryAction = YES; button.changesSelectionAsPrimaryAction = YES;
+        [button sizeToFit]; CGRect f = button.frame; f.size.width = MIN(MAX(f.size.width, 60), 200); f.size.height = 36; button.frame = f;
+        cell.accessoryView = button;
+        return cell;
+    }
     NSString *key = ip.row == 0 ? kInjectOnLaunch : kReturnHome; cell.textLabel.text = ip.row == 0 ? T(@"Inject on launch") : T(@"Return to Home Screen");
     cell.selectionStyle = UITableViewCellSelectionStyleNone; UISwitch *sw = [UISwitch new]; sw.on = pref_on(key); sw.accessibilityLabel = cell.textLabel.text;
     [sw addAction:[UIAction actionWithHandler:^(UIAction *a) { set_pref(key, ((UISwitch *)a.sender).on); }] forControlEvents:UIControlEventValueChanged]; cell.accessoryView = sw; return cell;
@@ -372,7 +395,7 @@ static void set_pref(NSString *key, BOOL on) { [NSUserDefaults.standardUserDefau
     [self presentViewController:a animated:YES completion:nil];
 }
 // (the respring can take the app down before the system has written a setting changed a moment ago)
-- (void)respring { set_pref(kUnsettled, NO); respring_present(self); }
+- (void)respring { set_pref(kUnsettled, NO); carrier_guardian_emergency_restore(); respring_present(self); }
 - (void)alert:(NSString *)title text:(NSString *)text action:(UIAlertAction *)action {
     UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:text preferredStyle:UIAlertControllerStyleAlert];
     if (action) [a addAction:action]; [a addAction:[UIAlertAction actionWithTitle:action ? T(@"Cancel") : T(@"OK") style:UIAlertActionStyleCancel handler:nil]]; [self presentViewController:a animated:YES completion:nil];

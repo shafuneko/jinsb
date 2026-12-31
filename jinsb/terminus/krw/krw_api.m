@@ -250,3 +250,26 @@ NSString *krw_last_error(void) {
         [lock unlock];
     }
 }
+
+// Emergency socket carrier restore from a SpringBoard exit/respring hook. The queue restore uses only the local
+// descriptors and the shared page (no SpringBoard round trip); carrier_guardian_disarm skips its remote cleanup
+// while the guardian's exit-hook flag is set, so SpringBoard may be on its way down.
+int krw_guardian_emergency_close(void) {
+    NSRecursiveLock *lock = KRWAPILock();
+    [lock lock];
+    @try {
+        KRWContext *context = KRWAPIContext();
+        if (!context) return KRWStatusOK;
+        NSError *error = nil;
+        BOOL ok = [context closeStableSocketCarrierWithError:&error];
+        if (!ok) {
+            KRWAPILog([NSString stringWithFormat:@"guardian emergency close failed: %@",
+                       error.localizedDescription ?: context.lastError ?: @"unknown"]);
+            return KRWStatusPrimitiveFailed;
+        }
+        KRWAPILog(@"guardian emergency close: socket carrier restored");
+        return KRWStatusOK;
+    } @finally {
+        [lock unlock];
+    }
+}

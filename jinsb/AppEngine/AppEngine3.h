@@ -111,6 +111,9 @@
 #define rl_generic_hook ae3_rl_generic_hook
 #define rl_getClass ae3_rl_getClass
 #define rl_guard ae3_rl_guard
+#define rl_guardian_available ae3_rl_guardian_available
+#define rl_guardian_clear_calls ae3_rl_guardian_clear_calls
+#define rl_guardian_set_calls ae3_rl_guardian_set_calls
 #define rl_hook_filter ae3_rl_hook_filter
 #define rl_hook_generic ae3_rl_hook_generic
 #define rl_hook_orig ae3_rl_hook_orig
@@ -128,6 +131,9 @@
 #define rl_ivar_getOffset ae3_rl_ivar_getOffset
 #define rl_ivar_getTypeEncoding ae3_rl_ivar_getTypeEncoding
 #define rl_keepalive ae3_rl_keepalive
+#define rl_keepalive_refresh ae3_rl_keepalive_refresh
+#define rl_keepalive_state ae3_rl_keepalive_state
+#define rl_keepalive_valid ae3_rl_keepalive_valid
 #define rl_layout ae3_rl_layout
 #define rl_layout_for ae3_rl_layout_for
 #define rl_leftovers ae3_rl_leftovers

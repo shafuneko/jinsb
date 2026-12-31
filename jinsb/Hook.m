@@ -560,6 +560,9 @@ static int gate_set(int k, uint64_t target) { uint64_t v = inj_sign(1, target & 
 // This app pushes the timer's deadline 4 s ahead every second; back after a pause it closes the gate again.
 // rl_hooks_remove_all() runs the same list on purpose.
 static uint64_t g_dm_sig, g_dm_list, g_dm_master, g_dm_timer; static pthread_t g_dm_thread; static pthread_mutex_t g_dmlock = PTHREAD_MUTEX_INITIALIZER;
+// Socket carrier guardian: a second, mutable list of calls that the process-exit source runs after the dead-man
+// messages. It is referenced from the same "gone" array (one permanent invocation of makeObjectsPerformSelector:).
+static uint64_t g_dm_gone, g_guardian_list, g_guardian_trigger;
 typedef struct { uint64_t target, arg; char sel[40]; } dm_msg; static dm_msg g_dm_msgs[512]; static int g_dm_nmsgs;
 typedef struct { int ent, busy; void *local; double last; uint64_t live; } blk_slot;
 static blk_slot g_bs[BLK_MAX]; static pthread_mutex_t g_blklock = PTHREAD_MUTEX_INITIALIZER;
@@ -633,7 +636,11 @@ static int deadman_setup(void) {
         uint64_t gone = rl_m_retained(rl_class("NSMutableArray"), "array", 0), ps = gone ? rl_c("dispatch_source_create", 4, pump_sym("_dispatch_source_type_proc"), (uint64_t)getpid(), 0x80000000ull /* DISPATCH_PROC_EXIT */, q) : 0;
         if (ps) { uint64_t list = g_dm_list; g_dm_list = gone; rl_m(gone, "addObject:", 1, master); int no = dm_call("mach_msg", T + DM_HELD, MACH_SEND_MSG, sizeof(xrep), 0, 0, 0, 0); g_dm_list = list;
             uint64_t ga[8] = { gone, rl_sel("makeObjectsPerformSelector:"), rl_sel("invoke") }, gm = no ? 0 : mkinv(ga);
-            if (gm) { rl_c("dispatch_set_context", 2, ps, gm); rl_c("dispatch_source_set_event_handler_f", 2, ps, g_pump_sign(inj_there((uint64_t)class_getMethodImplementation(NSInvocation.class, @selector(invoke)) & USTRIP))); rl_c("dispatch_resume", 1, ps); } }
+            if (gm) { rl_c("dispatch_set_context", 2, ps, gm); rl_c("dispatch_source_set_event_handler_f", 2, ps, g_pump_sign(inj_there((uint64_t)class_getMethodImplementation(NSInvocation.class, @selector(invoke)) & USTRIP))); rl_c("dispatch_resume", 1, ps);
+                // Guardian trigger: [g_guardian_list makeObjectsPerformSelector:@selector(invoke)] on app exit.
+                uint64_t gl = rl_m_retained(rl_class("NSMutableArray"), "array", 0);
+                uint64_t gcall[8] = { gl, rl_sel("makeObjectsPerformSelector:"), rl_sel("invoke") }, gt = gl ? mkinv(gcall) : 0;
+                if (gt) { rl_m(gone, "addObject:", 1, gt); g_dm_gone = gone; g_guardian_list = gl; g_guardian_trigger = gt; } } }
         if (!ps) rl_log(@"[HOOK] SpringBoard cannot watch this app: if it ends inside a hook, SpringBoard stops");
         gate_returns();
         g_dm_master = master; g_dm_timer = src; pthread_create(&g_dm_thread, NULL, deadman_main, NULL); e = 0;
@@ -649,6 +656,35 @@ void rl_deadman_message(uint64_t target, const char *sel, uint64_t arg) {
     dm_call("dispatch_async_f", pump_sym("_dispatch_main_q"), inv, g_pump_sign(inj_there((uint64_t)class_getMethodImplementation(NSInvocation.class, @selector(invoke)) & USTRIP)), 0, 0, 0, 0);
 }
 int rl_hooks_available(void) { return deadman_setup() == 0; }     // gate and dead-man switch are in place
+int rl_guardian_available(void) {
+    if (!g_inj_excname) return 0;
+    if (deadman_setup()) return 0;
+    return (g_guardian_trigger && g_guardian_list) ? 1 : 0;
+}
+int rl_guardian_set_calls(const char *const *fns, const uint64_t *args, int n) {
+    if (!g_guardian_trigger || !fns || n < 0 || n > 32) return -1;
+    uint64_t list = rl_m_retained(rl_class("NSMutableArray"), "array", 0);
+    if (!list) return -2;
+    for (int i = 0; i < n; i++) {
+        if (!fns[i] || !*fns[i]) continue;
+        uint64_t imp = rl_fn(fns[i]);
+        if (!imp) { rl_log(@"[GUARDIAN] SpringBoard has no function %s", fns[i]); return -3; }
+        uint64_t a[8] = {0};
+        if (args) for (int k = 0; k < 7; k++) a[k] = args[i * 7 + k];
+        uint64_t inner = mkinv(a);
+        if (!inner) return -4;
+        uint64_t b[8] = { inner, rl_sel("invokeUsingIMP:"), imp };
+        uint64_t w = mkinv(b);
+        if (!w) return -5;
+        rl_m(list, "addObject:", 1, w);
+        rl_release_later(w);          // inner stays retained: an invocation does not keep its arguments
+    }
+    uint64_t t; uint64_t *lp = rl_scratch(8, &t); *lp = list;
+    rl_m(g_guardian_trigger, "setArgument:atIndex:", 2, t, 0ull);
+    g_guardian_list = list;           // old lists stay retained in SpringBoard (one small array per KRW session)
+    return 0;
+}
+void rl_guardian_clear_calls(void) { if (g_guardian_list) rl_m(g_guardian_list, "removeAllObjects", 0); }
 void rl_test_freeze(int on) { g_frozen = on; }
 void rl_test_dump(void) {       // self test: what the dead-man switch left behind
     Pump *p = &g_pumpB; xmsg *a = (xmsg *)(p->L + DM_BUF), *b = (xmsg *)(p->L + XBUF); xrep *r1 = (xrep *)(p->L + DM_REP), *r2 = (xrep *)(p->L + DM_REP2);

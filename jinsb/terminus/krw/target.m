@@ -220,14 +220,15 @@ BOOL KRWTargetConfigure(const KRWKernelLayout *layout,
     // 42-bit kernels (0xfffffe address band) use the socket carrier only when
     // the kernel tags heap pointers with MTE (iPhone A19/A20): krw_socket.m
     // handles their 6-bit L1 index, MTE tag bits and 0xfffffd aperture aliases.
-    // [ext] On 42-bit non-MTE kernels (M1/M2 iPads: bits 59:56 are PAC
-    // signatures) the 42-bit socket carrier plants an app-owned page in the
-    // socket's mbuf header; if jinsb is killed or terminated with the session
-    // open, the kernel's sbflush on the leftover carrier panics (iPad13,4 /
-    // 24B119). The upstream-verified ANE carrier works there, so keep
-    // non-MTE 42-bit targets on ANE (socketOptional stays YES). 39-bit targets
-    // keep the existing socket rule. Require the four resolved socket globals
-    // so an unresolved kernelcache stays on ANE.
+    // [ext] 42-bit non-MTE targets (M1/M2 iPads: bits 59:56 are PAC
+    // signatures) get the socket carrier again: CarrierGuardian keeps the
+    // carrier page and duplicate descriptors in SpringBoard so a killed app
+    // cannot leave the socket queue behind (sbflush panic, iPad13,4 / 24B119).
+    // krw_socket.m abandons the socket carrier and falls back to the
+    // upstream-verified ANE carrier if the guardian cannot be set up on a
+    // 42-bit target (socketOptional stays YES). 39-bit targets keep the
+    // existing socket rule. Require the four resolved socket globals so an
+    // unresolved kernelcache stays on ANE.
     const uint64_t addressPrefix = layout->staticKernelBase >> 40;
     const BOOL kernelUsesMTE = KRWKernelUsesMTE(NULL, NULL);
     const BOOL allSocketGlobals = layout->socketPIDHashDescriptor &&
@@ -237,7 +238,7 @@ BOOL KRWTargetConfigure(const KRWKernelLayout *layout,
         allSocketGlobals &&
         ((addressPrefix == 0xffffff &&
           (legacyGeometry || hwxCPUSubtype == 3)) ||
-         (addressPrefix == 0xfffffe && kernelUsesMTE));
+         addressPrefix == 0xfffffe);
     // On 42-bit targets the verified ANE carrier is always an acceptable
     // fallback if the socket setup fails cleanly.
     configured.socketOptional =

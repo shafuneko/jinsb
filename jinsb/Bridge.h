@@ -107,10 +107,18 @@ int  rl_block_unuse(uint64_t remote);        // 1 if remote is such a block (the
 id   rl_block_local(uint64_t remote);        // the local block behind an exported one, else nil
 id   rl_block_import(uint64_t remote_block, int owned);   // a local block that calls a block of the target
 void rl_deadman_message(uint64_t target, const char *selector, uint64_t arg);   // sent by SpringBoard itself when this app is gone
+// Socket carrier guardian: per-session restore calls executed in SpringBoard by the dead-man process-exit source
+// after this app ends. Each call is fn(a0..a6) with constant integer/pointer arguments valid in SpringBoard.
+int  rl_guardian_available(void);                                             // 1 = exit call list is in place
+int  rl_guardian_set_calls(const char *const *fns, const uint64_t *args, int n);  // args: n * 7 uint64; 0 = ok
+void rl_guardian_clear_calls(void);                                           // normal teardown: nothing left to restore
 
 // ---- helpers for the app ----
 extern int g_rl_keepalive;                 // 1 while SpringBoard holds that assertion
 int  rl_keepalive(void);                     // SpringBoard keeps this app running in the background; 0 = assertion held
+int  rl_keepalive_valid(void);               // 1 = the current process assertion is held and still valid
+int  rl_keepalive_refresh(void);             // periodic check: reacquire an invalid/missing assertion (logs); 0 = held
+NSString *rl_keepalive_state(void);          // "assertion=valid|invalid guard=valid|invalid" for logs
 int  rl_app_icon(NSString *bundle, NSString *path);     // SpringBoard writes the icon of an app as PNG; 0 = written (not in app engines)
 int  rl_screenshot(NSString *path);          // SpringBoard writes a PNG of the screen to that path; 0 = written
 int  rl_screenshot_display(NSString *display_name, int width, int height, NSString *path);   // one display (by CADisplay name), size in pixels
