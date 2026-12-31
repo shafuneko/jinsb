@@ -443,9 +443,31 @@ static void script_bind_mem_overlay(JSContext *c, NSString *identifier) {
     mem[@"pid"] = ^double(NSString *name) { return (double)script_mem_pid_lookup(name); };
     mem[@"module"] = ^JSValue *(JSValue *pidV, NSString *name) {
         JSContext *mc = [JSContext currentContext];
-        pid_t pid = script_pid(pidV);
-        NSDictionary *m = script_mem_module_lookup(pid, name);
+        NSString *modName = [name isKindOfClass:NSString.class] ? name : nil;
+        pid_t pid = 0;
+        if (!modName.length && pidV && pidV.isString) {
+            // single-argument form: mem.module("Game")
+            NSString *proc = pidV.toString;
+            NSDictionary *t = jinsb_engine_target_status();
+            if ([t[@"name"] isKindOfClass:NSString.class] && [t[@"name"] isEqualToString:proc]) pid = jinsb_engine_attached_pid();
+            else pid = script_mem_pid_lookup(proc);
+            modName = [proc hasPrefix:@"/"] ? proc : [@"/" stringByAppendingString:proc];
+        } else {
+            pid = script_pid(pidV);
+        }
+        NSDictionary *m = script_mem_module_lookup(pid, modName);
         return m ? obj_to_js(m, mc) : [JSValue valueWithNullInContext:mc];
+    };
+    mem[@"moduleBase"] = ^double(NSString *name) {
+        if (![name isKindOfClass:NSString.class] || !name.length) return 0;
+        NSDictionary *t = jinsb_engine_target_status();
+        pid_t pid = 0;
+        if ([t[@"name"] isKindOfClass:NSString.class] && [t[@"name"] isEqualToString:name]) pid = jinsb_engine_attached_pid();
+        else pid = script_mem_pid_lookup(name);
+        if (pid <= 0) return 0;
+        NSString *path = [name hasPrefix:@"/"] ? name : [@"/" stringByAppendingString:name];
+        NSDictionary *m = script_mem_module_lookup(pid, path);
+        return m ? [m[@"start"] doubleValue] : 0;
     };
     mem[@"status"] = ^JSValue *(void) {
         JSContext *mc = [JSContext currentContext];
@@ -454,9 +476,14 @@ static void script_bind_mem_overlay(JSContext *c, NSString *identifier) {
         NSDictionary *d = @{@"engineReady": @(jinsb_engine_running() ? YES : NO), @"attachedPid": @((double)jinsb_engine_attached_pid()), @"attachedName": [n isKindOfClass:NSString.class] ? n : @""};
         return obj_to_js(d, mc);
     };
+    // Read helpers accept both (pid, addr) and the convenience form (addr) for the attached process.
+    #define SCRIPT_MEM_ARGS(pidVar, addrVar) \
+        pid_t pidVar; uint64_t addrVar; \
+        if (!addrV || addrV.isUndefined || addrV.isNull) { pidVar = jinsb_engine_attached_pid(); addrVar = script_addr(pidV); } \
+        else { pidVar = script_pid(pidV); addrVar = script_addr(addrV); }
     #define SCRIPT_MEM_NUM(key, T, EXPR) mem[key] = ^JSValue *(JSValue *pidV, JSValue *addrV) { \
         JSContext *mc = [JSContext currentContext]; \
-        pid_t pid = script_pid(pidV); uint64_t addr = script_addr(addrV); \
+        SCRIPT_MEM_ARGS(pid, addr) \
         if (pid <= 0 || !addr) return [JSValue valueWithNullInContext:mc]; \
         T v = 0; \
         if (!jinsb_engine_read_fast(pid, addr, &v, sizeof v, NULL)) return [JSValue valueWithNullInContext:mc]; \
@@ -472,18 +499,22 @@ static void script_bind_mem_overlay(JSContext *c, NSString *identifier) {
     #undef SCRIPT_MEM_NUM
     mem[@"vec3f"] = ^JSValue *(JSValue *pidV, JSValue *addrV) {
         JSContext *mc = [JSContext currentContext];
-        pid_t pid = script_pid(pidV); uint64_t addr = script_addr(addrV);
+        SCRIPT_MEM_ARGS(pid, addr)
         float v[3] = {0, 0, 0};
         if (pid <= 0 || !addr || !jinsb_engine_read_fast(pid, addr, v, sizeof v, NULL)) return [JSValue valueWithNullInContext:mc];
         JSValue *a = [JSValue valueWithNewArrayInContext:mc];
         a[0] = @((double)v[0]); a[1] = @((double)v[1]); a[2] = @((double)v[2]);
         return a;
     };
-    mem[@"readBytes"] = ^JSValue *(JSValue *pidV, JSValue *addrV, double lenV) {
+    mem[@"readBytes"] = ^JSValue *(JSValue *pidV, JSValue *addrV, JSValue *lenV) {
         JSContext *mc = [JSContext currentContext];
-        pid_t pid = script_pid(pidV); uint64_t addr = script_addr(addrV);
-        if (pid <= 0 || !addr || lenV < 0 || lenV > 65536) return [JSValue valueWithNullInContext:mc];
-        NSUInteger len = (NSUInteger)lenV;
+        pid_t pid; uint64_t addr; double lenD;
+        if (!lenV || lenV.isUndefined || lenV.isNull) {
+            pid = jinsb_engine_attached_pid(); addr = script_addr(pidV);
+            lenD = (addrV && addrV.isNumber) ? addrV.toDouble : -1;
+        } else { pid = script_pid(pidV); addr = script_addr(addrV); lenD = lenV.toDouble; }
+        if (pid <= 0 || !addr || lenD < 0 || lenD > 65536) return [JSValue valueWithNullInContext:mc];
+        NSUInteger len = (NSUInteger)lenD;
         if (!len) return [JSValue valueWithNewArrayInContext:mc];
         uint8_t *buf = (uint8_t *)malloc(len);
         if (!buf) return [JSValue valueWithNullInContext:mc];
@@ -494,10 +525,14 @@ static void script_bind_mem_overlay(JSContext *c, NSString *identifier) {
         free(buf);
         return a;
     };
-    mem[@"readHex"] = ^NSString *(JSValue *pidV, JSValue *addrV, double lenV) {
-        pid_t pid = script_pid(pidV); uint64_t addr = script_addr(addrV);
-        if (pid <= 0 || !addr || lenV < 0 || lenV > 524288) return nil;
-        NSUInteger len = (NSUInteger)lenV;
+    mem[@"readHex"] = ^NSString *(JSValue *pidV, JSValue *addrV, JSValue *lenV) {
+        pid_t pid; uint64_t addr; double lenD;
+        if (!lenV || lenV.isUndefined || lenV.isNull) {
+            pid = jinsb_engine_attached_pid(); addr = script_addr(pidV);
+            lenD = (addrV && addrV.isNumber) ? addrV.toDouble : -1;
+        } else { pid = script_pid(pidV); addr = script_addr(addrV); lenD = lenV.toDouble; }
+        if (pid <= 0 || !addr || lenD < 0 || lenD > 524288) return nil;
+        NSUInteger len = (NSUInteger)lenD;
         if (!len) return @"";
         uint8_t *buf = (uint8_t *)malloc(len);
         if (!buf) return nil;
@@ -506,9 +541,13 @@ static void script_bind_mem_overlay(JSContext *c, NSString *identifier) {
         free(buf);
         return out;
     };
-    mem[@"readCString"] = ^NSString *(JSValue *pidV, JSValue *addrV, double maxV) {
-        pid_t pid = script_pid(pidV); uint64_t addr = script_addr(addrV);
-        NSUInteger maxLen = (maxV > 0 && maxV <= 4096) ? (NSUInteger)maxV : 256;
+    mem[@"readCString"] = ^NSString *(JSValue *pidV, JSValue *addrV, JSValue *maxV) {
+        pid_t pid; uint64_t addr; double maxD = 256;
+        if (!maxV || maxV.isUndefined || maxV.isNull) {
+            pid = jinsb_engine_attached_pid(); addr = script_addr(pidV);
+            if (addrV && addrV.isNumber) maxD = addrV.toDouble;
+        } else { pid = script_pid(pidV); addr = script_addr(addrV); maxD = maxV.toDouble; }
+        NSUInteger maxLen = (maxD > 0 && maxD <= 4096) ? (NSUInteger)maxD : 256;
         if (pid <= 0 || !addr) return nil;
         uint8_t *buf = (uint8_t *)malloc(maxLen + 1);
         if (!buf) return nil;
@@ -522,6 +561,7 @@ static void script_bind_mem_overlay(JSContext *c, NSString *identifier) {
         free(buf);
         return out;
     };
+    #undef SCRIPT_MEM_ARGS
     c[@"mem"] = mem;
 
     JSValue *overlay = [JSValue valueWithNewObjectInContext:c];

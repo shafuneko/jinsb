@@ -41,6 +41,8 @@ mem.attachedPid()            // MCP attach 済み pid (number)
 mem.attachedName()           // その名前 (Game 等)
 mem.pid("Game")              // 完全一致のプロセス pid（2 秒キャッシュ、無ければ 0）
 mem.module(pid, "/Game")     // { name, start, end, isMain } または null（list_regions を 5 秒キャッシュ）
+mem.module("Game")           // 1 引数形: Game の pid を引いて "/Game" モジュールを返す
+mem.moduleBase("Game")       // 1 引数形: Game の "/Game" base アドレス（number, 無ければ 0）
 mem.status()                 // { engineReady, attachedPid, attachedName }
 mem.u8/u16/u32/s32/u64/s64/f32/f64(pid, addr)   // 数値 or null
 mem.vec3f(pid, addr)         // [x, y, z]（f32x3）or null
@@ -48,6 +50,10 @@ mem.readBytes(pid, addr, len)// 0..255 の配列（最大 64 KiB）or null
 mem.readHex(pid, addr, len)  // 小文字 hex 文字列（最大 512 KiB read）or null
 mem.readCString(pid, addr, maxLen) // UTF-8/ISO-8859-1 文字列 or null（最大 4096）
 ```
+
+- 読み取り系は `pid` を省いた形も使える（attach 済みプロセス対象）:
+  `mem.u64(addr)` / `mem.vec3f(addr)` / `mem.readBytes(addr, len)` / `mem.readHex(addr, len)` / `mem.readCString(addr, maxLen)`。
+  KnivesESP は明示的に pid を渡す。
 
 - すべて `jinsb_engine_read_fast()`（既存 Terminus エンジン、carrier=socket、read-only、pmap コンテキストキャッシュ）を通る。
 - **per-read ログは一切出さない**。読み回数・失敗・バイト数は `engine_status.timings` の
@@ -189,8 +195,12 @@ script_stop    {"name":"com.34306.knivesesp"}
   ActorComponent → `+0xD0` poseCtx → `+0xA8` boneholder → `+0x10` begin / `+0x18` end（entry stride `0xA0`）。
   `+0x30..+0x5F` = float[12]（回転 3×3 + local translation `+0x54/+0x58/+0x5C`）、`+0x88` = binfo（stride `0x88`）、
   `+0x94` = parent int16。binfo `+0x58` = name record（stride `0x40`、長さ = `+0x0C` の u32、文字列 `+0x18`）。
-  bone world = `R_entity · local_trans + entity_world`。321 本を一括読みして名前→index を 1 回だけ作り、
-  描画対象（距離順・最大 `maxEntities`・画面内）だけ 15 本の local translation を読む。
+  bone world = `R_entity · local_trans + entity_world`。`R_entity` は `native+0x58` の float[9] **列優先**
+  （col0 = rot[0..2], col1 = rot[3..5], col2 = rot[6..8]）で `world = local.x*col0 + local.y*col1 + local.z*col2 + pos`
+  （2026-12-31 23:42 fluke 実測でローカル/味方/敵ロボすべて同一チェーン・画面位置一致）。
+  骨の index はキャラクタモデルごとに異なる（同一試合でも head idx = 8 / 11 / 26、本数 309〜321）ので、
+  名前→index を **binfo 配列ポインタ単位**でキャッシュする（`boneMapCache`）。描画対象
+  （距離順・最大 `maxEntities`・画面内）だけ 15 本の local translation を読む。
   名前は `biped Head/Neck/Pelvis/L|R UpperArm/ForeArm?/Hand/Thigh/Calf/Foot` を大文字小文字無視＋部分一致 fallback で解決
   （前腕名が無い場合は肩と手の中点で補間）。最初の skeleton で見つけた `biped*` 名前一覧を `[KnivesESP] skeleton ...` ログに出す。
 - チーム/敵/bot: リモート `CombatAvatar` の `is_in_team` bool（true=味方, false=敵）。自分は
@@ -319,7 +329,8 @@ espStatus()   // pid/base/cam/py/self/stats/drawnItems/orientation/render/loop/e
   MCP/Sources で更新。
 - **ボーン名の対応**は `biped Head/Neck/Pelvis/UpperArm/ForeArm/Hand/Thigh/Calf/Foot` を想定。実機の初回 skeleton で
   `[KnivesESP] skeleton bones=... biped=[...]` ログを確認し、名前が違えば `pickBones()` を更新する。
-  `UpperArm` 等の rotating matrix の行/列順は lobby 実測の `R*local+pos` 前提。骨格が崩れる場合は `boneWorld()` を列優先に修正。
+  回転行列は列優先（`R*local+pos`、fluke 実機検証済み）。骨の index はキャラクタごとに違うため名前解決必須
+  （実装済み、`boneMapCache` で binfo ptr ごとにキャッシュ）。
 - `space.entities` の AOI 仕様上、遠距離の敵はクライアントに存在しない（表示されないのが正常）。
 - `overlay.draw(scene)` は 64 KiB 上限・backpressure drop あり（`script_status.overlay.dropped`）。`maxEntities` 24 体 +
   ボーン 6 polyline/体で約 10〜25 KiB。64 体近く設定するとドロップし得る。
