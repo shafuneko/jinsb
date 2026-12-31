@@ -368,6 +368,7 @@ function dictEntries(dictPtr) {
         }
     }
     dictScanCache.set(dictPtr, out);
+    if (dictScanCache.size > 256) { var oldestDict = dictScanCache.keys().next().value; if (oldestDict !== undefined) dictScanCache.delete(oldestDict); }
     return out;
 }
 
@@ -653,6 +654,8 @@ function readGenvPointers(now) {
             spaceState.obj = isPtr(s) ? s : 0;
             spaceState.slots = null; spaceState.avatarsDict = 0; spaceState.entitiesDict = 0; spaceState.lookupDict = 0; spaceState.lastCollectAt = 0;
             candidateCache = new Map();
+            dictScanCache = new Map();
+            keyNameCache = new Map();
         }
     }
     for (var k in py.slots) {
@@ -1046,6 +1049,7 @@ function avatarCandidatesFromDict(dictPtr, maxEntries) {
         arr.push({ ptr: e.val, key: e.key, typeName: tn });
     }
     candidateCache.set(dictPtr, { version: entries.version, keys: entries.keys, values: entries.values, used: entries.used, avatars: arr, byVal: byVal });
+    if (candidateCache.size > 128) { var oldestCand = candidateCache.keys().next().value; if (oldestCand !== undefined) candidateCache.delete(oldestCand); }
     return arr;
 }
 
@@ -1604,13 +1608,18 @@ function updateOrientation() {
     rotationState.statusBar = o ? o.statusBarOrientation : 0;
 }
 
-var lastErrLogAt = 0, lastDropLogAt = 0, dropLogSuppressed = 0;
+var lastErrLogAt = 0, lastDropLogAt = 0, dropLogSuppressed = 0, lastShowTryAt = 0;
 
 function tick() {
     var now = Date.now();
     try {
         if (!started) started = true;
-        if (!overlay.shown()) overlay.show();
+        // Retry a failed overlay.show() at most every 2 s: without this a missing WebKit / not-injected state would
+        // call (and log) show at the full tick rate.
+        if (!overlay.shown() && now - lastShowTryAt > 2000) {
+            lastShowTryAt = now;
+            try { overlay.show(); } catch (e) {}
+        }
         updateOrientation();
         if (cfg.demo) {
             /* demo data needs no memory reads */
