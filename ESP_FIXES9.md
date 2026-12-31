@@ -1,15 +1,16 @@
 # ESP Fixes9 — Inject ブートストラップ中の ANE 許可（42-bit）
 
-対象ブランチ: `esp`（コード commit は CI 確定後に記入、親 `c15356d` / `215ab75`、ベース `76f5958`）
+対象ブランチ: `esp`（コード commit `14d1fc5`、親 `c15356d` / `215ab75`、ベース `76f5958`）
 関連: [ESP.md](ESP.md), [MCP.md](MCP.md), [ESP_FIXES7.md](ESP_FIXES7.md), [ESP_FIXES8.md](ESP_FIXES8.md), [README.md](README.md)
 
 ## 0. ビルド / テスト / Release
 
-- CI run: （CI 確定後に記入）
+- CI run: <https://github.com/shafuneko/jinsb/actions/runs/53042530048>（`success`、2m39s、`macos-26-intel`、Xcode SDK 26.5）
 - ホストテスト: `node tools/test_knivesesp.js` → **225 checks PASS**、`node tools/test_knivesesp_mem.js` → PASS
-- Release `mcp-overlay-latest`: `jinsb-mcp-overlay-unsigned.ipa` **（CI 確定後に記入）**、
-  SHA256 **（CI 確定後に記入）**、fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`
-- 生成 assembly は CI artifact と一致（変更は native のみなので ScriptCanvas `.s` は不変の見込み）。
+- Release `mcp-overlay-latest`: `jinsb-mcp-overlay-unsigned.ipa` **3,715,414 bytes**、
+  SHA256 **`f80eb030da281fa1baef8d6d3089f1826ac817432b1b618ea98d2a2e2088de5b`**
+  （fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）
+- 生成 assembly（`EspDemo` / `OverlayHUD` / `ScriptCanvas`）は CI artifact と一致（native のみの変更）。
 - 実機確認は本ワーカーでは未実施。§3 の手順で Breaker / オーナーが確認する。
 
 ## 1. 事象（fixes8 実機ログ / iPad13,4 / 24B119）

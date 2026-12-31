@@ -628,6 +628,22 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   **`8ed5e866c4e0189c2e3101e24c4991cdc112b201c07626a647d9776cb5cab298`**（fat `arm64e + arm64e.x1`、
   bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。生成 assembly は CI artifact と一致。
   詳細・実機確認手順は [ESP_FIXES8.md](ESP_FIXES8.md) を参照。**実機確認は Breaker / オーナーが実施（未検証）**。
+- **ESP 修正第9弾 / Inject ブートストラップ中の ANE 許可（42-bit、2027-01-01）**:
+  branch `esp` code commit `14d1fc5`（親 `c15356d` / `215ab75`）。fixes8 の 42-bit ANE フォールバック廃止により
+  Inject の一時 `krw_init`（`Kernel.m kernel_run`、`/private/var` sandbox extension 発行前・bridge/dead-man
+  開始前）が carrier page file open EPERM で失敗していた問題を修正。`krw_set_inject_phase` /
+  `krw_is_inject_phase`（`krw_private.h` / `krw.m` の atomic フラグ）を追加し、`kernel_run` の `krw_init`
+  （generic S9 リトライ含む）の周囲だけ YES に設定、直後に NO に戻す。Inject フェーズ（42-bit）では
+  `KRW carrier selected: ANE (inject phase; fallback allowed)` で上流実績のある ANE を使用し、Inject 終了時に
+  `krw_deinit` で閉じる。persistent engine（Start KRW / MCP `run_exploit`、MemoryEngine）はフラグを設定せず、
+  42-bit では従来どおり socket+CarrierGuardian 必須・失敗時は `ANE fallback disabled; socket carrier required: ...`
+  で明確に失敗。Guardian AF_UNIX 戦略 A/B、Start KRW 非ブロック化、footprint 修正は維持。CI run
+  <https://github.com/shafuneko/jinsb/actions/runs/53042530048>（`success`、2m39s、`macos-26-intel` /
+  Xcode SDK 26.5、ホストテスト **225 checks PASS**）。Release `mcp-overlay-latest` の
+  `jinsb-mcp-overlay-unsigned.ipa` は **3,715,414 bytes**、SHA256
+  **`f80eb030da281fa1baef8d6d3089f1826ac817432b1b618ea98d2a2e2088de5b`**（fat `arm64e + arm64e.x1`、
+  bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。生成 assembly は CI artifact と一致。
+  詳細・実機確認手順は [ESP_FIXES9.md](ESP_FIXES9.md) を参照。**実機確認は Breaker / オーナーが実施（未検証）**。
 - **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
   `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`）と、監査前 `80848aa`
   （run 52985513834、SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`）。
