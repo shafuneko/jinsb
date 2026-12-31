@@ -659,6 +659,28 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   （fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。生成 assembly は
   CI artifact と一致。詳細・実機確認手順は [ESP_FIXES10.md](ESP_FIXES10.md) を参照。
   **実機確認は Breaker / オーナーが実施（未検証）**。
+- **Fixes11（native ScriptCanvas renderer + KnivesESP v1.1.9 + 読みゲート + captureProtection）**: ScriptCanvas の
+  WKWebView を廃止し、jinsb 側 CoreGraphics 描画 → 3 スロット共有メモリ bitmap → SpringBoard CALayer（contents）+
+  SpringBoard CADisplayLink（`ScriptCanvasRootView.sc_displayTick:`、公開 `setPreferredFrameRateRange:` のみ、
+  `CAFrameRateRangeMake(min, maxFPS, preferred=targetFps)`）へ移行。scene 更新時のみ targetFps 間隔で再描画し、
+  rotation 90/270/180・line/poly/rect/corners/circle(fill)/text/dash/rgba を再現。CADisplayLink 不調時は
+  jinsb 側 60 Hz timer にフォールバック。`overlay.status()` は `mode/renderer=native`, `driver`,
+  `preferredFrameRateRange`, `fps/drawFps/targetFps/ops/renderRotation`, `captureProtection`, `captureProtected`,
+  `captureMethod`, `captureCandidates`, `recording` 等を返し、`overlay.title()` は旧形式を維持。
+  KnivesESP v1.1.9: `lineWidth`/`showHeadMarker`/`headFill`/`headColor`/`captureProtection` prefs、頭マーカーは
+  ボーンと独立し既定赤輪郭・塗り/色可。`showBones` 既定 OFF は全骨/boneMap を読まず、骨格チェーン → bone binfo/name の
+  頭探索（早期停止・rig キャッシュ・250 ms レート制限）→ 頭 local 1 本を 15〜20 Hz のみ読み（head 無しは neck+0.22m）、
+  box は身長ベース fallback。ON は従来の全 15 関節/棒人間/タイト枠/実頭。読みゲートとして props/HP/名前/陣営は
+  showHpBar/showNames/useTeamPalette が ON の時だけ、かつ onScreenMargin/maxDistance/maxEntities/hideBots/showTeam を
+  通過した描画候補のみで読み、全て不要なら prop chain/class map をスキップ。`showBones=false && showHeadMarker=false`
+  は骨/頭読み 0。`captureProtection` は SpringBoard 上で UIWindow/UIView/UIWindowScene/CALayer の
+  secure/capture/protect/snapshot/record 候補を runtime 調査・ログし、`_UISecureWindow` 確認、respondsToSelector ガード付きの
+  secure setter / `secure UITextField`（isSecureTextEntry + firstResponder）を安全に適用、失敗時は通常描画へ
+  フォールバック。ホストテスト **249 checks PASS**。詳細・実機確認手順は [ESP_FIXES11.md](ESP_FIXES11.md) を参照。
+  CI run <https://github.com/shafuneko/jinsb/actions/runs/53056530780>（`success`、2m48s、ホストテスト **249 checks PASS**、
+  commit `6f577f3`）。Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は **3,745,982 bytes**、SHA256
+  **`1d94be0779ecf5fb5d35f86211bb06acca0a712d525da3efaa76913065756f15`**（fat `arm64e + arm64e.x1`、
+  `SYMBOL CHECK OK`）。生成 assembly は CI artifact と一致。**実機確認は Breaker / オーナーが実施（未検証）**。
 - **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
   `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`）と、監査前 `80848aa`
   （run 52985513834、SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`）。

@@ -66,12 +66,18 @@ and **Start KRW** / **Stop KRW** buttons, and the Tweaks tab gains an `EspDemo` 
 engine** with generic **read-only `mem`** and **SpringBoard canvas `overlay`** APIs (MCP `script_load` / `script_eval` /
 `script_status` / `script_stop`), a built-in **Knives Out ESP** script (`com.34306.knivesesp`, updatable without
 reinstalling the IPA via Sources or MCP) and **batched/quiet logging** (log levels `quiet`/`info`/`debug` through
-`run_action {"action":"loglevel",...}`). KnivesESP v1.1.0 draws the skeleton as a line-only stick figure (no head
-circle), has Japanese settings with result-preview notes, caches bone locals (boneHz 20), skips identical-scene
-draws, validates full biped skeletons, decodes Shift-JIS bot names, shows a one-line stats HUD, and adds
-`renderFps` (default 60; auto/60/90/120, ProMotion 120 Hz via Info.plist + `preferredFrameRateRange`) and `updateHz` 5-120;
-the renderer also skips canvas redraws when no new scene was pushed
-(see [ESP_FIXES3.md](ESP_FIXES3.md), [ESP_FIXES4.md](ESP_FIXES4.md), [ESP_FIXES6.md](ESP_FIXES6.md) and [ESP_FIXES7.md](ESP_FIXES7.md)). The KRW
+`run_action {"action":"loglevel",...}`). Fixes11 replaces the ScriptCanvas WebView renderer with a native
+CoreGraphics -> triple-buffered shared-memory bitmap -> SpringBoard CALayer renderer driven by a SpringBoard
+CADisplayLink (public `preferredFrameRateRange` only, app-side 60 Hz timer fallback; status reports
+`mode/renderer=native`, `driver`, fps/drawFps/targetFps). KnivesESP v1.1.9 has Japanese settings with result-preview
+notes, `showHeadMarker`/`headFill`/`headColor`/`lineWidth` prefs, head markers independent of bones, `showBones`
+defaulting to OFF with a lightweight head-only path (early-stop head bone index scan cached per rig, 15-20 Hz
+single head-local reads, entity-height fallback box, neck+0.22 m only when headless), read gating so props/HP/names/
+faction and bones are only read when their pref is ON and for actual draw candidates (no prop chain/class map/name or
+head reads when disabled), and `captureProtection` (通常（スクショ・録画に映る） default / 保護（スクショ・画面録画に
+映らない）) with runtime probing/logging of secure window/layer/`secure UITextField` candidates and safe fallback to
+normal rendering (see [ESP_FIXES11.md](ESP_FIXES11.md), [ESP_FIXES3.md](ESP_FIXES3.md), [ESP_FIXES4.md](ESP_FIXES4.md),
+[ESP_FIXES6.md](ESP_FIXES6.md) and [ESP_FIXES7.md](ESP_FIXES7.md)). The KRW
 engine detects 42-bit pointer tagging from `hw.optional.arm.FEAT_MTE` / machine family (fixes M1 iPad Inject panic),
 canonicalizes PAC pointers before carriers (read/write EFAULT fix), and protects the socket carrier on 42-bit iPads with
 a SpringBoard **CarrierGuardian** (file-backed shared carrier page, SCM_RIGHTS duplicate fds, dead-man exit restore) so a

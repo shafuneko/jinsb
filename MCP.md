@@ -488,3 +488,44 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   - 実機確認: 既定 info で ESP 動作中に `get_logs` へ読み取りログが流れないこと、`run_action loglevel debug` で出ること、
     `engine_status.timings.fastReadCalls` が増えること、Log タブが更新されること、`get_logs {"file":"jinsb_log.txt"}` に
     バッチ書き込みされていること、を確認する。
+
+## 追加（Fixes11, 2026-12-31）: native ScriptCanvas / KnivesESP v1.1.9 / captureProtection
+
+- **ScriptCanvas renderer は native（WKWebView 不使用）**: jinsb の CoreGraphics が
+  `/private/var/tmp/jinsb_canvas_<pid>_<n>.bin`（3 スロット MAP_SHARED）へ描画し、SpringBoard の CALayer が
+  `CGBitmapContextCreateImage` の CGImage を `contents` に表示。SpringBoard の CADisplayLink
+  （`ScriptCanvasRootView.sc_displayTick:`）が frame を刻み、公開 `setPreferredFrameRateRange:` だけで
+  `CAFrameRateRange`（60..maximumFramesPerSecond, preferred=scene.targetFps）を設定する。CADisplayLink が
+  使えない/止まった場合は jinsb 側 60 Hz timer にフォールバック（`driver=timer`）。
+  `overlay.draw(scene)` は従来の `{rotation, targetFps, ops:[...]}` JSON をそのまま受け付け、新 scene 到着時のみ
+  `targetFps` 間隔で再描画。ops は `line/poly/rect/corners/circle(fill 対応)/text(align/weight/mono/shadow/maxw)/dash/rgba`。
+  `overlay.loadHTML` / `overlay.eval` は互換のため残しているが native では no-op（ログに明示）。
+  `overlay.status()` は `mode=renderer=native`, `rendererMode`, `driver`, `fps`, `drawFps`, `targetFps`,
+  `maximumFramesPerSecond`, `preferredFrameRateRange{min,max,preferred,applied,selector}`, `draw_ms`, `ops`,
+  `renderRotation`, `viewport`, `window{layerId,webviewId:"0x0",renderer:"native"}`, 旧 backpressure 診断、
+  `captureProtection`, `captureProtected`, `captureMethod`, `captureCandidates`, `recording`, `recordMode`,
+  `hiddenForRecording`, `visible` を返す。`overlay.title()` は旧 `rdy=1;fps=..;dfps=..;tfps=..;draw=..;ops=..;rot=..;vw=..;vh=..;dpr=..;vvo=0,0;vvh=..;mode=native;driver=..`。
+- **KnivesESP v1.1.9 prefs**: `lineWidth`（0.5〜3、既定 1）、`showHeadMarker`（既定 ON）、`headFill`（既定 OFF）、
+  `headColor`（既定 `#FF3B30`）、`showBones`（既定 OFF）、`captureProtection`（`通常（スクショ・録画に映る）` 既定 /
+  `保護（スクショ・画面録画に映らない）`）。NOTE 日本語説明あり。
+- **頭マーカー**: ボーンと独立。`showBones=false` は軽量 head-only（骨格チェーンを解決し、bone binfo→name record を
+  スキャンして最初の head 系ボーンで早期停止、rig 単位で head/neck index をキャッシュ、新規 rig は 250 ms レート制限、
+  頭 local 12B を 15〜20 Hz のみ読み、head が無い時だけ neck+0.22m 推定）。box は身長ベース fallback。
+  `showBones=true` は全 15 関節/棒人間/タイト枠/実頭。réal head が取れない場合は box 上端フォールバック。
+  診断は `espStatus().diag.headOnlyMode/headReadsAvg/headOnlyReads/headOnlyRefreshes`。
+- **読みゲート**: `showHpBar` OFF で health/max_health を読まず、`showNames` OFF で name/ai_config_name/role_id/
+  head_url/is_dying と instance `ori_name` を読まず、`useTeamPalette` OFF で faction を読まない。不要なら prop chain/
+  class map は構築しない（`propStats.wanted` / `attrKeys` で確認可）。props/HP/名前/陣営・骨/頭は
+  `onScreenMargin`/`maxDistance`/`hideBots`/`showTeam`/`maxEntities` を通った描画候補のみ。
+  `showBones=false && showHeadMarker=false` は骨/頭読み 0。設定変更は次 tick から即反映。
+- **画面キャプチャ保護（captureProtection）**: JS が毎 tick `overlay.setCaptureProtection(mode)` を呼ぶ。
+  保護モードでは SpringBoard 上で `_UISecureWindow` と UIWindow/UIView/UIWindowScene/CALayer の
+  secure/capture/protect/snapshot/record 候補セレクタを `respondsToSelector:` で調査し
+  `[scriptcanvas] capture protection candidates: ...` をログ。安全な BOOL setter（`_setSecure:` 等）を
+  respondsToSelector ガード + @try で試し、getter 検証が無い/失敗時は `isSecureTextEntry=YES` の UITextField を
+  overlay root に追加して `becomeFirstResponder`（公開フォールバック）。適用方式は `captureMethod` に出る
+  （例: `UIWindow._setSecure:(verified=0)+secureUITextField`, `secureUITextField`, `none (fallback: normal rendering)`）。
+  `captureProtection` を通常に戻すと setter を NO に戻し secure field を除去。`UIScreen.isCaptured` による
+  録画中の自動非表示（旧 recordMode 案）は prefs/JS からは使用しない（native API と `recording` 診断のみ残置）。
+- **確認コマンド**: `node tools/test_knivesesp.js`（249 PASS）、`espStatus()` / `overlay.status()` で
+  `capture`, `diag`, `config`, `render` を確認。詳細は [ESP_FIXES11.md](ESP_FIXES11.md)。
