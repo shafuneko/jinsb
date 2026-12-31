@@ -835,6 +835,7 @@ static BOOL MEAllProcFind(pid_t wanted, uint64_t *procOut, NSDictionary **entryO
     proc = MEPointerForAccess(raw, bits);
     if (!proc || !MEIsKernelPointer(proc, bits)) return NO;
     for (uint32_t step = 0; step < kMEProcMaxWalk && proc; ++step) {
+        if (atomic_load(&gStopRequested)) return NO;
         if (!MEIsKernelPointer(proc, bits)) return NO;
         uint32_t pid = UINT32_MAX;
         if (MEKReadStatus(proc + gLayout.procPidOffset, &pid, sizeof(pid)) != KRWStatusOK) return NO;
@@ -852,10 +853,12 @@ static BOOL MEAllProcFind(pid_t wanted, uint64_t *procOut, NSDictionary **entryO
     return NO;
 }
 
-NSArray<NSDictionary *> *jinsb_engine_process_list(NSString *search, NSString **error) {
+static NSArray<NSDictionary *> *MEProcessListInternal(NSString *search, double timeoutSeconds, NSString **error) {
     MEInit();
     if (error) *error = nil;
     if (!MESnapshotReady()) { MEFail(error, @"KRW session is not running; call run_exploit first"); return nil; }
+    const double deadlineMs = timeoutSeconds > 0 ? MENowMs() + timeoutSeconds * 1000.0 : 0;
+    BOOL timedOut = NO, stopRequested = NO;
     double listStart = MEDoubleMs();
     uint64_t listCalls0 = atomic_load_explicit(&gKreadCalls, memory_order_relaxed);
     [gOpLock lock];
@@ -877,7 +880,8 @@ NSArray<NSDictionary *> *jinsb_engine_process_list(NSString *search, NSString **
         NSMutableSet<NSString *> *seenProc = [NSMutableSet set];
         NSMutableSet<NSString *> *seenPid = [NSMutableSet set];
         for (uint32_t step = 0; step < kMEProcMaxWalk && proc; ++step) {
-            if ((step & 0xff) == 0 && atomic_load(&gStopRequested)) break;
+            if (atomic_load(&gStopRequested)) { stopRequested = YES; break; }
+            if (deadlineMs > 0 && MENowMs() >= deadlineMs) { timedOut = YES; break; }
             if (!MEIsKernelPointer(proc, bits)) break;
             NSString *procKey = [NSString stringWithFormat:@"%llu", (unsigned long long)proc];
             if ([seenProc containsObject:procKey]) break;
@@ -895,6 +899,16 @@ NSArray<NSDictionary *> *jinsb_engine_process_list(NSString *search, NSString **
             uint64_t next = MEPointerForAccess(nextRaw, bits);
             if (!next || !MEIsKernelPointer(next, bits)) break;
             proc = next;
+        }
+        if (timedOut) {
+            MEFail(error, [NSString stringWithFormat:
+                @"process listing timed out after %.1f s (ANE carrier is slow; auto-attach skipped, attach manually later)",
+                timeoutSeconds]);
+            return nil;
+        }
+        if (stopRequested) {
+            MEFail(error, @"process listing interrupted by stop request");
+            return nil;
         }
         NSString *trimmed = [search isKindOfClass:NSString.class] ? [search stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] : @"";
         NSArray<NSDictionary *> *filtered = out;
@@ -922,6 +936,10 @@ NSArray<NSDictionary *> *jinsb_engine_process_list(NSString *search, NSString **
         gTimings.listProcessesKreadCalls = calls;
         pthread_mutex_unlock(&gStateLock);
     }
+}
+
+NSArray<NSDictionary *> *jinsb_engine_process_list(NSString *search, NSString **error) {
+    return MEProcessListInternal(search, 0, error);
 }
 
 NSDictionary *jinsb_engine_attach(NSDictionary *arguments, NSString **error) {
@@ -1035,13 +1053,25 @@ NSDictionary *jinsb_engine_attach(NSDictionary *arguments, NSString **error) {
 
 // Start KRW helper: search the allproc list for the game process "Game" (exact name first, then case-insensitive;
 // if several exact matches exist use the newest / largest pid) and attach to that pid with jinsb_engine_attach.
+// [fixes8] Bounded: the process walk has an 8 s deadline, and Stop KRW sets gStopRequested which breaks the walk
+// on the next process so a slow ANE session never freezes the Start/Stop UI or the Stop KRW teardown.
+static const double kMEAttachGameTimeoutS = 8.0;
 NSDictionary *jinsb_engine_attach_game(NSString **error) {
     MEInit();
     if (error) *error = nil;
     if (!MESnapshotReady()) { MEFail(error, @"KRW session is not running; call run_exploit first"); return nil; }
+    double startedMs = MEDoubleMs();
+    NSString *carrier = jinsb_engine_carrier_name();
+    MELog(@"[mng] attach_game: searching Game (timeout %.1f s, carrier=%@%@)", kMEAttachGameTimeoutS, carrier,
+          [carrier hasPrefix:@"ane"] ? @", ANE slow" : @"");
     NSString *listError = nil;
-    NSArray<NSDictionary *> *list = jinsb_engine_process_list(@"Game", &listError);
-    if (!list) { MEFail(error, listError ?: @"process listing failed"); return nil; }
+    NSArray<NSDictionary *> *list = MEProcessListInternal(@"Game", kMEAttachGameTimeoutS, &listError);
+    if (!list) {
+        NSString *msg = listError ?: @"process listing failed";
+        MELog(@"[mng] attach_game: auto-attach skipped (%@, %.0f ms, carrier=%@)", msg, MEDoubleMs() - startedMs, carrier);
+        MEFail(error, msg);
+        return nil;
+    }
     NSDictionary *exact = nil, *folded = nil;
     NSMutableArray<NSString *> *exactPids = [NSMutableArray array];
     int bestPid = -1;
@@ -1060,7 +1090,12 @@ NSDictionary *jinsb_engine_attach_game(NSString **error) {
     if (exactPids.count > 1) {
         MELog(@"[mng] attach_game: several processes named Game (pids %@); using pid %@", [exactPids componentsJoinedByString:@", "], match[@"pid"]);
     }
-    return jinsb_engine_attach(@{@"pid": match[@"pid"]}, error);
+    NSDictionary *attached = jinsb_engine_attach(@{@"pid": match[@"pid"]}, error);
+    if (attached) MELog(@"[mng] attach_game: attached %@ pid=%@ (carrier=%@, %.0f ms)", attached[@"name"] ?: @"Game",
+                        attached[@"pid"] ?: @0, carrier, MEDoubleMs() - startedMs);
+    else MELog(@"[mng] attach_game: attach failed (%@, %.0f ms, carrier=%@)", (error && *error) ? *error : @"unknown",
+               MEDoubleMs() - startedMs, carrier);
+    return attached;
 }
 
 NSDictionary *jinsb_engine_target_status(void) {
@@ -2552,6 +2587,13 @@ int jinsb_engine_stop_if_running(void) {
 }
 
 BOOL jinsb_engine_running(void) { MEInit(); return atomic_load(&gReady) ? YES : NO; }
+NSString *jinsb_engine_carrier_name(void) {
+    MEInit();
+    pthread_mutex_lock(&gStateLock);
+    NSString *s = [gCarrierText copy] ?: @"none";
+    pthread_mutex_unlock(&gStateLock);
+    return s;
+}
 BOOL jinsb_engine_is_busy(void) { MEInit(); return atomic_load(&gBusy) ? YES : NO; }
 BOOL jinsb_engine_write_gate_enabled(void) { MEInit(); return atomic_load(&gWriteGate) ? YES : NO; }
 

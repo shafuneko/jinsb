@@ -91,6 +91,46 @@ static void g_close_sb(int fd) {
     if (fd >= 0) g_call("close", 1, (uint64_t)fd);
 }
 
+static void g_err_add(char *buf, size_t size, const char *fmt, ...) {
+    if (!buf || size == 0) return;
+    size_t used = strlen(buf);
+    if (used + 1 >= size) return;
+    va_list ap; va_start(ap, fmt);
+    vsnprintf(buf + used, size - used, fmt, ap);
+    va_end(ap);
+}
+
+// Read SpringBoard's thread-local errno after a failed remote libc call (best effort: the pump's serial queue
+// thread is normally the same one that just ran the failing call).
+static int g_sb_errno(void) {
+    uint64_t ep = g_call("__error", 0);
+    if (!ep) return 0;
+    uint64_t t = 0;
+    int *v = (int *)pump_scratch(&g_pumpB, sizeof(int), &t);
+    if (!v) return 0;
+    *v = 0;
+    g_call("memcpy", 3, t, ep, (uint64_t)sizeof(int));
+    return *v;
+}
+
+// Build a sockaddr_un from a directory (with or without trailing slash) and a short file name. Returns NO when the
+// combined path does not fit sun_path (104 bytes on Darwin, including the terminating NUL).
+static BOOL g_make_unix_addr(struct sockaddr_un *addr, const char *dir, const char *name, socklen_t *outLen) {
+    if (!addr || !dir || !name || !*dir || !*name) return NO;
+    memset(addr, 0, sizeof *addr);
+    addr->sun_family = AF_UNIX;
+    int n = snprintf(addr->sun_path, sizeof addr->sun_path, "%s%s%s", dir,
+                     dir[strlen(dir) - 1] == '/' ? "" : "/", name);
+    if (n <= 0 || n >= (int)sizeof addr->sun_path) {
+        memset(addr, 0, sizeof *addr);
+        return NO;
+    }
+    socklen_t len = (socklen_t)(offsetof(struct sockaddr_un, sun_path) + (size_t)n + 1);
+    addr->sun_len = (uint8_t)len;
+    if (outLen) *outLen = len;
+    return YES;
+}
+
 // SpringBoard is alive and the background pump can still be used? (A dead or respringing SpringBoard must not
 // block normal teardown for 10 s per pump call.)
 static BOOL g_sb_alive(void) {
@@ -126,9 +166,9 @@ BOOL carrier_guardian_arm(const char *pagePath, int pageFD, const int fds[2], co
     pthread_mutex_lock(&gGuardianLock);
     if (error) *error = nil;
     if (gGuardianActive) { pthread_mutex_unlock(&gGuardianLock); return YES; }
-    char errbuf[256] = {0};
+    char errbuf[640] = {0};
     char statePath[160] = {0}, sockPath[160] = {0};
-    int stateFD = -1, lfd = -1, cfd = -1, sbSock = -1, sbLogFD = -1, sbStateFD = -1, sbCarrierFD = -1;
+    int stateFD = -1, lfd = -1, cfd = -1, sbSock = -1, sbListen = -1, sbLogFD = -1, sbStateFD = -1, sbCarrierFD = -1;
     int sbF0 = -1, sbF1 = -1;
     void *stateL = MAP_FAILED;
     uint64_t stateT = 0, pageT = 0;
@@ -143,14 +183,13 @@ BOOL carrier_guardian_arm(const char *pagePath, int pageFD, const int fds[2], co
     }
     unsigned seq = atomic_fetch_add(&gGuardianSeq, 1) + 1;
     snprintf(statePath, sizeof statePath, "/private/var/tmp/jinsb_guardian_%d_%u.bin", (int)getpid(), seq);
-    snprintf(sockPath, sizeof sockPath, "/private/var/tmp/jinsb_guard_%d_%u.sock", (int)getpid(), seq);
-    unlink(statePath); unlink(sockPath);
+    unlink(statePath);
     stateFD = open(statePath, O_RDWR | O_CREAT | O_TRUNC, 0666);
-    if (stateFD < 0) { snprintf(errbuf, sizeof errbuf, "state file open failed errno=%d", errno); goto cleanup; }
+    if (stateFD < 0) { snprintf(errbuf, sizeof errbuf, "state file open(%s) failed errno=%d", statePath, errno); goto cleanup; }
     fchmod(stateFD, 0666);
-    if (ftruncate(stateFD, G_PAGE_SIZE) != 0) { snprintf(errbuf, sizeof errbuf, "state file truncate failed errno=%d", errno); goto cleanup; }
+    if (ftruncate(stateFD, G_PAGE_SIZE) != 0) { snprintf(errbuf, sizeof errbuf, "state file truncate(%s) failed errno=%d", statePath, errno); goto cleanup; }
     stateL = mmap(NULL, G_PAGE_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, stateFD, 0);
-    if (stateL == MAP_FAILED) { stateL = MAP_FAILED; snprintf(errbuf, sizeof errbuf, "state file mmap failed errno=%d", errno); goto cleanup; }
+    if (stateL == MAP_FAILED) { stateL = MAP_FAILED; snprintf(errbuf, sizeof errbuf, "state file mmap(%s) failed errno=%d", statePath, errno); goto cleanup; }
     memset(stateL, 0, G_PAGE_SIZE);
 
     // Map the state file in SpringBoard (background pump: plain libc calls in SpringBoard).
@@ -159,10 +198,18 @@ BOOL carrier_guardian_arm(const char *pagePath, int pageFD, const int fds[2], co
     if (!spath) { snprintf(errbuf, sizeof errbuf, "pump scratch unavailable for state path"); goto cleanup; }
     memcpy(spath, statePath, strlen(statePath) + 1);
     int64_t rfd = (int64_t)g_call("open", 3, pathT, (uint64_t)O_RDWR, 0ull);
-    if (rfd <= 0) { snprintf(errbuf, sizeof errbuf, "SpringBoard could not open state file (ret=%lld errno=%d)", (long long)rfd, errno); goto cleanup; }
+    if (rfd <= 0) {
+        int sbe = g_sb_errno();
+        snprintf(errbuf, sizeof errbuf, "SpringBoard open(state %s) failed ret=%lld SBerrno=%d", statePath, (long long)rfd, sbe);
+        goto cleanup;
+    }
     sbStateFD = (int)rfd;
     uint64_t st = g_call("mmap", 6, 0ull, (uint64_t)G_PAGE_SIZE, 3ull /* RW */, 1ull /* MAP_SHARED */, (uint64_t)sbStateFD, 0ull);
-    if (!st || st == ~0ULL) { snprintf(errbuf, sizeof errbuf, "SpringBoard could not map state file (ret=0x%llx)", (unsigned long long)st); goto cleanup; }
+    if (!st || st == ~0ULL) {
+        int sbe = g_sb_errno();
+        snprintf(errbuf, sizeof errbuf, "SpringBoard mmap(state %s fd=%d) failed ret=0x%llx SBerrno=%d", statePath, sbStateFD, (unsigned long long)st, sbe);
+        goto cleanup;
+    }
     stateT = st;
 
     // Map the file-backed carrier page in SpringBoard (same physical page the kernel sees through pageAlias).
@@ -171,33 +218,165 @@ BOOL carrier_guardian_arm(const char *pagePath, int pageFD, const int fds[2], co
     if (!cpath) { snprintf(errbuf, sizeof errbuf, "pump scratch unavailable for carrier path"); goto cleanup; }
     memcpy(cpath, pagePath, strlen(pagePath) + 1);
     int64_t pcfd = (int64_t)g_call("open", 3, carrierPathT, (uint64_t)O_RDWR, 0ull);
-    if (pcfd <= 0) { snprintf(errbuf, sizeof errbuf, "SpringBoard could not open carrier page file (ret=%lld errno=%d)", (long long)pcfd, errno); goto cleanup; }
+    if (pcfd <= 0) {
+        int sbe = g_sb_errno();
+        snprintf(errbuf, sizeof errbuf, "SpringBoard open(page %s) failed ret=%lld SBerrno=%d", pagePath, (long long)pcfd, sbe);
+        goto cleanup;
+    }
     sbCarrierFD = (int)pcfd;
     uint64_t pt = g_call("mmap", 6, 0ull, (uint64_t)G_PAGE_SIZE, 3ull, 1ull, (uint64_t)sbCarrierFD, 0ull);
-    if (!pt || pt == ~0ULL) { snprintf(errbuf, sizeof errbuf, "SpringBoard could not map carrier page file (ret=0x%llx)", (unsigned long long)pt); goto cleanup; }
+    if (!pt || pt == ~0ULL) {
+        int sbe = g_sb_errno();
+        snprintf(errbuf, sizeof errbuf, "SpringBoard mmap(page %s fd=%d) failed ret=0x%llx SBerrno=%d", pagePath, sbCarrierFD, (unsigned long long)pt, sbe);
+        goto cleanup;
+    }
     pageT = pt;
+    rl_log(@"[guardian] SpringBoard opened state/page files in /private/var/tmp (state=0x%llx page=0x%llx); setting up AF_UNIX fd channel", (unsigned long long)stateT, (unsigned long long)pageT);
 
-    // Transfer the two carrier socket descriptors to SpringBoard over an AF_UNIX pathname socket with SCM_RIGHTS.
+    // Transfer the two carrier socket descriptors to SpringBoard over an AF_UNIX stream socket with SCM_RIGHTS.
+    // Sandboxed apps get EPERM when binding a unix socket in /private/var/tmp on iOS 27, so try in order:
+    //   A: jinsb binds in its own container tmp (sandbox allows unix sockets there), then fallback dirs;
+    //      SpringBoard connects to the path.
+    //   B: SpringBoard itself binds+listens in /private/var/tmp (or another shared dir), jinsb connects;
+    //      SpringBoard accepts. Only connect is needed on the sandboxed side.
+    // Each attempt logs its path, return value and errno; the final error string lists every failed stage.
+    BOOL channelReady = NO;
     struct sockaddr_un addr;
-    memset(&addr, 0, sizeof addr);
-    addr.sun_family = AF_UNIX;
-    strlcpy(addr.sun_path, sockPath, sizeof addr.sun_path);
-    socklen_t addrlen = (socklen_t)(offsetof(struct sockaddr_un, sun_path) + strlen(sockPath) + 1);
-    addr.sun_len = (uint8_t)addrlen;
-    memcpy((uint8_t *)stateL + G_OFF_SOCKADDR, &addr, sizeof addr);
-    lfd = socket(AF_UNIX, SOCK_STREAM, 0);
-    if (lfd < 0) { snprintf(errbuf, sizeof errbuf, "guardian listener socket failed errno=%d", errno); goto cleanup; }
-    if (bind(lfd, (struct sockaddr *)&addr, addrlen) != 0) { snprintf(errbuf, sizeof errbuf, "guardian bind failed errno=%d", errno); goto cleanup; }
-    chmod(sockPath, 0666);
-    if (listen(lfd, 1) != 0) { snprintf(errbuf, sizeof errbuf, "guardian listen failed errno=%d", errno); goto cleanup; }
-    int64_t sbs = (int64_t)g_call("socket", 3, (uint64_t)AF_UNIX, (uint64_t)SOCK_STREAM, 0ull);
-    if (sbs < 0) { snprintf(errbuf, sizeof errbuf, "SpringBoard socket failed (ret=%lld)", (long long)sbs); goto cleanup; }
-    sbSock = (int)sbs;
-    __sync_synchronize();
-    int64_t cr = (int64_t)g_call("connect", 3, (uint64_t)sbSock, stateT + G_OFF_SOCKADDR, (uint64_t)addrlen);
-    if ((int)cr != 0) { snprintf(errbuf, sizeof errbuf, "SpringBoard connect failed (ret=%lld errno=%d)", (long long)cr, errno); goto cleanup; }
-    cfd = accept(lfd, NULL, NULL);
-    if (cfd < 0) { snprintf(errbuf, sizeof errbuf, "guardian accept failed errno=%d", errno); goto cleanup; }
+    socklen_t addrlen = 0;
+    char tmpDirBuf[160] = {0};
+    NSString *tmpDir = NSTemporaryDirectory();
+    if (!tmpDir.length) tmpDir = @"/tmp";
+    if (![tmpDir hasSuffix:@"/"]) tmpDir = [tmpDir stringByAppendingString:@"/"];
+    strlcpy(tmpDirBuf, tmpDir.UTF8String ?: "/tmp/", sizeof tmpDirBuf);
+    char nameA[48], nameB[48];
+    snprintf(nameA, sizeof nameA, "g%x%x.sock", (unsigned)getpid(), seq);
+    snprintf(nameB, sizeof nameB, "g%x%x_b.sock", (unsigned)getpid(), seq);
+    rl_log(@"[guardian] AF_UNIX candidates: container tmp=%s (short names %s / %s)", tmpDirBuf, nameA, nameB);
+    // ---- A: jinsb binds/listens; SpringBoard connects ----
+    const char *aDirs[3] = { tmpDirBuf, "/private/var/mobile/Library/Caches/", "/private/var/tmp/" };
+    for (int i = 0; i < 3 && !channelReady; i++) {
+        char label[8]; snprintf(label, sizeof label, "A%d", i);
+        if (!g_make_unix_addr(&addr, aDirs[i], nameA, &addrlen)) {
+            rl_log(@"[guardian] AF_UNIX %s skipped: path too long (%s%s)", label, aDirs[i], nameA);
+            g_err_add(errbuf, sizeof errbuf, "%s(path-too-long %s); ", label, aDirs[i]);
+            continue;
+        }
+        strlcpy(sockPath, addr.sun_path, sizeof sockPath);
+        unlink(sockPath);
+        lfd = socket(AF_UNIX, SOCK_STREAM, 0);
+        if (lfd < 0) {
+            int e = errno;
+            rl_log(@"[guardian] AF_UNIX %s socket() failed errno=%d", label, e);
+            g_err_add(errbuf, sizeof errbuf, "%s socket errno=%d; ", label, e);
+            continue;
+        }
+        if (bind(lfd, (struct sockaddr *)&addr, addrlen) != 0) {
+            int e = errno;
+            rl_log(@"[guardian] AF_UNIX %s bind(%s) failed errno=%d", label, sockPath, e);
+            g_err_add(errbuf, sizeof errbuf, "%s bind(%s) errno=%d; ", label, sockPath, e);
+            close(lfd); lfd = -1; unlink(sockPath); continue;
+        }
+        chmod(sockPath, 0666);
+        if (listen(lfd, 1) != 0) {
+            int e = errno;
+            rl_log(@"[guardian] AF_UNIX %s listen(%s) failed errno=%d", label, sockPath, e);
+            g_err_add(errbuf, sizeof errbuf, "%s listen(%s) errno=%d; ", label, sockPath, e);
+            close(lfd); lfd = -1; unlink(sockPath); continue;
+        }
+        rl_log(@"[guardian] AF_UNIX %s bound %s (mode 0666); asking SpringBoard to connect", label, sockPath);
+        int64_t sbs = (int64_t)g_call("socket", 3, (uint64_t)AF_UNIX, (uint64_t)SOCK_STREAM, 0ull);
+        if (sbs <= 0) {
+            rl_log(@"[guardian] AF_UNIX %s SpringBoard socket() failed ret=%lld", label, (long long)sbs);
+            g_err_add(errbuf, sizeof errbuf, "%s SB socket ret=%lld; ", label, (long long)sbs);
+            close(lfd); lfd = -1; unlink(sockPath); continue;
+        }
+        sbSock = (int)sbs;
+        memcpy((uint8_t *)stateL + G_OFF_SOCKADDR, &addr, sizeof addr);
+        __sync_synchronize();
+        int64_t cr = (int64_t)g_call("connect", 3, (uint64_t)sbSock, stateT + G_OFF_SOCKADDR, (uint64_t)addrlen);
+        if ((int)cr != 0) {
+            int sbe = g_sb_errno();
+            rl_log(@"[guardian] AF_UNIX %s SpringBoard connect(%s) failed ret=%lld SBerrno=%d; trying next strategy", label, sockPath, (long long)cr, sbe);
+            g_err_add(errbuf, sizeof errbuf, "%s SB connect(%s) ret=%lld SBerrno=%d; ", label, sockPath, (long long)cr, sbe);
+            g_close_sb(sbSock); sbSock = -1;
+            close(lfd); lfd = -1; unlink(sockPath); continue;
+        }
+        cfd = accept(lfd, NULL, NULL);
+        if (cfd < 0) {
+            int e = errno;
+            rl_log(@"[guardian] AF_UNIX %s accept(%s) failed errno=%d", label, sockPath, e);
+            g_err_add(errbuf, sizeof errbuf, "%s accept(%s) errno=%d; ", label, sockPath, e);
+            g_close_sb(sbSock); sbSock = -1; close(lfd); lfd = -1; unlink(sockPath); continue;
+        }
+        close(lfd); lfd = -1;
+        channelReady = YES;
+        rl_log(@"[guardian] AF_UNIX channel established by A%s: jinsb binds %s, SpringBoard connects (cfd=%d sb=%d)", label, sockPath, cfd, sbSock);
+    }
+    // ---- B: SpringBoard binds/listens; jinsb connects; SpringBoard accepts ----
+    const char *bDirs[3] = { "/private/var/tmp/", "/private/var/mobile/Library/Caches/", tmpDirBuf };
+    for (int i = 0; i < 3 && !channelReady; i++) {
+        char label[8]; snprintf(label, sizeof label, "B%d", i);
+        if (!g_make_unix_addr(&addr, bDirs[i], nameB, &addrlen)) {
+            rl_log(@"[guardian] AF_UNIX %s skipped: path too long (%s%s)", label, bDirs[i], nameB);
+            g_err_add(errbuf, sizeof errbuf, "%s(path-too-long %s); ", label, bDirs[i]);
+            continue;
+        }
+        strlcpy(sockPath, addr.sun_path, sizeof sockPath);
+        unlink(sockPath);
+        int64_t ls = (int64_t)g_call("socket", 3, (uint64_t)AF_UNIX, (uint64_t)SOCK_STREAM, 0ull);
+        if (ls <= 0) {
+            rl_log(@"[guardian] AF_UNIX %s SpringBoard socket() failed ret=%lld", label, (long long)ls);
+            g_err_add(errbuf, sizeof errbuf, "%s SB socket ret=%lld; ", label, (long long)ls);
+            continue;
+        }
+        sbListen = (int)ls;
+        memcpy((uint8_t *)stateL + G_OFF_SOCKADDR, &addr, sizeof addr);
+        __sync_synchronize();
+        int64_t br = (int64_t)g_call("bind", 3, (uint64_t)sbListen, stateT + G_OFF_SOCKADDR, (uint64_t)addrlen);
+        if ((int)br != 0) {
+            int sbe = g_sb_errno();
+            rl_log(@"[guardian] AF_UNIX %s SpringBoard bind(%s) failed ret=%lld SBerrno=%d", label, sockPath, (long long)br, sbe);
+            g_err_add(errbuf, sizeof errbuf, "%s SB bind(%s) ret=%lld SBerrno=%d; ", label, sockPath, (long long)br, sbe);
+            g_close_sb(sbListen); sbListen = -1; unlink(sockPath); continue;
+        }
+        int64_t lr = (int64_t)g_call("listen", 3, (uint64_t)sbListen, 1ull);
+        if ((int)lr != 0) {
+            int sbe = g_sb_errno();
+            rl_log(@"[guardian] AF_UNIX %s SpringBoard listen(%s) failed ret=%lld SBerrno=%d", label, sockPath, (long long)lr, sbe);
+            g_err_add(errbuf, sizeof errbuf, "%s SB listen(%s) ret=%lld SBerrno=%d; ", label, sockPath, (long long)lr, sbe);
+            g_close_sb(sbListen); sbListen = -1; unlink(sockPath); continue;
+        }
+        rl_log(@"[guardian] AF_UNIX %s SpringBoard bound %s (mode 0666); jinsb connecting", label, sockPath);
+        lfd = socket(AF_UNIX, SOCK_STREAM, 0);
+        if (lfd < 0) {
+            int e = errno;
+            rl_log(@"[guardian] AF_UNIX %s jinsb socket() failed errno=%d", label, e);
+            g_err_add(errbuf, sizeof errbuf, "%s jinsb socket errno=%d; ", label, e);
+            g_close_sb(sbListen); sbListen = -1; unlink(sockPath); continue;
+        }
+        if (connect(lfd, (struct sockaddr *)&addr, addrlen) != 0) {
+            int e = errno;
+            rl_log(@"[guardian] AF_UNIX %s jinsb connect(%s) failed errno=%d", label, sockPath, e);
+            g_err_add(errbuf, sizeof errbuf, "%s jinsb connect(%s) errno=%d; ", label, sockPath, e);
+            g_close_sb(sbListen); sbListen = -1; close(lfd); lfd = -1; unlink(sockPath); continue;
+        }
+        int64_t ar = (int64_t)g_call("accept", 3, (uint64_t)sbListen, 0ull, 0ull);
+        if ((int)ar <= 0) {
+            int sbe = g_sb_errno();
+            rl_log(@"[guardian] AF_UNIX %s SpringBoard accept(%s) failed ret=%lld SBerrno=%d", label, sockPath, (long long)ar, sbe);
+            g_err_add(errbuf, sizeof errbuf, "%s SB accept(%s) ret=%lld SBerrno=%d; ", label, sockPath, (long long)ar, sbe);
+            g_close_sb(sbListen); sbListen = -1; close(lfd); lfd = -1; unlink(sockPath); continue;
+        }
+        sbSock = (int)ar;
+        g_close_sb(sbListen); sbListen = -1;
+        cfd = lfd; lfd = -1;
+        channelReady = YES;
+        rl_log(@"[guardian] AF_UNIX channel established by B%s: SpringBoard binds %s, jinsb connects (cfd=%d sb=%d)", label, sockPath, cfd, sbSock);
+    }
+    if (!channelReady) {
+        if (!errbuf[0]) snprintf(errbuf, sizeof errbuf, "AF_UNIX socket transfer failed: no strategy worked");
+        goto cleanup;
+    }
 
     // recvmsg structures live in the shared state file (pointers are SpringBoard addresses).
     struct iovec *riov = (struct iovec *)((uint8_t *)stateL + G_OFF_RECV_IOV);
@@ -318,6 +497,7 @@ cleanup:
         if (stateFD >= 0) close(stateFD);
         if (cfd >= 0) close(cfd);
         if (lfd >= 0) close(lfd);
+        if (sbListen >= 0) g_close_sb(sbListen);
         if (sbSock >= 0) g_close_sb(sbSock);
         unlink(sockPath);
         if (stateT || sbStateFD >= 0 || sbCarrierFD >= 0 || sbF0 >= 0 || sbF1 >= 0 || pageT)

@@ -418,10 +418,12 @@ check('Log tab adds a Start KRW button wired to startEngine with Start/Stop stac
 check('Start KRW guards multi-launch and already-running/busy sessions',
     /if \(_krwStarting\) return;/.test(startFn) && /if \(jinsb_engine_running\(\)\)/.test(startFn) && /if \(jinsb_engine_is_busy\(\)\)/.test(startFn) &&
     /KRW session is already running/.test(startFn));
-check('Start KRW runs jinsb_engine_start on a background queue, then auto-attaches Game, else alerts/logs failure',
+check('Start KRW releases STARTING right after engine_start, then auto-attaches Game without blocking UI/Stop KRW',
     /dispatch_async\(dispatch_get_global_queue\(/.test(startFn) && /int rc = jinsb_engine_start\(&error\);/.test(startFn) &&
-    /if \(rc == 0\) attached = jinsb_engine_attach_game\(&attachError\);/.test(startFn) &&
-    startFn.indexOf('jinsb_engine_start(&error)') < startFn.indexOf('jinsb_engine_attach_game(&attachError)') &&
+    /ss->_krwStarting = NO;/.test(startFn) && /jinsb_engine_attach_game\(&attachError\);/.test(startFn) &&
+    startFn.indexOf('jinsb_engine_start(&error)') < startFn.indexOf('ss->_krwStarting = NO;') &&
+    startFn.indexOf('ss->_krwStarting = NO;') < startFn.indexOf('jinsb_engine_attach_game(&attachError)') &&
+    /jinsb_engine_carrier_name\(\)/.test(startFn) && /ANE slow/.test(startFn) &&
     /Start KRW failed/.test(startFn) && /\[mng\] Start KRW \(Log tab\)/.test(startFn));
 check('Start KRW header shows STARTING / OPEN with target and keeps the sbflush panic warning',
     /KRW session STARTING/.test(vcM) && /KRW session OPEN \(%@\) - tap Stop KRW before closing \(crash can panic kernel\)/.test(vcM) &&
@@ -429,12 +431,17 @@ check('Start KRW header shows STARTING / OPEN with target and keeps the sbflush 
 check('Stop KRW keeps confirm dialog + jinsb_engine_stop and points idle users to Start KRW',
     /setTitle:@"Stop KRW"/.test(vcM) && /Stop KRW session\?/.test(vcM) && /jinsb_engine_stop\(\)/.test(vcM) &&
     /Always stop the session before closing jinsb/.test(vcM) && /Tap Start KRW, or call MCP run_exploit/.test(stopFn));
-check('MemoryEngine exposes jinsb_engine_attach_game (process list -> exact Game pid -> attach API)',
+check('MemoryEngine exposes bounded jinsb_engine_attach_game (8 s deadline, stop-request interruptible, carrier/ANE-slow logs)',
     /NSDictionary \* _Nullable jinsb_engine_attach_game\(NSString \* _Nullable \* _Nullable error\);/.test(meHM) &&
     /NSDictionary \*jinsb_engine_attach_game\(NSString \*\*error\) \{/.test(meM) &&
-    /jinsb_engine_process_list\(@"Game", &listError\)/.test(meM) && /\[n isEqualToString:@"Game"\]/.test(meM) &&
-    /return jinsb_engine_attach\(@\{@"pid": match\[@"pid"\]\}, error\);/.test(meM) &&
-    meM.indexOf('jinsb_engine_process_list(@"Game", &listError)') < meM.indexOf('return jinsb_engine_attach(@{@"pid": match[@"pid"]}, error);'));
+    /static const double kMEAttachGameTimeoutS = 8\.0;/.test(meM) &&
+    /MEProcessListInternal\(@"Game", kMEAttachGameTimeoutS, &listError\)/.test(meM) &&
+    /process listing timed out after %\.1f s/.test(meM) && /auto-attach skipped/.test(meM) &&
+    /if \(atomic_load\(&gStopRequested\)\) \{ stopRequested = YES; break; \}/.test(meM) &&
+    /if \(deadlineMs > 0 && MENowMs\(\) >= deadlineMs\) \{ timedOut = YES; break; \}/.test(meM) &&
+    /\[n isEqualToString:@"Game"\]/.test(meM) && /jinsb_engine_attach\(@\{@"pid": match\[@"pid"\]\}, error\)/.test(meM) &&
+    /jinsb_engine_carrier_name/.test(meM) && /ANE slow/.test(meM) &&
+    meM.indexOf('MEProcessListInternal(@"Game", kMEAttachGameTimeoutS, &listError)') < meM.indexOf('jinsb_engine_attach(@{@"pid": match[@"pid"]}, error)'));
 check('MCP descriptions mention the Log tab Start KRW button (and auto-attach of Game)',
     (mcpM.match(/Start KRW button/g) || []).length >= 2 && /Log tab's Start KRW button/.test(mcpM));
 
@@ -681,15 +688,21 @@ check('krw ANE write / bulk observed write / socket carrier entries canonicalize
     /noteCanonicalizedAddress:\(uint64_t\)raw to:\(uint64_t\)canonical/.test(krwM) &&
     /KRW 42-bit non-MTE kernel address canonicalized for the carrier/.test(krwM));
 
-// 5b3. Fixes6/7: the 42-bit socket carrier is used on iPads again, protected by the SpringBoard CarrierGuardian
-//       (file-backed page + SCM_RIGHTS fds + dead-man exit restore); if the guardian cannot be armed on a 42-bit
-//       target krw_socket.m abandons the socket carrier and stays on ANE (socketOptional stays YES).
+// 5b3. Fixes6/7/8: the 42-bit socket carrier is protected by the SpringBoard CarrierGuardian (file-backed page +
+//       SCM_RIGHTS fds + dead-man exit restore). Fixes8 disables the ANE fallback for 42-bit targets: if the socket
+//       carrier/guardian cannot be set up, KRW initialization fails with an explicit error instead of using ANE.
 const appDelegateM = fs.readFileSync(path.join(root, 'jinsb/AppDelegate.m'), 'utf8');
-check('target: 42-bit (0xfffffe) socket carrier is enabled with the CarrierGuardian and keeps ANE as optional fallback',
+check('target: 42-bit (0xfffffe) socket carrier enabled with CarrierGuardian; socketOptional disabled for 42-bit (ANE fallback disabled)',
     /const BOOL kernelUsesMTE = KRWKernelUsesMTE\(NULL, NULL\);/.test(targetM) &&
     /configured\.socketCompatible =[\s\S]*?addressPrefix == 0xffffff[\s\S]*?addressPrefix == 0xfffffe\);/.test(targetM) &&
-    /configured\.socketOptional =\s*!legacyGeometry \|\| addressPrefix == 0xfffffe;/.test(targetM) &&
+    /configured\.socketOptional =\s*addressPrefix != 0xfffffe && !legacyGeometry;/.test(targetM) &&
     /configured\.kernelUsesMTE = kernelUsesMTE;/.test(targetM));
+check('krw: ANE fallback disabled for 42-bit; socket/guardian failure fails KRW init with explicit error and log',
+    /const uint32_t vaBits = KRWTargetVABits\(&_target\);/.test(krwM) && /const BOOL socketRequired = vaBits == 42;/.test(krwM) &&
+    /if \(!\[self supportsStableSocketCarrier\]\) \{[\s\S]*?if \(socketRequired\)[\s\S]*?ANE fallback disabled; socket carrier required/.test(krwM) &&
+    /if \(!socketRequired && _target\.socketOptional && !unclean/.test(krwM) &&
+    /KRW carrier selected: ANE \(socket unavailable, kernelUsesMTE=%d\)/.test(krwM) &&
+    /@\"ANE fallback disabled; socket carrier required: %@\", why/.test(krwM));
 check('krw: carrier selection logs include kernelUsesMTE for both ANE and socket',
     /KRW carrier selected: ANE \(kernelUsesMTE=%d, socketCompatible=%d\)/.test(krwM) &&
     /KRW carrier selected: ANE \(socket unavailable, kernelUsesMTE=%d\)/.test(krwM) &&
@@ -714,7 +727,7 @@ const vcM7 = fs.readFileSync(path.join(root, 'jinsb/ViewController.m'), 'utf8');
 const meM7 = fs.readFileSync(path.join(root, 'jinsb/MemoryEngine.m'), 'utf8');
 const brM7 = fs.readFileSync(path.join(root, 'jinsb/Bridge.m'), 'utf8');
 check('CarrierGuardian: shared state file + SpringBoard mappings + SCM_RIGHTS fds + exit restore calls (memcpy/send/recv/close/unlink/munmap)',
-    /jinsb_guardian_%d_%u\.bin/.test(guardianM) && /jinsb_guard_%d_%u\.sock/.test(guardianM) &&
+    /jinsb_guardian_%d_%u\.bin/.test(guardianM) && /g%x%x\.sock/.test(guardianM) && /g%x%x_b\.sock/.test(guardianM) &&
     /SCM_RIGHTS/.test(guardianM) && /sendmsg\(cfd, &smh, 0\)/.test(guardianM) && /g_call\("recvmsg", 3, \(uint64_t\)sbSock, stateT \+ G_OFF_RECV_MSG/.test(guardianM) &&
     /rl_guardian_set_calls\(fns, &args\[0\]\[0\], n\)/.test(guardianM) &&
     /G_ADD\("memcpy", pageT \+ 0x100, stateT \+ G_OFF_HEADER_TPL/.test(guardianM) &&
@@ -723,6 +736,15 @@ check('CarrierGuardian: shared state file + SpringBoard mappings + SCM_RIGHTS fd
     /G_ADD\("close", \(uint64_t\)sbF0/.test(guardianM) && /G_ADD\("unlink", stateT \+ G_OFF_CARRIER_PATH/.test(guardianM) &&
     /G_ADD\("unlink", stateT \+ G_OFF_STATE_PATH/.test(guardianM) && /G_ADD\("munmap", stateT, G_PAGE_SIZE/.test(guardianM) &&
     /\[guardian\] socket carrier restored after jinsb exit/.test(guardianM));
+check('CarrierGuardian: AF_UNIX bind EPERM workaround (A: container tmp jinsb bind; B: SpringBoard bind) with path/errno/SBerrno at every stage',
+    /NSTemporaryDirectory\(\)/.test(guardianM) && /const char \*aDirs\[3\] = \{ tmpDirBuf, "\/private\/var\/mobile\/Library\/Caches\/", "\/private\/var\/tmp\/" \}/.test(guardianM) &&
+    /const char \*bDirs\[3\] = \{ "\/private\/var\/tmp\/", "\/private\/var\/mobile\/Library\/Caches\/", tmpDirBuf \}/.test(guardianM) &&
+    /AF_UNIX %s bind\(%s\) failed errno=%d/.test(guardianM) && /SpringBoard connect\(%s\) failed ret=%lld SBerrno=%d/.test(guardianM) &&
+    /SpringBoard bind\(%s\) failed ret=%lld SBerrno=%d/.test(guardianM) && /jinsb connect\(%s\) failed errno=%d/.test(guardianM) &&
+    /g_sb_errno\(void\)/.test(guardianM) && /g_call\("__error", 0\)/.test(guardianM) &&
+    /SpringBoard opened state\/page files in \/private\/var\/tmp/.test(guardianM) &&
+    /SpringBoard open\(state %s\) failed ret=%lld SBerrno=%d/.test(guardianM) && /SpringBoard open\(page %s\) failed ret=%lld SBerrno=%d/.test(guardianM) &&
+    /AF_UNIX channel established by A%s/.test(guardianM) && /AF_UNIX channel established by B%s/.test(guardianM));
 check('CarrierGuardian: arm/disarm/emergency restore, SpringBoard alive check and respring/exit hooks',
     /BOOL carrier_guardian_arm\(const char \*pagePath, int pageFD, const int fds\[2\], const void \*page/.test(guardianH) &&
     /fq\[0\] = \(savedQueue\[0\] & UINT64_C\(0xffffffff00000000\)\) \| \(uint32_t\)\(0U - \(uint32_t\)\(sizeof\(uint64_t\) \* 6\)\)/.test(guardianM) &&
@@ -755,9 +777,12 @@ check('BackgroundKeeper: CoreLocation background updates (Always request, low ac
     /\[KEEPALIVE\] location updates active/.test(bgKeeperM) && /\[KEEPALIVE\] location error/.test(bgKeeperM) &&
     /AVAudioPlayer/.test(bgKeeperM) && /startAudio/.test(bgKeeperM) && /fallback audio/.test(bgKeeperM) &&
     /location permission needed/.test(bgKeeperM) && /位置情報の許可が必要です/.test(bgKeeperM));
-check('BackgroundKeeper: keepalive recheck/reacquire, background task renewal, lifecycle/signal/footprint reason logs',
+check('BackgroundKeeper: keepalive recheck/reacquire, single background task (no periodic end/begin leak), lifecycle/signal/footprint logs',
     /rl_keepalive_refresh\(\)/.test(bgKeeperM) && /rl_keepalive_valid\(\)/.test(bgKeeperM) &&
-    /beginBackgroundTaskWithName:@"KRW background keeper"/.test(bgKeeperM) && /background task renewed/.test(bgKeeperM) &&
+    /beginBackgroundTaskWithName:@"KRW background keeper"/.test(bgKeeperM) && /background task started once/.test(bgKeeperM) &&
+    /single-task policy, no periodic renew/.test(bgKeeperM) && !/renewBgTaskIfNeeded/.test(bgKeeperM) && !/lastBgRenewAt/.test(bgKeeperM) &&
+    !/background task renewed/.test(bgKeeperM) && /@autoreleasepool \{/.test(bgKeeperM) &&
+    /if \(\[ev isEqualToString:@"didEnterBackground"\]\)[\s\S]*?\[k beginBgTaskIfNeeded\]/.test(bgKeeperM) &&
     /sigaction\(sigs\[i\], &sa, NULL\)/.test(bgKeeperM) && /bk_signal_handler/.test(bgKeeperM) &&
     /UIApplicationDidEnterBackgroundNotification/.test(bgKeeperM) && /UIApplicationWillEnterForegroundNotification/.test(bgKeeperM) &&
     /didReceiveMemoryWarning/.test(appDelegateM) && /jinsb_phys_footprint_mb/.test(bgKeeperM) &&

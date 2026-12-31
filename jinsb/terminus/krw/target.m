@@ -224,11 +224,12 @@ BOOL KRWTargetConfigure(const KRWKernelLayout *layout,
     // signatures) get the socket carrier again: CarrierGuardian keeps the
     // carrier page and duplicate descriptors in SpringBoard so a killed app
     // cannot leave the socket queue behind (sbflush panic, iPad13,4 / 24B119).
-    // krw_socket.m abandons the socket carrier and falls back to the
-    // upstream-verified ANE carrier if the guardian cannot be set up on a
-    // 42-bit target (socketOptional stays YES). 39-bit targets keep the
-    // existing socket rule. Require the four resolved socket globals so an
-    // unresolved kernelcache stays on ANE.
+    // [fixes8] ANE fallback is disabled for 42-bit targets: if the socket
+    // carrier or its guardian cannot be set up, KRW initialization fails with
+    // an explicit error instead of running slowly on ANE. socketOptional is
+    // therefore NO for 42-bit (addressPrefix 0xfffffe); 39-bit targets keep
+    // their existing socketOptional rule. Require the four resolved socket
+    // globals (an unresolved 42-bit layout fails as missing socket globals).
     const uint64_t addressPrefix = layout->staticKernelBase >> 40;
     const BOOL kernelUsesMTE = KRWKernelUsesMTE(NULL, NULL);
     const BOOL allSocketGlobals = layout->socketPIDHashDescriptor &&
@@ -239,10 +240,9 @@ BOOL KRWTargetConfigure(const KRWKernelLayout *layout,
         ((addressPrefix == 0xffffff &&
           (legacyGeometry || hwxCPUSubtype == 3)) ||
          addressPrefix == 0xfffffe);
-    // On 42-bit targets the verified ANE carrier is always an acceptable
-    // fallback if the socket setup fails cleanly.
+    // [fixes8] 42-bit targets require the socket carrier; only 39-bit targets keep the old optional rule.
     configured.socketOptional =
-        !legacyGeometry || addressPrefix == 0xfffffe;
+        addressPrefix != 0xfffffe && !legacyGeometry;
 
     // The live ANE service supplies the subtype. The exact kernelcache
     // supplies the plane geometry. Together they select one sealed carrier

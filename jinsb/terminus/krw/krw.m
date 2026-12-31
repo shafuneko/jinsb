@@ -865,7 +865,19 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                          code:99 error:error];
     }
 
+    const uint32_t vaBits = KRWTargetVABits(&_target);
+    const BOOL socketRequired = vaBits == 42;
     if (![self supportsStableSocketCarrier]) {
+        if (socketRequired) {
+            // [fixes8] The owner disabled the ANE fallback: ANE is too slow to be usable, so 42-bit targets
+            // must fail loudly when the simulated socket carrier layout is unavailable.
+            NSString *why = [NSString stringWithFormat:
+                @"ANE fallback disabled; socket carrier required (42-bit target, socketCompatible=%d%@)",
+                _target.socketCompatible ? 1 : 0,
+                _target.socketCompatible ? @"" : @" - missing socket carrier globals in kernelcache"];
+            [self emit:[NSString stringWithFormat:@"KRW %@", why]];
+            return [self fail:why code:89 error:error];
+        }
         [self selectRuntimePrimitives];
         [self emit:[NSString stringWithFormat:
             @"KRW carrier selected: ANE (kernelUsesMTE=%d, socketCompatible=%d)",
@@ -882,10 +894,10 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         const BOOL unclean = [why containsString:@"cleanup"] ||
             [why containsString:@"restore failed"] ||
             [why containsString:@"retained"];
-        if (_target.socketOptional && !unclean &&
+        if (!socketRequired && _target.socketOptional && !unclean &&
             ![self isStableSocketCarrierActive]) {
             [self emit:[NSString stringWithFormat:
-                @"KRW socket carrier unavailable (%@); staying on ANE", why]];
+                @"KRW socket carrier unavailable (%@); staying on ANE (39-bit optional fallback; ANE fallback disabled for 42-bit)", why]];
             _target.socketCompatible = NO;
             _lastError = @"";
             [self selectRuntimePrimitives];
@@ -893,6 +905,12 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                 @"KRW carrier selected: ANE (socket unavailable, kernelUsesMTE=%d)",
                 _target.kernelUsesMTE ? 1 : 0]];
             return YES;
+        }
+        if (socketRequired) {
+            NSString *msg = [NSString stringWithFormat:
+                @"ANE fallback disabled; socket carrier required: %@", why];
+            [self emit:[NSString stringWithFormat:@"KRW %@", msg]];
+            return [self fail:msg code:carrierError.code ?: 89 error:error];
         }
         if (error) *error = carrierError;
         return NO;

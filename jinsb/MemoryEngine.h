@@ -18,6 +18,7 @@ int  jinsb_engine_start(NSString * _Nullable * _Nullable error);   // blocking; 
 int  jinsb_engine_stop(void);                                      // blocking; 0 = closed (or was not open)
 int  jinsb_engine_stop_if_running(void);                           // called before Inject's kernel_run
 BOOL jinsb_engine_running(void);                                   // 1 while the KRW session is open
+NSString *jinsb_engine_carrier_name(void);                         // "socket" / "ane+bulk" / "ane" / "none"
 NSDictionary *jinsb_engine_status(void);                           // snapshot; does not wait for a scan
 BOOL jinsb_engine_is_busy(void);                                   // start/stop in progress
 
@@ -32,6 +33,8 @@ NSDictionary * _Nullable jinsb_engine_attach(NSDictionary *arguments, NSString *
 // Find the running process named "Game" (exact name; case-insensitive fallback; newest pid when several) and attach
 // to it through jinsb_engine_attach. Used by the Log tab's Start KRW button after a successful start. Returns the
 // attach dictionary, or nil with *error (e.g. "process Game is not running") when Game is absent or attach fails.
+// [fixes8] Bounded auto-attach: the process walk has an 8 s deadline (ANE is slow) and stops promptly when
+// jinsb_engine_stop() sets the stop request, so Start KRW UI and Stop KRW are never blocked by auto-attach.
 NSDictionary * _Nullable jinsb_engine_attach_game(NSString * _Nullable * _Nullable error);
 NSDictionary *jinsb_engine_target_status(void);
 pid_t jinsb_engine_attached_pid(void);

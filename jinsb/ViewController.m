@@ -316,6 +316,9 @@ static void set_pref(NSString *key, BOOL on) { [NSUserDefaults.standardUserDefau
     } else if (running) {
         NSDictionary *target = jinsb_engine_target_status();
         NSString *where = [target[@"attached"] boolValue] ? [NSString stringWithFormat:@"target %@ pid %@", target[@"name"] ?: @"?", target[@"pid"] ?: @0] : @"no target attached";
+        NSString *carrier = jinsb_engine_carrier_name();
+        NSString *carrierText = [carrier hasPrefix:@"ane"] ? [NSString stringWithFormat:@"%@ (ANE slow)", carrier] : carrier;
+        where = [NSString stringWithFormat:@"%@, carrier %@", where, carrierText ?: @"none"];
         _mcpView.text = [NSString stringWithFormat:@"%@\nKRW session OPEN (%@) - tap Stop KRW before closing (crash can panic kernel)", base, where];
     } else {
         _mcpView.text = base;
@@ -350,17 +353,17 @@ static void set_pref(NSString *key, BOOL on) { [NSUserDefaults.standardUserDefau
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSString *error = nil;
         int rc = jinsb_engine_start(&error);
-        // After a successful start, attach the game process "Game" when it exists (pid search -> attach API).
-        NSDictionary *attached = nil;
-        NSString *attachError = nil;
-        if (rc == 0) attached = jinsb_engine_attach_game(&attachError);
+        // [fixes8] The Start KRW button is released as soon as engine_start returns. Auto-attach runs afterwards
+        // with its own deadline (process walk 8 s, interruptible by Stop KRW) and can never hold the UI in
+        // "STARTING" or block Stop KRW on a slow ANE fallback.
         dispatch_async(dispatch_get_main_queue(), ^{
             MainViewController *ss = ws;
             if (!ss) return;
             ss->_krwStarting = NO;
             if (rc == 0) {
-                if (attached) app_log([[NSString stringWithFormat:@"[mng] Start KRW (Log tab): persistent KRW session ready; attached %@ pid=%@", attached[@"name"] ?: @"?", attached[@"pid"] ?: @0] UTF8String]);
-                else app_log([[NSString stringWithFormat:@"[mng] Start KRW (Log tab): persistent KRW session ready; auto-attach skipped (%@)", attachError ?: @"process Game is not running"] UTF8String]);
+                NSString *carrier = jinsb_engine_carrier_name();
+                BOOL slow = [carrier hasPrefix:@"ane"];
+                app_log([[NSString stringWithFormat:@"[mng] Start KRW (Log tab): persistent KRW session ready (carrier: %@%@)", carrier ?: @"none", slow ? @", ANE slow" : @""] UTF8String]);
             } else {
                 app_log([[NSString stringWithFormat:@"[mng] Start KRW (Log tab): failed: %@", error ?: @"unknown error"] UTF8String]);
             }
@@ -370,6 +373,16 @@ static void set_pref(NSString *key, BOOL on) { [NSUserDefaults.standardUserDefau
                 [a addAction:[UIAlertAction actionWithTitle:T(@"OK") style:UIAlertActionStyleCancel handler:nil]];
                 [ss presentViewController:a animated:YES completion:nil];
             }
+        });
+        if (rc != 0) return;
+        // After a successful start, attach the game process "Game" when it exists (bounded search -> attach API).
+        NSString *attachError = nil;
+        NSDictionary *attached = jinsb_engine_attach_game(&attachError);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            MainViewController *ss = ws;
+            if (attached) app_log([[NSString stringWithFormat:@"[mng] Start KRW (Log tab): attached %@ pid=%@ (carrier: %@)", attached[@"name"] ?: @"?", attached[@"pid"] ?: @0, jinsb_engine_carrier_name()] UTF8String]);
+            else app_log([[NSString stringWithFormat:@"[mng] Start KRW (Log tab): auto-attach skipped (%@)", attachError ?: @"process Game is not running"] UTF8String]);
+            [ss refresh];
         });
     });
 }

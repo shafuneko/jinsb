@@ -67,7 +67,7 @@ static NSData *bk_silent_wav(void) {
 @property (nonatomic, strong, nullable) AVAudioPlayer *audio;
 @property (nonatomic, assign) BOOL running, locationActive, audioActive, askedAlways, loggedNoUpdates, lastKeepaliveValid;
 @property (nonatomic, assign) UIBackgroundTaskIdentifier bgTask;
-@property (nonatomic, assign) CFAbsoluteTime startedAt, lastLocationAt, lastBgRenewAt, lastAudioLogAt;
+@property (nonatomic, assign) CFAbsoluteTime startedAt, lastLocationAt, lastAudioLogAt;
 @property (nonatomic, assign) int updates, checks;
 @property (nonatomic, copy) NSString *mode, *authText, *lastError;
 @end
@@ -79,30 +79,16 @@ static NSData *bk_silent_wav(void) {
     return k;
 }
 - (void)beginBgTaskIfNeeded {
-    if (self.bgTask != UIBackgroundTaskInvalid) return;
+    if (!self.running || self.bgTask != UIBackgroundTaskInvalid) return;
     UIApplication *app = UIApplication.sharedApplication;
     __weak typeof(self) ws = self;
-    self.bgTask = [app beginBackgroundTaskWithName:@"KRW background keeper" expirationHandler:^{
+    UIBackgroundTaskIdentifier task = [app beginBackgroundTaskWithName:@"KRW background keeper" expirationHandler:^{
         JinsbBgKeeper *ss = ws; if (!ss) return;
-        bk_log("[KEEPALIVE] background task expired; renewing while the KRW session stays open");
         ss.bgTask = UIBackgroundTaskInvalid;
-        if (ss.running) dispatch_async(dispatch_get_main_queue(), ^{ [ss beginBgTaskIfNeeded]; });
+        bk_log("[KEEPALIVE] background task expired (footprint=%d MB): single-task policy, no periodic renew; location/assertions keep jinsb alive, a new task starts on the next background entry", jinsb_phys_footprint_mb());
     }];
-    self.lastBgRenewAt = CFAbsoluteTimeGetCurrent();
-}
-- (void)renewBgTaskIfNeeded {
-    if (!self.running) return;
-    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-    if (self.bgTask != UIBackgroundTaskInvalid && now - self.lastBgRenewAt < 20.0) return;
-    if (self.bgTask != UIBackgroundTaskInvalid) { [UIApplication.sharedApplication endBackgroundTask:self.bgTask]; self.bgTask = UIBackgroundTaskInvalid; }
-    self.bgTask = [UIApplication.sharedApplication beginBackgroundTaskWithName:@"KRW background keeper" expirationHandler:^{
-        bk_log("[KEEPALIVE] background task expired; renewing while the KRW session stays open");
-        JinsbBgKeeper *ss = [JinsbBgKeeper shared]; ss.bgTask = UIBackgroundTaskInvalid;
-        if (ss.running) dispatch_async(dispatch_get_main_queue(), ^{ [ss beginBgTaskIfNeeded]; });
-    }];
-    self.lastBgRenewAt = now;
-    bk_log("[KEEPALIVE] background task renewed (task=%ld, footprint=%d MB, keepalive=%s)", (long)self.bgTask, jinsb_phys_footprint_mb(),
-            rl_keepalive_valid() ? "held" : "missing");
+    self.bgTask = task;
+    bk_log("[KEEPALIVE] background task started once (task=%ld, footprint=%d MB)", (long)task, jinsb_phys_footprint_mb());
 }
 - (void)startAudio {
     if (self.audioActive) return;
@@ -186,7 +172,7 @@ static NSData *bk_silent_wav(void) {
     self.mode = mode; self.running = YES;
     self.startedAt = CFAbsoluteTimeGetCurrent(); self.updates = 0;
     self.locationActive = NO; self.audioActive = NO; self.loggedNoUpdates = NO; self.askedAlways = NO;
-    self.lastLocationAt = 0; self.lastBgRenewAt = 0; self.checks = 0; self.lastKeepaliveValid = NO;
+    self.lastLocationAt = 0; self.checks = 0; self.lastKeepaliveValid = NO;
     self.lastError = @"";
     bk_log("[KEEPALIVE] background keeper start: mode=%s footprint=%d MB appState=%ld keepalive=%s",
             self.mode.UTF8String, jinsb_phys_footprint_mb(), (long)UIApplication.sharedApplication.applicationState, rl_keepalive_state().UTF8String);
@@ -220,27 +206,28 @@ static NSData *bk_silent_wav(void) {
                      self.mode.UTF8String, self.updates, self.audioActive ? 1 : 0, jinsb_phys_footprint_mb());
 }
 - (void)tick {
-    if (!self.running) return;
-    int rc = rl_keepalive_refresh();
-    BOOL valid = rl_keepalive_valid() != 0;
-    self.checks++;
-    if (rc != 0 || valid != self.lastKeepaliveValid || self.checks % 5 == 0) {
-        bk_log("[KEEPALIVE] check: keepalive=%s %s footprint=%d MB location=%d (%d updates, age=%.0fs) audio=%d",
-                valid ? "held" : "missing", rl_keepalive_state().UTF8String, jinsb_phys_footprint_mb(),
-                self.locationActive ? 1 : 0, self.updates,
-                self.lastLocationAt > 0 ? CFAbsoluteTimeGetCurrent() - self.lastLocationAt : -1.0, self.audioActive ? 1 : 0);
-    }
-    self.lastKeepaliveValid = valid;
-    dispatch_async(dispatch_get_main_queue(), ^{
+    @autoreleasepool {
         if (!self.running) return;
-        [self renewBgTaskIfNeeded];
-        if ([self.mode isEqualToString:@"location"] && !self.locationActive && !self.loggedNoUpdates &&
-            CFAbsoluteTimeGetCurrent() - self.startedAt > 12.0) {
-            self.loggedNoUpdates = YES;
-            bk_log("[KEEPALIVE] no location updates after 12s (Wi-Fi-only iPad or location unavailable): falling back to audio/assertions");
-            [self startAudio];
+        int rc = rl_keepalive_refresh();
+        BOOL valid = rl_keepalive_valid() != 0;
+        self.checks++;
+        if (rc != 0 || valid != self.lastKeepaliveValid || self.checks % 5 == 0) {
+            bk_log("[KEEPALIVE] check: keepalive=%s %s footprint=%d MB location=%d (%d updates, age=%.0fs) audio=%d",
+                    valid ? "held" : "missing", rl_keepalive_state().UTF8String, jinsb_phys_footprint_mb(),
+                    self.locationActive ? 1 : 0, self.updates,
+                    self.lastLocationAt > 0 ? CFAbsoluteTimeGetCurrent() - self.lastLocationAt : -1.0, self.audioActive ? 1 : 0);
         }
-    });
+        self.lastKeepaliveValid = valid;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!self.running) return;
+            if ([self.mode isEqualToString:@"location"] && !self.locationActive && !self.loggedNoUpdates &&
+                CFAbsoluteTimeGetCurrent() - self.startedAt > 12.0) {
+                self.loggedNoUpdates = YES;
+                bk_log("[KEEPALIVE] no location updates after 12s (Wi-Fi-only iPad or location unavailable): falling back to audio/assertions");
+                [self startAudio];
+            }
+        });
+    }
 }
 - (void)locationManagerDidChangeAuthorization:(CLLocationManager *)manager {
     CLAuthorizationStatus st = manager.authorizationStatus;
@@ -362,6 +349,12 @@ void jinsb_background_keeper_setup_signals(void) {
         id token = [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
             NSString *ev = [name isEqualToString:UIApplicationDidEnterBackgroundNotification] ? @"didEnterBackground" : @"willEnterForeground";
             jinsb_background_keeper_log_event(ev.UTF8String);
+            // Single background task per background entry: if the previous one expired while running, start a new
+            // one when the app transitions to the background again (no periodic end/begin loop).
+            if ([ev isEqualToString:@"didEnterBackground"]) {
+                JinsbBgKeeper *k = [JinsbBgKeeper shared];
+                if (k.running) [k beginBgTaskIfNeeded];
+            }
         }];
         if (token) [gObserverTokens addObject:token];
     }
