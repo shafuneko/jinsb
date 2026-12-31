@@ -134,7 +134,7 @@ interfaceOrientation → 直前の値の順でフォールバックし、0.25 �
 | `script_load` | スクリプトを **永続エンジン**で即時ロード/差し替え。`source`/`code`/`script` か `url`（http(s) から取得）を渡す。既定で Sources のインストール済みパッケージにも保存（`install:false` で一時スクリプト）。`id`/`name` 既定は `com.34306.knivesesp`。`enabled`（別名 `start`）既定 true、false で停止のみ。`prefs` で Tweaks 設定スキーマ、`version` 省略時は `99.<unix>.<n>`。 |
 | `script_eval` | 既存の**永続 JSContext** でコード評価。`name` 省略時は永続 `console` コンテキスト（`mem`/`overlay` あり）。戻り値は JSON/文字列。fresh JSContext の `eval_js` とは別物。 |
 | `script_status` | bridge/engine 状態、インストール済みスクリプト（enabled/active/running, script_bytes, hooks/fixed/timers/switches, lastError, startedAt, mcp）、`overlay` の状態（shown/ready/htmlMode/owner/title/fps/draw_ms/ops/pushes/dropped/viewport/orientation/window 検証）。 |
-| `script_stop` | スクリプト停止（JSContext 破棄、タイマー cancel、`always()` 復元、owner なら overlay 非表示）。`uninstall:true` で Sources からも削除。 |
+| `script_stop` | スクリプト停止（JSContext 破棄、タイマー cancel、`always()` 復元、owner なら overlay 非表示、tweak スイッチも OFF にして次回 Inject での自動再開を防ぐ）。`uninstall:true` で Sources からも削除。 |
 
 例:
 
@@ -165,7 +165,8 @@ script_stop    {"name":"com.34306.knivesesp"}
   スクリプトが起動し、`settings` から色/トグルを変更できる。MCP なら `set_tweak {"name":"com.34306.knivesesp","enabled":true}`。
 - 外部 Source（GitHub raw / Pages）: `esp-repo/repo.json` は KnivesESP だけのソース。
   jinsb の Sources タブに `https://raw.githubusercontent.com/shafuneko/jinsb/esp/esp-repo`（または Pages URL）を追加 →
-  以後は `Sources` の更新ボタンで KnivesESP を更新可能。`esp-repo` は CI でも再生成される
+  以後は `Sources` の更新ボタンで KnivesESP を更新可能（Sources からの更新時、実行中のスクリプトは
+  `script_reload()` で新しい JSContext に差し替わる）。`esp-repo` は CI でも再生成される
   （`python3 tools/make_source.py source --only com.34306.knivesesp -o esp-repo`）。
 
 ---
@@ -311,7 +312,20 @@ espStatus()   // pid/base/cam/py/self/stats/drawnItems/orientation/render/loop/e
 ## 7. ビルド / CI / Release
 
 - ブランチ: `esp`（`mem-fast` 0dfc9a6 ベース）。CI: `.github/workflows/mcp-overlay.yml`（push to `esp` で起動）。
-- <!--CI-RESULT-->
+- ホスト側テスト（実機不要）: `node tools/test_knivesesp.js` — ScriptCanvas 内蔵レンダラ HTML の `<script>` 構文、
+  `tweak.js` の構文、モックエンジン上でのデモ描画オプション（コーナー/ボックス/ボーン/頭丸/HPバー/スナップ線/テキスト、
+  64 KiB 上限、既定で名前・距離 OFF、`espSetConfig` による回転 270/色/パレット/bot 非表示/距離上位 N/box スタイル、
+  `espStatus`/`espResetConfig`/`onSwitch`/`onPrefs`、エンジン未接続時の `ESP: engine NO` 進捗）、
+  `source/` → `jinsb/default_source.json` / `esp-repo/` の同一性と prefs キー参照を検査する（CI でも実行）。
+  `python tools/make_source.py`（default_source / esp-repo 再生成）と `python tools/make_app_engine.py` の差分なしも CI/ローカルで確認。
+- **最終ビルド（検証済み）**: branch `esp` commit `80848aa39855865c528ac5e5f3b639cbc5767e84`、
+  CI run <https://github.com/shafuneko/jinsb/actions/runs/52985513834>（`success`、`macos-26-intel` / Xcode SDK 26.5）。
+  ホストテスト step（`git diff --exit-code` による生成物一致 + `node tools/test_knivesesp.js`）も同 run で通過。
+- **IPA**: Release **`mcp-overlay-latest`** の `jinsb-mcp-overlay-unsigned.ipa` を更新済み（3,483,670 bytes）。
+  SHA256 **`68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`**、
+  `lipo -archs`: `arm64e unknown(16777228,12)`、fat arm64 cpusubtypes `[2, 12]`（`FAT CHECK OK: arm64e + arm64e.x1`）、
+  bundle id `com.shafuneko.jinsb.mcp`。シンボル検査 `SYMBOL CHECK OK`（2 slices、`_script_canvas_*` / `_script_control_*` を含む 13 シンボル）。
+  署名ツール（arm64e / arm64e.x1 保持、LiveContainer 不可）で署名して直接インストールする。
 - IPA 成果物: `jinsb-mcp-overlay-unsigned.ipa`（Release `mcp-overlay-latest`）、fat `arm64e + arm64e.x1`。
   SHA256 / run URL は Release ノートと下記に追記。
 - シンボル検査: `_overlay_hud_show _overlay_hud_commit _esp_demo_handle _esp_demo_status _script_canvas_show
