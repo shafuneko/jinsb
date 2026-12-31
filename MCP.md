@@ -314,8 +314,8 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
 
 ## 実機確認チェックリスト（オーナー記入用）
 
-- [x] CI run URL: https://github.com/shafuneko/jinsb/actions/runs/52952182615 （commit `296ac49`）
-- [x] IPA SHA256: `a2aed0f07a9e28bd4f5b7e499cfeab2da426b5bdea1db14509ca7c488c0c9bca` / `lipo -archs`: `arm64e unknown(16777228,12)`（fat cpusubtypes `[2, 12]`）
+- [x] CI run URL: https://github.com/shafuneko/jinsb/actions/runs/52956526856 （branch `mem-fast` commit `f55012a`、42-bit socket carrier + mem_bench）
+- [x] IPA SHA256: `372e22de79ae58f42411bc09938cefaa0bec5b4c92b42ccf4e40d4751f148921` / `lipo -archs`: `arm64e unknown(16777228,12)`（fat cpusubtypes `[2, 12]`）
 - [ ] 署名・直接インストール成功（arm64e / arm64e.x1 保持、LiveContainer 不使用）
 - [ ] 起動時の `[mcp] server listening ...` と Log タブの URL/token 表示
 - [ ] `initialize` / `ping` / `tools/list`（36 tools）/ `jinsb_status` / `get_logs`

@@ -273,10 +273,23 @@ ANE quiesce の順序も既存コードのまま維持している。
 ## 7. CI / Release / 成果物
 
 - ブランチ: `mem-fast`（`mcp-overlay` 939f21a から分岐）
-- 実装コミット: `17e16e7`（+ ドキュメント/計測調整コミットを本レポートに同梱）
-- CI run: （本レポート更新時に記入）
-- Release: `mcp-overlay-latest`（CI の `workflow_dispatch`、`publish=true`）
-- IPA SHA256 / `lipo -archs`: （CI 完了後に記入）
+- 実装コミット: `17e16e7`（42-bit socket carrier ポート + 計測/ベンチ）、`f55012a`（kread カウンタ・
+  socket setup タイミング・docs/smoke/report）
+- CI run（初回ビルド確認）: https://github.com/shafuneko/jinsb/actions/runs/52955898913
+  （commit `17e16e7`、success）
+- CI run（最終ビルド・公開）: https://github.com/shafuneko/jinsb/actions/runs/52956526856
+  （commit `f55012a`、success、runner `macos-26-intel` / Xcode SDK 26.5）
+- Release: `mcp-overlay-latest`（`workflow_dispatch` `publish=true`。リリースノートのとおり
+  commit `f55012a` の成果物に更新済み）
+- IPA: `jinsb-mcp-overlay-unsigned.ipa`（3,386,278 bytes）
+- **IPA SHA256**: `372e22de79ae58f42411bc09938cefaa0bec5b4c92b42ccf4e40d4751f148921`
+- **`lipo -archs`**: `arm64e unknown(16777228,12)`
+- fat check: `fat arm64 slices, cpusubtypes: [2, 12]` / `FAT CHECK OK: arm64e + arm64e.x1`
+- symbol check: `Mach-O slices checked: 2; symbols present: ['_esp_demo_handle', '_esp_demo_status',
+  '_overlay_hud_commit', '_overlay_hud_show']` / `SYMBOL CHECK OK`
+- ビルド警告: 既存の未使用定数・block の implicit retain self・deprecated `keyWindow` のみ。
+  今回追加したコード由来の warning / error はなし。
+- Release URL: https://github.com/shafuneko/jinsb/releases/tag/mcp-overlay-latest
 
 ---
 
