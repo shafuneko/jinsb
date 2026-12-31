@@ -1,0 +1,107 @@
+name: feasibility-build
+
+# Builds the unsigned, fat (arm64e + arm64e.x1) jinsb IPA for the feasibility tests.
+# The owner signs and installs it directly (no LiveContainer: it would drop arm64e).
+on:
+  push:
+    branches: [feasibility]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          set -e
+          if [ -d /Applications/Xcode_27.3_Release_Candidate.app ]; then
+            sudo xcode-select -s /Applications/Xcode_27.3_Release_Candidate.app
+          fi
+          xcodebuild -version
+          xcodebuild -showsdks | grep -E 'iphoneos|iOS' || true
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Install Theos (logos.pl, for tweak assembly generation)
+        run: |
+          set -e
+          if [ ! -f "$HOME/theos/bin/logos.pl" ]; then
+            git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/theos/theos.git "$HOME/theos"
+          fi
+          ls -l "$HOME/theos/bin/logos.pl" "$HOME/theos/vendor/logos/bin/logos.pl"
+          perl "$HOME/theos/bin/logos.pl" --version || true
+
+      - name: Generate built-in source and tweak assembly
+        run: |
+          set -e
+          python3 tools/make_source.py source --inline jinsb/default_source.json
+          if [ -d tweak_sources/Feasibility ]; then tools/add_tweak.sh tweak_sources/Feasibility Feasibility; fi
+          if [ -d tweak_sources/MilkyWay ]; then tools/add_tweak.sh tweak_sources/MilkyWay MilkyWay; fi
+          mkdir -p build-artifacts
+          tar -czf build-artifacts/generated-tweaks.tar.gz jinsb/Tweaks/Feasibility jinsb/Tweaks/MilkyWay 2>/dev/null || true
+          git status --short jinsb/Tweaks || true
+
+      - name: Build app (unsigned, arm64e)
+        run: |
+          set -o pipefail
+          mkdir -p build
+          set +e
+          xcodebuild -project jinsb.xcodeproj -scheme jinsb -configuration Release -sdk iphoneos -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            PRODUCT_BUNDLE_IDENTIFIER=com.shafuneko.jinsb.feasibility ARCHS=arm64e ONLY_ACTIVE_ARCH=NO \
+            build > build/xcodebuild.log 2>&1
+          rc=$?
+          set -e
+          grep -E " error:|warning: .*(incompatible|undeclared)|BUILD (SUCCEEDED|FAILED)" build/xcodebuild.log | head -80 || true
+          if [ $rc -ne 0 ] || ! grep -q "BUILD SUCCEEDED" build/xcodebuild.log; then
+            echo "---- last 160 lines of xcodebuild.log ----"
+            tail -n 160 build/xcodebuild.log
+            exit 1
+          fi
+
+      - name: Package unsigned fat IPA
+        run: |
+          set -e
+          chmod +x tools/make_unsigned_ipa.sh
+          tools/make_unsigned_ipa.sh build/Build/Products/Release-iphoneos/jinsb.app build-artifacts jinsb-feasibility-unsigned.ipa
+          ls -l build-artifacts
+          cat build-artifacts/jinsb-feasibility-unsigned.ipa.sha256
+
+      - name: Upload workflow artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jinsb-feasibility-build
+          path: |
+            build-artifacts/*
+            build/xcodebuild.log
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Publish release (jinsb-feasibility-latest)
+        if: success() && github.ref == 'refs/heads/feasibility'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          TAG=jinsb-feasibility-latest
+          SHA=$(sha256sum build-artifacts/jinsb-feasibility-unsigned.ipa | awk '{print $1}' 2>/dev/null || shasum -a 256 build-artifacts/jinsb-feasibility-unsigned.ipa | awk '{print $1}')
+          ARCHS=$(lipo -archs build/Build/Products/Release-iphoneos/jinsb.app/jinsb)
+          NOTE="Automated unsigned feasibility build of ${GITHUB_SHA} (branch feasibility), $(date -u +%FT%TZ).
+
+          - Bundle id: com.shafuneko.jinsb.feasibility
+          - IPA executable: fat arm64e + arm64e.x1 (arm64e cpusubtypes 2 and 12); lipo -archs: ${ARCHS}
+          - SHA256 of jinsb-feasibility-unsigned.ipa: ${SHA}
+          - Install directly with a signing tool that keeps arm64e (and arm64e.x1). Do not use LiveContainer.
+
+          See FEASIBILITY.md in the repository for the test plan and HTTP API."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes "$NOTE" --title "jinsb feasibility (unsigned)" --latest=false
+          else
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "jinsb feasibility (unsigned)" --notes "$NOTE" --latest=false
+          fi
+          gh release upload "$TAG" build-artifacts/jinsb-feasibility-unsigned.ipa build-artifacts/jinsb-feasibility-unsigned.ipa.sha256 build-artifacts/generated-tweaks.tar.gz --clobber
