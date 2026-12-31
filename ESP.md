@@ -369,16 +369,21 @@ espStatus()   // pid/base/cam/py/self/stats/drawnItems/orientation/render/loop/e
   `espStatus`/`espResetConfig`/`onSwitch`/`onPrefs`、エンジン未接続時の `ESP: engine NO` 進捗）、
   `source/` → `jinsb/default_source.json` / `esp-repo/` の同一性と prefs キー参照を検査する（CI でも実行）。
   `python tools/make_source.py`（default_source / esp-repo 再生成）と `python tools/make_app_engine.py` の差分なしも CI/ローカルで確認。
-- **最終ビルド（検証済み）**: branch `esp` commit `80848aa39855865c528ac5e5f3b639cbc5767e84`、
-  CI run <https://github.com/shafuneko/jinsb/actions/runs/52985513834>（`success`、`macos-26-intel` / Xcode SDK 26.5）。
-  ホストテスト step（`git diff --exit-code` による生成物一致 + `node tools/test_knivesesp.js`）も同 run で通過。
-- **IPA**: Release **`mcp-overlay-latest`** の `jinsb-mcp-overlay-unsigned.ipa` を更新済み（3,483,670 bytes）。
-  SHA256 **`68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`**、
-  `lipo -archs`: `arm64e unknown(16777228,12)`、fat arm64 cpusubtypes `[2, 12]`（`FAT CHECK OK: arm64e + arm64e.x1`）、
-  bundle id `com.shafuneko.jinsb.mcp`。シンボル検査 `SYMBOL CHECK OK`（2 slices、`_script_canvas_*` / `_script_control_*` を含む 13 シンボル）。
-  署名ツール（arm64e / arm64e.x1 保持、LiveContainer 不可）で署名して直接インストールする。
+- **監査修正ビルド（検証済み・2026-12-31）**: branch `esp` commit `373f74eaa5c51a2aca373b010dbe8cde79e6efcc`
+  （`ESP_REVIEW.md` の監査修正。詳細は [ESP_REVIEW.md](ESP_REVIEW.md)）、
+  CI run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>（`success`、`macos-26-intel` / Xcode SDK 26.5）。
+  ホストテスト step（生成物一致 + `node tools/test_knivesesp.js` 79 checks）も同 run で通過。
+  - **IPA**: Release **`mcp-overlay-latest`** の `jinsb-mcp-overlay-unsigned.ipa` を更新（3,491,706 bytes）、
+    SHA256 **`4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`**。fat `arm64e + arm64e.x1`（cpusubtypes `[2, 12]`）、
+    bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`（2 slices、13 シンボル）。
+    **この IPA は未インストール（実機確認待ち）**。CI artifact から `jinsb/Tweaks/ScriptCanvas/ScriptCanvas_ScriptCanvas.s` を
+    同期済み（後続 docs/assembly commit、コード差分なし）。署名ツール（arm64e / arm64e.x1 保持、LiveContainer 不可）で署名して直接インストールする。
+- **監査前ビルド（参考）**: branch `esp` commit `80848aa39855865c528ac5e5f3b639cbc5767e84`、
+  CI run <https://github.com/shafuneko/jinsb/actions/runs/52985513834>（`success`）、
+  IPA SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`（3,483,670 bytes）。
+  この IPA には `ESP_REVIEW.md` の修正（UI orientation 写像・データチェーン・mem pid ガード等）は含まれない。
 - IPA 成果物: `jinsb-mcp-overlay-unsigned.ipa`（Release `mcp-overlay-latest`）、fat `arm64e + arm64e.x1`。
-  SHA256 / run URL は Release ノートと下記に追記。
+  SHA256 / run URL は Release ノートと上記に記載。
 - シンボル検査: `_overlay_hud_show _overlay_hud_commit _esp_demo_handle _esp_demo_status _script_canvas_show
   _script_canvas_draw_json _script_canvas_orientation _script_canvas_status _script_canvas_reset
   _script_control_load _script_control_eval _script_control_status _script_control_stop`。
