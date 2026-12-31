@@ -878,8 +878,20 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         // socket carrier file/guardian cannot work there. The Inject session is temporary (closed at the end of
         // kernel_run); use the upstream-verified ANE carrier for this phase only. Persistent sessions keep
         // socket+guardian required and never fall back to ANE on 42-bit targets.
+        // [fixes10] Clear socketCompatible (and the optional flag) BEFORE selecting primitives: otherwise
+        // supportsStableSocketCarrier stays YES, isPrimitiveActive requires an active socket carrier and returns
+        // NO, so krw_info()/krw_is_ready() return zeroed info during Inject (sandbox_token then fails).
+        _target.socketCompatible = NO;
+        _target.socketOptional = NO;
         [self selectRuntimePrimitives];
         [self emit:@"KRW carrier selected: ANE (inject phase; fallback allowed)"];
+        if (![self isPrimitiveActive]) {
+            return [self fail:@"inject phase ANE primitives did not become active"
+                         code:99 error:error];
+        }
+        [self emit:[NSString stringWithFormat:
+            @"KRW inject phase carrier ready: ANE, socketCompatible=%d, slide=%@",
+            _target.socketCompatible ? 1 : 0, KRWHex64(self.slide)]];
         return YES;
     }
     if (![self supportsStableSocketCarrier]) {

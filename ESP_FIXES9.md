@@ -69,6 +69,10 @@ if (injectPhase && vaBits == 42) {
 
 - **Inject フェーズ（フラグ YES）かつ 42-bit**: socket carrier を試さず ANE を選択し、
   `KRW carrier selected: ANE (inject phase; fallback allowed)` をログ。Inject 終了時に `krw_deinit` で閉じる。
+  **追記（Fixes10）**: この early-return で `_target.socketCompatible = NO; _target.socketOptional = NO;` を
+  `selectRuntimePrimitives` より前に設定し、`isPrimitiveActive` / `krw_info()` が Inject 中も正しく
+  有効になるよう修正した（fixes9 初回は socketCompatible が YES のままで `krw_info()` が slide 0 を返し、
+  sandbox extension 発行が失敗していた）。詳細は [ESP_FIXES10.md](ESP_FIXES10.md)。
 - **persistent engine（フラグ NO）かつ 42-bit**: 従来どおり
   - `socketRequired = YES`
   - socket globals 欠落時: `ANE fallback disabled; socket carrier required (42-bit target, ...)` で失敗

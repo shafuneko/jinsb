@@ -717,6 +717,23 @@ check('krw: persistent 42-bit requires socket (ANE fallback disabled; explicit e
     /krw_set_inject_phase\(YES\);\s*int s = krw_init\(logger\);/.test(kernelM8) &&
     /s = krw_init\(logger\);[\s\S]{0,220}?krw_set_inject_phase\(NO\);/.test(kernelM8) &&
     !/krw_set_inject_phase\(YES\)/.test(meM) && !/krw_set_inject_phase/.test(fs.readFileSync(path.join(root, 'jinsb/MemoryEngine.m'), 'utf8')));
+const krwApiM10 = fs.readFileSync(path.join(root, 'jinsb/terminus/krw/krw_api.m'), 'utf8');
+const injectEarly = sliceBetween(krwM, 'if (injectPhase && vaBits == 42) {', 'if (![self supportsStableSocketCarrier]) {');
+check('krw fixes10: inject-phase ANE clears socketCompatible/socketOptional BEFORE selectRuntimePrimitives so isPrimitiveActive and krw_info slide work',
+    /_target\.socketCompatible = NO;/.test(injectEarly) && /_target\.socketOptional = NO;/.test(injectEarly) &&
+    injectEarly.indexOf('_target.socketCompatible = NO;') < injectEarly.indexOf('[self selectRuntimePrimitives];') &&
+    injectEarly.indexOf('[self selectRuntimePrimitives];') < injectEarly.indexOf('KRW carrier selected: ANE (inject phase; fallback allowed)') &&
+    injectEarly.indexOf('KRW carrier selected: ANE (inject phase; fallback allowed)') < injectEarly.indexOf('if (![self isPrimitiveActive])') &&
+    /KRW inject phase carrier ready: ANE, socketCompatible=%d, slide=%@/.test(injectEarly) &&
+    /return !\[self supportsStableSocketCarrier\] \|\|\s*\[self isStableSocketCarrierActive\];/.test(krwM) &&
+    /if \(!gContext\.primitiveActive\) return info;/.test(krwApiM10) && /info\.kernelSlide = gContext\.slide;/.test(krwApiM10) &&
+    (() => {
+        // behaviour of -isPrimitiveActive before/after clearing socketCompatible for the inject-phase ANE path
+        const active = (ready, read, write, supports, stable) => !!(ready && read && write) && (!supports || stable);
+        const before = active(true, true, true, true, false);   // socketCompatible still YES -> bug (krw_info returned {0})
+        const after = active(true, true, true, false, false);   // socketCompatible cleared -> ANE primitives active
+        return before === false && after === true;
+    })());
 check('krw: carrier selection logs include kernelUsesMTE for both ANE and socket',
     /KRW carrier selected: ANE \(kernelUsesMTE=%d, socketCompatible=%d\)/.test(krwM) &&
     /KRW carrier selected: ANE \(socket unavailable, kernelUsesMTE=%d\)/.test(krwM) &&
