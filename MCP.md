@@ -71,7 +71,7 @@ CI の最新実行 URL・IPA SHA256・`lipo -archs` は Release ノート / ジ�
     ツール内エラーは `{ok:false,error:"..."}` + `isError:true`、未知ツールは `isError:true` の
     `unknown tool: <name>`。プロトコルエラーは `-32700/-32600/-32601/-32602`。
 
-### ツール一覧（32 個）
+### ツール一覧（33 個）
 
 #### 基本
 
@@ -202,7 +202,7 @@ VA の機種のみ**対応（iPhone18,3 / 24B156 は v3-clean で検証済みの
 2. arm64e / arm64e.x1 を保持する署名ツールで署名し、**LiveContainer を使わず直接インストール**。
 3. jinsb を起動し Log タブを開く。ヘッダに MCP URL とトークン、下部ログに
    `[mcp] server listening on http://<ip>:8765/mcp (0.0.0.0:8765) token=<token>` が出ることを確認。
-4. PC から（例: curl / `mcp_engine_driver.py`）:
+4. PC から（例: curl / `mcp_engine_driver.py` / 同梱の `tools/mcp_smoke.py`）:
 
 ```sh
 URL="http://<iphone-ip>:8765/mcp"
@@ -212,6 +212,9 @@ curl -sS -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}' "$URL"
 curl -sS -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"jinsb_status","arguments":{}}}' "$URL"
+
+# 付属のスモークテスト（標準ライブラリのみ。--full で HUD/screenshot、--memory で run_exploit も確認）
+python tools/mcp_smoke.py "$URL" "$TOKEN" --full
 ```
 
 5. Inject 前後で `jinsb_status` を確認: `bootstrap.ready`, `bootstrap.offsets_found`, `bootstrap.offsets`,
@@ -256,7 +259,7 @@ curl -sS -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
 - [ ] IPA SHA256 / `lipo -archs`: （Release ノート参照）
 - [ ] 署名・直接インストール成功（arm64e / arm64e.x1 保持、LiveContainer 不使用）
 - [ ] 起動時の `[mcp] server listening ...` と Log タブの URL/token 表示
-- [ ] `initialize` / `ping` / `tools/list`（32 tools）/ `jinsb_status` / `get_logs`
+- [ ] `initialize` / `ping` / `tools/list`（33 tools）/ `jinsb_status` / `get_logs`
 - [ ] Inject（UI または `run_action inject`）と `bootstrap.ready` / `offsets_found` / `last_failure` の記録
 - [ ] `eval_js`（結果・例外・timeout）
 - [ ] `overlay_show` / `hud_*` / `hud_commit` / `hud_status` / `screenshot` の目視確認とタッチ貫通

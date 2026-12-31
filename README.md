@@ -163,6 +163,7 @@ Screenshot: `screenshot`.
 | `jinsb/terminus/krw/{krw_internal.h,krw_bulk.m,krw_ane_read.m,krw_ext.m}` | `KRWHostVMInfo64Count=0x68` SDK workaround so Xcode 26.6/iOS 26.5 SDK builds the iOS 27 engine |
 | `tools/add_tweak.sh` | require `logos.pl` only when a `.x`/`.xm` source is present (plain ObjC tweaks need no Theos) |
 | `.github/workflows/mcp-overlay.yml` | unsigned arm64e + arm64e.x1 IPA CI, verification, Release `mcp-overlay-latest` |
+| `tools/mcp_smoke.py` | standard-library MCP smoke-test client (`--full` HUD/screenshot, `--memory` run_exploit) |
 | `MCP.md` | detailed report, tool reference, owner verification checklist, limitations |
 
 ### Credits / licences

@@ -33,7 +33,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: mcp-overlay-build-${{ github.ref }}
+  group: mcp-overlay-build-${{ github.ref }}-${{ inputs.runner || 'default' }}
   cancel-in-progress: true
 
 jobs:
