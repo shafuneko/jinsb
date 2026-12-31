@@ -1,14 +1,15 @@
 # ESP Fixes10 — Inject フェーズの primitiveActive / krw_info 修正（42-bit ANE）
 
-対象ブランチ: `esp`（コード commit は CI 確定後に記入、親 `7221464` / `14d1fc5`、ベース `76f5958`）
+対象ブランチ: `esp`（コード commit `5188abe`、親 `7221464` / `14d1fc5`、ベース `76f5958`）
 関連: [ESP.md](ESP.md), [MCP.md](MCP.md), [ESP_FIXES9.md](ESP_FIXES9.md), [ESP_FIXES8.md](ESP_FIXES8.md), [README.md](README.md)
 
 ## 0. ビルド / テスト / Release
 
-- CI run: （CI 確定後に記入）
+- CI run: <https://github.com/shafuneko/jinsb/actions/runs/53045135592>（`success`、3m25s、`macos-26-intel`、Xcode SDK 26.5）
 - ホストテスト: `node tools/test_knivesesp.js` → **226 checks PASS**、`node tools/test_knivesesp_mem.js` → PASS
-- Release `mcp-overlay-latest`: `jinsb-mcp-overlay-unsigned.ipa` **（CI 確定後に記入）**、
-  SHA256 **（CI 確定後に記入）**、fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`
+- Release `mcp-overlay-latest`: `jinsb-mcp-overlay-unsigned.ipa` **3,714,752 bytes**、
+  SHA256 **`02588964c26208bc54a310d062ff9d26547989a550f6f71142dc0ca7296b5a62`**
+  （fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）
 - 実機確認は本ワーカーでは未実施。§3 の手順で Breaker / オーナーが確認する。
 
 ## 1. 事象（fixes9 実機ログ / iPad13,4 / 24B119）

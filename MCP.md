@@ -354,7 +354,10 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   `ANE fallback disabled; socket carrier required: ...` のエラーで `run_exploit` / Start KRW が失敗する
   （`socketOptional=NO`、engine は ready にならない）。ただし **Inject ブートストラップの一時セッションだけは
   ANE を許可**（Fixes9: `krw_set_inject_phase` を `Kernel.m kernel_run` の `krw_init` 周囲だけ設定、
-  `KRW carrier selected: ANE (inject phase; fallback allowed)`、persistent engine はフラグ NO のまま）。
+  `KRW carrier selected: ANE (inject phase; fallback allowed)`、persistent engine はフラグ NO のまま。
+  Fixes10 で inject-phase early-return の `selectRuntimePrimitives` 前に `socketCompatible`/`socketOptional` を
+  NO にし、`isPrimitiveActive` と `krw_info()` の slide が Inject 中も有効になるよう修正、
+  `KRW inject phase carrier ready: ANE, socketCompatible=0, slide=0x...` をログ）。
   **Inject でブリッジ・dead-man チャネル・
   `/private/var` sandbox extension を用意してから Start KRW / run_exploit すること**。iPhone 17 MTE と 39-bit の
   socket 経路は維持（39-bit のみ従来の optional ANE フォールバックが残る）。

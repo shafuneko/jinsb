@@ -644,6 +644,21 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   **`f80eb030da281fa1baef8d6d3089f1826ac817432b1b618ea98d2a2e2088de5b`**（fat `arm64e + arm64e.x1`、
   bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。生成 assembly は CI artifact と一致。
   詳細・実機確認手順は [ESP_FIXES9.md](ESP_FIXES9.md) を参照。**実機確認は Breaker / オーナーが実施（未検証）**。
+- **ESP 修正第10弾 / Inject フェーズの primitiveActive・krw_info 修正（42-bit、2027-01-01）**:
+  branch `esp` code commit `5188abe`（親 `7221464` / `14d1fc5`）。fixes9 の inject-phase early-return が
+  `_target.socketCompatible` を YES のまま ANE primitives を選んでいたため、`supportsStableSocketCarrier` が YES の
+  まま `isPrimitiveActive` が NO になり、`krw_info()` が slide 0 を返して sandbox extension 発行が失敗していた
+  （`no sandbox extension for the data volume`）。early-return で `_target.socketCompatible = NO` /
+  `_target.socketOptional = NO` を `selectRuntimePrimitives` より前に設定し、`isPrimitiveActive` を確認
+  （NO なら `inject phase ANE primitives did not become active` で失敗）、
+  `KRW inject phase carrier ready: ANE, socketCompatible=0, slide=0x...` をログするよう修正。
+  persistent 42-bit は socket+guardian 必須・ANE 禁止のまま。CI run
+  <https://github.com/shafuneko/jinsb/actions/runs/53045135592>（`success`、3m25s、`macos-26-intel` / Xcode SDK 26.5、
+  ホストテスト **226 checks PASS**）。Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は
+  **3,714,752 bytes**、SHA256 **`02588964c26208bc54a310d062ff9d26547989a550f6f71142dc0ca7296b5a62`**
+  （fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。生成 assembly は
+  CI artifact と一致。詳細・実機確認手順は [ESP_FIXES10.md](ESP_FIXES10.md) を参照。
+  **実機確認は Breaker / オーナーが実施（未検証）**。
 - **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
   `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`）と、監査前 `80848aa`
   （run 52985513834、SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`）。
