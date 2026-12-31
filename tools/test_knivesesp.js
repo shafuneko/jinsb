@@ -111,6 +111,25 @@ check('stats breakdown team/enemy/bot', texts.includes('team 2 | enemy 5 | bot 1
 check('progress line at the screen edge', texts.some(s => s.indexOf('ESP: demo data') === 0 && s.indexOf('avatars 9 (team 2, enemy 5, bot 1)') > 0));
 check('scene JSON stays under the 64 KiB overlay cap', JSON.stringify(scene).length < 65536, JSON.stringify(scene).length + ' bytes');
 check('names and distances are off by default', !texts.some(s => /^Ally|^Enemy|^\d+m$/.test(s)));
+const cfg0 = m.sandbox.espStatus().config;
+check('v1.0.5 defaults: updateHz 30, botColor #FF2D95, palette without teammate green',
+    cfg0.updateHz === 30 && cfg0.botColor === '#FF2D95' && cfg0.palette.indexOf('#30D158') < 0 && cfg0.palette.indexOf('#5AC8FA') >= 0,
+    JSON.stringify({ hz: cfg0.updateHz, bot: cfg0.botColor, palette: cfg0.palette }));
+const demoCorners = scene.ops.filter(o => o.t === 'corners');
+const demoBots = demoCorners.filter(o => Array.isArray(o.dash));
+const demoTeam = demoCorners.filter(o => !o.dash && typeof o.c === 'string' && o.c.indexOf('rgba(48,209,88,') === 0);
+check('demo colours: bots dashed pink (#FF2D95, translucent), teammates green',
+    demoBots.length === 1 && demoBots.every(o => o.c.indexOf('rgba(255,45,149,') === 0 && o.dash[0] === 3 && o.dash[1] === 3 && parseFloat(o.c.split(',')[3]) <= 0.72) &&
+    demoTeam.length === 2, JSON.stringify(demoCorners.map(o => ({ d: !!o.dash, c: o.c }))));
+const demoSnap = scene.ops.filter(o => o.t === 'line');
+const demoPoly = scene.ops.filter(o => o.t === 'poly');
+check('demo thin style: corners lw 0.55-0.9 with short len, snap 0.5pt alpha<=0.30, bones alpha<=0.58 and lw<=0.75',
+    demoCorners.length === 8 && demoCorners.every(o => o.lw >= 0.55 && o.lw <= 0.9 && o.len >= 4) &&
+    demoSnap.length === 8 && demoSnap.every(o => o.lw === 0.5 && parseFloat(o.c.split(',')[3]) <= 0.3) &&
+    demoPoly.length > 0 && demoPoly.every(o => o.lw >= 0.45 && o.lw <= 0.75 && parseFloat(o.c.split(',')[3]) <= 0.58),
+    JSON.stringify({ corner: demoCorners[0], snap: demoSnap[0], poly: demoPoly[0] }));
+const demoRects = scene.ops.filter(o => o.t === 'rect' && o.fill === true);
+check('demo HP bar: fill is 2 pt, backdrop 3 pt', demoRects.some(o => o.h === 2) && demoRects.some(o => o.h === 3 && o.c.indexOf('rgba(0,0,0,') === 0));
 
 // Runtime overrides: names, nearest-N distances, hide bots, box style, fixed rotation 270, palette.
 m.sandbox.espSetConfig({ showNames: true, showDistance: true, hideBots: true, boxStyle: 'box', rotation: '270', useTeamPalette: true, enemyColor: '#00ff00', distanceTopN: 3 });
@@ -127,6 +146,15 @@ check('distance text limited to nearest N', (texts2.filter(s => /^\d+m$/.test(s)
 check('bot dashes disappear when hidden (no dash ops)', !s2.ops.some(o => o.dash));
 const st = m.sandbox.espStatus();
 check('espStatus reports config/stats/orientation', st.config.hideBots === true && st.config.boxStyle === 'box' && st.stats.bot === 0 && st.stats.drawn === 7, 'drawn=' + st.stats.drawn);
+// Team palette applies to enemy teams only; teammates stay teammateColor green (and the default palette has no green).
+const pal = makeSandbox({ demo: true });
+pal.sandbox.espSetConfig({ useTeamPalette: true });
+pal.tick(); pal.tick();
+const palCorners = pal.draws[pal.draws.length - 1].ops.filter(o => o.t === 'corners');
+check('useTeamPalette colours enemy teams only; teammates remain green and palette excludes #30D158',
+    palCorners.filter(o => !o.dash && o.c.indexOf('rgba(48,209,88,') === 0).length === 2 &&
+    palCorners.some(o => !o.dash && o.c.indexOf('rgba(48,209,88,') !== 0) &&
+    !pal.sandbox.espStatus().config.palette.some(c => String(c).toLowerCase() === '#30d158'));
 
 // Reset overrides and switch off/on.
 m.sandbox.espResetConfig();
@@ -178,6 +206,10 @@ const prefKeys = pkg.prefs.filter(r => r.key).map(r => r.key);
 const missingPrefs = prefKeys.filter(k => tweakCode.indexOf("'" + k + "'") < 0);
 check('all package prefs keys are referenced by tweak.js', missingPrefs.length === 0, missingPrefs.join(','));
 check('package has the ESP prefs (colors, toggles, limits)', ['showBox', 'showBones', 'showHpBar', 'showSnapline', 'showNames', 'showDistance', 'hideBots', 'showProgress', 'enemyColor', 'teammateColor', 'botColor', 'palette', 'useTeamPalette', 'maxEntities', 'maxDistance', 'updateHz'].every(k => prefKeys.includes(k)));
+const prefDef = (k) => { const r = pkg.prefs.find((x) => x.key === k); return r ? r.default : undefined; };
+check('package v1.0.5 prefs defaults: botColor #FF2D95, palette without green, updateHz 30',
+    pkg.version === '1.0.5' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 &&
+    prefDef('palette') === '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA', JSON.stringify({ v: pkg.version, bot: prefDef('botColor'), hz: prefDef('updateHz') }));
 
 // 4. Native ScriptCanvas orientation mapping (both UIDeviceOrientation and UIInterfaceOrientation use numeric
 //    1->0, 2->180, 3->90 (home button right), 4->270 (home button left); nursehound calibration).

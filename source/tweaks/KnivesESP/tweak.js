@@ -8,18 +8,20 @@
 //                         fov +0x46C, w/h u16 +0x420/+0x422, origin f32[3] +0x7C; W2S as grampus report 66.
 //   Python heap           _PyRuntime base+0x6CDB9C0 ("xdebugpy", version 0x030E00F0) -> headOff +0x28 ->
 //                         interp -> builtins (+builtinsOff) dict -> ['genv'] (ClientEnv) -> space / combat_player.
-//   entities (AOI)        space.entities (CombatAvatar / PlayerCombatAvatar / PlayerAvatar / robots) and
-//                         space.avatars (dynamic subset) + space.lookup_entities[typeName] index; duplicate
-//                         pointers are merged. Avatar models whose Python type is not BattleRoyaleModel
-//                         (GObject/NoneType placeholders) are skipped and retried.
-//   world position        avatar.model (BattleRoyaleModel) -> attr 'model' (IEntity Python wrapper 48B) ->
+//   entities (AOI)        space.entities (CombatAvatar / PlayerCombatAvatar / PlayerAvatar / robots),
+//                         space.avatars (dynamic subset), space.robots (bot models) and
+//                         space.lookup_entities[typeName] index; duplicate pointers are merged. Avatar models
+//                         are any *Model class (BattleRoyaleModel, DeathMatchModel, HelenBattleRoyaleModel, ...);
+//                         GObject/NoneType placeholders are skipped and retried.
+//   world position        avatar.model (*Model) -> attr 'model' (IEntity Python wrapper 48B) ->
 //                         wrapper+0x20 = PyIEntity -> +0x18 = native Messiah::IEntity ->
 //                         float3 pos @+0x7C + int3 correction @+0x18C (all 0x7fffffff = 0), rotation 3x3
 //                         column-major f32 @+0x58..+0x7B.
 //   bones                 native IEntity +0x40 = component array, +0xa0..+0xaf = signed component slots
 //                         (0x80|idx -> comps[idx]); +0xa1 is the canonical Skeleton component, with the model
 //                         attr '_skeleton' (ActorComponent wrapper 48B -> +0x20 PyActorComponent -> +0x18 native
-//                         ActorComponent) as a fallback. Candidates are validated by vptr (+ /Game) and chain:
+//                         ActorComponent) as a fallback when it is present and not NoneType (DeathMatchModel has
+//                         _skeleton=None). Candidates are validated by vptr (+ /Game) and chain:
 //                         +0xD0 poseCtx -> +0xA8 boneholder -> +0x10 begin / +0x18 end; bone entry stride 0xA0;
 //                         local translation f32[3] @entry+0x54; binfo @entry+0x88 (stride 0x88); binfo+0x58 =
 //                         name record (stride 0x40; length = u32 @+0x0C (upper 32 bits of +0x08), chars @+0x18).
@@ -39,8 +41,12 @@
 //                         +0x00 payload, +0x08 tag: 0=int64/bool, 1=double, 2/5=libc++ std::string*, 3/4=PyObject*.
 //                         health/max_health (double), faction (int, -1=unset), name/role_id/head_url (tag 2
 //                         string), is_dying (int). Map scan is cached per class (P3); health is re-read per tick.
+//   palette / style       teammates always teammateColor (green), bots botColor (#FF2D95, dashed/translucent),
+//                         enemies enemyColor or team palette (enemies only); thin lines/corners, thin snap/bones,
+//                         2 pt HP bar; default updateHz 30.
 //   recovery              overlay.draw failures (3 consecutive / 1.5 s without success) or a stale renderer
-//                         rotation trigger overlay.reset()+overlay.show() (rate-limited, 1.2 s pause after).
+//                         rotation trigger overlay.reset()+overlay.show() (rate-limited, 1.2 s pause after);
+//                         periodic status log every 5 s, recovery log rate-limited to 5 s.
 //
 // The script owns all ESP logic and visuals; the native side only provides mem + overlay. Update it with
 // MCP script_load {url|source,...} or through a jinsb Source (repo.json) - no IPA reinstall needed.
@@ -393,9 +399,9 @@ var CONFIG_DEFAULTS = {
     showBox: true, showBones: true, showHpBar: true, showSnapline: true,
     showNames: false, showDistance: false, hideBots: false, showTeam: true,
     showStats: true, showBreakdown: true, showProgress: true, useTeamPalette: false,
-    enemyColor: '#FFFFFF', teammateColor: '#30D158', botColor: '#FFD60A',
-    palette: '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#30D158,#64D2FF,#BF5AF2',
-    maxEntities: 24, maxDistance: 500, distanceTopN: 5, updateHz: 20
+    enemyColor: '#FFFFFF', teammateColor: '#30D158', botColor: '#FF2D95',
+    palette: '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA',
+    maxEntities: 24, maxDistance: 500, distanceTopN: 5, updateHz: 30
 };
 var cfg = {};
 var overrides = {};
@@ -456,7 +462,7 @@ function loadConfig() {
     c.useTeamPalette = pbool('useTeamPalette', CONFIG_DEFAULTS.useTeamPalette);
     c.enemyColor = validColor(pstr('enemyColor', CONFIG_DEFAULTS.enemyColor), '#FFFFFF');
     c.teammateColor = validColor(pstr('teammateColor', CONFIG_DEFAULTS.teammateColor), '#30D158');
-    c.botColor = validColor(pstr('botColor', CONFIG_DEFAULTS.botColor), '#FFD60A');
+    c.botColor = validColor(pstr('botColor', CONFIG_DEFAULTS.botColor), '#FF2D95');
     c.palette = pstr('palette', CONFIG_DEFAULTS.palette);
     c.maxEntities = clamp(Math.round(pnum('maxEntities', CONFIG_DEFAULTS.maxEntities)), 1, 64);
     c.maxDistance = clamp(Math.round(pnum('maxDistance', CONFIG_DEFAULTS.maxDistance)), 0, 5000);
@@ -468,11 +474,11 @@ function loadConfig() {
     if (c.boxStyle !== 'box') c.boxStyle = 'corners';
     c.enemyColor = validColor(c.enemyColor, '#FFFFFF');
     c.teammateColor = validColor(c.teammateColor, '#30D158');
-    c.botColor = validColor(c.botColor, '#FFD60A');
+    c.botColor = validColor(c.botColor, '#FF2D95');
     c.maxEntities = clamp(Math.round(c.maxEntities || 24), 1, 64);
     c.maxDistance = clamp(Math.round(c.maxDistance || 0), 0, 5000);
     c.distanceTopN = clamp(Math.round(c.distanceTopN || 5), 1, 32);
-    c.updateHz = clamp(Math.round(c.updateHz || 20), 5, 60);
+    c.updateHz = clamp(Math.round(c.updateHz || 30), 5, 60);
     palette = parsePalette(c.palette, CONFIG_DEFAULTS.palette);
     cfg = c;
     return c;
@@ -484,7 +490,7 @@ function loadConfig() {
 var cam = { valid: false, w: 0, h: 0, fov: 0, ox: 0, oy: 0, oz: 0, m: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], flag430: 0 };
 var camPtr = 0, camChainAt = 0;
 var py = { ok: false, runtime: 0, interp: 0, builtins: 0, genv: 0, slots: null, lastTry: 0, lastCollect: 0, lastError: '' };
-var spaceState = { obj: 0, slots: null, avatarsDict: 0, entitiesDict: 0, lookupDict: 0, lastCollectAt: 0 };
+var spaceState = { obj: 0, slots: null, avatarsDict: 0, entitiesDict: 0, lookupDict: 0, robotsDict: 0, lastCollectAt: 0 };
 var selfState = { obj: 0, slots: null, modelObj: 0, native: 0, world: null, ok: false, lastScan: 0, lastResolve: 0 };
 var entityCache = new Map();
 var candidateCache = new Map();
@@ -511,7 +517,7 @@ function resetAllCaches() {
     entityCache = new Map();
     PROP_CLASS_MAPS = new Map();
     py = { ok: false, runtime: 0, interp: 0, builtins: 0, genv: 0, slots: null, lastTry: 0, lastCollect: 0, lastError: '' };
-    spaceState = { obj: 0, slots: null, avatarsDict: 0, entitiesDict: 0, lookupDict: 0, lastCollectAt: 0 };
+    spaceState = { obj: 0, slots: null, avatarsDict: 0, entitiesDict: 0, lookupDict: 0, robotsDict: 0, lastCollectAt: 0 };
     selfState = { obj: 0, slots: null, modelObj: 0, native: 0, world: null, ok: false, lastScan: 0, lastResolve: 0 };
     camPtr = 0;
     camChainAt = 0;
@@ -662,11 +668,11 @@ function readGenvPointers(now) {
             if (py.slots['space'].valid === false) { /* py.ok is cleared by the loop below */ }
             else if (spaceState.obj) {
                 spaceState.obj = 0; spaceState.slots = null; spaceState.avatarsDict = 0; spaceState.entitiesDict = 0;
-                spaceState.lookupDict = 0; spaceState.lastCollectAt = 0;
+                spaceState.lookupDict = 0; spaceState.robotsDict = 0; spaceState.lastCollectAt = 0;
             }
         } else if (s !== spaceState.obj) {
             spaceState.obj = isPtr(s) ? s : 0;
-            spaceState.slots = null; spaceState.avatarsDict = 0; spaceState.entitiesDict = 0; spaceState.lookupDict = 0; spaceState.lastCollectAt = 0;
+            spaceState.slots = null; spaceState.avatarsDict = 0; spaceState.entitiesDict = 0; spaceState.lookupDict = 0; spaceState.robotsDict = 0; spaceState.lastCollectAt = 0;
             candidateCache = new Map();
             dictScanCache = new Map();
             keyNameCache = new Map();
@@ -679,7 +685,7 @@ function readGenvPointers(now) {
     }
 }
 
-var SPACE_ATTRS = ['avatars', 'entities', 'lookup_entities'];
+var SPACE_ATTRS = ['avatars', 'entities', 'lookup_entities', 'robots'];
 function updateSpace(now) {
     if (!isPtr(spaceState.obj)) return;
     if (!spaceState.slots || now - spaceState.lastCollectAt > 1000) {
@@ -689,8 +695,8 @@ function updateSpace(now) {
         instanceCollect(spaceState.obj, SPACE_ATTRS, fresh);
         spaceState.slots = fresh;
     }
-    var names = ['avatars', 'entities', 'lookup_entities'];
-    var props = ['avatarsDict', 'entitiesDict', 'lookupDict'];
+    var names = ['avatars', 'entities', 'lookup_entities', 'robots'];
+    var props = ['avatarsDict', 'entitiesDict', 'lookupDict', 'robotsDict'];
     for (var i = 0; i < names.length; i++) {
         var slot = spaceState.slots[names[i]];
         if (!slot) { spaceState[props[i]] = 0; continue; }
@@ -731,7 +737,7 @@ function updateSelf(now) {
     if (!isPtr(selfState.native)) {
         if (now - selfState.lastResolve < 1000) { selfState.world = null; return; }
         selfState.lastResolve = now;
-        if (objTypeName(mo) !== 'BattleRoyaleModel') { selfState.world = null; return; }
+        if (!isSupportedModelType(objTypeName(mo))) { selfState.world = null; return; }
         var mslots = {};
         instanceCollect(mo, ['model'], mslots);
         var wrapper = mslots['model'] ? slotGet(mslots['model']) : null;
@@ -749,10 +755,20 @@ function updateSelf(now) {
 // ---------------------------------------------------------------------------------------------------------
 function resolveNativeFromWrapper(wrapper) {
     if (!isPtr(wrapper)) return 0;
+    // _skeleton can be Python NoneType on some models (e.g. DeathMatchModel): the entity component chain is used
+    // instead, so do not follow Python singleton memory as if it were a wrapper.
+    var wtn = objTypeName(wrapper);
+    if (wtn === 'NoneType' || wtn === 'None' || wtn === 'GObject') return 0;
     var pyObj = u64(wrapper + 0x20);
     if (!isPtr(pyObj)) return 0;
     var native = u64(pyObj + 0x18);
     return isPtr(native) ? native : 0;
+}
+
+// Any *Model class is a usable avatar model (BattleRoyaleModel, DeathMatchModel, HelenBattleRoyaleModel, ...);
+// placeholders are GObject / NoneType / None.
+function isSupportedModelType(tn) {
+    return !!tn && tn !== 'GObject' && tn !== 'NoneType' && tn !== 'None' && tn.indexOf('Model') >= 0;
 }
 
 function readEntityWorld(native) {
@@ -1203,8 +1219,7 @@ function propResolveChain(E) {
     var P3 = u64(P2 + 0x20);
     if (!isPtr(P3)) return null;
     var vt = u64(P3 + 8);
-    if (!isPtr(vt)) return null;
-    if (BASE && (vt - BASE) !== PROP_VTABLE_RVA_P3) return null;
+    if (BASE && isPtr(vt) && (vt - BASE) !== PROP_VTABLE_RVA_P3) return null;
     var count = u64(P3 + 0x28), nb = u64(P3 + 0x18), buckets = u64(P3 + 0x10);
     if (!isPtr(buckets) || !nb || nb > 20000 || count !== slots) return null;
     return { E: E, ds: ds, shared: shared, P1: P1, V: V, arr: arr, slots: slots, P2: P2, P3: P3,
@@ -1250,7 +1265,8 @@ function propClassMap(P3, nb, buckets, count) {
             node = nxt;
         }
     }
-    info.ok = remaining < PROP_WANT.length;
+    // Relaxed like v1.0.5: the class map is usable when any of health / name / max_health resolved.
+    info.ok = !!(info.names['health'] || info.names['name'] || info.names['max_health']);
     if (!info.ok) PROP_STATS.mapFails++;
     PROP_STATS.mapBuilds++;
     PROP_CLASS_MAPS.set(P3, info);
@@ -1483,6 +1499,8 @@ function gatherCandidates() {
     }
     add(avatarCandidatesFromDict(spaceState.avatarsDict, 64));
     add(avatarCandidatesFromDict(spaceState.entitiesDict, 1024));
+    // space.robots holds the bot models (HelenBattleRoyaleModel etc.) that are not always in entities/avatars.
+    if (isPtr(spaceState.robotsDict)) add(avatarCandidatesFromDict(spaceState.robotsDict, 256));
     // space.lookup_entities is a defaultdict(type name -> {id: entity}) index of the same AOI entities. Use it
     // as an additional index (space.avatars is only a dynamic subset and entities may lag).
     if (isPtr(spaceState.lookupDict)) {
@@ -1519,7 +1537,7 @@ function initRecord(cand) {
         isTeammate: false, isEnemy: false, inTeamKnown: false, isInTeam: false,
         hasTeam: false, team: 0, name: '', oriName: '', hasHp: false, hp: 0, alive: true,
         propChain: null, propMapOk: false, propMapNames: null, propHealth: null, propMaxHealth: null,
-        propName: '', faction: null, teamFromFaction: false, roleId: '', headUrl: '', isDying: false,
+        propName: '', faction: null, teamFromFaction: false, roleId: '', headUrl: '', isDying: false, lastHealthRead: 0,
         modelRaw: 0, modelObj: 0, modelSlots: null, modelResolved: false, lastModelTry: 0, lastModelSlots: 0,
         wrapperPtr: 0, native: 0, rot: null,
         skeletonWrapper: 0, skeletonNative: 0, skeletonAttrNative: 0, skeletonCompNative: 0,
@@ -1596,7 +1614,8 @@ function entityResolveModel(rec, now) {
     var mo = rec.slots['model'] ? slotGet(rec.slots['model']) : null;
     if (!isPtr(mo)) return;
     // Placeholder CombatAvatar entries carry a GObject/NoneType model until synchronised: skip and retry later.
-    if (objTypeName(mo) !== 'BattleRoyaleModel') return;
+    // Any *Model (BattleRoyaleModel, DeathMatchModel, HelenBattleRoyaleModel, ...) is accepted.
+    if (!isSupportedModelType(objTypeName(mo))) return;
     var mslots = {};
     instanceCollect(mo, ['model', '_skeleton'], mslots);
     rec.modelSlots = mslots;
@@ -1645,10 +1664,14 @@ function updateEntities(now) {
         seen.set(rec.ptr, 1);
         rec.lastSeen = now;
         entityStaticUpdate(rec, now);
-        refreshEntityHealth(rec);
+        // HP refresh is throttled to 250 ms (like v1.0.5) instead of reading 2 slots on every tick.
+        if (now - (rec.lastHealthRead || 0) > 250) {
+            rec.lastHealthRead = now;
+            refreshEntityHealth(rec);
+        }
         if (!rec.modelResolved) entityResolveModel(rec, now);
         if (!rec.modelResolved || !isPtr(rec.native)) {
-            // Not a BattleRoyaleModel yet (placeholder) or the wrapper has not resolved: never count or draw it.
+            // Not a supported *Model yet (placeholder) or the wrapper has not resolved: never count or draw it.
             rec.hasWorld = false; rec.proj = null; rec.inFront = false; rec.onScreen = false; rec.onScreenMargin = false;
             st.unresolved++;
             continue;
@@ -1797,16 +1820,16 @@ function drawEntitiesOps(items, ops, LW, LH) {
         var df = (it.dist > 0) ? clamp(it.dist / maxD, 0, 1) : 0.25;
         var alpha = 1 - 0.60 * df;
         if (it.isBot) alpha *= 0.72;
-        var lw = 0.9 + 0.7 * (1 - df);
+        var lw = 0.55 + 0.35 * (1 - df);
         if (it.isBot) lw *= 0.8;
         var base;
         if (it.isBot) base = cfg.botColor;
-        else if (it.isTeammate) base = (cfg.useTeamPalette && it.hasTeam) ? palette[Math.abs(it.team) % palette.length] : cfg.teammateColor;
+        else if (it.isTeammate) base = cfg.teammateColor;
         else base = (cfg.useTeamPalette && it.hasTeam) ? palette[Math.abs(it.team) % palette.length] : cfg.enemyColor;
         var dash = it.isBot ? [3, 3] : null;
         var cx = (b.l + b.r) / 2;
         if (cfg.showSnapline) {
-            ops.push({ t: 'line', x1: pad4(LW / 2), y1: 0, x2: pad4(cx), y2: pad4(b.b), c: rgba(base, 0.50 * alpha), lw: 0.8 });
+            ops.push({ t: 'line', x1: pad4(LW / 2), y1: 0, x2: pad4(cx), y2: pad4(b.b), c: rgba(base, 0.30 * alpha), lw: 0.5 });
         }
         if (cfg.showBox) {
             if (cfg.boxStyle === 'box') {
@@ -1814,7 +1837,7 @@ function drawEntitiesOps(items, ops, LW, LH) {
                 if (dash) rectOp.dash = dash;
                 ops.push(rectOp);
             } else {
-                var corOp = { t: 'corners', x: pad4(b.l), y: pad4(b.t), w: pad4(w), h: pad4(h), c: rgba(base, alpha), lw: pad4(lw) };
+                var corOp = { t: 'corners', x: pad4(b.l), y: pad4(b.t), w: pad4(w), h: pad4(h), c: rgba(base, alpha), lw: pad4(lw), len: pad4(Math.max(4, Math.min(w * 0.22, h * 0.10))) };
                 if (dash) corOp.dash = dash;
                 ops.push(corOp);
             }
@@ -1822,8 +1845,8 @@ function drawEntitiesOps(items, ops, LW, LH) {
         if (cfg.showBones && it.bones && it.bones.length >= 15) {
             var pts = it.bones;
             var chains = [[1, 2], [3, 1, 6], [3, 4, 5], [6, 7, 8], [2, 9, 10, 11], [2, 12, 13, 14]];
-            var bc = rgba(base, 0.9 * alpha);
-            var blw = pad4(Math.max(0.7, lw * 0.85));
+            var bc = rgba(base, 0.58 * alpha);
+            var blw = pad4(Math.max(0.45, lw * 0.75));
             for (var c = 0; c < chains.length; c++) {
                 var ch = chains[c], poly = [];
                 for (var k = 0; k < ch.length; k++) {
@@ -1841,7 +1864,7 @@ function drawEntitiesOps(items, ops, LW, LH) {
             var hp = clamp(it.hp, 0, 1), by = b.b + 3;
             ops.push({ t: 'rect', x: pad4(b.l), y: pad4(by), w: pad4(w), h: 3, c: rgba('#000000', 0.55), fill: true });
             var hcol = hp > 0.5 ? '#30D158' : (hp > 0.25 ? '#FFD60A' : '#FF453A');
-            if (w * hp > 0.5) ops.push({ t: 'rect', x: pad4(b.l), y: pad4(by), w: pad4(w * hp), h: 3, c: rgba(hcol, alpha), fill: true });
+            if (w * hp > 0.5) ops.push({ t: 'rect', x: pad4(b.l), y: pad4(by), w: pad4(w * hp), h: 2, c: rgba(hcol, alpha), fill: true });
         }
         if (cfg.showNames && it.name) {
             ops.push({ t: 'text', x: pad4(cx), y: pad4(b.t - 15), s: String(it.name).slice(0, 16), size: 10, c: rgba('#FFFFFF', 0.95 * alpha), align: 'center', weight: '600', shadow: true, maxw: pad4(Math.max(70, w * 3)) });
@@ -2140,7 +2163,7 @@ function tick() {
 
 function scheduleTimer() {
     if (timerStop) { try { timerStop(); } catch (e) {} timerStop = null; }
-    var hz = clamp(Math.round(cfg.updateHz || 20), 5, 60);
+    var hz = clamp(Math.round(cfg.updateHz || 30), 5, 60);
     timerStop = every(1 / hz, tick);
 }
 
@@ -2190,6 +2213,7 @@ function buildStatus() {
             entitiesDict: spaceState.entitiesDict ? '0x' + spaceState.entitiesDict.toString(16) : '',
             avatarsDictEntries: spaceState.avatarsDict ? (dictEntries(spaceState.avatarsDict) || { entries: [] }).entries.length : 0,
             entitiesDictEntries: spaceState.entitiesDict ? (dictEntries(spaceState.entitiesDict) || { entries: [] }).entries.length : 0,
+            robotsDictEntries: spaceState.robotsDict ? (dictEntries(spaceState.robotsDict) || { entries: [] }).entries.length : 0,
             error: lastErrors.py
         },
         self: { obj: selfState.obj ? '0x' + selfState.obj.toString(16) : '', native: selfState.native ? '0x' + selfState.native.toString(16) : '', world: selfState.world, ok: selfState.ok },

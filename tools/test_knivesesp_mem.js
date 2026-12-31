@@ -337,7 +337,9 @@ function runMemoryTests(tweakCode, check) {
         }
         const attrSkel = opts.hasOwnProperty('attrSkeleton') ? opts.attrSkeleton : skel;
         const skelW = attrSkel ? wrapperToNative(attrSkel.actor) : null;
-        const model = inlineObj(T.BattleRoyaleModel, [['model', entW.wrap], ['_skeleton', skelW ? skelW.wrap : 0]]);
+        const modelType = opts.modelType || T.BattleRoyaleModel;
+        const attrVal = opts.hasOwnProperty('attrValue') ? opts.attrValue : (skelW ? skelW.wrap : 0);
+        const model = inlineObj(modelType, [['model', entW.wrap], ['_skeleton', attrVal]]);
         return { ptr: model.ptr, ent: ent, entW: entW, skel: attrSkel, skelW: skelW, modelObj: model };
     }
     function makeAvatar(type, attrs, modelPtr) { return inlineObj(type, attrs); }
@@ -420,6 +422,9 @@ function runMemoryTests(tweakCode, check) {
     T.list = allocType('list'); T.tuple = allocType('tuple'); T.dict = allocType('dict');
     T.GObject = allocType('GObject');
     T.BattleRoyaleModel = allocType('BattleRoyaleModel');
+    T.DeathMatchModel = allocType('DeathMatchModel');
+    T.HelenBattleRoyaleModel = allocType('HelenBattleRoyaleModel');
+    T.NoneType = allocType('NoneType');
     // Entity objects carry the asiocore property struct pointer at +0x20, so keep the inline attribute values
     // after 0x40 (an inline dict places values at obj + tp_basicsize).
     T.CombatAvatar = allocType('CombatAvatar', { basicsize: 0x40 });
@@ -438,12 +443,16 @@ function runMemoryTests(tweakCode, check) {
     setTypeDict(T.BattleUnitAvatar, [['IsPlayer', FALSE]]);
     setTypeKeys(T.GObject, ['_is_init_finished']);
     setTypeKeys(T.BattleRoyaleModel, ['model', '_skeleton']);
+    setTypeKeys(T.DeathMatchModel, ['model', '_skeleton']);
+    setTypeKeys(T.HelenBattleRoyaleModel, ['model', '_skeleton']);
+    setTypeKeys(T.NoneType, []);
     setTypeKeys(T.CombatAvatar, ['is_in_team', 'ori_name', 'model']);
     setTypeKeys(T.PlayerCombatAvatar, ['is_in_team', 'ori_name', 'model']);
     setTypeKeys(T.HelenBattleRoyaleRobot, ['is_in_team', 'ori_name', 'model']);
     setTypeKeys(T.BattleUnitAvatar, ['is_in_team', 'ori_name', 'model']);
     setTypeKeys(T.ClientEnv, ['player', 'combat_player', 'space', 'camera']);
-    setTypeKeys(T.Space, ['avatars', 'entities', 'lookup_entities']);
+    setTypeKeys(T.Space, ['avatars', 'entities', 'lookup_entities', 'robots']);
+    const NONE = inlineObj(T.NoneType, []);   // Python None singleton stand-in (type name NoneType)
 
     // ---- world / camera ----
     const cam = img.alloc(0x480);
@@ -509,6 +518,16 @@ function runMemoryTests(tweakCode, check) {
     const costumeAv = inlineObj(T.CombatAvatar, [['is_in_team', FALSE], ['ori_name', 0], ['model', costumeModel.ptr]]);
     const fallbackAv = inlineObj(T.CombatAvatar, [['is_in_team', FALSE], ['ori_name', 0], ['model', fallbackModel.ptr]]);
     const scanAv = inlineObj(T.CombatAvatar, [['is_in_team', FALSE], ['ori_name', 0], ['model', scanModel.ptr]]);
+    // v1.0.5: DeathMatchModel / HelenBattleRoyaleModel are accepted (*Model), _skeleton can be NoneType so the
+    // entity component skeleton is used, and space.robots supplies bot candidates.
+    const dmModel = buildModel([3, 1, -15], [0, 0, 0], skelFull,
+        { modelType: T.DeathMatchModel, attrValue: NONE.ptr, attrSkeleton: null, components: [0, skelFull.actor], slotBytes: { 'a1': 0x81 } });
+    const dmAv = inlineObj(T.CombatAvatar, [['is_in_team', FALSE], ['ori_name', 0], ['model', dmModel.ptr]]);
+    // skelBot was corrupted to NaN in section 6, so give the robot a fresh 18-bone rig (head at index 3).
+    const skelRobot = buildSkeleton(skeletonDefs(3, 18));
+    const robotModel = buildModel([4, 1, -11], [0, 0, 0], skelRobot,
+        { modelType: T.HelenBattleRoyaleModel, attrValue: NONE.ptr, attrSkeleton: null, components: [0, skelRobot.actor], slotBytes: { 'a1': 0x81 } });
+    const robotAv = inlineObj(T.HelenBattleRoyaleRobot, [['is_in_team', FALSE], ['ori_name', 0], ['model', robotModel.ptr]]);
 
     function buildWorld(includeMate) {
         const avRows = [['self1', selfAv.ptr]];
@@ -524,10 +543,11 @@ function runMemoryTests(tweakCode, check) {
             ['HelenBattleRoyaleRobot', pyDict([['bot1', botAv.ptr]])],
             ['BattleUnitAvatar', pyDict([['unit1', unitAv.ptr]])],
         ]);
-        return { avatars: avatars, entities: entities, lookup: lookup };
+        const robots = pyDict([]);
+        return { avatars: avatars, entities: entities, lookup: lookup, robots: robots };
     }
     let world = buildWorld(true);
-    const spaceObj = inlineObj(T.Space, [['avatars', world.avatars], ['entities', world.entities], ['lookup_entities', world.lookup]]);
+    const spaceObj = inlineObj(T.Space, [['avatars', world.avatars], ['entities', world.entities], ['lookup_entities', world.lookup], ['robots', world.robots]]);
     const genvObj = inlineObj(T.ClientEnv, [['player', 0], ['combat_player', selfAv.ptr], ['space', spaceObj.ptr], ['camera', 0]]);
     const builtins = pyDict([['genv', genvObj.ptr]]);
     img.u64(interp + 0x500, builtins);
@@ -606,6 +626,29 @@ function runMemoryTests(tweakCode, check) {
     check('mem fixture: bot projects left of centre (~396.8)', near((botDraw.box.l + botDraw.box.r) / 2, 396.8, 3), JSON.stringify(botDraw.box));
     check('mem fixture: overlay stays well under the 64 KiB scene cap', JSON.stringify(scene1).length < 65536, JSON.stringify(scene1).length + ' bytes');
     check('mem fixture: all memory reads are small (<=64 KiB) and inside user VA', mock.calls.maxHex <= 65536 && mock.calls.outOfRange === 0, 'maxHex=' + mock.calls.maxHex + ' bytesRead=' + mock.calls.hexBytes);
+    // v1.0.5 defaults / colours / thin style
+    check('mem fixture: v1.0.5 defaults (updateHz 30, botColor #FF2D95, palette without teammate green)',
+        st.config.updateHz === 30 && st.config.botColor === '#FF2D95' &&
+        !st.config.palette.some((c) => String(c).toLowerCase() === '#30d158') && st.config.palette.indexOf('#5AC8FA') >= 0,
+        JSON.stringify({ hz: st.config.updateHz, bot: st.config.botColor, pal: st.config.palette }));
+    const corners1 = scene1.ops.filter((o) => o.t === 'corners');
+    const teamCorners1 = corners1.filter((o) => !o.dash && typeof o.c === 'string' && o.c.indexOf('rgba(48,209,88,') === 0);
+    const botCorners1 = corners1.filter((o) => Array.isArray(o.dash));
+    check('mem fixture: teammate always green, bots dashed pink (#FF2D95), enemies white',
+        corners1.length === 5 && teamCorners1.length === 1 && botCorners1.length === 2 &&
+        botCorners1.every((o) => o.c.indexOf('rgba(255,45,149,') === 0 && o.dash[0] === 3 && o.dash[1] === 3) &&
+        corners1.filter((o) => !o.dash && o.c.indexOf('rgba(255,255,255,') === 0).length === 2,
+        JSON.stringify(corners1.map((o) => ({ dash: !!o.dash, c: o.c }))));
+    const snap1 = scene1.ops.filter((o) => o.t === 'line');
+    const poly1 = scene1.ops.filter((o) => o.t === 'poly');
+    check('mem fixture: thin style (short corners, 0.55-0.9 lw, 0.5pt snap alpha 0.30, bones alpha 0.58 / 0.45-0.7pt)',
+        corners1.every((o) => o.len >= 4 && o.lw >= 0.55 && o.lw <= 0.9) &&
+        snap1.length > 0 && snap1.every((o) => o.lw === 0.5 && parseFloat(o.c.split(',')[3]) <= 0.3) &&
+        poly1.length > 0 && poly1.every((o) => o.lw >= 0.45 && o.lw <= 0.75 && parseFloat(o.c.split(',')[3]) <= 0.58),
+        JSON.stringify({ corner: corners1[0], snap: snap1[0], poly: poly1[0] }));
+    check('mem fixture: HP bar fill is 2 pt (backdrop 3 pt)',
+        scene1.ops.some((o) => o.t === 'rect' && o.fill === true && o.h === 2) &&
+        scene1.ops.some((o) => o.t === 'rect' && o.fill === true && o.h === 3 && o.c.indexOf('rgba(0,0,0,') === 0));
 
     // 1b. asiocore property chain: HP / name / faction / role_id / head_url / is_dying + fail-safe.
     const enemyProp = entById(st, 'enemy1'), mateProp = entById(st, 'mate1'), phProp = entById(st, 'ph1'), enemy2Prop = entById(st, 'enemy2');
@@ -632,18 +675,24 @@ function runMemoryTests(tweakCode, check) {
         JSON.stringify({ ok: enemy2Prop.propMapOk, hp: enemy2Prop.propHealth, f: enemy2Prop.faction }));
     check('mem fixture: propStats reports class map build/slot reads/health reads',
         st.propStats && st.propStats.mapBuilds === 1 && st.propStats.mapFails === 0 && st.propStats.classMaps === 1 &&
-        st.propStats.slotReads === 8 && st.propStats.healthReads > 10, JSON.stringify(st.propStats));
+        st.propStats.slotReads === 8 && st.propStats.healthReads >= 3, JSON.stringify(st.propStats));
     // names stay hidden by default (showNames OFF)
     check('mem fixture: property names are not drawn while showNames is OFF',
         !texts().some((s) => s === 'EnemyOne') && !texts().some((s) => s.indexOf('長い名前') === 0));
-    // per-tick health refresh: hp/max slots change and are visible on the very next tick (no 1 s static wait)
+    // v1.0.5: HP is refreshed every ~250 ms (not every tick); changing hp/max slots becomes visible within 250 ms.
+    tick(300);                                        // align lastHealthRead for all entities
+    const healthReads0 = status().propStats.healthReads;
+    tick(20); tick(20);
+    const healthReads1 = status().propStats.healthReads;
+    check('mem fixture: entityReadHealth is throttled to ~250 ms (no extra reads within 40 ms)',
+        healthReads1 === healthReads0, JSON.stringify({ before: healthReads0, after: healthReads1 }));
     img.f64(enemyProps.slots.health, 25.0);
     img.f64(enemyProps.slots.max_health, 50.0);
-    tick(50);
+    tick(260);
     st = status();
     let eNow = entById(st, 'enemy1');
-    check('mem fixture: entityReadHealth updates HP on the next tick (25/50 -> hp 0.5)',
-        eNow.hasHp === true && eNow.hp === 0.5 && eNow.propHealth === 25 && eNow.propMaxHealth === 50 && st.propStats.healthReads > 10,
+    check('mem fixture: entityReadHealth updates HP within 250 ms (25/50 -> hp 0.5)',
+        eNow.hasHp === true && eNow.hp === 0.5 && eNow.propHealth === 25 && eNow.propMaxHealth === 50 && st.propStats.healthReads > healthReads1,
         JSON.stringify({ hp: eNow.hp, ph: eNow.propHealth, pm: eNow.propMaxHealth }));
     // showNames ON displays the property name (truncated to 16 chars) for enemies and teammates
     sandbox.espSetConfig({ showNames: true }); tick(50);
@@ -652,10 +701,13 @@ function runMemoryTests(tweakCode, check) {
         texts().includes('EnemyOne') && texts().includes(longMateName.slice(0, 16)), texts().filter((s) => s === 'EnemyOne' || s.indexOf('長い名前') === 0).join(' | '));
     check('mem fixture: is_dying property re-read on the 1 s static update',
         (img.s64(mateProps.slots.is_dying, 1), tick(1100), entById(status(), 'mate1').isDying === true));
-    // faction -> team palette (faction 2 -> palette[2] #FF9F0A)
+    // faction -> team palette for enemies only (faction 2 -> palette[2] #FF9F0A); teammates stay green.
     sandbox.espSetConfig({ showNames: false, useTeamPalette: true }); tick(50);
-    check('mem fixture: faction 2 selects palette[2] (#FF9F0A) when useTeamPalette is ON',
-        scene().ops.some((o) => typeof o.c === 'string' && o.c.indexOf('rgba(255,159,10,') === 0));
+    const paletteCorners = scene().ops.filter((o) => o.t === 'corners');
+    check('mem fixture: faction 2 selects palette[2] (#FF9F0A) for enemies while teammates stay green when useTeamPalette is ON',
+        paletteCorners.some((o) => typeof o.c === 'string' && o.c.indexOf('rgba(255,159,10,') === 0) &&
+        paletteCorners.some((o) => !o.dash && o.c.indexOf('rgba(48,209,88,') === 0),
+        JSON.stringify(paletteCorners.map((o) => ({ dash: !!o.dash, c: o.c }))));
     sandbox.espResetConfig(); tick(50);
     check('mem fixture: useTeamPalette OFF returns to the enemy colour',
         !scene().ops.some((o) => typeof o.c === 'string' && o.c.indexOf('rgba(255,159,10,') === 0));
@@ -726,21 +778,25 @@ function runMemoryTests(tweakCode, check) {
     const entities3 = pyDict([
         ['self1', selfAv.ptr], ['enemy1', enemyAv.ptr], ['ph1', phAv.ptr], ['bot1', botAv.ptr], ['unit1', unitAv.ptr],
         ['mate1', mateAv.ptr], ['enemy2', enemy2Av.ptr], ['costume1', costumeAv.ptr],
-        ['fallback1', fallbackAv.ptr], ['scan1', scanAv.ptr]
+        ['fallback1', fallbackAv.ptr], ['scan1', scanAv.ptr], ['dm1', dmAv.ptr]
     ]);
     const lookup3 = pyDict([
         ['CombatAvatar', pyDict([['enemy1', enemyAv.ptr], ['ph1', phAv.ptr], ['enemy2', enemy2Av.ptr], ['mate1', mateAv.ptr],
-            ['costume1', costumeAv.ptr], ['fallback1', fallbackAv.ptr], ['scan1', scanAv.ptr]])],
+            ['costume1', costumeAv.ptr], ['fallback1', fallbackAv.ptr], ['scan1', scanAv.ptr], ['dm1', dmAv.ptr]])],
         ['PlayerCombatAvatar', pyDict([['self1', selfAv.ptr]])],
         ['HelenBattleRoyaleRobot', pyDict([['bot1', botAv.ptr]])],
         ['BattleUnitAvatar', pyDict([['unit1', unitAv.ptr]])],
     ]);
+    // robot1 is ONLY in space.robots (not entities/lookup_entities): proves the robots enumeration path.
+    const robots3 = pyDict([['robot1', robotAv.ptr]]);
     img.u64(spaceObj.slots.avatars, pyDict([['self1', selfAv.ptr], ['mate1', mateAv.ptr]]));
     img.u64(spaceObj.slots.entities, entities3);
     img.u64(spaceObj.slots.lookup_entities, lookup3);
-    tick(100); tick(100); tick(100); tick(100);
+    img.u64(spaceObj.slots.robots, robots3);
+    tick(100); tick(100); tick(100); tick(100); tick(100); tick(100);
     st = status();
     const costumeInfo = entById(st, 'costume1'), fallbackInfo = entById(st, 'fallback1'), scanInfo = entById(st, 'scan1');
+    const dmInfo = entById(st, 'dm1'), robotInfo = entById(st, 'robot1');
     check('mem fixture: skeleton component (+0xa1 comps[idx]) preferred over a smaller _skeleton attribute',
         costumeInfo && costumeInfo.boneCount === 23 && costumeInfo.skeletonSource === 'comp' && costumeInfo.boneCount !== 6,
         JSON.stringify(costumeInfo && { c: costumeInfo.boneCount, s: costumeInfo.skeletonSource }));
@@ -763,6 +819,22 @@ function runMemoryTests(tweakCode, check) {
     check('mem fixture: a tiny component at +0xa1 is rejected and the full biped skeleton is found in the slot scan',
         scanInfo && scanInfo.boneCount === 20 && scanInfo.skeletonSource === 'comp-scan' && scanInfo.boneIdx.head === 8,
         JSON.stringify(scanInfo && { c: scanInfo.boneCount, s: scanInfo.skeletonSource, h: scanInfo.boneIdx && scanInfo.boneIdx.head }));
+    check('mem fixture: DeathMatchModel is accepted and _skeleton=NoneType still uses the entity component skeleton',
+        dmInfo && dmInfo.modelResolved === true && dmInfo.hasModel === true && dmInfo.type === 'CombatAvatar' &&
+        dmInfo.boneCount === 20 && dmInfo.skeletonSource === 'comp' && dmInfo.boneIdx && dmInfo.boneIdx.head === 8 &&
+        dmInfo.propMapOk === false && dmInfo.propHealth === -1 && dmInfo.faction === -1,
+        JSON.stringify(dmInfo && { mr: dmInfo.modelResolved, c: dmInfo.boneCount, s: dmInfo.skeletonSource, p: dmInfo.propMapOk }));
+    check('mem fixture: space.robots is enumerated and HelenBattleRoyaleModel bots resolve via the component skeleton',
+        robotInfo && robotInfo.kind === 'bot' && robotInfo.type === 'HelenBattleRoyaleRobot' && robotInfo.baseBot === true &&
+        robotInfo.modelResolved === true && robotInfo.boneCount === 18 && robotInfo.skeletonSource === 'comp' &&
+        robotInfo.boneIdx && robotInfo.boneIdx.head === 3 && st.py.robotsDictEntries === 1,
+        JSON.stringify({ robot: robotInfo && { k: robotInfo.kind, mr: robotInfo.modelResolved, c: robotInfo.boneCount, s: robotInfo.skeletonSource }, robots: st.py.robotsDictEntries }));
+    const robotDraw = st.drawnItems.find((d) => d.id === 'robot1');
+    check('mem fixture: bot from space.robots is drawn as a bot with pink dashed corners',
+        !!robotDraw && robotDraw.kind === 'bot' &&
+        scene().ops.some((o) => o.t === 'corners' && Array.isArray(o.dash) && o.dash[0] === 3 && o.dash[1] === 3 &&
+            typeof o.c === 'string' && o.c.indexOf('rgba(255,45,149,') === 0),
+        JSON.stringify(robotDraw && { k: robotDraw.kind, box: robotDraw.box }));
 
     // 10. JS overlay auto-recovery: 3 consecutive draw failures / stale renderer rotation / 5 s status log.
     sandbox.espResetConfig();

@@ -221,18 +221,21 @@ script_stop    {"name":"com.34306.knivesesp"}
   新規エントリだけ `ob_type` を 1 read して読む。型名キャッシュは type pointer 単位、オブジェクトの型は毎回 `ob_type` を読む
   （Python ヒープのアドレス再利用対策）。
 - エンティティ列挙（AOI）: `space.entities`、`space.avatars`（動的サブセット）、`space.lookup_entities[typeName]`
-  （`CombatAvatar` / `PlayerCombatAvatar` / `PlayerAvatar` / `*Avatar*` / `*Robot*` の dict）の 3 経路を統合し、
+  （`CombatAvatar` / `PlayerCombatAvatar` / `PlayerAvatar` / `*Avatar*` / `*Robot*` の dict）、`space.robots`
+  （ボットモデル、最大 256 件）の経路を統合し、
   同一 ptr は dedupe。新規レコードは 1 tick に最大 2 体ずつ属性スキャン（初期スパイク回避）。`avatar.model` は
-  **毎回 Python 型が `BattleRoyaleModel` か確認**し、GObject / NoneType のプレースホルダ個体は描画も人数カウントもせず
+  **毎回 Python 型が `*Model`（`BattleRoyaleModel` / `DeathMatchModel` / `HelenBattleRoyaleModel` 等）か確認**し、
+  GObject / NoneType / None のプレースホルダ個体は描画も人数カウントもせず
   `unresolved` として 1 秒毎に再試行する（モデルが差し替わったら再解決）。ハッシュセル再利用に備え、
   entity キャッシュは dict キー ptr / 型名が変わったら作り直す。
-- ワールド座標: `avatar.model`（BattleRoyaleModel）→ attr `model` = IEntity Python wrapper(48B) →
+- ワールド座標: `avatar.model`（任意 `*Model`）→ attr `model` = IEntity Python wrapper(48B) →
   `wrapper+0x20` = PyIEntity → `+0x18` = native Messiah::IEntity。1 read（native `+0x58` から `0x140` bytes）で
   回転 3×3 **列優先** f32 `+0x58..+0x7B`、`float3 @+0x7C..+0x87`、`int32[3] @+0x18C..+0x197`（`0x7fffffff` sentinel→0、
   それ以外は符号付き加算）を取得する。`PlayerAvatar.position`（Python list）は使わない。
 - ボーン: **native IEntity のコンポーネント配列を優先**する。`comps = u64(entity+0x40)`、`b = u8(entity+0xa1)` が
   `0x80|idx` なら `comps[idx]` が SkeletonComponent（実測 `0x81` → `comps[1]`）。フォールバックは
   `model._skeleton`（ActorComponent wrapper 48B → `+0x20` PyActorComponent → `+0x18` native ActorComponent）。
+  `_skeleton` が Python `NoneType`（`DeathMatchModel` 等）でも entity component の skeleton を使う。
   さらに `entity+0xa0..0xaf` の signed slot byte から他コンポーネントも走査する。
   共通検証は vptr（`/Game` 内、既知 RVA `0x5AA6980` は tie-break）＋ `+0xD0` poseCtx → `+0xA8` boneholder →
   `+0x10` begin / `+0x18` end（entry stride `0xA0`、`(end-begin)%0xA0==0`、count 4〜512）。
@@ -263,8 +266,9 @@ script_stop    {"name":"com.34306.knivesesp"}
   `P1+0x00 → P2 → +0x20 P3`（`+0x10` buckets / `+0x18` nbuckets / `+0x28` count、vptr RVA `0x5A712E0`）。
   map node `{next, hash, key(PyUnicode*), prop_info*}`、`prop_info+0x00` slot index、`+0x30` type_desc（+0x08 declared tag）。
   tag 0=int64/bool、1=double、2/5=**libc++ std::string ポインタ**（PyUnicode ではない。short/long + UTF-8 をデコード）、3/4=PyObject*。
-  `health`/`max_health`（毎 tick 再読して HP バーへ反映）、`faction`（`>=0` なら team id/パレットキー、`-1` は未設定）、
+  `health`/`max_health`（250ms ごとに再読して HP バーへ反映）、`faction`（`>=0` なら team id/パレットキー、`-1` は未設定）、
   `name`（無ければ `ai_config_name` → instance dict `ori_name`）、`role_id`/`head_url`/`is_dying` を読む。
+  クラス map の `ok` は `health` / `name` / `max_health` のいずれかが取れれば OK。
   `is_in_team`（instance dict）による味方/敵判定・bot 判定は従来どおり。取得できない個体は fail-safe
   （`propHealth=-1`, `propMaxHealth=-1`, `faction=-1`, `roleId=''`, `headUrl=''`）。クラス map は P3 ごとに 1 回走査してキャッシュ。
   名前は `showNames` ON の時だけ表示（既定 OFF）。`espStatus()` に per-entity の `propChainOk/propMapOk/propName/faction/
@@ -289,11 +293,13 @@ script_stop    {"name":"com.34306.knivesesp"}
   - 箱: `corners`（既定、細いコーナーブラケット）または `box`（細枠）。ボーンがあれば骨格の投影範囲から箱を算出
     （骨が読めない/壊れている個体は足元投影 + 距離ベースの箱にフォールバック）。
   - ボーン: 関節 polyline（neck-spine, shoulders-neck, arms, hips-legs）+ 頭の小丸（circle）。近いほど太く/濃く、遠いほど細く/薄く。
-  - HP バー: 箱のすぐ下、高さ 3pt、割合で長さ、`>0.5 緑 / >0.25 黄 / それ以下 赤`。数値なし。既定 ON（HP が取れる場合のみ表示）。
+- HP バー: 箱のすぐ下、fill 高さ 2pt（背景 3pt）、割合で長さ、`>0.5 緑 / >0.25 黄 / それ以下 赤`。数値なし。既定 ON（HP が取れる場合のみ表示）。
   - 名前: 箱上 15pt、既定 OFF（`showNames`）。
   - 距離: 近い順 `distanceTopN` 体だけ箱上に `Nm`、既定 OFF（`showDistance`）。
-  - 色: bot=`botColor`（破線 + 0.72 透明度 + 細線）、味方=`teammateColor`（既定 `#30D158` 緑）、敵=`enemyColor`（既定 `#FFFFFF` 白）。
-    `useTeamPalette` ON なら味方/敵とも `palette[abs(team) % len]`（チーム ID が取れた場合）。`palette` はカンマ区切り hex。
+- 色: bot=`botColor`（既定 `#FF2D95` ピンク、破線 `[3,3]` + 0.72 透明度 + 細線）、味方=`teammateColor`（常に既定 `#30D158` 緑）、
+  敵=`enemyColor`（既定 `#FFFFFF` 白）。`useTeamPalette` ON なら**敵チームのみ** `palette[abs(team) % len]`
+  （チーム ID が取れた場合）。`palette` はカンマ区切り hex（既定は緑を含まない
+  `#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA`）。線は細め（枠 0.55〜0.9pt、スナップ α0.30/0.5pt、骨 α0.58）。
   - 遠距離フェード: `alpha = 1 - 0.6 * min(1, dist / (maxDistance || 300))`、線幅 `0.9 + 0.7*(1-df)`。
 - デモデータ: `demo` pref ON または `espDemo(true)` で 8 体（team2/enemy5/bot1）のダミーを同じ描画経路で表示
   （メモリ読みなし、レンダラ・向き・色・トグルの確認用）。
@@ -303,8 +309,8 @@ script_stop    {"name":"com.34306.knivesesp"}
 `demo`(OFF), `rotation`(auto/0/90/180/270), `boxStyle`(corners/box), `showBox`(ON), `showBones`(ON), `showHpBar`(ON),
 `showSnapline`(ON), `showNames`(OFF), `showDistance`(OFF), `hideBots`(OFF), `showTeam`(ON), `showStats`(ON),
 `showBreakdown`(ON), `showProgress`(ON), `useTeamPalette`(OFF), `enemyColor`(#FFFFFF), `teammateColor`(#30D158),
-`botColor`(#FFD60A), `palette`(#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#30D158,#64D2FF,#BF5AF2),
-`maxEntities`(24, 1..64), `maxDistance`(500m, 0..1000), `distanceTopN`(5, 1..32), `updateHz`(20, 5..30)。
+`botColor`(#FF2D95), `palette`(#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA),
+`maxEntities`(24, 1..64), `maxDistance`(500m, 0..1000), `distanceTopN`(5, 1..32), `updateHz`(30, clamp 5..60)。
 
 スクリプト内の実行時上書き（prefs は変更しない、テスト/自動検証用）:
 

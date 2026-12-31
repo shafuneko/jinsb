@@ -13,9 +13,10 @@
 | スケルトン取得 | native IEntity のコンポーネント配列（`+0xa1` → `comps[idx]`、`comps=+0x40`）を優先し `_skeleton` 属性をフォールバック。vptr/chain を共通検証し、biped Pelvis/Neck/Spine を持つリグを選択（小さい別コンポーネントを弾く。他スロットも走査） | fixture で comp / attr / comp-scan を検証 |
 | 頭ボーン | `biped head` / `facial_head` / `*head*` をスコア優先探索。無い場合は neck local + 0.22m（モデル空間 +Y）を `R_entity` で変換して頭位置を推定し頭丸・box 上端に使用 | 頭なし 23 ボーン rig で検証 |
 | HP / 名前 / faction | asiocore property chain（E+0x20→ds→shared→P1→V/P2→P3→hash map→16B slot）から `health`/`max_health`/`faction`/`name`/`role_id`/`head_url`/`ai_config_name`/`is_dying` を読む。HP は毎 tick 再読、名前は `showNames` ON 時のみ描画（既定 OFF）、faction は `>=0` のときチーム id/パレットキー | fixture で short/long libc++ 文字列・UTF-8・tag 0/1/2/5・fail-safe を検証 |
-| JS 応急自動復旧 | 実機に v1.0.1/v1.0.2 として `script_load` されていた復旧ロジック（draw 3 連続失敗 / 1.5s 成功なし / rot stale → `overlay.reset(); overlay.show()`）をリポジトリ版 `tweak.js` v1.0.2 に整理して統合。状態ログは 1s→5s、復旧ログは 5s rate-limit、復旧後 1.2s 描画停止 | fixture で復旧・pause・stale rot・ログ間引きを検証 |
-| ホストテスト | `node tools/test_knivesesp.js` **116 checks PASS**（旧 79 checks + 新規 37） | ローカル PASS、CI でも実行 |
-| 生成物 | `tools/make_source.py` で `jinsb/default_source.json` と `esp-repo/` を再生成（v1.0.2） | CI の差分チェック PASS |
+| JS 応急自動復旧 | 実機に v1.0.1/v1.0.2 として `script_load` されていた復旧ロジック（draw 3 連続失敗 / 1.5s 成功なし / rot stale → `overlay.reset(); overlay.show()`）をリポジトリ版 `tweak.js` に整理して統合。状態ログは 1s→5s、復旧ログは 5s rate-limit、復旧後 1.2s 描画停止 | fixture で復旧・pause・stale rot・ログ間引きを検証 |
+| v1.0.5 統合（§3.5） | 実機検証済み `%TEMP%\tweak_hotfix5.js` の差分をリポジトリ版にマージ（任意 `*Model`、`space.robots`、`_skeleton` NoneType、HP 250ms、色/thin style/updateHz 30、prefs defaults）。`package.json` version 1.0.5 | fixture/デモテストで検証 |
+| ホストテスト | `node tools/test_knivesesp.js` **130 checks PASS**（旧 79 checks + 追加） | ローカル PASS、CI でも実行 |
+| 生成物 | `tools/make_source.py` で `jinsb/default_source.json` と `esp-repo/` を再生成（v1.0.5）。`make_app_engine.py` は差分なし | CI の差分チェック PASS |
 
 ## 1. P0: ScriptCanvas バックプレッシャー恒久修正（`tweak_sources/ScriptCanvas/ScriptCanvas.m`）
 
@@ -140,6 +141,61 @@ slot (16B): +0x00 payload, +0x08 runtime tag (0 int64/bool, 1 double, 2/5 libc++
 - HP slot を 25/50 に書き換え、1 tick（50ms）だけで `hp=0.5` に更新されることを確認（1 秒 static 待ち不要）。
 - 読み出しは全件 user VA 内・<=64KiB・失敗 0 を維持。
 
+## 3.5 v1.0.5 追加統合（`tweak_hotfix5.js` のリポジトリ同期）
+
+実機で `script_load` 検証済みの `%TEMP%\tweak_hotfix5.js`（103,612 bytes、`node --check` 済み）の差分を、
+リポジトリ版 `tweak.js` に差分マージした（ネイティブ `ScriptCanvas.m` の恒久修正は不変）。
+hotfix5 は v1.0.2 の一部（スケルトン候補スキャン/頭ボーン優先度、property の fail-safe 診断、5 秒ログ間引き等）を
+含まないブランチから派生していたため、hotfix5 の実機必要差分を取り込みつつ v1.0.2 の強化も維持している。
+`package.json` は **version 1.0.5**、prefs defaults を更新した。
+
+1. **任意の `*Model` を受理（DeathMatchModel 等）**
+   - `isSupportedModelType(tn) = !!tn && tn !== 'GObject' && tn !== 'NoneType' && tn !== 'None' && tn.indexOf('Model') >= 0`。
+   - `updateSelf()` と `entityResolveModel()` の `BattleRoyaleModel` 固定判定を置換。
+   - 実機のデスマッチ `DeathMatchModel` が全員 unresolved になる問題を解消（fixture: `DeathMatchModel` avatar が
+     `modelResolved=true` / skeleton 解決を検証）。
+2. **`space.robots` 列挙 + `HelenBattleRoyaleModel` ボット対応**
+   - `SPACE_ATTRS` / `spaceState.robotsDict`（初期化・reset・`readGenvPointers` の space 変化時）/ `updateSpace()` に `robots` を追加。
+   - `gatherCandidates()` で `space.robots` を最大 256 件走査して avatars/entities/lookup に統合。
+   - `espStatus().py.robotsDictEntries` を追加。`HelenBattleRoyaleModel` は任意 `*Model` 対応で解決。
+   - fixture: entities/lookup には存在せず `space.robots` にだけ居る `HelenBattleRoyaleRobot` が bot として
+     検出・描画され、`boneCount=18` / `skeletonSource='comp'` / `robotsDictEntries=1` を検証。
+3. **スケルトン（DeathMatchModel の `_skeleton=NoneType` 対応）**
+   - entity コンポーネント（`comps[byte(entity+0xa1)&0x7f]`）優先＋`_skeleton` フォールバックは v1.0.2 実装を維持し、
+     `resolveNativeFromWrapper()` で `NoneType` / `None` / `GObject` を明示的に弾くようにした
+     （`_skeleton` が Python `None` でも wrapper として追わず、entity component の skeleton を使う）。
+   - fixture: `_skeleton=NoneType` の `DeathMatchModel` / `HelenBattleRoyaleModel` で component skeleton が使われることを検証。
+   - 頭ボーン無し個体の neck + 0.22m 推定（`headApprox`）は既存テストどおり。
+4. **asiocore property 読み**
+   - `propClassMap.ok` を `!!(names['health'] || names['name'] || names['max_health'])` に緩和（v1.0.5 と同じ）。
+   - P3 vtable 検証を hotfix5 と同じ `if (BASE && isPtr(vt) && (vt - BASE) !== 0x5A712E0) return null;` に合わせた。
+   - HP 再読を **250ms ごと**にスロットル（`lastHealthRead`、`now - lastRead > 250`）。fixture で「40ms 内は追加読みなし」
+     「25/50 への変更が 250ms 以内に hp=0.5 として反映」を検証。
+   - 名前（short/long libc++ UTF-8）、`ai_config_name` fallback、faction、role_id/head_url/is_dying、fail-safe は v1.0.2 の検証を維持。
+5. **色**
+   - 味方は常に `teammateColor`（既定 `#30D158` 緑）。`useTeamPalette` は敵チームのみに適用。
+   - bot 既定色を `#FFD60A` → **`#FF2D95`**（破線 `[3,3]`、半透明 0.72）。`CONFIG_DEFAULTS` と `loadConfig` の
+     fallback、`package.json` の `botColor` default を更新。
+   - `palette` default から緑を除外: `#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA`（`package.json` も同じ）。
+   - fixture/デモで「味方緑・bot ピンク破線・敵白/palette」「useTeamPalette ON でも味方は緑」を検証。
+6. **細いスタイル**
+   - 枠線 `lw = 0.55 + 0.35 * (1 - df)`、コーナー `len = max(4, min(w*0.22, h*0.10))`。
+   - スナップライン `alpha 0.30` / `lw 0.5`。
+   - 骨 `alpha 0.58` / `lw = max(0.45, lw*0.75)`。
+   - HP バー fill `h = 2`（背景は従来の `h = 3`）。`boxStyle` / `showBones` 等のトグルは維持。
+   - fixture/デモで各値域（corner lw 0.55〜0.9 と len、snap 0.5pt/alpha<=0.30、骨 alpha<=0.58/lw<=0.75、HP fill 2pt）を検証。
+7. **更新レート**
+   - `CONFIG_DEFAULTS.updateHz` / `loadConfig` fallback / `scheduleTimer()` fallback を **30** に変更（clamp 5..60）。
+   - `package.json` の `updateHz` default を 30 に更新。fixture/デモで `config.updateHz === 30` を検証。
+8. **復旧**
+   - v1.0.1 自動復旧（draw 3 連続失敗 / 1.5s 成功なし / rot stale → `overlay.reset(); overlay.show()`）、
+     復旧後 1.2 秒の描画停止、復旧 rate-limit は維持。
+   - ログは v1.0.2 の 5 秒間引き（定期 status）＋復旧ログ 5 秒 rate-limit を維持（fixture で検証）。
+9. **ホストテスト**
+   - `node tools/test_knivesesp.js` **130 checks PASS**（v1.0.2 時点 116 から 14 checks 追加）。
+   - 追加: v1.0.5 defaults/prefs、色（味方緑・bot ピンク・palette 緑なし・敵のみ palette）、細いスタイル、
+     HP 250ms スロットル、`DeathMatchModel`、`space.robots` + `HelenBattleRoyaleModel` bot、`_skeleton=NoneType`。
+
 ## 4. JS 応急自動復旧の統合（v1.0.1/v1.0.2 → リポジトリ v1.0.2）
 
 実機で `script_load` された v1.0.1（自動復旧）と 02:18 の hotfix2（スケルトン/property 暫定版）の内容を、
@@ -166,11 +222,12 @@ $ node tools/test_knivesesp.js
 PASS 116 / FAIL 0
 ALL KNIVESESP HOST TESTS PASSED
 ```
-- `tools/test_knivesesp.js`: 116 checks（旧 79 + 新規 37）。
+- `tools/test_knivesesp.js`: 130 checks（旧 79 + v1.0.2/v1.0.5 追加）。
 - 追加テスト: renderer HTML（既存）、demo 描画（既存）、ScriptCanvas 向き（既存）、**ScriptCanvas backpressure 静的解釈 + 状態機械シミュレーション**、
   mem binding（既存）、**asiocore property chain / HP / 名前 / faction / fail-safe / 毎 tick HP**、
   **skeleton component 優先 / 他スロット走査 / _skeleton fallback / 頭なし rig の頭合成**、
-  **JS overlay 復旧（draw 3 連続失敗・pause・stale rot・5 秒ログ）**。
+  **JS overlay 復旧（draw 3 連続失敗・pause・stale rot・5 秒ログ）**、
+  **v1.0.5: 任意 *Model / space.robots / HelenBattleRoyaleModel / _skeleton=NoneType / HP 250ms / 色・palette / thin style / defaults・prefs**。
 - 生成物: `python tools/make_source.py source --inline jinsb/default_source.json` と
   `python tools/make_source.py source --only com.34306.knivesesp -o esp-repo` を実行。
   `esp-repo/packages/com.34306.knivesesp-1.0.0.json` は `-1.0.2.json` に置換。
@@ -231,23 +288,29 @@ ALL KNIVESESP HOST TESTS PASSED
 5. **既存回帰**
    - デモ描画（`espDemo(true)`）、`overlay.orientation()`（source/rotation）、Demo/EspDemo/HUD/MCP 既存機能、
      `stop_exploit` 後の復旧。64KiB scene 上限、bot 破線、名前/距離既定 OFF、進捗行、人数/FPS 表示。
+6. **v1.0.5 追加分**
+   - `espStatus().config`: `updateHz=30`, `botColor=#FF2D95`, `palette` に `#30D158` を含まないこと。
+   - `espStatus().py.robotsDictEntries` が `space.robots` の件数になり、ボット（`HelenBattleRoyaleRobot` 等）が
+     `kind='bot'` で描画されること（DeathMatch でも model が `DeathMatchModel` で unresolved にならない）。
+   - 味方は常に緑、ボットはピンク破線＋半透明、`useTeamPalette` は敵チームのみに効くこと。
+   - 枠線/スナップ/骨/HP バーが細くなっていること（HP 更新は約 250ms 間隔）。
 
 ## 8. 変更ファイル
 
 - `tweak_sources/ScriptCanvas/ScriptCanvas.m` — backpressure 恒久修正、reset、status フィールド
 - `jinsb/ScriptCanvas.h` — 仕様コメント更新
-- `source/tweaks/KnivesESP/tweak.js` — スケルトン選択・頭推定・property 統合・JS 復旧・ログ間引き
-- `source/tweaks/KnivesESP/package.json` — version 1.0.2
-- `jinsb/default_source.json`, `esp-repo/repo.json`, `esp-repo/packages/com.34306.knivesesp-1.0.2.json`（旧 1.0.0 削除）— 生成物
-- `tools/test_knivesesp.js`, `tools/test_knivesesp_mem.js` — テスト 116 checks
+- `source/tweaks/KnivesESP/tweak.js` — スケルトン選択・頭推定・property 統合・JS 復旧・ログ間引き＋v1.0.5 差分統合（任意 *Model、`space.robots`、`_skeleton` NoneType、HP 250ms、色/thin style/updateHz 30）
+- `source/tweaks/KnivesESP/package.json` — version 1.0.5、prefs defaults（botColor/palette/updateHz）
+- `jinsb/default_source.json`, `esp-repo/repo.json`, `esp-repo/packages/com.34306.knivesesp-1.0.5.json`（旧 1.0.2 削除）— 生成物
+- `tools/test_knivesesp.js`, `tools/test_knivesesp_mem.js` — テスト 130 checks
 - `.github/workflows/mcp-overlay.yml` — `ESP_FIXES2.md` を paths-ignore に追加
 - `ESP_FIXES2.md` — 本レポート
 - `jinsb/Tweaks/ScriptCanvas/ScriptCanvas_ScriptCanvas.s` — CI artifact から同期（§6）
 
 ## 9. 残課題・注意
 
-- 本修正の実機検証は Breaker が行う。特に `CombatAvatar` の property chain（P3 slot index / tag2 文字列）は
-  オフライン replay と fixture で検証済みだが、実機ライブの `name` 文字列・`health` 動的変化は未確認。
+- v1.0.5 の JS 差分（任意 `*Model`、`space.robots`、property HP/名前、色、thin style、updateHz 30）は実機 `script_load` で
+  Breaker が確認済み（`%TEMP%\tweak_hotfix5.js`）。リポジトリ版（v1.0.5 マージ＋v1.0.2 強化維持）と新 IPA の実機確認は残る。
 - `CCombatTeamMember`（チーム UI 用の別クラス）の per-instance 値読取は未解明のまま。AOI 内の
   `CombatAvatar` 自身の property で HP/名前/faction は読めるため、今回の ESP 要件には不要。
 - `faction` は通常 BR で `-1` の可能性が高い（Dual/陣営系で有効）。その場合チーム色は従来の `is_in_team` フォールバック。
