@@ -333,9 +333,14 @@ script_stop    {"name":"com.34306.knivesesp"}
   `ane`, `recommendedUpdateHz`（ANE 時 15、socket 時 30）を出す。5 秒定期ログにも `carrier=...` を含める。
   42-bit 非MTE の M1/M2 iPad は Fixes7 で **CarrierGuardian 付き socket carrier** に戻した（ページの
   file-backed MAP_SHARED 化 + SCM_RIGHTS で SpringBoard に fd 共有 + jinsb 終了時の dead-man exit restore）。
-  guardian を確立できない 42-bit 端末では socket carrier を諦めて **ANE carrier（`ane+bulk`）にフォールバック**
-  する（socketOptional は YES のまま）。Start KRW の前に Inject してブリッジ・dead-man チャネル・
-  `/private/var` sandbox extension を用意する必要がある。詳細と実機確認手順は [ESP_FIXES7.md](ESP_FIXES7.md)。
+  **Fixes8 で ANE フォールバックを廃止**: 42-bit（0xfffffe）は socket carrier 必須（`socketOptional=NO`）で、
+  guardian やソケット初期化に失敗した場合は ANE で動かず
+  `ANE fallback disabled; socket carrier required: ...` の明確なエラーで KRW 初期化を失敗させる
+  （39-bit のみ従来の ANE フォールバックが残る）。guardian の AF_UNIX bind は `/private/var/tmp` で EPERM に
+  なるため Fixes8 でコンテナ tmp（`NSTemporaryDirectory`）/SpringBoard 側 bind を試す多段戦略に変更し、
+  各段階の path/errno をログに出す。Start KRW の前に Inject してブリッジ・dead-man チャネル・
+  `/private/var` sandbox extension を用意する必要がある。詳細は [ESP_FIXES7.md](ESP_FIXES7.md) /
+  [ESP_FIXES8.md](ESP_FIXES8.md)。
 - **ProMotion / 120fps 描画（v1.0.9）**: `jinsb/Info.plist` に `CADisableMinimumFrameDurationOnPhone=YES` を追加。
   ScriptCanvas が overlay ウィンドウ/ルート/WKWebView/scrollView に
   `preferredFrameRateRange = CAFrameRateRangeMake(60, UIScreen.maximumFramesPerSecond, 最大)` を設定し、
@@ -562,9 +567,10 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   （memcpy/send/recv/write/close/unlink/munmap）を保持し、jinsb の crash/SIGKILL 時に queue を復元して fd を閉じ、
   `/private/var/tmp/jinsb_guardian.log` に `[guardian] socket carrier restored after jinsb exit` を残す。通常 Stop KRW は
   jinsb が queue 復元後に guardian を disarm。SpringBoard の respring/終了フックとアプリの respring ボタンは
-  non-blocking の emergency restore を試みる。42-bit（0xfffffe）iPad は guardian 確立時に socket carrier を使い、
-  失敗時は ANE にフォールバック（`socketOptional` は YES のまま）。**Inject 後に Start KRW** する運用が必要
-  （Inject せず Start KRW した場合は 42-bit socket carrier を諦めて ANE）。iPhone 17 MTE の socket 経路は維持。
+  non-blocking の emergency restore を試みる。42-bit（0xfffffe）iPad は guardian 確立時に socket carrier を使う。
+  **Fixes8 で 42-bit の ANE フォールバックを廃止**し、guardian/ソケット失敗時は明確なエラーで失敗する
+  （`socketOptional=NO`、`ANE fallback disabled; socket carrier required: ...`）。**Inject 後に Start KRW** する
+  運用が必要。iPhone 17 MTE の socket 経路は維持。
   B) **ProMotion 120Hz（fixes7 hotfix で安全化）**: 初回 fixes7 ビルドでは SpringBoard のメソッド列挙と
   private/bool setter（`_setPreferredFrameRateRange:`、WKWebView configuration/preferences 等）を試み、
   **KnivesESP を ON にすると SpringBoard が respring する**回帰を起こした（iPad13,4 / 24B119）。そのため
@@ -599,6 +605,27 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   **3,710,142 bytes**、SHA256 **`aa2803ee646b8a4c1b309b40cc84ee521309d22a7e825dd62a4bdda5b32c16a8`**
   （fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。ScriptCanvas の生成 assembly は
   hotfix CI artifact から同期済み。原因分析・実機確認手順は [ESP_FIXES7.md](ESP_FIXES7.md) §7 を参照。
+- **ESP 修正第8弾 / Guardian AF_UNIX bind EPERM 修正 + 42-bit ANE フォールバック廃止 + Start KRW 非ブロック化 + 背景 footprint リーク修正（2027-01-01）**:
+  branch `esp` code commit `215ab75`（親 `988bbc4` / `24a49ae`、ベース `2518dca`）。
+  A) **Guardian AF_UNIX**: `/private/var/tmp` への unix socket bind が EPERM になるため、jinsb がコンテナ tmp
+  （`NSTemporaryDirectory()`、短縮名 `g<pid><seq>.sock`）に bind して SpringBoard が connect する戦略 A
+  （コンテナ tmp → Library/Caches → /private/var/tmp）と、SpringBoard が bind+listen して jinsb が connect する
+  戦略 B（/private/var/tmp → Library/Caches → コンテナ tmp）を順に試行。各段階の path・ret・errno・
+  SpringBoard errno（`__error`）をログし、全失敗時はエラーに列挙。state/page/log は SpringBoard open/mmap が
+  成功済みの `/private/var/tmp` のまま。 B) **ANE フォールバック廃止**: 42-bit（`0xfffffe`）は
+  `socketOptional=NO` で socket carrier 必須。guardian/ソケット初期化失敗時は ANE で動かず
+  `ANE fallback disabled; socket carrier required: ...` で KRW 初期化を失敗（Start KRW failed / MCP エラー、
+  engine ready にしない）。39-bit のみ従来の optional ANE フォールバックを維持。
+  C) **Start KRW UI**: `_krwStarting` を `engine_start` 直後に main queue で解除し、`attach_game` は
+  8 秒 deadline + 毎ステップ stop 要求チェックで後追い実行（UI/Stop KRW をブロックしない）。ANE slow 表示。
+  D) **背景 footprint**: BackgroundKeeper の 20 秒ごとの `endBackgroundTask`/`beginBackgroundTask` 再取得を
+  廃止し、background 遷移ごとに 1 回だけ開始、expiration handler はログのみ、3 秒 tick を `@autoreleasepool`
+  でラップ。CI run <https://github.com/shafuneko/jinsb/actions/runs/53041349422>（`success`、2m45s、
+  `macos-26-intel` / Xcode SDK 26.5、ホストテスト **225 checks PASS**）。Release `mcp-overlay-latest` の
+  `jinsb-mcp-overlay-unsigned.ipa` は **3,714,144 bytes**、SHA256
+  **`8ed5e866c4e0189c2e3101e24c4991cdc112b201c07626a647d9776cb5cab298`**（fat `arm64e + arm64e.x1`、
+  bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。生成 assembly は CI artifact と一致。
+  詳細・実機確認手順は [ESP_FIXES8.md](ESP_FIXES8.md) を参照。**実機確認は Breaker / オーナーが実施（未検証）**。
 - **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
   `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`）と、監査前 `80848aa`
   （run 52985513834、SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`）。

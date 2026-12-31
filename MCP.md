@@ -349,10 +349,24 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   queue を復元してから guardian を disarm（SpringBoard の dup fd を閉じる）。SpringBoard の respring/終了
   メソッド（`SpringBoard applicationWillTerminate:/_respring/respring/respringFromSource:`、`SBUIController respring/rebootNow`）
   とアプリの respring ボタンは KRW ロックを `tryLock` する non-blocking emergency restore を試みる。
-  guardian 確立成功時は `KRW carrier selected: socket (kernelUsesMTE=0)`、失敗時は 42-bit では socket carrier を
-  諦めて ANE にフォールバックする（`socketOptional` は YES のまま）。**Inject でブリッジ・dead-man チャネル・
-  `/private/var` sandbox extension を用意してから Start KRW / run_exploit すること**（Inject 前の Start KRW は
-  guardian を張れず 42-bit では ANE になる）。iPhone 17 MTE と 39-bit の socket 経路は維持。
+  guardian 確立成功時は `KRW carrier selected: socket (kernelUsesMTE=0)`。**Fixes8 で 42-bit の ANE フォールバックを
+  廃止**したため、guardian やソケット初期化に失敗した 42-bit 端末では ANE で動かず
+  `ANE fallback disabled; socket carrier required: ...` のエラーで `run_exploit` / Start KRW が失敗する
+  （`socketOptional=NO`、engine は ready にならない）。**Inject でブリッジ・dead-man チャネル・
+  `/private/var` sandbox extension を用意してから Start KRW / run_exploit すること**。iPhone 17 MTE と 39-bit の
+  socket 経路は維持（39-bit のみ従来の optional ANE フォールバックが残る）。
+  **Fixes8 Guardian AF_UNIX bind EPERM 対策**: `/private/var/tmp` への unix socket bind が EPERM になるため、
+  (A) jinsb がコンテナ tmp（`NSTemporaryDirectory()`、短縮名 `g<pid><seq>.sock`）/Library/Caches/tmp に bind して
+  SpringBoard が connect、(B) SpringBoard が `/private/var/tmp`/Library/Caches/コンテナ tmp に bind+listen して
+  jinsb が connect、を順に試す。各段階の path・ret・errno・SpringBoard errno（`__error`）をログに出し、全失敗時は
+  エラー文字列に列挙する。state/carrier page/log ファイルは従来どおり `/private/var/tmp`（SpringBoard open/mmap
+  成功をログ）。**Fixes8 Start KRW UI**: `_krwStarting` は `engine_start` 直後に解除し、`attach_game` は 8 秒上限
+  （process list の毎ステップで stop 要求を確認）で後追い実行するため STARTING のまま固まらず Stop KRW も
+  ブロックしない。タイムアウトは `attach_game: auto-attach skipped (process listing timed out after 8.0 s ...)`、
+  後から MCP `attach` で手動アタッチ可能。**Fixes8 背景 footprint**: BackgroundKeeper の 20 秒ごとの
+  `endBackgroundTask`/`beginBackgroundTask` 再取得をやめ、1 回だけ開始して expiration handler はログのみ、
+  次の `didEnterBackground` で必要なら再開始する（`background task started once` / `background task expired ...
+  single-task policy, no periodic renew`）。3 秒 tick は `@autoreleasepool` でラップ。
   **Fixes7 バックグラウンド維持（位置情報）**: `UIBackgroundModes` に `location`（+ audio fallback）、日本語の
   `NSLocationWhenInUseUsageDescription` / `NSLocationAlwaysAndWhenInUseUsageDescription` を追加。KRW セッション中だけ
   CoreLocation keeper が動き、初回は `requestAlwaysAuthorization`（ログ
