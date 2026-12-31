@@ -289,7 +289,7 @@ static int hud_check_overlay(void) {
 int overlay_hud_rect(double x, double y, double w, double h, const char *color, double thickness,
                      int has_thickness, int fill) {
     if (hud_check_overlay() < 0) return -1;
-    int ok = fill ? krehud_stage_box_fill(&gStage, x, y, w, h, color)
+    int ok = fill ? krehud_stage_box_fill(&gStage, x, y, w, h, color, 1)
                   : krehud_stage_box(&gStage, x, y, w, h, color, thickness, has_thickness);
     return ok ? 1 : 0;
 }
