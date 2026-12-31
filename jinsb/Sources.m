@@ -173,7 +173,15 @@ void sources_install(NSDictionary *package, void (^done)(NSString *error)) {
         NSData *json = [NSJSONSerialization dataWithJSONObject:m options:0 error:nil];
         if (!json || ![json writeToFile:installed_path(identifier) atomically:YES]) { finish(T(@"The package could not be saved.")); return; }
         rl_tweak_set(identifier, YES); rl_log(@"[SOURCES] installed %@ %@", identifier, m[@"version"]);
-        if (g_rl_ready) dispatch_async(rl_tweak_queue(), ^{ if (!tweak_script_is_running(identifier)) tweak_script_set_active(identifier, YES); });
+        if (g_rl_ready) {
+            NSString *scriptText = text(m[@"script"]) ?: @"";
+            BOOL appScript = text(package[@"app"]).length > 0;
+            dispatch_async(rl_tweak_queue(), ^{
+                if (appScript) { if (!tweak_script_is_running(identifier)) tweak_script_set_active(identifier, YES); }
+                else if (script_is_running(identifier)) script_reload(identifier, scriptText);
+                else if (!tweak_script_is_running(identifier)) tweak_script_set_active(identifier, YES);
+            });
+        }
         finish(nil);
     };
     if (text(package[@"script"]).length) { store(package); return; }

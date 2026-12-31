@@ -107,6 +107,16 @@ jobs:
           mkdir -p build-artifacts
           tar -czf build-artifacts/generated-tweaks.tar.gz jinsb/Tweaks/OverlayHUD jinsb/Tweaks/EspDemo jinsb/Tweaks/ScriptCanvas 2>/dev/null || true
 
+      - name: Host tests (generated sources, KnivesESP script, renderer HTML)
+        run: |
+          set -e
+          git diff --exit-code -- jinsb/default_source.json esp-repo || { echo "generated sources are out of date: run tools/make_source.py"; exit 1; }
+          if command -v node >/dev/null 2>&1; then
+            node tools/test_knivesesp.js
+          else
+            echo "node is not available on this runner; skipping host JS tests"
+          fi
+
       - name: Build app (unsigned, arm64e)
         env:
           DEPLOY_OVERRIDE: ${{ steps.xcode.outputs.deploy }}

@@ -1464,7 +1464,7 @@ function buildStatus() {
         stats: entityStats,
         drawnItems: lastDrawnItems.slice(0, 32),
         orientation: {
-            rot: rotationState.rot, logicalW: rotationState.logicalW, logicalH: rotationState.logicalH,
+            rot: rotationState.rot, rotation: rotationState.rot, logicalW: rotationState.logicalW, logicalH: rotationState.logicalH,
             windowW: rotationState.windowW, windowH: rotationState.windowH, source: rotationState.source,
             device: rotationState.device, statusBar: rotationState.statusBar, lastOrientation: lastOri
         },

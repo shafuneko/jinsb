@@ -918,9 +918,9 @@ NSDictionary *script_control_stop(NSDictionary *arguments, NSString **error) {
     if (!identifier.length) { if (error) *error = @"name or id is required"; return nil; }
     BOOL uninstall = script_bool_arg(arguments[@"uninstall"], NO);
     script_stop_instance(identifier);
+    rl_tweak_set(identifier, NO);
     if (uninstall) {
         sources_uninstall(identifier);
-        rl_tweak_set(identifier, NO);
     }
     return @{@"ok": @YES, @"id": identifier, @"stopped": @YES, @"uninstalled": @(uninstall ? YES : NO),
              @"running": @(script_is_running(identifier) ? YES : NO)};
