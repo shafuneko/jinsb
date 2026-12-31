@@ -795,6 +795,9 @@ NSDictionary *jinsb_engine_attach(NSDictionary *arguments, NSString **error) {
     if (error) *error = nil;
     if (!arguments || ![arguments isKindOfClass:NSDictionary.class]) arguments = @{};
     if (!MESnapshotReady()) { MEFail(error, @"KRW session is not running; call run_exploit first"); return nil; }
+    [gOpLock lock];
+    @try {
+        if (!MESnapshotReady()) { MEFail(error, @"KRW session is not running; call run_exploit first"); return nil; }
     id rawPid = arguments[@"pid"];
     if (rawPid == nil || [rawPid isKindOfClass:NSNull.class]) rawPid = nil;
     NSString *name = nil;
@@ -855,6 +858,9 @@ NSDictionary *jinsb_engine_attach(NSDictionary *arguments, NSString **error) {
         @"kaddr": match[@"kaddr"],
         @"nameSource": match[@"nameSource"],
     };
+    } @finally {
+        [gOpLock unlock];
+    }
 }
 
 NSDictionary *jinsb_engine_target_status(void) {

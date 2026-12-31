@@ -180,21 +180,19 @@ jobs:
           ARCHS=$(cat build-artifacts/lipo-archs.txt)
           BUNDLE=$(cat build-artifacts/bundle-id.txt)
           FAT=$(tr '\n' ' ' < build-artifacts/fat-check.txt)
-          NOTE=$(cat <<EOF
-          Automated unsigned build of ${GITHUB_SHA} (branch ${GITHUB_REF_NAME}), $(date -u +%FT%TZ).
-
-          - Bundle id: ${BUNDLE}
-          - Runner: ${{ inputs.runner || 'macos-26-intel' }} (Xcode SDK ${{ steps.xcode.outputs.sdk }})
-          - IPA executable: fat arm64e + arm64e.x1 (arm64e cpusubtypes 2 and 12); lipo -archs: ${ARCHS}; ${FAT}
-          - SHA256 of ${IPA}: ${SHA}
-          - Sign with a signing tool that keeps arm64e / arm64e.x1 and install directly. Do NOT use LiveContainer.
-          - MCP endpoint: http://<LAN-IP>:8765/mcp (POST, JSON-RPC 2.0, Authorization: Bearer <token> or X-API-Key).
-            The URL and the per-launch token are shown on the app's Log tab and in the log line "[mcp] server listening ...".
-          - WARNING: while the persistent KRW session is open, a crash or force-quit can leave the carrier behind and
-            panic the kernel (sbflush). Stop the session first: "Stop KRW" on the Log tab, or MCP run_action/stop_exploit.
-          - See README.md and MCP.md in the repository for the tool list, owner steps and limitations.
-          EOF
-          )
+          NOTE=$(printf '%s\n' \
+            "Automated unsigned build of ${GITHUB_SHA} (branch ${GITHUB_REF_NAME}), $(date -u +%FT%TZ)." \
+            "" \
+            "- Bundle id: ${BUNDLE}" \
+            "- Runner: ${{ inputs.runner || 'macos-26-intel' }} (Xcode SDK ${{ steps.xcode.outputs.sdk }})" \
+            "- IPA executable: fat arm64e + arm64e.x1 (arm64e cpusubtypes 2 and 12); lipo -archs: ${ARCHS}; ${FAT}" \
+            "- SHA256 of ${IPA}: ${SHA}" \
+            "- Sign with a signing tool that keeps arm64e / arm64e.x1 and install directly. Do NOT use LiveContainer." \
+            "- MCP endpoint: http://<LAN-IP>:8765/mcp (POST, JSON-RPC 2.0, Authorization: Bearer <token> or X-API-Key)." \
+            "  The URL and the per-launch token are shown on the app's Log tab and in the log line \"[mcp] server listening ...\"." \
+            "- WARNING: while the persistent KRW session is open, a crash or force-quit can leave the carrier behind and" \
+            "  panic the kernel (sbflush). Stop the session first: \"Stop KRW\" on the Log tab, or MCP run_action/stop_exploit." \
+            "- See README.md and MCP.md in the repository for the tool list, owner steps and limitations.")
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --notes "$NOTE" --title "jinsb MCP overlay (unsigned)" --latest=false
           else
