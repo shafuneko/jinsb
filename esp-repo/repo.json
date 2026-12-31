@@ -1,0 +1,18 @@
+{
+ "name": "jinsb",
+ "description": "Tweaks that come with the app.",
+ "packages": [
+  {
+   "id": "com.34306.knivesesp",
+   "name": "Knives Out ESP",
+   "version": "1.0.0",
+   "author": "jinsb",
+   "description": "Canvas ESP overlay for 荒野行動 (read-only external memory through jinsb's KRW engine, no game injection). Implemented as an updatable jinsb script with generic mem/overlay APIs; update it from Sources or MCP script_load without reinstalling the IPA.",
+   "section": "Tweaks",
+   "auto": true,
+   "file": "packages/com.34306.knivesesp-1.0.0.json",
+   "sha256": "80d6f3d380b164e42289c9622c2515c5b5e54f50fe90bd184f91906e21a1bb24"
+  }
+ ],
+ "icon": "icon.png"
+}

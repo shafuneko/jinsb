@@ -1,0 +1,37 @@
+// ScriptCanvas.h - generic canvas overlay API for JavaScript scripts (see Script.m and tweak_sources/ScriptCanvas).
+//
+// The implementation is a self-authored jinsb tweak (compiled to arm64e assembly in jinsb/Tweaks/ScriptCanvas)
+// that puts a transparent, touch-through WKWebView + HTML canvas into SpringBoard's passive window
+// (AXUIPassiveWindow, _ignoresHitTest=YES, falling back to ScriptCanvasWindow with forced remote hitTest nil).
+// Scripts control it through the `overlay` object in their JSContext:
+//     overlay.show() / overlay.hide() / overlay.shown()
+//     overlay.draw(scene)        pushes one scene (object or JSON string) to the built-in primitive renderer
+//     overlay.loadHTML(html)     optional custom renderer HTML ("" resets to the built-in renderer)
+//     overlay.eval(js)           evaluate JavaScript in the renderer page
+//     overlay.title()            document.title of the renderer (the built-in renderer reports ready/fps/draw)
+//     overlay.orientation()      { deviceOrientation, statusBarOrientation, sceneOrientation, rotation, source,
+//                                  windowWidth, windowHeight, logicalWidth, logicalHeight }
+//     overlay.status()           shown/ready/title/stats/window touch-through verification
+// The built-in renderer draws `ops` (rect / corners / line / poly / circle / text) in logical upright screen
+// points (874x402 landscape, 402x874 portrait) and applies `rotation` (0/90/180/270, clockwise rotation of the
+// logical frame inside the natural portrait buffer; 90 is the owner's measured landscape-left orientation).
+//
+// All functions must be called on rl_tweak_queue() (scripts and the MCP layer run there).
+#import <Foundation/Foundation.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+void script_canvas_set_owner(NSString * _Nullable owner);
+NSString *script_canvas_owner(void);
+BOOL script_canvas_show(NSString * _Nullable * _Nullable error);
+void script_canvas_hide(void);
+void script_canvas_reset(void);            // hide, drop the WKWebView, reset the custom HTML and counters
+BOOL script_canvas_shown(void);
+BOOL script_canvas_draw_json(NSString *json, NSString * _Nullable * _Nullable error);
+BOOL script_canvas_load_html(NSString * _Nullable html, NSString * _Nullable * _Nullable error);
+BOOL script_canvas_eval(NSString *js, NSString * _Nullable * _Nullable error);
+NSString *script_canvas_title(void);
+NSDictionary *script_canvas_orientation(void);
+NSDictionary *script_canvas_status(void);
+
+NS_ASSUME_NONNULL_END

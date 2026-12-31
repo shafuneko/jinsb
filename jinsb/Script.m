@@ -18,8 +18,13 @@
 #import "Inject.h"
 #import "Prefs.h"
 #import "Sources.h"
+#import "ScriptCanvas.h"
+#import "MemoryEngine.h"
 #import <UIKit/UIKit.h>
 #import <JavaScriptCore/JavaScriptCore.h>
+#import <math.h>
+#import <stdlib.h>
+#import <string.h>
 extern id rl_object_for_pointer(const void *remote);       // TweakRT.m
 #include <objc/runtime.h>
 #include <sys/utsname.h>
@@ -42,7 +47,11 @@ void rl_when_app_gone(id target, SEL selector, NSUInteger argument);
 @property (nonatomic) BOOL active;
 @property (nonatomic, strong) NSMutableArray *fixed;     // methods answered by a constant (always())
 @property (nonatomic, strong) NSMutableArray *keep;      // hook records
+@property (nonatomic, strong) NSMutableArray *timers;    // every() timers (cancelled when the script is stopped)
 @property (nonatomic, strong) NSMutableArray<JSValue *> *switches;      // onSwitch handlers
+@property (nonatomic, copy) NSString *lastError;         // last JS exception (start / timer / hook / eval)
+@property (nonatomic) NSUInteger scriptLength;
+@property (nonatomic) NSTimeInterval startedAt;
 @end
 @implementation ScriptTweak
 @end
@@ -316,8 +325,8 @@ static NSString *const kPrelude = @""
 "function log(...a) { __log(a.map(x => typeof x === 'string' ? x : (x && x.__h ? String(x) : JSON.stringify(x))).join(' ')); }";
 
 static void run_guarded(ScriptTweak *tw, NSString *what, void (^block)(void)) {
-    @autoreleasepool { @try { block(); } @catch (id e) { rl_log(@"[JS %@] %@: %@", tw.identifier, what, e); }
-        if (tw.context.exception) { rl_log(@"[JS %@] %@: %@", tw.identifier, what, tw.context.exception); tw.context.exception = nil; } }
+    @autoreleasepool { @try { block(); } @catch (id e) { tw.lastError = [NSString stringWithFormat:@"%@: %@", what, e]; rl_log(@"[JS %@] %@: %@", tw.identifier, what, e); }
+        if (tw.context.exception) { NSString *m = [tw.context.exception toString] ?: @"exception"; tw.lastError = [NSString stringWithFormat:@"%@: %@", what, m]; rl_log(@"[JS %@] %@: %@", tw.identifier, what, m); tw.context.exception = nil; } }
 }
 
 // ---------------- always(): a method replaced by a constant ----------------
@@ -347,8 +356,223 @@ static ScriptFixed *fixed_make(ScriptTweak *tw, NSString *cname, NSString *sname
     [tw.fixed addObject:f]; fixed_apply(tw, f); return f;
 }
 
+// ---------------- mem / overlay bindings (read-only memory + generic canvas overlay) ----------------
+static uint64_t script_addr(JSValue *v) {
+    if (!v || v.isNull || v.isUndefined) return 0;
+    if (v.isNumber) {
+        double d = v.toDouble;
+        return d > 0 ? (uint64_t)d : 0;
+    }
+    if (v.isString) { const char *s = v.toString.UTF8String; return s ? strtoull(s, NULL, 0) : 0; }
+    JSPtr *p = js_to_ptr(v);
+    return p ? p.p : 0;
+}
+
+static pid_t script_pid(JSValue *v) {
+    uint64_t p = script_addr(v);
+    if (p > 0 && p < 0x80000000ULL) return (pid_t)p;
+    return jinsb_engine_attached_pid();
+}
+
+static NSString *script_hex_encode(const uint8_t *bytes, NSUInteger n) {
+    static const char hex[] = "0123456789abcdef";
+    char *buf = (char *)malloc(n * 2 + 1);
+    if (!buf) return nil;
+    for (NSUInteger i = 0; i < n; i++) { buf[2 * i] = hex[bytes[i] >> 4]; buf[2 * i + 1] = hex[bytes[i] & 15]; }
+    buf[2 * n] = 0;
+    NSString *s = [[NSString alloc] initWithBytes:buf length:2 * n encoding:NSASCIIStringEncoding];
+    free(buf);
+    return s;
+}
+
+static pid_t script_mem_pid_lookup(NSString *name) {
+    if (!name.length) return 0;
+    static NSString *cacheName; static pid_t cachePid; static NSTimeInterval cacheTime;
+    NSTimeInterval now = NSDate.date.timeIntervalSince1970;
+    if (cacheName && [cacheName isEqualToString:name] && now - cacheTime < (cachePid > 0 ? 2.0 : 0.5)) return cachePid;
+    NSString *err = nil;
+    NSArray<NSDictionary *> *list = jinsb_engine_process_list(name, &err);
+    pid_t found = 0;
+    for (NSDictionary *e in list) {
+        if ([e[@"name"] isKindOfClass:NSString.class] && [e[@"name"] isEqualToString:name]) { found = (pid_t)[e[@"pid"] intValue]; break; }
+    }
+    cacheName = [name copy]; cachePid = found; cacheTime = now;
+    return found;
+}
+
+static NSDictionary *script_mem_module_lookup(pid_t pid, NSString *name) {
+    if (pid <= 0) pid = jinsb_engine_attached_pid();
+    if (pid <= 0 || !name.length) return nil;
+    static NSMutableDictionary *cache; static dispatch_once_t once; dispatch_once(&once, ^{ cache = [NSMutableDictionary dictionary]; });
+    NSString *key = [NSString stringWithFormat:@"%d|%@", (int)pid, name];
+    NSTimeInterval now = NSDate.date.timeIntervalSince1970;
+    id hit = nil;
+    @synchronized (cache) { hit = cache[key]; if (hit && now - [hit[@"t"] doubleValue] < 5.0) return hit[@"v"] == NSNull.null ? nil : hit[@"v"]; }
+    NSString *err = nil;
+    NSDictionary *regions = jinsb_engine_regions(pid, &err);
+    NSDictionary *found = nil;
+    if (regions) {
+        for (NSDictionary *m in regions[@"modules"] ?: @[]) {
+            NSString *mn = m[@"name"];
+            if (![mn isKindOfClass:NSString.class]) continue;
+            if ([mn isEqualToString:name] || [mn hasSuffix:[@"/" stringByAppendingString:name]]) {
+                NSString *startText = [m[@"start"] isKindOfClass:NSString.class] ? m[@"start"] : nil;
+                NSString *endText = [m[@"end"] isKindOfClass:NSString.class] ? m[@"end"] : nil;
+                uint64_t start = startText ? strtoull(startText.UTF8String, NULL, 0) : 0;
+                uint64_t end = endText ? strtoull(endText.UTF8String, NULL, 0) : 0;
+                if (!start) continue;
+                found = @{@"name": mn, @"start": @(start), @"end": @(end), @"isMain": @([m[@"isMain"] boolValue] ? YES : NO)};
+                break;
+            }
+        }
+    }
+    @synchronized (cache) { cache[key] = @{@"t": @(now), @"v": found ?: NSNull.null}; }
+    return found;
+}
+
+static void script_bind_mem_overlay(JSContext *c, NSString *identifier) {
+    JSValue *mem = [JSValue valueWithNewObjectInContext:c];
+    mem[@"engineReady"] = ^BOOL(void) { return jinsb_engine_running() ? YES : NO; };
+    mem[@"attachedPid"] = ^double(void) { return (double)jinsb_engine_attached_pid(); };
+    mem[@"attachedName"] = ^NSString *(void) {
+        NSDictionary *t = jinsb_engine_target_status();
+        id n = t[@"name"];
+        return [n isKindOfClass:NSString.class] ? n : @"";
+    };
+    mem[@"pid"] = ^double(NSString *name) { return (double)script_mem_pid_lookup(name); };
+    mem[@"module"] = ^JSValue *(JSValue *pidV, NSString *name) {
+        JSContext *mc = [JSContext currentContext];
+        pid_t pid = script_pid(pidV);
+        NSDictionary *m = script_mem_module_lookup(pid, name);
+        return m ? obj_to_js(m, mc) : [JSValue valueWithNullInContext:mc];
+    };
+    mem[@"status"] = ^JSValue *(void) {
+        JSContext *mc = [JSContext currentContext];
+        NSDictionary *t = jinsb_engine_target_status();
+        id n = t[@"name"];
+        NSDictionary *d = @{@"engineReady": @(jinsb_engine_running() ? YES : NO), @"attachedPid": @((double)jinsb_engine_attached_pid()), @"attachedName": [n isKindOfClass:NSString.class] ? n : @""};
+        return obj_to_js(d, mc);
+    };
+    #define SCRIPT_MEM_NUM(key, T, EXPR) mem[key] = ^JSValue *(JSValue *pidV, JSValue *addrV) { \
+        JSContext *mc = [JSContext currentContext]; \
+        pid_t pid = script_pid(pidV); uint64_t addr = script_addr(addrV); \
+        if (pid <= 0 || !addr) return [JSValue valueWithNullInContext:mc]; \
+        T v = 0; \
+        if (!jinsb_engine_read_fast(pid, addr, &v, sizeof v, NULL)) return [JSValue valueWithNullInContext:mc]; \
+        return [JSValue valueWithDouble:(double)(EXPR) inContext:mc]; };
+    SCRIPT_MEM_NUM(@"u8", uint8_t, v)
+    SCRIPT_MEM_NUM(@"u16", uint16_t, v)
+    SCRIPT_MEM_NUM(@"u32", uint32_t, v)
+    SCRIPT_MEM_NUM(@"s32", int32_t, v)
+    SCRIPT_MEM_NUM(@"u64", uint64_t, v)
+    SCRIPT_MEM_NUM(@"s64", int64_t, v)
+    SCRIPT_MEM_NUM(@"f32", float, v)
+    SCRIPT_MEM_NUM(@"f64", double, v)
+    #undef SCRIPT_MEM_NUM
+    mem[@"vec3f"] = ^JSValue *(JSValue *pidV, JSValue *addrV) {
+        JSContext *mc = [JSContext currentContext];
+        pid_t pid = script_pid(pidV); uint64_t addr = script_addr(addrV);
+        float v[3] = {0, 0, 0};
+        if (pid <= 0 || !addr || !jinsb_engine_read_fast(pid, addr, v, sizeof v, NULL)) return [JSValue valueWithNullInContext:mc];
+        JSValue *a = [JSValue valueWithNewArrayInContext:mc];
+        a[0] = @((double)v[0]); a[1] = @((double)v[1]); a[2] = @((double)v[2]);
+        return a;
+    };
+    mem[@"readBytes"] = ^JSValue *(JSValue *pidV, JSValue *addrV, double lenV) {
+        JSContext *mc = [JSContext currentContext];
+        pid_t pid = script_pid(pidV); uint64_t addr = script_addr(addrV);
+        if (pid <= 0 || !addr || lenV < 0 || lenV > 65536) return [JSValue valueWithNullInContext:mc];
+        NSUInteger len = (NSUInteger)lenV;
+        if (!len) return [JSValue valueWithNewArrayInContext:mc];
+        uint8_t *buf = (uint8_t *)malloc(len);
+        if (!buf) return [JSValue valueWithNullInContext:mc];
+        BOOL ok = jinsb_engine_read_fast(pid, addr, buf, len, NULL);
+        if (!ok) { free(buf); return [JSValue valueWithNullInContext:mc]; }
+        JSValue *a = [JSValue valueWithNewArrayInContext:mc];
+        for (NSUInteger i = 0; i < len; i++) a[i] = @(buf[i]);
+        free(buf);
+        return a;
+    };
+    mem[@"readHex"] = ^NSString *(JSValue *pidV, JSValue *addrV, double lenV) {
+        pid_t pid = script_pid(pidV); uint64_t addr = script_addr(addrV);
+        if (pid <= 0 || !addr || lenV < 0 || lenV > 524288) return nil;
+        NSUInteger len = (NSUInteger)lenV;
+        if (!len) return @"";
+        uint8_t *buf = (uint8_t *)malloc(len);
+        if (!buf) return nil;
+        NSString *out = nil;
+        if (jinsb_engine_read_fast(pid, addr, buf, len, NULL)) out = script_hex_encode(buf, len);
+        free(buf);
+        return out;
+    };
+    mem[@"readCString"] = ^NSString *(JSValue *pidV, JSValue *addrV, double maxV) {
+        pid_t pid = script_pid(pidV); uint64_t addr = script_addr(addrV);
+        NSUInteger maxLen = (maxV > 0 && maxV <= 4096) ? (NSUInteger)maxV : 256;
+        if (pid <= 0 || !addr) return nil;
+        uint8_t *buf = (uint8_t *)malloc(maxLen + 1);
+        if (!buf) return nil;
+        NSString *out = nil;
+        if (jinsb_engine_read_fast(pid, addr, buf, maxLen, NULL)) {
+            buf[maxLen] = 0;
+            NSUInteger n = 0; while (n < maxLen && buf[n]) n++;
+            out = [[NSString alloc] initWithBytes:buf length:n encoding:NSUTF8StringEncoding];
+            if (!out) out = [[NSString alloc] initWithBytes:buf length:n encoding:NSISOLatin1StringEncoding];
+        }
+        free(buf);
+        return out;
+    };
+    c[@"mem"] = mem;
+
+    JSValue *overlay = [JSValue valueWithNewObjectInContext:c];
+    overlay[@"show"] = ^BOOL(void) {
+        script_canvas_set_owner(identifier);
+        NSString *err = nil;
+        BOOL ok = script_canvas_show(&err);
+        if (!ok) rl_log(@"[JS %@] overlay.show: %@", identifier, err ?: @"failed");
+        return ok;
+    };
+    overlay[@"hide"] = ^{ script_canvas_hide(); };
+    overlay[@"reset"] = ^{ script_canvas_reset(); };
+    overlay[@"shown"] = ^BOOL(void) { return script_canvas_shown() ? YES : NO; };
+    overlay[@"draw"] = ^BOOL(JSValue *scene) {
+        JSContext *mc = [JSContext currentContext];
+        NSString *json = nil;
+        if (scene.isString) json = scene.toString;
+        else if (scene.isObject) {
+            JSValue *s = [mc[@"JSON"] invokeMethod:@"stringify" withArguments:@[scene]];
+            if (mc.exception) { mc.exception = nil; return NO; }
+            if (s && s.isString) json = s.toString;
+        }
+        if (!json.length) return NO;
+        script_canvas_set_owner(identifier);
+        NSString *err = nil;
+        BOOL ok = script_canvas_draw_json(json, &err);
+        if (!ok && !(err && [err hasPrefix:@"dropped"])) {
+            static int logged;
+            if (logged++ < 5) rl_log(@"[JS %@] overlay.draw: %@", identifier, err ?: @"failed");
+        }
+        return ok;
+    };
+    overlay[@"loadHTML"] = ^BOOL(NSString *html) {
+        script_canvas_set_owner(identifier);
+        NSString *err = nil;
+        BOOL ok = script_canvas_load_html(html, &err);
+        if (!ok) rl_log(@"[JS %@] overlay.loadHTML: %@", identifier, err ?: @"failed");
+        return ok;
+    };
+    overlay[@"eval"] = ^BOOL(NSString *js) {
+        script_canvas_set_owner(identifier);
+        NSString *err = nil;
+        return script_canvas_eval(js, &err) ? YES : NO;
+    };
+    overlay[@"title"] = ^NSString *(void) { return script_canvas_title() ?: @""; };
+    overlay[@"orientation"] = ^JSValue *(void) { return obj_to_js(script_canvas_orientation(), [JSContext currentContext]); };
+    overlay[@"status"] = ^JSValue *(void) { return obj_to_js(script_canvas_status(), [JSContext currentContext]); };
+    c[@"overlay"] = overlay;
+}
+
 static ScriptTweak *make_tweak(NSString *identifier) {
-    once(); ScriptTweak *tw = [ScriptTweak new]; tw.identifier = identifier; tw.active = YES; tw.keep = [NSMutableArray array]; tw.switches = [NSMutableArray array]; tw.fixed = [NSMutableArray array];
+    once(); ScriptTweak *tw = [ScriptTweak new]; tw.identifier = identifier; tw.active = YES; tw.keep = [NSMutableArray array]; tw.switches = [NSMutableArray array]; tw.fixed = [NSMutableArray array]; tw.timers = [NSMutableArray array]; tw.startedAt = NSDate.date.timeIntervalSince1970;
     JSContext *c = [[JSContext alloc] initWithVirtualMachine:gVM]; tw.context = c; c.name = identifier; __weak ScriptTweak *weak = tw;
     c.exceptionHandler = ^(JSContext *cc, JSValue *e) { cc.exception = e; };
     c[@"__log"] = ^(NSString *line) { rl_log(@"[JS %@] %@", identifier, line); };
@@ -394,9 +618,11 @@ static ScriptTweak *make_tweak(NSString *identifier) {
         dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), (uint64_t)(seconds * NSEC_PER_SEC), (uint64_t)(seconds * NSEC_PER_SEC / 10));
         dispatch_source_set_event_handler(timer, ^{ ScriptTweak *t2 = weak; if (t2.active && g_rl_ready) run_guarded(t2, @"every", ^{ [fn callWithArguments:@[]]; }); });
         dispatch_resume(timer); [t.keep addObject:timer];
+        [t.timers addObject:timer];
         return [JSValue valueWithObject:^{ dispatch_source_cancel(timer); } inContext:cc]; };
     struct utsname u; uname(&u); CGRect b = UIScreen.mainScreen.bounds;
     c[@"device"] = @{ @"model": @(u.machine), @"system": UIDevice.currentDevice.systemVersion ?: @"", @"width": @(b.size.width), @"height": @(b.size.height), @"scale": @(UIScreen.mainScreen.scale), @"duo": rl_device_is_duo() ? @YES : @NO };
+    script_bind_mem_overlay(c, identifier);
     [c evaluateScript:kPrelude];
     return tw;
 }
@@ -404,7 +630,7 @@ static ScriptTweak *make_tweak(NSString *identifier) {
 static BOOL start(NSString *identifier, NSString *script) {
     once(); if (!g_rl_ready || !script.length) return NO;
     @synchronized (gTweaks) { if (gTweaks[identifier]) { gTweaks[identifier].active = YES; return YES; } }
-    ScriptTweak *tw = make_tweak(identifier); @synchronized (gTweaks) { gTweaks[identifier] = tw; }
+    ScriptTweak *tw = make_tweak(identifier); tw.scriptLength = script.length; tw.startedAt = NSDate.date.timeIntervalSince1970; @synchronized (gTweaks) { gTweaks[identifier] = tw; }
     void (^run)(void) = ^{ run_guarded(tw, @"start", ^{ [tw.context evaluateScript:script withSourceURL:[NSURL URLWithString:[NSString stringWithFormat:@"jinsb://%@/tweak.js", identifier]]]; }); };
     if (rl_on_tweak_thread()) run(); else dispatch_sync(rl_tweak_queue(), run);
     rl_log(@"[JS %@] started", identifier);
@@ -434,7 +660,9 @@ void script_set_active(NSString *identifier, BOOL active) {
         if (tw.active == active) return;
         tw.active = active; rl_log(@"[JS %@] %@", identifier, active ? @"on" : @"off (its hooks pass the calls on)");
         // the script puts back what it changed (off) or applies it again (on)
-        void (^tell)(void) = ^{ for (ScriptFixed *f in tw.fixed) fixed_apply(tw, f); if (g_rl_ready) for (JSValue *fn in [tw.switches copy]) run_guarded(tw, @"onSwitch", ^{ [fn callWithArguments:@[@(active)]]; }); };
+        void (^tell)(void) = ^{ for (ScriptFixed *f in tw.fixed) fixed_apply(tw, f);
+            if (!active && [script_canvas_owner() isEqualToString:identifier]) script_canvas_hide();
+            if (g_rl_ready) for (JSValue *fn in [tw.switches copy]) run_guarded(tw, @"onSwitch", ^{ [fn callWithArguments:@[@(active)]]; }); };
         if (rl_on_tweak_thread()) tell(); else dispatch_async(rl_tweak_queue(), tell);
     }
     else if (active) script_start(identifier);
@@ -451,4 +679,328 @@ NSString *script_eval(NSString *code) {
         else { JSValue *j = [tw.context[@"JSON"] invokeMethod:@"stringify" withArguments:@[v]]; out = j.isUndefined ? v.toString : j.toString; tw.context.exception = nil; } } };
     if (rl_on_tweak_thread()) run(); else dispatch_sync(rl_tweak_queue(), run);
     return out ?: @"undefined";
+}
+
+// ---------------- persistent script engine control (MCP script_load / script_eval / script_status / script_stop) ----------------
+static BOOL script_bool_arg(id v, BOOL fallback) {
+    if ([v isKindOfClass:NSNumber.class]) return [v boolValue];
+    if ([v isKindOfClass:NSString.class]) {
+        NSString *t = [(NSString *)v lowercaseString];
+        if ([t isEqualToString:@"true"] || [t isEqualToString:@"yes"] || [t isEqualToString:@"on"] || [t isEqualToString:@"1"]) return YES;
+        if ([t isEqualToString:@"false"] || [t isEqualToString:@"no"] || [t isEqualToString:@"off"] || [t isEqualToString:@"0"]) return NO;
+    }
+    return fallback;
+}
+
+static NSString *script_sanitize_id(NSString *raw) {
+    if (![raw isKindOfClass:NSString.class]) return @"com.34306.knivesesp";
+    NSMutableString *m = [NSMutableString string];
+    NSCharacterSet *ok = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_"];
+    for (NSUInteger i = 0; i < raw.length && m.length < 100; i++) {
+        unichar ch = [raw characterAtIndex:i];
+        if ([ok characterIsMember:ch]) [m appendFormat:@"%C", ch];
+        else if (m.length && [[m substringFromIndex:m.length - 1] isEqualToString:@"-"]) continue;
+        else [m appendString:@"-"];
+    }
+    while (m.length && ([m hasPrefix:@"."] || [m hasSuffix:@"-"])) {
+        if ([m hasPrefix:@"."]) [m deleteCharactersInRange:NSMakeRange(0, 1)];
+        else [m deleteCharactersInRange:NSMakeRange(m.length - 1, 1)];
+    }
+    return m.length ? [m copy] : @"com.34306.knivesesp";
+}
+
+static NSData *script_fetch_url(NSString *url, NSUInteger limit, NSString **error) {
+    if (error) *error = nil;
+    if (![url isKindOfClass:NSString.class] || !url.length) { if (error) *error = @"missing url"; return nil; }
+    NSURL *u = [NSURL URLWithString:url];
+    if (!u || !([u.scheme isEqualToString:@"https"] || [u.scheme isEqualToString:@"http"])) { if (error) *error = @"url must be http(s)"; return nil; }
+    NSURLSessionConfiguration *cfg = [NSURLSessionConfiguration ephemeralSessionConfiguration];
+    cfg.timeoutIntervalForRequest = 20;
+    cfg.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+    NSURLSession *s = [NSURLSession sessionWithConfiguration:cfg];
+    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+    __block NSData *out = nil;
+    __block NSString *errText = nil;
+    [[s dataTaskWithURL:u completionHandler:^(NSData *data, NSURLResponse *response, NSError *e) {
+        NSInteger code = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
+        if (e) errText = e.localizedDescription;
+        else if (code != 200) errText = [NSString stringWithFormat:@"the server answered %ld", (long)code];
+        else if (data.length > limit) errText = @"the file is too large";
+        else out = data;
+        dispatch_semaphore_signal(sem);
+    }] resume];
+    if (dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(25 * NSEC_PER_SEC))) != 0) errText = @"timeout";
+    [s finishTasksAndInvalidate];
+    if (!out && error) *error = errText ?: @"download failed";
+    return out;
+}
+
+static BOOL script_sync_on_queue(void (^block)(void), double timeout) {
+    if (!block) return YES;
+    if (rl_on_tweak_thread()) { block(); return YES; }
+    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+    dispatch_async(rl_tweak_queue(), ^{ @autoreleasepool { block(); dispatch_semaphore_signal(sem); } });
+    return dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(timeout * NSEC_PER_SEC))) == 0;
+}
+
+static void script_stop_on_queue(NSString *identifier) {
+    if (!identifier.length) return;
+    ScriptTweak *tw = nil;
+    @synchronized (gTweaks) { tw = gTweaks[identifier]; if (tw) [gTweaks removeObjectForKey:identifier]; }
+    if (!tw) {
+        if ([script_canvas_owner() isEqualToString:identifier]) script_canvas_reset();
+        return;
+    }
+    tw.active = NO;
+    for (ScriptFixed *f in tw.fixed) fixed_apply(tw, f);
+    for (id timer in tw.timers) { if (timer) dispatch_source_cancel((dispatch_source_t)timer); }
+    [tw.timers removeAllObjects];
+    for (JSValue *fn in [tw.switches copy]) { @try { [fn callWithArguments:@[@NO]]; } @catch (id e) {} }
+    if ([script_canvas_owner() isEqualToString:identifier]) script_canvas_reset();
+    rl_log(@"[JS %@] stopped", identifier);
+}
+
+void script_stop_instance(NSString *identifier) {
+    once();
+    if (!identifier.length) return;
+    script_sync_on_queue(^{ script_stop_on_queue(identifier); }, 10.0);
+}
+
+BOOL script_reload(NSString *identifier, NSString *script) {
+    once();
+    if (!identifier.length || !script.length || !g_rl_ready) return NO;
+    __block BOOL ok = NO;
+    if (!script_sync_on_queue(^{
+        script_stop_on_queue(identifier);
+        ScriptTweak *tw = make_tweak(identifier);
+        tw.scriptLength = script.length;
+        tw.startedAt = NSDate.date.timeIntervalSince1970;
+        @synchronized (gTweaks) { gTweaks[identifier] = tw; }
+        run_guarded(tw, @"start", ^{
+            [tw.context evaluateScript:script withSourceURL:[NSURL URLWithString:[NSString stringWithFormat:@"jinsb://%@/tweak.js", identifier]]];
+        });
+        rl_log(@"[JS %@] started (%lu chars)", identifier, (unsigned long)script.length);
+        ok = YES;
+    }, 15.0)) {
+        rl_log(@"[JS %@] reload: timeout waiting for the script queue", identifier);
+        return NO;
+    }
+    return ok;
+}
+
+static NSDictionary *script_status_on_queue(void) {
+    NSMutableArray *rows = [NSMutableArray array];
+    NSMutableSet *seen = [NSMutableSet set];
+    for (NSDictionary *p in sources_installed()) {
+        id sid = p[@"id"];
+        if (![sid isKindOfClass:NSString.class] || ![p[@"script"] isKindOfClass:NSString.class]) continue;
+        [seen addObject:sid];
+        ScriptTweak *tw = nil;
+        @synchronized (gTweaks) { tw = gTweaks[sid]; }
+        [rows addObject:@{
+            @"id": sid, @"name": [p[@"name"] isKindOfClass:NSString.class] ? p[@"name"] : sid,
+            @"version": [p[@"version"] isKindOfClass:NSString.class] ? p[@"version"] : @"",
+            @"installed": @YES, @"enabled": @(rl_tweak_on(sid) ? YES : NO),
+            @"active": @((tw && tw.active) ? YES : NO), @"running": @((tw && tw.active) ? YES : NO),
+            @"script_bytes": @((unsigned long)(tw ? tw.scriptLength : [p[@"script"] length])),
+            @"hooks": @(tw ? (long)tw.keep.count : 0L), @"fixed": @(tw ? (long)tw.fixed.count : 0L),
+            @"timers": @(tw ? (long)tw.timers.count : 0L), @"switches": @(tw ? (long)tw.switches.count : 0L),
+            @"lastError": (tw && tw.lastError) ? tw.lastError : @"",
+            @"startedAt": @(tw ? tw.startedAt : 0.0), @"mcp": @([p[@"mcp"] boolValue] ? YES : NO),
+        }];
+    }
+    NSMutableArray *runtime = [NSMutableArray array];
+    @synchronized (gTweaks) { [runtime addObjectsFromArray:gTweaks.allKeys]; }
+    for (NSString *sid in runtime) {
+        if ([seen containsObject:sid] || [sid isEqualToString:@"console"]) continue;
+        ScriptTweak *tw = nil;
+        @synchronized (gTweaks) { tw = gTweaks[sid]; }
+        if (!tw) continue;
+        [rows addObject:@{
+            @"id": sid, @"name": sid, @"version": @"runtime", @"installed": @NO,
+            @"enabled": @(rl_tweak_on(sid) ? YES : NO),
+            @"active": @(tw.active ? YES : NO), @"running": @(tw.active ? YES : NO),
+            @"script_bytes": @((unsigned long)tw.scriptLength),
+            @"hooks": @((long)tw.keep.count), @"fixed": @((long)tw.fixed.count),
+            @"timers": @((long)tw.timers.count), @"switches": @((long)tw.switches.count),
+            @"lastError": tw.lastError ?: @"", @"startedAt": @(tw.startedAt), @"mcp": @NO,
+        }];
+    }
+    NSDictionary *engine = jinsb_engine_status() ?: @{};
+    NSDictionary *target = jinsb_engine_target_status() ?: @{};
+    return @{
+        @"ok": @YES,
+        @"bridgeReady": @(g_rl_ready != 0 ? YES : NO),
+        @"injected": @((g_rl_ready != 0 && g_inj_ready != 0) ? YES : NO),
+        @"engineReady": @(jinsb_engine_running() ? YES : NO),
+        @"engineCarrier": [engine[@"carrier"] isKindOfClass:NSString.class] ? engine[@"carrier"] : @"",
+        @"target": target,
+        @"scripts": rows,
+        @"overlay": script_canvas_status() ?: @{},
+    };
+}
+
+NSDictionary *script_control_status(NSDictionary *arguments) {
+    once();
+    (void)arguments;
+    if (!g_rl_ready) {
+        return @{@"ok": @YES, @"bridgeReady": @NO, @"injected": @NO, @"engineReady": @(jinsb_engine_running() ? YES : NO),
+                 @"scripts": @[], @"overlay": @{}, @"note": @"bridge not ready (Inject first); installed scripts start when enabled"};
+    }
+    __block NSDictionary *out = nil;
+    if (!script_sync_on_queue(^{ out = script_status_on_queue(); }, 6.0)) {
+        return @{@"ok": @NO, @"error": @"timeout waiting for the script queue"};
+    }
+    return out ?: @{@"ok": @NO, @"error": @"no script status"};
+}
+
+NSDictionary *script_control_stop(NSDictionary *arguments, NSString **error) {
+    once();
+    if (error) *error = nil;
+    if (!arguments || ![arguments isKindOfClass:NSDictionary.class]) arguments = @{};
+    NSString *identifier = [arguments[@"id"] isKindOfClass:NSString.class] ? arguments[@"id"] : ([arguments[@"name"] isKindOfClass:NSString.class] ? arguments[@"name"] : nil);
+    if (!identifier.length) { if (error) *error = @"name or id is required"; return nil; }
+    BOOL uninstall = script_bool_arg(arguments[@"uninstall"], NO);
+    script_stop_instance(identifier);
+    if (uninstall) {
+        sources_uninstall(identifier);
+        rl_tweak_set(identifier, NO);
+    }
+    return @{@"ok": @YES, @"id": identifier, @"stopped": @YES, @"uninstalled": @(uninstall ? YES : NO),
+             @"running": @(script_is_running(identifier) ? YES : NO)};
+}
+
+NSDictionary *script_control_eval(NSDictionary *arguments, NSString **error) {
+    once();
+    if (error) *error = nil;
+    if (!arguments || ![arguments isKindOfClass:NSDictionary.class]) arguments = @{};
+    if (!g_rl_ready) { if (error) *error = @"the bridge is not ready (Inject first)"; return nil; }
+    NSString *identifier = [arguments[@"name"] isKindOfClass:NSString.class] && [arguments[@"name"] length] ? arguments[@"name"]
+                         : ([arguments[@"id"] isKindOfClass:NSString.class] && [arguments[@"id"] length] ? arguments[@"id"] : @"console");
+    NSString *code = nil;
+    for (NSString *k in @[@"code", @"source", @"script"]) {
+        if ([arguments[k] isKindOfClass:NSString.class] && [arguments[k] length]) { code = arguments[k]; break; }
+    }
+    if (!code.length) { if (error) *error = @"code is required"; return nil; }
+    __block NSString *result = nil;
+    __block NSString *exception = nil;
+    __block BOOL found = NO;
+    double t0 = CFAbsoluteTimeGetCurrent();
+    BOOL synced = script_sync_on_queue(^{
+        ScriptTweak *tw = nil;
+        @synchronized (gTweaks) {
+            tw = gTweaks[identifier];
+            if (!tw && [identifier isEqualToString:@"console"]) { tw = make_tweak(@"console"); gTweaks[@"console"] = tw; }
+        }
+        if (!tw) { exception = [NSString stringWithFormat:@"no persistent script named %@ (load it with script_load first)", identifier]; return; }
+        found = YES;
+        @try {
+            tw.lastError = nil;
+            JSValue *v = [tw.context evaluateScript:code];
+            if (tw.context.exception) {
+                exception = [tw.context.exception toString] ?: @"exception";
+                tw.lastError = [NSString stringWithFormat:@"eval: %@", exception];
+                tw.context.exception = nil;
+            } else if (v.isObject && !v.isArray && !v[@"__h"].isUndefined) {
+                result = [v invokeMethod:@"toString" withArguments:@[]].toString;
+            } else {
+                JSValue *j = [tw.context[@"JSON"] invokeMethod:@"stringify" withArguments:@[v]];
+                result = j.isUndefined ? (v.isUndefined ? @"undefined" : v.toString) : j.toString;
+                tw.context.exception = nil;
+            }
+        } @catch (id e) { exception = [NSString stringWithFormat:@"%@", e]; tw.lastError = [NSString stringWithFormat:@"eval: %@", exception]; }
+    }, 10.0);
+    double elapsed = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0;
+    if (!synced) { if (error) *error = @"timeout waiting for the script queue"; return nil; }
+    if (!found) { if (error) *error = exception ?: @"script not found"; return nil; }
+    if (exception) {
+        if (error) *error = exception;
+        return @{@"ok": @NO, @"name": identifier, @"error": exception ?: @"", @"elapsed_ms": @(elapsed)};
+    }
+    return @{@"ok": @YES, @"name": identifier, @"result": result ?: @"undefined", @"elapsed_ms": @(elapsed)};
+}
+
+NSDictionary *script_control_load(NSDictionary *arguments, NSString **error) {
+    once();
+    if (error) *error = nil;
+    if (!arguments || ![arguments isKindOfClass:NSDictionary.class]) arguments = @{};
+    if (!g_rl_ready) { if (error) *error = @"the bridge is not ready (Inject first)"; return nil; }
+    id rawId = arguments[@"id"] ?: arguments[@"name"];
+    NSString *rawIdText = [rawId isKindOfClass:NSString.class] ? rawId : (rawId ? [rawId description] : @"");
+    NSString *identifier = rawIdText.length ? script_sanitize_id(rawIdText) : @"com.34306.knivesesp";
+    NSString *displayName = [arguments[@"title"] isKindOfClass:NSString.class] && [arguments[@"title"] length] ? arguments[@"title"]
+                          : ([arguments[@"name"] isKindOfClass:NSString.class] && [arguments[@"name"] length] ? arguments[@"name"] : identifier);
+    NSString *source = nil;
+    for (NSString *k in @[@"source", @"code", @"script"]) {
+        if ([arguments[k] isKindOfClass:NSString.class] && [arguments[k] length]) { source = arguments[k]; break; }
+    }
+    NSString *urlUsed = nil;
+    if (!source.length && [arguments[@"url"] isKindOfClass:NSString.class] && [arguments[@"url"] length]) {
+        NSString *fetchError = nil;
+        NSData *data = script_fetch_url(arguments[@"url"], 2 * 1024 * 1024, &fetchError);
+        if (!data) { if (error) *error = [NSString stringWithFormat:@"download failed: %@", fetchError ?: @"?"]; return nil; }
+        source = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+        if (!source.length) { if (error) *error = @"downloaded script is not UTF-8 text"; return nil; }
+        urlUsed = arguments[@"url"];
+    }
+    if (!source.length) { if (error) *error = @"source (or code/script) or url is required"; return nil; }
+    BOOL install = arguments[@"install"] == nil ? YES : script_bool_arg(arguments[@"install"], YES);
+    BOOL enabled = arguments[@"enabled"] != nil ? script_bool_arg(arguments[@"enabled"], YES)
+                 : (arguments[@"start"] != nil ? script_bool_arg(arguments[@"start"], YES) : YES);
+    static int loadSerial;
+    loadSerial++;
+    NSString *version = [arguments[@"version"] isKindOfClass:NSString.class] && [arguments[@"version"] length]
+        ? arguments[@"version"] : [NSString stringWithFormat:@"99.%lld.%d", (long long)NSDate.date.timeIntervalSince1970, loadSerial];
+    BOOL installed = NO;
+    if (install) {
+        NSDictionary *existing = sources_installed_package(identifier);
+        NSArray *prefs = [arguments[@"prefs"] isKindOfClass:NSArray.class] ? arguments[@"prefs"]
+                        : ([existing[@"prefs"] isKindOfClass:NSArray.class] ? existing[@"prefs"] : @[]);
+        NSMutableDictionary *pkg = [NSMutableDictionary dictionary];
+        pkg[@"id"] = identifier;
+        pkg[@"name"] = displayName;
+        pkg[@"version"] = version;
+        pkg[@"description"] = [arguments[@"description"] isKindOfClass:NSString.class] ? arguments[@"description"] : @"Loaded by MCP script_load (updatable without reinstalling the IPA)";
+        pkg[@"author"] = [arguments[@"author"] isKindOfClass:NSString.class] ? arguments[@"author"] : @"mcp";
+        pkg[@"section"] = @"Tweaks";
+        pkg[@"script"] = source;
+        pkg[@"prefs"] = prefs;
+        pkg[@"mcp"] = @YES;
+        NSString *storeError = nil;
+        if (!sources_store_script_package(pkg, enabled, &storeError)) {
+            if (error) *error = [NSString stringWithFormat:@"install failed: %@", storeError ?: @"?"];
+            return nil;
+        }
+        installed = YES;
+        if (urlUsed) {
+            NSMutableDictionary *m = [sources_installed_package(identifier) mutableCopy];
+            if (m) { m[@"url"] = urlUsed; NSData *j = [NSJSONSerialization dataWithJSONObject:m options:0 error:nil];
+                NSString *path = [[NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject stringByAppendingPathComponent:@"sources/installed"] stringByAppendingPathComponent:[identifier stringByAppendingString:@".json"]];
+                if (j) [j writeToFile:path atomically:YES]; }
+        }
+    } else {
+        rl_tweak_set(identifier, enabled);
+    }
+    BOOL started = NO;
+    if (enabled) {
+        started = script_reload(identifier, source);
+        if (!started) {
+            if (error) *error = @"script could not be started (timeout or bridge not ready)";
+            return @{@"ok": @NO, @"id": identifier, @"installed": @(installed ? YES : NO), @"error": error && *error ? *error : @"start failed"};
+        }
+    } else {
+        script_stop_instance(identifier);
+    }
+    NSMutableDictionary *d = [NSMutableDictionary dictionary];
+    d[@"ok"] = @YES;
+    d[@"id"] = identifier;
+    d[@"name"] = displayName;
+    d[@"version"] = version;
+    d[@"installed"] = @(installed ? YES : NO);
+    d[@"enabled"] = @(enabled ? YES : NO);
+    d[@"started"] = @(started ? YES : NO);
+    d[@"script_bytes"] = @(source.length);
+    if (urlUsed) d[@"url"] = urlUsed;
+    d[@"status"] = script_control_status(@{@"id": identifier}) ?: @{};
+    return d;
 }

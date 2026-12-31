@@ -133,12 +133,16 @@ static void ready_made(void) {
     static dispatch_once_t once; dispatch_once(&once, ^{
         NSUserDefaults *d = NSUserDefaults.standardUserDefaults; NSMutableArray *given = [([d arrayForKey:@"readyMade"] ?: @[]) mutableCopy]; NSDictionary *own = sources_all().firstObject;
         for (NSDictionary *p in own[@"packages"]) {
-            NSString *identifier = text(p[@"id"]); if (!text(p[@"app"]) || !text(p[@"script"]).length || !rl_device_fits(text(p[@"only"]))) continue;
+            NSString *identifier = text(p[@"id"]);
+            BOOL appTweak = text(p[@"app"]) != nil;
+            BOOL autoInstall = [p[@"auto"] respondsToSelector:@selector(boolValue)] && [p[@"auto"] boolValue];
+            if ((!appTweak && !autoInstall) || !text(p[@"script"]).length || !rl_device_fits(text(p[@"only"]))) continue;
             NSDictionary *have = sources_installed_package(identifier); BOOL first = ![given containsObject:identifier];
+            if (have && [have[@"mcp"] respondsToSelector:@selector(boolValue)] && [have[@"mcp"] boolValue]) { if (first) [given addObject:identifier]; continue; }
             if (have ? sources_compare_versions(p[@"version"], text(have[@"version"])) != NSOrderedDescending : !first) { if (first) [given addObject:identifier]; continue; }
             NSMutableDictionary *m = [p mutableCopy]; m[@"installed"] = @(NSDate.date.timeIntervalSince1970);
             NSData *json = [NSJSONSerialization dataWithJSONObject:m options:0 error:nil]; if (![json writeToFile:installed_path(identifier) atomically:YES]) continue;
-            if (!have) rl_tweak_set(identifier, YES); if (first) [given addObject:identifier];
+            if (!have && appTweak) rl_tweak_set(identifier, YES); if (first) [given addObject:identifier];
             rl_log(@"[SOURCES] %@ %@ comes with jinsb", identifier, p[@"version"]);
         }
         [d setObject:given forKey:@"readyMade"];
@@ -188,6 +192,27 @@ void sources_uninstall(NSString *identifier) {
     tweak_script_set_active(identifier, NO);
     [NSFileManager.defaultManager removeItemAtPath:installed_path(identifier) error:nil];
     rl_log(@"[SOURCES] removed %@", identifier); changed();
+}
+
+BOOL sources_store_script_package(NSDictionary *package, BOOL enable, NSString **error) {
+    if (error) *error = nil;
+    if (![package isKindOfClass:NSDictionary.class]) { if (error) *error = @"missing package"; return NO; }
+    NSString *identifier = text(package[@"id"]);
+    if (!valid_id(identifier)) { if (error) *error = @"invalid or missing package id (letters, digits, . - _)"; return NO; }
+    if (!rl_device_fits(text(package[@"only"]))) { if (error) *error = @"this tweak is made for another kind of device"; return NO; }
+    if (!text(package[@"script"]).length) { if (error) *error = @"package has no script"; return NO; }
+    NSMutableDictionary *m = [package mutableCopy];
+    m[@"id"] = identifier;
+    m[@"name"] = text(package[@"name"]) ?: identifier;
+    m[@"version"] = text(package[@"version"]) ?: @"0.0.1";
+    m[@"installed"] = @(NSDate.date.timeIntervalSince1970);
+    NSData *json = nil;
+    @try { json = [NSJSONSerialization dataWithJSONObject:m options:0 error:nil]; } @catch (id e) { json = nil; }
+    if (!json || ![json writeToFile:installed_path(identifier) atomically:YES]) { if (error) *error = @"the package could not be saved"; return NO; }
+    rl_tweak_set(identifier, enable ? YES : NO);
+    rl_log(@"[SOURCES] stored %@ %@ (mcp=%@)", identifier, m[@"version"], [m[@"mcp"] boolValue] ? @"yes" : @"no");
+    changed();
+    return YES;
 }
 
 // ---------------- icons ----------------

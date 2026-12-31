@@ -13,3 +13,17 @@ void script_set_active(NSString *identifier, BOOL active);
 BOOL script_is_running(NSString *identifier);
 // Runs a line of JavaScript in a scratch tweak named "console" (dev command "js") and returns the result as text.
 NSString *script_eval(NSString *code);
+
+// ---- persistent script engine control (MCP script_load / script_eval / script_status / script_stop) ----
+// A script's JSContext gets the usual script APIs (cls/obj/hook/views/after/every/pref/onSwitch/log/device) plus:
+//   mem      read-only game memory through the KRW engine (pid/attachedPid/module/u8..f64/vec3f/readBytes/readHex/readCString)
+//   overlay  generic SpringBoard canvas overlay (show/hide/draw(scene)/loadHTML/eval/title/orientation/status)
+// script_load installs (optionally, into Sources' installed packages so it survives restarts and shows in the
+// Tweaks tab) and immediately reloads/starts a script; script_stop stops it; script_eval runs code in an existing
+// persistent context (named script, or the persistent "console" context); script_status reports runtime state.
+NSDictionary *script_control_load(NSDictionary *arguments, NSString * _Nullable * _Nullable error);
+NSDictionary *script_control_eval(NSDictionary *arguments, NSString * _Nullable * _Nullable error);
+NSDictionary *script_control_status(NSDictionary * _Nullable arguments);
+NSDictionary *script_control_stop(NSDictionary *arguments, NSString * _Nullable * _Nullable error);
+BOOL script_reload(NSString *identifier, NSString *script);
+void script_stop_instance(NSString *identifier);

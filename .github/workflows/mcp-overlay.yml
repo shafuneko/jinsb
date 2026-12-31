@@ -15,7 +15,6 @@ on:
       - 'JETSAM_INVESTIGATION.md'
       - 'TOUCH_PASSTHROUGH.md'
       - 'jinsb/Tweaks/EspDemo/EspDemo_EspDemo.s'
-      - 'jinsb/Tweaks/ESP/*'
   workflow_dispatch:
     inputs:
       runner:
@@ -82,11 +81,13 @@ jobs:
           echo "deploy=$DEPLOY" >> "$GITHUB_OUTPUT"
           echo "runner=${RUNNER_NAME:-unknown}"
 
-      - name: Generate built-in source and tweak assembly (OverlayHUD, EspDemo, ESP)
+      - name: Generate built-in source and tweak assembly (OverlayHUD, EspDemo, ScriptCanvas)
         run: |
           set -e
           python3 tools/make_source.py source --inline jinsb/default_source.json
           git status --short jinsb/default_source.json jinsb/Sources.m || true
+          python3 tools/make_source.py source --only com.34306.knivesesp -o esp-repo
+          git status --short esp-repo || true
           chmod +x tools/add_tweak.sh
           if [ -d tweak_sources/OverlayHUD ]; then
             tools/add_tweak.sh tweak_sources/OverlayHUD OverlayHUD
@@ -98,13 +99,13 @@ jobs:
           else
             echo "tweak_sources/EspDemo not present yet"
           fi
-          if [ -d tweak_sources/ESP ]; then
-            tools/add_tweak.sh tweak_sources/ESP ESP
+          if [ -d tweak_sources/ScriptCanvas ]; then
+            tools/add_tweak.sh tweak_sources/ScriptCanvas ScriptCanvas
           else
-            echo "tweak_sources/ESP not present yet"
+            echo "tweak_sources/ScriptCanvas not present yet"
           fi
           mkdir -p build-artifacts
-          tar -czf build-artifacts/generated-tweaks.tar.gz jinsb/Tweaks/OverlayHUD jinsb/Tweaks/EspDemo jinsb/Tweaks/ESP 2>/dev/null || true
+          tar -czf build-artifacts/generated-tweaks.tar.gz jinsb/Tweaks/OverlayHUD jinsb/Tweaks/EspDemo jinsb/Tweaks/ScriptCanvas 2>/dev/null || true
 
       - name: Build app (unsigned, arm64e)
         env:
@@ -155,7 +156,7 @@ jobs:
           PY
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/Build/Products/Release-iphoneos/jinsb.app/Info.plist | tee build-artifacts/bundle-id.txt
           cat build-artifacts/jinsb-mcp-overlay-unsigned.ipa.sha256
-          python3 tools/check_symbols.py "$EXE" _overlay_hud_show _overlay_hud_commit _esp_demo_handle _esp_demo_status _esp_handle _esp_status _esp_debug _esp_provider_update | tee build-artifacts/symbols-check.txt
+          python3 tools/check_symbols.py "$EXE" _overlay_hud_show _overlay_hud_commit _esp_demo_handle _esp_demo_status _script_canvas_show _script_canvas_draw_json _script_canvas_orientation _script_canvas_status _script_canvas_reset _script_control_load _script_control_eval _script_control_status _script_control_stop | tee build-artifacts/symbols-check.txt
           rm -rf build-artifacts/ipa-check
 
       - name: Write job summary
@@ -182,7 +183,7 @@ jobs:
             build/xcodebuild.log
             jinsb/Tweaks/OverlayHUD/*
             jinsb/Tweaks/EspDemo/*
-            jinsb/Tweaks/ESP/*
+            jinsb/Tweaks/ScriptCanvas/*
           if-no-files-found: ignore
           retention-days: 30
 
@@ -206,7 +207,8 @@ jobs:
             "- IPA executable: fat arm64e + arm64e.x1 (arm64e cpusubtypes 2 and 12); lipo -archs: ${ARCHS}; ${FAT}" \
             "- SHA256 of ${IPA}: ${SHA}" \
             "- Includes dummy-data EspDemo overlay (modes: canvas / layers / image; scene is investigation-only): MCP esp_demo / esp_demo_status, log tag [espdemo]." \
-            "- Includes the 荒野行動 ESP overlay (canvas-only, orientation-following, real read-only provider in the app, Tweaks settings, progress/stats overlays): MCP esp / esp_status / esp_debug (run_action esp), log tag [esp]. Needs the KRW session (run_exploit) for game data." \
+            "- Includes the generic script engine APIs (read-only mem.* + SpringBoard canvas overlay.*) and persistent script tools script_load / script_eval / script_status / script_stop; the Knives Out ESP (com.34306.knivesesp) is an updatable JS script (source/tweaks/KnivesESP, esp-repo/repo.json) that can be updated from Sources or MCP without reinstalling the IPA." \
+            "- Logging is batched/async by default (log.level 0 quiet / 1 info default / 2 debug; per-read and per-MCP-call logs are suppressed unless debug); use run_action {action:loglevel, level:debug} for verbose logs." \
             "- Sign with a signing tool that keeps arm64e / arm64e.x1 and install directly. Do NOT use LiveContainer." \
             "- MCP endpoint: http://<LAN-IP>:8765/mcp (POST, JSON-RPC 2.0, Authorization: Bearer <token> or X-API-Key)." \
             "  The URL and the per-launch token are shown on the app's Log tab and in the log line \"[mcp] server listening ...\"." \

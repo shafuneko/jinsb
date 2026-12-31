@@ -5,6 +5,7 @@
 #import "Prefs.h"
 #import "MCP.h"
 #import "MemoryEngine.h"
+#import "AppLog.h"
 
 #import "Kernel.h"
 extern int inject_bootstrap(void);  // Inject.m
@@ -20,25 +21,126 @@ static void inject_hook(void) { int r = inject_bootstrap(); app_log(r == 2 ? "[I
 #define LOG_MAX 4000000
 NSString *const AppLogDidChange = @"AppLogDidChange";
 static NSMutableString *gLog; static FILE *gLogFile;
+static pthread_mutex_t gFileLock = PTHREAD_MUTEX_INITIALIZER;      // serializes writes to gLogFile
+static pthread_mutex_t gBufLock = PTHREAD_MUTEX_INITIALIZER;       // protects gPending
+static NSMutableString *gPending;
+static _Atomic int gLogLevel = -1;
+static _Atomic unsigned long gLogDropped;
+static _Atomic int gFlushScheduled, gNotifyScheduled;
+static _Atomic long gLogLastMinute;
+static double gLastNotifyAt;
 static NSString *Docs(void) { return NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject; }
-void app_log(const char *line) {
-    static dispatch_once_t once; dispatch_once(&once, ^{ gLog = [NSMutableString string]; });
-    static pthread_mutex_t fl = PTHREAD_MUTEX_INITIALIZER; pthread_mutex_lock(&fl);
+
+int app_log_level(void) {
+    int l = atomic_load(&gLogLevel);
+    if (l < 0) {
+        static dispatch_once_t once;
+        dispatch_once(&once, ^{
+            int def = 1;
+            id v = [NSUserDefaults.standardUserDefaults objectForKey:@"log.level"];
+            if ([v isKindOfClass:NSNumber.class] || [v isKindOfClass:NSString.class]) {
+                int n = [v intValue];
+                if (n >= 0 && n <= 2) def = n;
+            }
+            atomic_store(&gLogLevel, def);
+        });
+        l = atomic_load(&gLogLevel);
+    }
+    return l < 0 ? 1 : l;
+}
+void app_log_set_level(int level) {
+    if (level < 0) level = 0;
+    if (level > 2) level = 2;
+    atomic_store(&gLogLevel, level);
+    [NSUserDefaults.standardUserDefaults setObject:@(level) forKey:@"log.level"];
+}
+unsigned long app_log_dropped(void) { return atomic_load(&gLogDropped); }
+unsigned long app_log_pending_bytes(void) { unsigned long n = 0; pthread_mutex_lock(&gBufLock); n = gPending ? (unsigned long)gPending.length : 0; pthread_mutex_unlock(&gBufLock); return n; }
+
+static int app_log_is_critical(const char *line) {
+    if (!line) return 0;
+    if (!strncmp(line, "[INJ]", 5) || !strncmp(line, "===", 3) || !strncmp(line, "[HOOK]", 6)) return 1;
+    if (!strncmp(line, "[K]", 3)) return 1;
+    if (!strncmp(line, "[mng] WARNING", 13) || !strncmp(line, "[mng] stop_exploit", 18)) return 1;
+    return 0;
+}
+
+// Called with gFileLock held. Bumps the file at LOG_MAX and writes an optional [TIME] line once a minute.
+static void app_log_write_file_locked(const char *text, size_t len, int sync) {
     if (gLogFile && ftell(gLogFile) > LOG_MAX) { fclose(gLogFile); gLogFile = NULL; }
-    if (!gLogFile) {        // a log that has grown too large becomes jinsb_log_old.txt, in place of the one before it
+    if (!gLogFile) {
         NSString *f = [Docs() stringByAppendingPathComponent:@"jinsb_log.txt"]; struct stat st;
         if (!stat(f.fileSystemRepresentation, &st) && st.st_size > LOG_MAX) rename(f.fileSystemRepresentation, [Docs() stringByAppendingPathComponent:@"jinsb_log_old.txt"].fileSystemRepresentation);
-        gLogFile = fopen(f.fileSystemRepresentation, "a"); if (gLogFile) fseek(gLogFile, 0, SEEK_END); }
-    // lines of the injection are forced to disk: after a kernel panic they are the only record of how far it got
-    if (gLogFile) {         // the time, once a minute, on a line of its own
-        time_t now = time(NULL); static _Atomic long last; long m = now / 60;
-        if (atomic_exchange(&last, m) != m) { struct tm tm; localtime_r(&now, &tm); char t[48]; strftime(t, sizeof t, "[TIME] %Y-%m-%d %H:%M", &tm); fprintf(gLogFile, "%s\n", t); } }
-    if (gLogFile) { fprintf(gLogFile, "%s\n", line); fflush(gLogFile); if (!strncmp(line, "[INJ]", 5) || !strncmp(line, "[HOOK]", 6) || !strncmp(line, "[K]", 3) || !strncmp(line, "===", 3) || !strncmp(line, "[mcp]", 5) || !strncmp(line, "[mng]", 5)) fcntl(fileno(gLogFile), F_FULLFSYNC); }
-    pthread_mutex_unlock(&fl);
-    NSLog(@"[jinsb] %s", line);
+        gLogFile = fopen(f.fileSystemRepresentation, "a"); if (gLogFile) fseek(gLogFile, 0, SEEK_END);
+    }
+    if (!gLogFile) return;
+    time_t now = time(NULL); long m = now / 60;
+    if (atomic_exchange(&gLogLastMinute, m) != m) {
+        struct tm tm; localtime_r(&now, &tm); char t[48]; strftime(t, sizeof t, "[TIME] %Y-%m-%d %H:%M", &tm);
+        fprintf(gLogFile, "%s\n", t);
+    }
+    if (text && len) fwrite(text, 1, len, gLogFile);
+    fflush(gLogFile);
+    if (sync) fcntl(fileno(gLogFile), F_FULLFSYNC);
+}
+
+static void app_log_flush_pending(int sync) {
+    if (!gPending) return;
+    pthread_mutex_lock(&gBufLock);
+    NSString *take = [gPending copy]; [gPending setString:@""];
+    pthread_mutex_unlock(&gBufLock);
+    pthread_mutex_lock(&gFileLock);
+    if (take.length) app_log_write_file_locked(take.UTF8String, take.length, sync);
+    else if (sync && gLogFile) { fflush(gLogFile); fcntl(fileno(gLogFile), F_FULLFSYNC); }
+    pthread_mutex_unlock(&gFileLock);
+}
+
+void app_log_flush(void) { app_log_flush_pending(1); }
+
+void app_log(const char *line) {
+    if (!line) return;
+    static dispatch_once_t once; dispatch_once(&once, ^{ gLog = [NSMutableString string]; gPending = [NSMutableString string]; });
+    int critical = app_log_is_critical(line);
+    int level = app_log_level();
+    if (level <= 0 && !critical) { atomic_fetch_add(&gLogDropped, 1); return; }
     NSString *s = [NSString stringWithUTF8String:line] ?: @"(non-utf8 line)";
     @synchronized (gLog) { [gLog appendFormat:@"%@\n", s]; if (gLog.length > 1500000) [gLog deleteCharactersInRange:NSMakeRange(0, 500000)]; }
-    dispatch_async(dispatch_get_main_queue(), ^{ [NSNotificationCenter.defaultCenter postNotificationName:AppLogDidChange object:nil]; });
+    if (critical) {
+        // injection/hook/kernel lines are forced to disk at once (crash-safety after a panic)
+        app_log_flush_pending(0);
+        pthread_mutex_lock(&gBufLock); [gPending appendString:s]; [gPending appendString:@"\n"]; pthread_mutex_unlock(&gBufLock);
+        app_log_flush_pending(1);
+    } else {
+        int dropped = 0;
+        pthread_mutex_lock(&gBufLock);
+        if (gPending.length > 512 * 1024) dropped = 1;
+        else { [gPending appendString:s]; [gPending appendString:@"\n"]; }
+        pthread_mutex_unlock(&gBufLock);
+        if (dropped) atomic_fetch_add(&gLogDropped, 1);
+        else if (atomic_exchange(&gFlushScheduled, 1) == 0) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+                atomic_store(&gFlushScheduled, 0);
+                @autoreleasepool { app_log_flush_pending(0); }
+            });
+        }
+    }
+    // The Log tab refreshes at most 4 times a second (coalesced; no main-thread flood while hot paths log).
+    if (atomic_exchange(&gNotifyScheduled, 1) == 0) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            double now = CFAbsoluteTimeGetCurrent();
+            double wait = 0.25 - (now - gLastNotifyAt);
+            if (wait > 0.005) {
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    atomic_store(&gNotifyScheduled, 0); gLastNotifyAt = CFAbsoluteTimeGetCurrent();
+                    [NSNotificationCenter.defaultCenter postNotificationName:AppLogDidChange object:nil];
+                });
+            } else {
+                atomic_store(&gNotifyScheduled, 0); gLastNotifyAt = now;
+                [NSNotificationCenter.defaultCenter postNotificationName:AppLogDidChange object:nil];
+            }
+        });
+    }
+    if (level >= 2) NSLog(@"[jinsb] %s", line);
 }
 NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { return [gLog copy]; } }
 

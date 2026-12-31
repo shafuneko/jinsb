@@ -23,6 +23,9 @@ NSDictionary *sources_installed_package(NSString *identifier);
 // the newest package with that id among the sources (nil = none); its source's url is in "source"
 NSDictionary *sources_available_package(NSString *identifier);
 void sources_install(NSDictionary *package, void (^done)(NSString *error));     // also an update
+// Store a script package synchronously in the installed set (used by the MCP script_load path and the built-in
+// auto-installed ESP script). enable sets the tweak switch; it does not start the script itself.
+BOOL sources_store_script_package(NSDictionary *package, BOOL enable, NSString * _Nullable * _Nullable error);
 void sources_uninstall(NSString *identifier);
 NSComparisonResult sources_compare_versions(NSString *a, NSString *b);
 void sources_icon(NSDictionary *item, void (^done)(UIImage *image));           // of a source or a package; on the main queue

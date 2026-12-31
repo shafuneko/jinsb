@@ -1,0 +1,1493 @@
+// KnivesESP - canvas ESP overlay for 荒野行動 (App Store process "Game") as an updatable jinsb script.
+// Runs in jinsb's persistent script engine with the generic `mem` (read-only KRW memory) and `overlay`
+// (SpringBoard transparent canvas overlay) APIs. No game-process injection; no writes.
+//
+// Chains (confirmed 2026-12-31 on iOS 27.2.1 / Game):
+//   /Game base            mem.module(pid, "/Game").start
+//   camera                base+0x6E6C968 -> +0x40 -> +0x58 -> +0x248 = ICamera; matrix f32[12] +0x434,
+//                         fov +0x46C, w/h u16 +0x420/+0x422, origin f32[3] +0x7C; W2S as grampus report 66.
+//   Python heap           _PyRuntime base+0x6CDB9C0 ("xdebugpy", version 0x030E00F0) -> headOff +0x28 ->
+//                         interp -> builtins (+builtinsOff) dict -> ['genv'] (ClientEnv) -> space / combat_player.
+//   entities (AOI)        space.entities (CombatAvatar / PlayerCombatAvatar / PlayerAvatar / robots) and
+//                         space.avatars (self + teammates); space.lookup_entities as fallback.
+//   world position        avatar.model (BattleRoyaleModel) -> attr 'model' (IEntity Python wrapper 48B) ->
+//                         wrapper+0x20 = PyIEntity -> +0x18 = native Messiah::IEntity ->
+//                         float3 pos @+0x7C + int3 correction @+0x18C (all 0x7fffffff = 0), rotation 3x3
+//                         row-major f32 @+0x58..+0x7B.
+//   bones                 model -> attr '_skeleton' (ActorComponent wrapper 48B) -> wrapper+0x20 =
+//                         PyActorComponent -> +0x18 = native ActorComponent -> +0xD0 poseCtx -> +0xA8
+//                         boneholder -> +0x10 begin / +0x18 end; bone entry stride 0xA0; local translation
+//                         f32[3] @entry+0x54; binfo @entry+0x88 (stride 0x88); binfo+0x58 = name record
+//                         (stride 0x40; length = u32 @+0x0C (upper 32 bits of +0x08), chars @+0x18).
+//                         bone world = R_entity * local_translation + entity world position.
+//   team                  remote CombatAvatar attr is_in_team (bool); bots: type name / is_robot flags.
+//   HP / names / team id  best-effort candidate attributes (health/hp/max_health/name/player_name/nickname/
+//                         team/team_id/faction); patched here later without reinstalling the IPA.
+//
+// The script owns all ESP logic and visuals; the native side only provides mem + overlay. Update it with
+// MCP script_load {url|source,...} or through a jinsb Source (repo.json) - no IPA reinstall needed.
+
+var RVA_ENGINE = 0x6E6C968;
+var RVA_PY_RUNTIME = 0x6CDB9C0;
+var PY_VERSION = 0x030E00F0;
+var WORLD_TO_M = 1.0;          // IEntity transform units look like metres (camera-foot ~3, head-foot ~1.4)
+var ENTITY_HEIGHT = 1.8;
+
+// ---------------------------------------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------------------------------------
+var HEXV = new Uint8Array(256);
+(function () {
+    var s = '0123456789abcdef';
+    for (var i = 0; i < s.length; i++) { HEXV[s.charCodeAt(i)] = i; HEXV[s.toUpperCase().charCodeAt(i)] = i; }
+})();
+
+function hexToBytes(h) {
+    var n = h.length >> 1, b = new Uint8Array(n);
+    for (var i = 0; i < n; i++) b[i] = (HEXV[h.charCodeAt(2 * i)] << 4) | HEXV[h.charCodeAt(2 * i + 1)];
+    return b;
+}
+function le32(b, o) { return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0; }
+function le64(b, o) { return le32(b, o) + le32(b, o + 4) * 4294967296; }
+function f32sAt(b, o, n) {
+    var dv = new DataView(b.buffer, b.byteOffset + o, n * 4), a = new Array(n);
+    for (var i = 0; i < n; i++) a[i] = dv.getFloat32(i * 4, true);
+    return a;
+}
+function isPtr(p) { return typeof p === 'number' && isFinite(p) && p > 0x1000 && p <= 0x7fffffffff; }
+function fin(v) { return typeof v === 'number' && isFinite(v); }
+function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+function pad4(v) { var n = Math.round(v * 10000) / 10000; return n; }
+function jstr(v) {
+    if (v === null || v === undefined) return '';
+    var s = String(v), out = '';
+    for (var i = 0; i < s.length; i++) {
+        var c = s.charAt(i), code = s.charCodeAt(i);
+        if (c === '"' || c === '\\') out += '\\' + c;
+        else if (c === '\n') out += '\\n';
+        else if (c === '\r') out += '\\r';
+        else if (c === '\t') out += '\\t';
+        else if (code < 0x20) out += ' ';
+        else out += c;
+    }
+    return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Memory wrappers (read-only)
+// ---------------------------------------------------------------------------------------------------------
+var PID = 0, BASE = 0;
+function u8(a) { return isPtr(a) ? mem.u8(PID, a) : null; }
+function u16(a) { return isPtr(a) ? mem.u16(PID, a) : null; }
+function u32(a) { return isPtr(a) ? mem.u32(PID, a) : null; }
+function s32(a) { return isPtr(a) ? mem.s32(PID, a) : null; }
+function u64(a) { return isPtr(a) ? mem.u64(PID, a) : null; }
+function s64(a) { return isPtr(a) ? mem.s64(PID, a) : null; }
+function f32v(a) { return isPtr(a) ? mem.f32(PID, a) : null; }
+function f64v(a) { return isPtr(a) ? mem.f64(PID, a) : null; }
+function vec3f(a) { return isPtr(a) ? mem.vec3f(PID, a) : null; }
+function cstr(a, n) { return isPtr(a) ? mem.readCString(PID, a, n || 64) : null; }
+function blob(a, len) {
+    if (!isPtr(a) || !(len > 0)) return null;
+    var h = mem.readHex(PID, a, len);
+    if (h === null || h === undefined || h.length < len * 2) return null;
+    return hexToBytes(h);
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Python 3.14 heap reader
+// ---------------------------------------------------------------------------------------------------------
+var typeCache = {};
+var keyNameCache = new Map();
+var dictScanCache = new Map();
+var stats = { reads: 0 };
+
+function typeInfoAt(tp) {
+    if (!isPtr(tp)) return null;
+    var t = typeCache[tp];
+    if (t) return t;
+    var namePtr = u64(tp + 0x18);
+    if (!isPtr(namePtr)) return null;
+    var name = cstr(namePtr, 48) || '';
+    var flags = u64(tp + 0xA8); if (flags === null) return null;
+    var basicsize = s64(tp + 0x20); if (basicsize === null) basicsize = 0;
+    var dictoffset = s64(tp + 0x120); if (dictoffset === null) dictoffset = 0;
+    var tpDict = u64(tp + 0x108) || 0;
+    var htKeys = 0;
+    if ((flags & 0x10) && (flags & 0x200)) htKeys = u64(tp + 0x370) || 0;
+    t = { tp: tp, name: name, flags: flags, basicsize: basicsize, dictoffset: dictoffset, tpDict: tpDict, htKeys: htKeys };
+    typeCache[tp] = t;
+    return t;
+}
+function typeInfo(obj) {
+    if (!isPtr(obj)) return null;
+    var tp = u64(obj + 8);
+    return isPtr(tp) ? typeInfoAt(tp) : null;
+}
+function typeName(obj) { var t = typeInfo(obj); return t ? t.name : ''; }
+
+function pyUnicode(ptr, maxLen) {
+    if (!isPtr(ptr)) return null;
+    var t = typeInfo(ptr);
+    if (!t || t.name !== 'str') return null;
+    var hdr = blob(ptr + 0x10, 0x18);
+    if (!hdr) return null;
+    var len = le64(hdr, 0), state = le32(hdr, 0x10);
+    if (len < 0 || len > (maxLen || 256)) return null;
+    var kind = (state >> 2) & 7, compact = (state >> 5) & 1, ascii = (state >> 6) & 1;
+    if (kind !== 1 && kind !== 2 && kind !== 4) return null;
+    if (len === 0) return '';
+    var addr;
+    if (compact && ascii) { addr = ptr + 0x28; kind = 1; }
+    else if (compact) addr = ptr + 0x38;
+    else { addr = u64(ptr + 0x38); if (!isPtr(addr)) return null; }
+    var bytes = blob(addr, len * kind);
+    if (!bytes) return null;
+    var s = '';
+    if (kind === 1) {
+        for (var i = 0; i < len; i++) s += String.fromCharCode(bytes[i]);
+    } else if (kind === 2) {
+        for (var j = 0; j + 1 < bytes.length; j += 2) s += String.fromCharCode(bytes[j] | (bytes[j + 1] << 8));
+    } else {
+        for (var k = 0; k + 3 < bytes.length; k += 4) {
+            var cp = le32(bytes, k);
+            if (cp >= 0 && cp <= 0x10FFFF) {
+                if (String.fromCodePoint) s += String.fromCodePoint(cp);
+                else s += String.fromCharCode(cp & 0xFFFF);
+            }
+        }
+    }
+    return s;
+}
+
+function pyNumber(ptr) {
+    if (!isPtr(ptr)) return null;
+    var t = typeInfo(ptr);
+    if (!t) return null;
+    if (t.name === 'float') return f64v(ptr + 0x10);
+    if (t.name === 'bool') { var b = u8(ptr + 0x18); return b === null ? null : (b ? 1 : 0); }
+    if (t.name === 'int') {
+        var tag = u64(ptr + 0x10);
+        if (tag === null) return null;
+        var sc = tag & 3;
+        if (sc === 1) return 0;
+        if (sc !== 0 && sc !== 2) return null;
+        var sign = 1 - sc, compact = tag < 16, nd = compact ? 1 : Math.floor(tag / 8);
+        if (nd < 1 || nd > 4) return null;
+        var db = blob(ptr + 0x18, nd * 4);
+        if (!db) return null;
+        var val = 0;
+        for (var i = nd - 1; i >= 0; i--) val = val * 1073741824 + (le32(db, i * 4) & 0x3FFFFFFF);
+        return sign * val;
+    }
+    return null;
+}
+function pyTruthy(ptr) { var v = pyNumber(ptr); return v === null ? null : v !== 0; }
+
+function pyVec3(ptr) {
+    if (!isPtr(ptr)) return null;
+    var t = typeInfo(ptr);
+    if (!t) return null;
+    if (t.name !== 'list' && t.name !== 'tuple') return null;
+    var n = u64(ptr + 0x10);
+    if (n === null || n < 3 || n > 8) return null;
+    var items = t.name === 'list' ? u64(ptr + 0x18) : ptr + 0x18;
+    if (!isPtr(items)) return null;
+    var b = blob(items, 24);
+    if (!b) return null;
+    var out = [0, 0, 0];
+    for (var i = 0; i < 3; i++) {
+        var v = pyNumber(le64(b, i * 8));
+        if (v === null || !fin(v)) return null;
+        out[i] = v;
+    }
+    return out;
+}
+
+function keyNameOf(keyPtr) {
+    if (!isPtr(keyPtr)) return null;
+    if (keyNameCache.has(keyPtr)) return keyNameCache.get(keyPtr);
+    var n = null;
+    var incl = blob(keyPtr + 0x10, 0x38);
+    if (incl) {
+        var len = le64(incl, 0), state = le32(incl, 0x10);
+        var kind = (state >> 2) & 7, compact = (state >> 5) & 1, ascii = (state >> 6) & 1;
+        if (kind === 1 && compact && ascii && len <= 0x20) {
+            var s = '';
+            for (var i = 0; i < len; i++) s += String.fromCharCode(incl[0x18 + i]);
+            n = s;
+        }
+    }
+    if (n === null) {
+        var tn = typeName(keyPtr);
+        if (tn === 'str') n = pyUnicode(keyPtr, 256);
+    }
+    keyNameCache.set(keyPtr, n);
+    return n;
+}
+
+// Scan a PyDictKeysObject (+ optional split PyDictValues) for wanted attribute names.
+function scanDictEntries(keysPtr, valuesPtr, wanted, slots) {
+    if (!isPtr(keysPtr)) return 0;
+    var kh = blob(keysPtr + 0x08, 0x20);
+    if (!kh) return 0;
+    var log2Index = kh[1], kind = kh[2], nentries = le64(kh, 0x10);
+    if (log2Index > 20 || nentries < 0 || nentries > 4096) return 0;
+    var entriesAddr = keysPtr + 0x20 + Math.pow(2, log2Index);
+    var wi = {};
+    for (var w = 0; w < wanted.length; w++) wi[wanted[w]] = true;
+    var remaining = wanted.length;
+    var split = !!valuesPtr || kind === 2;
+    var capacity = 0, valid = 0;
+    if (split && isPtr(valuesPtr)) {
+        var vh = blob(valuesPtr, 4);
+        if (vh) { capacity = vh[0]; valid = vh[3]; }
+    }
+    var n = Math.min(nentries, 2048);
+    if (!split) {
+        var stride = kind === 0 ? 24 : 16, keyOff = kind === 0 ? 8 : 0, valOff = kind === 0 ? 16 : 8;
+        var eb = blob(entriesAddr, n * stride);
+        if (!eb) return 0;
+        for (var i = 0; i < n && remaining > 0; i++) {
+            var keyPtr = le64(eb, i * stride + keyOff);
+            if (!isPtr(keyPtr)) continue;
+            var name = keyNameOf(keyPtr);
+            if (name === null || !wi[name] || slots[name]) continue;
+            slots[name] = { keyObj: keyPtr, keySlot: entriesAddr + i * stride + keyOff, valSlot: entriesAddr + i * stride + valOff, valid: true };
+            remaining--;
+        }
+    } else {
+        if (!valid || !capacity) return 0;
+        var eb2 = blob(entriesAddr, n * 16);
+        if (!eb2) return 0;
+        var m = Math.min(n, capacity);
+        for (var j = 0; j < m && remaining > 0; j++) {
+            var keyPtr2 = le64(eb2, j * 16);
+            if (!isPtr(keyPtr2)) continue;
+            var name2 = keyNameOf(keyPtr2);
+            if (name2 === null || !wi[name2] || slots[name2]) continue;
+            slots[name2] = { keyObj: keyPtr2, keySlot: entriesAddr + j * 16, valSlot: valuesPtr + 8 + 8 * j, valid: true };
+            remaining--;
+        }
+    }
+    return wanted.length - remaining;
+}
+
+function dictCollect(dictPtr, wanted, slots) {
+    if (!isPtr(dictPtr)) return 0;
+    var hdr = blob(dictPtr + 0x10, 0x20);
+    if (!hdr) return 0;
+    var keys = le64(hdr, 0x10), values = le64(hdr, 0x18);
+    if (!isPtr(keys)) return 0;
+    return scanDictEntries(keys, values, wanted, slots);
+}
+
+function dictFind(dictPtr, name) {
+    var slots = {};
+    dictCollect(dictPtr, [name], slots);
+    return slots[name] || null;
+}
+
+function instanceCollect(obj, wanted, slots) {
+    if (!isPtr(obj)) return 0;
+    var t = typeInfo(obj);
+    if (!t) return 0;
+    if (t.flags & 0x10) {
+        var d = u64(obj - 0x18);
+        if (isPtr(d)) return dictCollect(d, wanted, slots);
+        if ((t.flags & 0x04) && isPtr(t.htKeys)) return scanDictEntries(t.htKeys, obj + t.basicsize, wanted, slots);
+        return 0;
+    }
+    if (t.dictoffset > 0 && t.dictoffset < 0x10000) {
+        var dd = u64(obj + t.dictoffset);
+        if (isPtr(dd)) return dictCollect(dd, wanted, slots);
+    }
+    return 0;
+}
+
+function slotGet(slot) {
+    if (!slot || !slot.valid) return null;
+    var k = u64(slot.keySlot);
+    if (k !== slot.keyObj) { slot.valid = false; return null; }
+    return u64(slot.valSlot);
+}
+
+// All live values of a dict (cached by PyDictObject ma_version_tag + keys + values pointers).
+function dictEntries(dictPtr) {
+    if (!isPtr(dictPtr)) return null;
+    var hdr = blob(dictPtr + 0x10, 0x20);
+    if (!hdr) return null;
+    var used = le64(hdr, 0), version = le64(hdr, 8), keys = le64(hdr, 0x10), values = le64(hdr, 0x18);
+    var cached = dictScanCache.get(dictPtr);
+    if (cached && cached.version === version && cached.keys === keys && cached.values === values && cached.used === used) return cached;
+    var out = { used: used, version: version, keys: keys, values: values, nentries: 0, kind: 0, entries: [] };
+    if (isPtr(keys)) {
+        var kh = blob(keys + 0x08, 0x20);
+        if (kh) {
+            var log2Index = kh[1], kind = kh[2], nentries = le64(kh, 0x10);
+            out.kind = kind;
+            out.nentries = nentries;
+            if (log2Index <= 20 && nentries >= 0 && nentries <= 4096) {
+                var entriesAddr = keys + 0x20 + Math.pow(2, log2Index);
+                var split = !!values || kind === 2;
+                var capacity = 0, valid = 0;
+                if (split && isPtr(values)) {
+                    var vh = blob(values, 4);
+                    if (vh) { capacity = vh[0]; valid = vh[3]; }
+                }
+                var n = Math.min(nentries, 2048);
+                if (!split) {
+                    var stride = kind === 0 ? 24 : 16, keyOff = kind === 0 ? 8 : 0, valOff = kind === 0 ? 16 : 8;
+                    var eb = blob(entriesAddr, n * stride);
+                    if (eb) {
+                        for (var i = 0; i < n; i++) {
+                            var kp = le64(eb, i * stride + keyOff), vp = le64(eb, i * stride + valOff);
+                            if (isPtr(vp)) out.entries.push({ key: kp, val: vp });
+                        }
+                    }
+                } else if (valid && capacity) {
+                    var eb2 = blob(entriesAddr, n * 16);
+                    var m = Math.min(n, capacity);
+                    var vb = isPtr(values) ? blob(values + 8, m * 8) : null;
+                    if (eb2 && vb) {
+                        for (var j = 0; j < m; j++) {
+                            var kp2 = le64(eb2, j * 16), vp2 = le64(vb, j * 8);
+                            if (isPtr(vp2)) out.entries.push({ key: kp2, val: vp2 });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    dictScanCache.set(dictPtr, out);
+    return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Configuration (Tweaks prefs + runtime overrides through espSetConfig)
+// ---------------------------------------------------------------------------------------------------------
+var CONFIG_DEFAULTS = {
+    demo: false, rotation: 'auto', boxStyle: 'corners',
+    showBox: true, showBones: true, showHpBar: true, showSnapline: true,
+    showNames: false, showDistance: false, hideBots: false, showTeam: true,
+    showStats: true, showBreakdown: true, showProgress: true, useTeamPalette: false,
+    enemyColor: '#FFFFFF', teammateColor: '#30D158', botColor: '#FFD60A',
+    palette: '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#30D158,#64D2FF,#BF5AF2',
+    maxEntities: 24, maxDistance: 500, distanceTopN: 5, updateHz: 20
+};
+var cfg = {};
+var overrides = {};
+var palette = ['#FFFFFF'];
+
+function pbool(k, d) {
+    var v = pref(k);
+    if (v === true) return true;
+    if (v === false) return false;
+    if (typeof v === 'number') return v !== 0;
+    if (typeof v === 'string') {
+        var s = v.toLowerCase();
+        if (s === 'true' || s === '1' || s === 'yes' || s === 'on') return true;
+        if (s === 'false' || s === '0' || s === 'no' || s === 'off') return false;
+    }
+    return d;
+}
+function pnum(k, d) {
+    var v = pref(k);
+    var n = typeof v === 'number' ? v : parseFloat(v);
+    return isFinite(n) ? n : d;
+}
+function pstr(k, d) {
+    var v = pref(k);
+    return (typeof v === 'string' && v.length) ? v : d;
+}
+function validColor(s, def) {
+    if (typeof s !== 'string') return def;
+    s = s.replace(/\s+/g, '');
+    if (/^#[0-9a-fA-F]{3}$/.test(s) || /^#[0-9a-fA-F]{6}$/.test(s) || /^#[0-9a-fA-F]{6}[0-9a-fA-F]{2}$/.test(s)) return s;
+    return def;
+}
+function parsePalette(s, def) {
+    var parts = String(s || '').split(','), out = [];
+    for (var i = 0; i < parts.length; i++) {
+        var c = validColor(parts[i], null);
+        if (c) out.push(c);
+    }
+    if (!out.length) out = [validColor(def, '#FFFFFF') || '#FFFFFF'];
+    return out;
+}
+function loadConfig() {
+    var c = {};
+    c.demo = pbool('demo', CONFIG_DEFAULTS.demo);
+    c.rotation = pstr('rotation', CONFIG_DEFAULTS.rotation);
+    c.boxStyle = pstr('boxStyle', CONFIG_DEFAULTS.boxStyle) === 'box' ? 'box' : 'corners';
+    c.showBox = pbool('showBox', CONFIG_DEFAULTS.showBox);
+    c.showBones = pbool('showBones', CONFIG_DEFAULTS.showBones);
+    c.showHpBar = pbool('showHpBar', CONFIG_DEFAULTS.showHpBar);
+    c.showSnapline = pbool('showSnapline', CONFIG_DEFAULTS.showSnapline);
+    c.showNames = pbool('showNames', CONFIG_DEFAULTS.showNames);
+    c.showDistance = pbool('showDistance', CONFIG_DEFAULTS.showDistance);
+    c.hideBots = pbool('hideBots', CONFIG_DEFAULTS.hideBots);
+    c.showTeam = pbool('showTeam', CONFIG_DEFAULTS.showTeam);
+    c.showStats = pbool('showStats', CONFIG_DEFAULTS.showStats);
+    c.showBreakdown = pbool('showBreakdown', CONFIG_DEFAULTS.showBreakdown);
+    c.showProgress = pbool('showProgress', CONFIG_DEFAULTS.showProgress);
+    c.useTeamPalette = pbool('useTeamPalette', CONFIG_DEFAULTS.useTeamPalette);
+    c.enemyColor = validColor(pstr('enemyColor', CONFIG_DEFAULTS.enemyColor), '#FFFFFF');
+    c.teammateColor = validColor(pstr('teammateColor', CONFIG_DEFAULTS.teammateColor), '#30D158');
+    c.botColor = validColor(pstr('botColor', CONFIG_DEFAULTS.botColor), '#FFD60A');
+    c.palette = pstr('palette', CONFIG_DEFAULTS.palette);
+    c.maxEntities = clamp(Math.round(pnum('maxEntities', CONFIG_DEFAULTS.maxEntities)), 1, 64);
+    c.maxDistance = clamp(Math.round(pnum('maxDistance', CONFIG_DEFAULTS.maxDistance)), 0, 5000);
+    c.distanceTopN = clamp(Math.round(pnum('distanceTopN', CONFIG_DEFAULTS.distanceTopN)), 1, 32);
+    c.updateHz = clamp(Math.round(pnum('updateHz', CONFIG_DEFAULTS.updateHz)), 5, 60);
+    for (var k in overrides) {
+        if (overrides.hasOwnProperty(k)) c[k] = overrides[k];
+    }
+    if (c.boxStyle !== 'box') c.boxStyle = 'corners';
+    c.enemyColor = validColor(c.enemyColor, '#FFFFFF');
+    c.teammateColor = validColor(c.teammateColor, '#30D158');
+    c.botColor = validColor(c.botColor, '#FFD60A');
+    c.maxEntities = clamp(Math.round(c.maxEntities || 24), 1, 64);
+    c.maxDistance = clamp(Math.round(c.maxDistance || 0), 0, 5000);
+    c.distanceTopN = clamp(Math.round(c.distanceTopN || 5), 1, 32);
+    c.updateHz = clamp(Math.round(c.updateHz || 20), 5, 60);
+    palette = parsePalette(c.palette, CONFIG_DEFAULTS.palette);
+    cfg = c;
+    return c;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------------------------------------
+var cam = { valid: false, w: 0, h: 0, fov: 0, ox: 0, oy: 0, oz: 0, m: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], flag430: 0 };
+var camPtr = 0, camChainAt = 0;
+var py = { ok: false, runtime: 0, interp: 0, builtins: 0, genv: 0, slots: null, lastTry: 0, lastError: '' };
+var spaceState = { obj: 0, slots: null, avatarsDict: 0, entitiesDict: 0, lookupDict: 0, lastCollectAt: 0 };
+var selfState = { obj: 0, slots: null, modelObj: 0, native: 0, world: null, ok: false, lastScan: 0 };
+var entityCache = new Map();
+var candidateCache = new Map();
+var objTypeCache = new Map();
+var skeletonLogged = false;
+var lastPidCheck = 0, lastBaseCheck = 0, lastPid = 0;
+var lastErrors = { engine: '', cam: '', py: '', entity: '' };
+var rotationState = { rot: 90, lastLandscape: 90, logicalW: 874, logicalH: 402, windowW: 402, windowH: 874, source: 'none', device: 0, statusBar: 0 };
+var lastOri = null;
+var entityStats = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0 };
+var renderInfo = { fps: 0, draw: 0, ops: 0, title: '', lastTitleAt: 0 };
+var lastLogAt = 0, tickCount = 0, loopMsAvg = 0, loopFps = 0, progressText = '';
+var lastTickTime = 0, timerStop = null, started = false, lastTickError = '';
+var tickReadsStart = 0;
+
+function resetAllCaches() {
+    typeCache = {};
+    keyNameCache = new Map();
+    dictScanCache = new Map();
+    objTypeCache = new Map();
+    candidateCache = new Map();
+    entityCache = new Map();
+    py = { ok: false, runtime: 0, interp: 0, builtins: 0, genv: 0, slots: null, lastTry: 0, lastError: '' };
+    spaceState = { obj: 0, slots: null, avatarsDict: 0, entitiesDict: 0, lookupDict: 0, lastCollectAt: 0 };
+    selfState = { obj: 0, slots: null, modelObj: 0, native: 0, world: null, ok: false, lastScan: 0 };
+    camPtr = 0;
+    camChainAt = 0;
+    cam.valid = false;
+    skeletonLogged = false;
+}
+
+function toHex(n) { return '0x' + Math.floor(n).toString(16); }
+
+// ---------------------------------------------------------------------------------------------------------
+// Target, camera, Python root / space, self
+// ---------------------------------------------------------------------------------------------------------
+function ensureTarget(now) {
+    lastErrors.engine = '';
+    if (!mem.engineReady()) { PID = 0; BASE = 0; lastErrors.engine = 'KRW session not running (MCP run_exploit)'; return false; }
+    if (!PID || now - lastPidCheck > 2000) {
+        lastPidCheck = now;
+        var att = mem.attachedPid();
+        var name = mem.attachedName();
+        var p = 0;
+        if (att > 0 && name === 'Game') p = att;
+        else p = mem.pid('Game');
+        if (p !== PID) { PID = p; BASE = 0; resetAllCaches(); }
+    }
+    if (!PID) { lastErrors.engine = 'Game process not found'; return false; }
+    if (!BASE || now - lastBaseCheck > 2000) {
+        lastBaseCheck = now;
+        if (BASE) {
+            var cookie = cstr(BASE + RVA_PY_RUNTIME, 8);
+            if (cookie !== 'xdebugpy') { BASE = 0; resetAllCaches(); }
+        }
+        if (!BASE) {
+            var m = mem.module(PID, '/Game');
+            if (m && m.start) { BASE = m.start; resetAllCaches(); }
+            else { lastErrors.engine = '/Game module not found'; return false; }
+        }
+    }
+    return BASE > 0;
+}
+
+function updateCamera(now) {
+    lastErrors.cam = '';
+    cam.valid = false;
+    if (!BASE) { lastErrors.cam = 'no base'; return; }
+    if (!camPtr || now - camChainAt > 1000) {
+        camChainAt = now;
+        var eng = u64(BASE + RVA_ENGINE);
+        var gp = isPtr(eng) ? u64(eng + 0x40) : null;
+        var cp = isPtr(gp) ? u64(gp + 0x58) : null;
+        var cptr = isPtr(cp) ? u64(cp + 0x248) : null;
+        camPtr = isPtr(cptr) ? cptr : 0;
+        if (!camPtr) { lastErrors.cam = 'camera chain NULL'; return; }
+    }
+    var buf = blob(camPtr + 0x420, 0x58);
+    var org = vec3f(camPtr + 0x7C);
+    if (!buf || !org) { camPtr = 0; lastErrors.cam = 'camera fields unreadable'; return; }
+    var w = buf[0] | (buf[1] << 8), h = buf[2] | (buf[3] << 8);
+    var mat = f32sAt(buf, 0x14, 12);
+    var fov = f32sAt(buf, 0x4C, 1)[0];
+    var flag = buf[0x10];
+    var ok = w > 0 && h > 0 && w <= 8192 && h <= 8192 && fov > 1 && fov < 179 && fin(org[0]) && fin(org[1]) && fin(org[2]);
+    for (var i = 0; i < 12 && ok; i++) if (!fin(mat[i])) ok = false;
+    if (!ok) { lastErrors.cam = 'camera fields out of range'; return; }
+    cam.valid = true;
+    cam.w = w; cam.h = h; cam.fov = fov;
+    cam.ox = org[0]; cam.oy = org[1]; cam.oz = org[2];
+    cam.m = mat; cam.flag430 = flag;
+}
+
+function w2s(wx, wy, wz) {
+    if (!cam.valid || cam.flag430 === 1) return null;
+    if (!fin(wx) || !fin(wy) || !fin(wz)) return null;
+    var m = cam.m;
+    var lx = wx - cam.ox, ly = wy - cam.oy, lz = wz - cam.oz;
+    var vx = lx * m[0] + ly * m[3] + lz * m[6];
+    var vy = lx * m[1] + ly * m[4] + lz * m[7];
+    var vz = lx * m[2] + ly * m[5] + lz * m[8];
+    var av = Math.abs(vz); if (av < 1e-4) av = 1e-4;
+    var nx = vx / av, ny = vy / av;
+    var cot = 1 / Math.tan(cam.fov * Math.PI / 360);
+    var px = 0.5 * (cam.w + (cam.h * nx) * cot);
+    var pyv = 0.5 * (cam.h - (cam.h * ny) * cot);
+    return { u: px / cam.w, v: pyv / cam.h, vz: vz, inFront: vz < 0, depth: av };
+}
+
+var GENV_ATTRS = ['player', 'combat_player', 'space', 'camera'];
+function resolvePython(now) {
+    lastErrors.py = '';
+    if (!BASE) return false;
+    if (py.ok) return true;
+    if (now - py.lastTry < 1000) return false;
+    py.lastTry = now;
+    var rt = BASE + RVA_PY_RUNTIME;
+    if (cstr(rt, 8) !== 'xdebugpy') { lastErrors.py = 'bad _PyRuntime cookie'; return false; }
+    var version = u64(rt + 0x08);
+    if (version !== PY_VERSION) { lastErrors.py = 'CPython version mismatch'; return false; }
+    var headOff = u64(rt + 0x28), builtinsOff = u64(rt + 0x70);
+    if (!(headOff > 0x100 && headOff < 0x10000) || !(builtinsOff > 0x100 && builtinsOff < 0x10000)) { lastErrors.py = 'bad debug offsets'; return false; }
+    var interp = u64(rt + headOff);
+    if (!isPtr(interp)) { lastErrors.py = 'interp NULL'; return false; }
+    var builtins = u64(interp + builtinsOff);
+    if (!isPtr(builtins) || typeName(builtins) !== 'dict') { lastErrors.py = 'builtins not a dict'; return false; }
+    var gs = dictFind(builtins, 'genv');
+    var genv = slotGet(gs);
+    if (!isPtr(genv)) { lastErrors.py = 'builtins[genv] missing'; return false; }
+    var slots = {};
+    instanceCollect(genv, GENV_ATTRS, slots);
+    if (!slots['space'] && !slots['combat_player']) { lastErrors.py = 'genv attrs missing'; return false; }
+    py.ok = true; py.runtime = rt; py.interp = interp; py.builtins = builtins; py.genv = genv; py.slots = slots;
+    return true;
+}
+
+function readGenvPointers() {
+    if (!py.ok || !py.slots) return;
+    if (py.slots['combat_player']) {
+        var v = slotGet(py.slots['combat_player']);
+        if (v === null) py.slots['combat_player'].valid = false;
+        else if (v !== selfState.obj) {
+            selfState.obj = isPtr(v) ? v : 0; selfState.slots = null; selfState.modelObj = 0; selfState.native = 0; selfState.world = null;
+        }
+    }
+    if (py.slots['space']) {
+        var s = slotGet(py.slots['space']);
+        if (s === null) py.slots['space'].valid = false;
+        else if (s !== spaceState.obj) {
+            spaceState.obj = isPtr(s) ? s : 0;
+            spaceState.slots = null; spaceState.avatarsDict = 0; spaceState.entitiesDict = 0; spaceState.lookupDict = 0; spaceState.lastCollectAt = 0;
+            candidateCache = new Map();
+        }
+    }
+    for (var k in py.slots) {
+        if (py.slots.hasOwnProperty(k) && py.slots[k] && py.slots[k].valid === false) {
+            py.ok = false; py.slots = null; py.lastTry = 0; break;
+        }
+    }
+}
+
+var SPACE_ATTRS = ['avatars', 'entities', 'lookup_entities'];
+function updateSpace(now) {
+    if (!isPtr(spaceState.obj)) return;
+    if (!spaceState.slots) {
+        if (now - spaceState.lastCollectAt < 250) return;
+        spaceState.lastCollectAt = now;
+        spaceState.slots = {};
+        instanceCollect(spaceState.obj, SPACE_ATTRS, spaceState.slots);
+    }
+    var v;
+    if (spaceState.slots['avatars']) {
+        v = slotGet(spaceState.slots['avatars']);
+        if (v === null) spaceState.slots['avatars'].valid = false;
+        spaceState.avatarsDict = isPtr(v) ? v : 0;
+    }
+    if (spaceState.slots['entities']) {
+        v = slotGet(spaceState.slots['entities']);
+        if (v === null) spaceState.slots['entities'].valid = false;
+        spaceState.entitiesDict = isPtr(v) ? v : 0;
+    }
+    if (spaceState.slots['lookup_entities']) {
+        v = slotGet(spaceState.slots['lookup_entities']);
+        if (v === null) spaceState.slots['lookup_entities'].valid = false;
+        spaceState.lookupDict = isPtr(v) ? v : 0;
+    }
+}
+
+function updateSelf(now) {
+    selfState.ok = false;
+    if (!py.ok || !isPtr(selfState.obj)) { selfState.world = null; return; }
+    if (!selfState.slots) {
+        if (now - selfState.lastScan < 250) return;
+        selfState.lastScan = now;
+        selfState.slots = {};
+        instanceCollect(selfState.obj, ['model', 'id', 'name', 'ori_name'], selfState.slots);
+    }
+    var mo = selfState.slots['model'] ? slotGet(selfState.slots['model']) : null;
+    if (mo === null) {
+        if (selfState.slots['model']) { selfState.slots['model'].valid = false; selfState.slots = null; }
+        selfState.world = null;
+        return;
+    }
+    if (!isPtr(mo)) { selfState.world = null; return; }
+    if (mo !== selfState.modelObj || !isPtr(selfState.native)) {
+        selfState.modelObj = mo;
+        var mslots = {};
+        instanceCollect(mo, ['model'], mslots);
+        var wrapper = mslots['model'] ? slotGet(mslots['model']) : null;
+        selfState.native = isPtr(wrapper) ? resolveNativeFromWrapper(wrapper) : 0;
+    }
+    if (!isPtr(selfState.native)) { selfState.world = null; return; }
+    var tr = readEntityWorld(selfState.native);
+    if (tr) { selfState.world = tr.pos; selfState.ok = true; }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Entity model / skeleton helpers
+// ---------------------------------------------------------------------------------------------------------
+function resolveNativeFromWrapper(wrapper) {
+    if (!isPtr(wrapper)) return 0;
+    var pyObj = u64(wrapper + 0x20);
+    if (!isPtr(pyObj)) return 0;
+    var native = u64(pyObj + 0x18);
+    return isPtr(native) ? native : 0;
+}
+
+function readEntityWorld(native) {
+    var b = blob(native + 0x58, 0x30);
+    var ib = blob(native + 0x18C, 12);
+    if (!b || !ib) return null;
+    var f = f32sAt(b, 0, 12);
+    var ix = le32(ib, 0), iy = le32(ib, 4), iz = le32(ib, 8);
+    var sx = ix === 0x7fffffff ? 0 : (ix | 0);
+    var sy = iy === 0x7fffffff ? 0 : (iy | 0);
+    var sz = iz === 0x7fffffff ? 0 : (iz | 0);
+    var x = f[9] + sx, y = f[10] + sy, z = f[11] + sz;
+    if (!fin(x) || !fin(y) || !fin(z)) return null;
+    if (Math.abs(x) > 1e7 || Math.abs(y) > 1e7 || Math.abs(z) > 1e7) return null;
+    return { pos: [x, y, z], rot: [f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8]] };
+}
+
+function boneWorld(rot, pos, local) {
+    return [
+        rot[0] * local[0] + rot[1] * local[1] + rot[2] * local[2] + pos[0],
+        rot[3] * local[0] + rot[4] * local[1] + rot[5] * local[2] + pos[1],
+        rot[6] * local[0] + rot[7] * local[1] + rot[8] * local[2] + pos[2]
+    ];
+}
+
+function pickBone(map, names, word, side) {
+    for (var i = 0; i < names.length; i++) if (map.hasOwnProperty(names[i])) return map[names[i]];
+    if (word) {
+        var sideWords = side === 'l' ? ['l', 'left'] : (side === 'r' ? ['r', 'right'] : []);
+        for (var key in map) {
+            if (!map.hasOwnProperty(key) || key.indexOf(word) < 0) continue;
+            if (!sideWords.length) return map[key];
+            for (var s = 0; s < sideWords.length; s++) {
+                if (key.indexOf(sideWords[s]) >= 0) return map[key];
+            }
+        }
+    }
+    return -1;
+}
+
+function pickBones(m) {
+    var b = {};
+    b.head = pickBone(m, ['biped head'], 'head', '');
+    b.neck = pickBone(m, ['biped neck'], 'neck', '');
+    b.pelvis = pickBone(m, ['biped pelvis'], 'pelvis', '');
+    b.lsh = pickBone(m, ['biped l upperarm', 'biped left upperarm', 'biped l shoulder'], 'upperarm', 'l');
+    if (b.lsh < 0) b.lsh = pickBone(m, ['biped l shoulder'], 'shoulder', 'l');
+    b.rsh = pickBone(m, ['biped r upperarm', 'biped right upperarm', 'biped r shoulder'], 'upperarm', 'r');
+    if (b.rsh < 0) b.rsh = pickBone(m, ['biped r shoulder'], 'shoulder', 'r');
+    b.lel = pickBone(m, ['biped l forearm', 'biped l forearms', 'biped l lowerarm', 'biped l elbow'], 'forearm', 'l');
+    if (b.lel < 0) b.lel = pickBone(m, ['biped l lowerarm'], 'lowerarm', 'l');
+    b.rel = pickBone(m, ['biped r forearm', 'biped r forearms', 'biped r lowerarm', 'biped r elbow'], 'forearm', 'r');
+    if (b.rel < 0) b.rel = pickBone(m, ['biped r lowerarm'], 'lowerarm', 'r');
+    b.lhand = pickBone(m, ['biped l hand', 'biped l wrist'], 'hand', 'l');
+    b.rhand = pickBone(m, ['biped r hand', 'biped r wrist'], 'hand', 'r');
+    b.lhip = pickBone(m, ['biped l thigh', 'biped l upperleg', 'biped l hip'], 'thigh', 'l');
+    if (b.lhip < 0) b.lhip = pickBone(m, ['biped l hip'], 'hip', 'l');
+    b.rhip = pickBone(m, ['biped r thigh', 'biped r upperleg', 'biped r hip'], 'thigh', 'r');
+    if (b.rhip < 0) b.rhip = pickBone(m, ['biped r hip'], 'hip', 'r');
+    b.lknee = pickBone(m, ['biped l calf', 'biped l shin', 'biped l knee', 'biped l lowerleg'], 'calf', 'l');
+    if (b.lknee < 0) b.lknee = pickBone(m, ['biped l lowerleg'], 'lowerleg', 'l');
+    b.rknee = pickBone(m, ['biped r calf', 'biped r shin', 'biped r knee', 'biped r lowerleg'], 'calf', 'r');
+    if (b.rknee < 0) b.rknee = pickBone(m, ['biped r lowerleg'], 'lowerleg', 'r');
+    b.lfoot = pickBone(m, ['biped l foot', 'biped l ankle'], 'foot', 'l');
+    b.rfoot = pickBone(m, ['biped r foot', 'biped r ankle'], 'foot', 'r');
+    return b;
+}
+
+function resolveSkeleton(rec) {
+    if (rec.boneResolved) return;
+    rec.boneResolved = true;
+    if (!isPtr(rec.skeletonNative)) return;
+    var pose = u64(rec.skeletonNative + 0xD0);
+    if (!isPtr(pose)) return;
+    var holder = u64(pose + 0xA8);
+    if (!isPtr(holder)) return;
+    var begin = u64(holder + 0x10), end = u64(holder + 0x18);
+    if (!isPtr(begin) || !isPtr(end) || end <= begin) return;
+    var count = Math.floor((end - begin) / 0xA0);
+    if (count < 5 || count > 512) return;
+    var entries = blob(begin, count * 0xA0);
+    if (!entries) return;
+    var binfo0 = le64(entries, 0x88);
+    if (!isPtr(binfo0)) return;
+    var binfo = blob(binfo0, count * 0x88);
+    if (!binfo) return;
+    var name0 = le64(binfo, 0x58);
+    if (!isPtr(name0)) return;
+    var namesBlob = blob(name0, count * 0x40);
+    if (!namesBlob) return;
+    var map = {}, all = [];
+    var maxN = Math.min(count, 512);
+    for (var i = 0; i < maxN; i++) {
+        var np = le64(binfo, i * 0x88 + 0x58);
+        if (!isPtr(np) || np < name0) continue;
+        var off = np - name0;
+        if (off + 0x40 > count * 0x40) continue;
+        var len = le32(namesBlob, off + 0x0C);
+        if (len <= 0 || len > 0x28) continue;
+        var s = '';
+        for (var c = 0; c < len; c++) {
+            var ch = namesBlob[off + 0x18 + c];
+            if (!ch) break;
+            s += String.fromCharCode(ch);
+        }
+        s = s.replace(/^\s+|\s+$/g, '');
+        if (!s.length) continue;
+        map[s.toLowerCase()] = i;
+        if (all.length < 400) all.push(s);
+    }
+    if (!all.length) return;
+    rec.boneBegin = begin;
+    rec.boneCount = count;
+    rec.boneMap = map;
+    rec.boneIdx = pickBones(map);
+    if (!skeletonLogged) {
+        skeletonLogged = true;
+        var biped = [];
+        for (var q = 0; q < all.length; q++) if (all[q].toLowerCase().indexOf('biped') >= 0) biped.push(all[q]);
+        log('[KnivesESP] skeleton bones=' + count + ' biped=[' + biped.join(', ') + ']');
+    }
+}
+
+function readBoneLocal(rec, idx) {
+    if (idx < 0 || !isPtr(rec.boneBegin)) return null;
+    var b = blob(rec.boneBegin + idx * 0xA0 + 0x54, 12);
+    if (!b) return null;
+    var f = f32sAt(b, 0, 3);
+    if (!fin(f[0]) || !fin(f[1]) || !fin(f[2])) return null;
+    return f;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Entity records
+// ---------------------------------------------------------------------------------------------------------
+var ENT_ATTRS = ['is_in_team', 'ori_name', 'model', 'name', 'player_name', 'nickname', 'health', 'hp',
+    'max_health', 'max_hp', 'team', 'team_id', 'faction', 'is_robot', 'IsRobot', 'robot', 'is_bot', 'IsBot',
+    'IsAvatar', 'IsPlayer', 'id'];
+var lastDrawnItems = [];
+
+function isAvatarTypeName(n) {
+    if (!n) return false;
+    if (n === 'CombatAvatar' || n === 'PlayerCombatAvatar' || n === 'PlayerAvatar') return true;
+    if (n.indexOf('Avatar') >= 0 && n.indexOf('Component') < 0 && n.indexOf('Model') < 0 && n.indexOf('Info') < 0 && n.indexOf('Widget') < 0) return true;
+    if (n.indexOf('Robot') >= 0 || n.indexOf('robot') >= 0) return true;
+    return false;
+}
+
+function objTypeName(obj) {
+    if (!isPtr(obj)) return '';
+    var hit = objTypeCache.get(obj);
+    if (hit !== undefined) return hit;
+    var n = typeName(obj);
+    objTypeCache.set(obj, n);
+    return n;
+}
+
+function avatarCandidatesFromDict(dictPtr, maxEntries) {
+    if (!isPtr(dictPtr)) return [];
+    var entries = dictEntries(dictPtr);
+    if (!entries) return [];
+    var hit = candidateCache.get(dictPtr);
+    if (hit && hit.version === entries.version && hit.keys === entries.keys && hit.values === entries.values && hit.used === entries.used) return hit.avatars;
+    var arr = [];
+    var n = Math.min(entries.entries.length, maxEntries);
+    for (var i = 0; i < n; i++) {
+        var e = entries.entries[i];
+        if (!isPtr(e.val)) continue;
+        var rec = entityCache.get(e.val);
+        var tn = rec ? rec.typeName : objTypeName(e.val);
+        if (!isAvatarTypeName(tn)) continue;
+        arr.push({ ptr: e.val, key: e.key, typeName: tn });
+    }
+    candidateCache.set(dictPtr, { version: entries.version, keys: entries.keys, values: entries.values, used: entries.used, avatars: arr });
+    return arr;
+}
+
+function gatherCandidates() {
+    var out = [], seen = new Map();
+    function add(list) {
+        for (var i = 0; i < list.length; i++) {
+            var c = list[i];
+            if (seen.has(c.ptr)) continue;
+            seen.set(c.ptr, 1);
+            out.push(c);
+        }
+    }
+    add(avatarCandidatesFromDict(spaceState.avatarsDict, 64));
+    add(avatarCandidatesFromDict(spaceState.entitiesDict, 1024));
+    return out;
+}
+
+function isSelfAvatar(ptr, tn) {
+    if (isPtr(selfState.obj) && ptr === selfState.obj) return true;
+    if (tn === 'PlayerCombatAvatar' || tn === 'PlayerAvatar') return true;
+    return false;
+}
+
+function initRecord(cand) {
+    var tn = cand.typeName || objTypeName(cand.ptr);
+    var rec = {
+        ptr: cand.ptr, key: cand.key || 0, typeName: tn, id: '',
+        slots: {}, resolved: false, initAt: Date.now(),
+        isSelf: isSelfAvatar(cand.ptr, tn),
+        isBot: (tn.indexOf('Robot') >= 0 || tn.indexOf('robot') >= 0 || tn.indexOf('Bot') >= 0),
+        isTeammate: false, isEnemy: false, robotFlag: false, inTeamKnown: false, isInTeam: false,
+        hasTeam: false, team: 0, name: '', oriName: '', hasHp: false, hp: 0, alive: true,
+        modelObj: 0, modelSlots: null, modelResolved: false, wrapperPtr: 0, native: 0, rot: null,
+        skeletonWrapper: 0, skeletonNative: 0, boneBegin: 0, boneCount: 0, boneIdx: null, boneResolved: false, boneMap: null,
+        lastStatic: 0, hasWorld: false, world: null, dist: 0, proj: null, inFront: false, onScreen: false, onScreenMargin: false,
+        lastSeen: Date.now()
+    };
+    if (isPtr(cand.key)) {
+        var kn = keyNameOf(cand.key);
+        if (typeof kn === 'string') rec.id = kn;
+    }
+    if (!rec.id) rec.id = 'av_' + cand.ptr.toString(16);
+    entityCache.set(cand.ptr, rec);
+    return rec;
+}
+
+function entityStaticUpdate(rec, now) {
+    if (now - rec.lastStatic < 1000) return;
+    rec.lastStatic = now;
+    var slots = rec.slots;
+    function sv(name) { return slots[name] ? slotGet(slots[name]) : null; }
+    var v = sv('is_in_team');
+    if (v !== null && isPtr(v)) {
+        var b = pyTruthy(v);
+        if (b !== null) { rec.inTeamKnown = true; rec.isInTeam = b; }
+    } else if (v === null && slots['is_in_team']) slots['is_in_team'].valid = false;
+    v = sv('ori_name');
+    if (v !== null && isPtr(v)) {
+        if (typeName(v) === 'str') {
+            var os = pyUnicode(v, 64);
+            if (os) rec.oriName = os;
+        }
+    }
+    if (!rec.name) {
+        var nkeys = ['name', 'player_name', 'nickname'];
+        for (var i = 0; i < nkeys.length && !rec.name; i++) {
+            v = sv(nkeys[i]);
+            if (v !== null && isPtr(v) && typeName(v) === 'str') {
+                var ns = pyUnicode(v, 64);
+                if (ns) rec.name = ns;
+            }
+        }
+    }
+    if (!rec.hasTeam) {
+        var tkeys = ['team', 'team_id', 'faction'];
+        for (var j = 0; j < tkeys.length && !rec.hasTeam; j++) {
+            v = sv(tkeys[j]);
+            if (v === null || !isPtr(v)) continue;
+            var num = pyNumber(v);
+            if (num !== null && fin(num)) { rec.hasTeam = true; rec.team = Math.round(num); }
+            else if (typeName(v) === 'str') {
+                var ts = pyUnicode(v, 32);
+                if (ts) { rec.hasTeam = true; rec.team = parseInt(ts, 10) || 0; }
+            }
+        }
+    }
+    var rkeys = ['is_robot', 'IsRobot', 'robot', 'is_bot', 'IsBot'];
+    for (var k = 0; k < rkeys.length; k++) {
+        v = sv(rkeys[k]);
+        if (v === null || !isPtr(v)) continue;
+        var rb = pyTruthy(v);
+        if (rb !== null) { rec.robotFlag = rb; if (rb) rec.isBot = true; }
+    }
+    if (rec.typeName && (rec.typeName.indexOf('Robot') >= 0 || rec.typeName.indexOf('robot') >= 0)) rec.isBot = true;
+    var hp = null, mhp = null;
+    v = sv('health'); if (v === null) v = sv('hp');
+    if (v !== null && isPtr(v)) { var hv = pyNumber(v); if (hv !== null) hp = hv; }
+    var mk = ['max_health', 'max_hp'];
+    for (var m = 0; m < mk.length && mhp === null; m++) {
+        v = sv(mk[m]);
+        if (v !== null && isPtr(v)) { var mv = pyNumber(v); if (mv !== null) mhp = mv; }
+    }
+    if (hp !== null && mhp !== null && mhp > 0) {
+        rec.hasHp = true; rec.hp = clamp(hp / mhp, 0, 1); rec.alive = hp > 0;
+    } else if (hp !== null && hp <= 0) {
+        rec.hasHp = true; rec.hp = 0; rec.alive = false;
+    }
+    if (!rec.name && rec.oriName) rec.name = rec.oriName;
+    rec.isSelf = isSelfAvatar(rec.ptr, rec.typeName);
+    rec.isTeammate = !rec.isSelf && !rec.isBot && rec.inTeamKnown && rec.isInTeam;
+    rec.isEnemy = !rec.isSelf && !rec.isBot && !rec.isTeammate;
+}
+
+function entityResolveModel(rec) {
+    if (rec.modelResolved) return;
+    rec.modelResolved = true;
+    var mo = rec.slots['model'] ? slotGet(rec.slots['model']) : null;
+    if (!isPtr(mo)) return;
+    rec.modelObj = mo;
+    var mslots = {};
+    instanceCollect(mo, ['model', '_skeleton'], mslots);
+    rec.modelSlots = mslots;
+    var wrapper = mslots['model'] ? slotGet(mslots['model']) : null;
+    if (isPtr(wrapper)) {
+        rec.wrapperPtr = wrapper;
+        rec.native = resolveNativeFromWrapper(wrapper);
+    }
+    var sw = mslots['_skeleton'] ? slotGet(mslots['_skeleton']) : null;
+    if (isPtr(sw)) {
+        rec.skeletonWrapper = sw;
+        rec.skeletonNative = resolveNativeFromWrapper(sw);
+    }
+    rec.boneResolved = false;
+    rec.boneIdx = null;
+}
+
+var NEW_RECORD_BUDGET = 2;
+function updateEntities(now) {
+    var cands = gatherCandidates();
+    var budget = NEW_RECORD_BUDGET;
+    var st = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0 };
+    var seen = new Map();
+    for (var i = 0; i < cands.length; i++) {
+        var c = cands[i];
+        var rec = entityCache.get(c.ptr);
+        if (!rec) {
+            if (budget <= 0) { st.pending++; continue; }
+            budget--;
+            rec = initRecord(c);
+            rec.resolved = true;
+            rec.slots = {};
+            instanceCollect(rec.ptr, ENT_ATTRS, rec.slots);
+        }
+        if (!rec.resolved) { st.pending++; continue; }
+        seen.set(rec.ptr, 1);
+        rec.lastSeen = now;
+        entityStaticUpdate(rec, now);
+        if (!rec.modelResolved) entityResolveModel(rec);
+        if (isPtr(rec.native)) {
+            var tr = readEntityWorld(rec.native);
+            if (tr) { rec.world = tr.pos; rec.rot = tr.rot; rec.hasWorld = true; }
+            else rec.hasWorld = false;
+        } else rec.hasWorld = false;
+        if (rec.hasWorld && cam.valid) {
+            rec.proj = w2s(rec.world[0], rec.world[1], rec.world[2]);
+            if (rec.proj) {
+                var dx = rec.world[0] - cam.ox, dy = rec.world[1] - cam.oy, dz = rec.world[2] - cam.oz;
+                rec.dist = Math.sqrt(dx * dx + dy * dy + dz * dz) * WORLD_TO_M;
+                rec.inFront = rec.proj.inFront;
+                rec.onScreen = rec.inFront && rec.proj.u >= 0 && rec.proj.u <= 1 && rec.proj.v >= 0 && rec.proj.v <= 1;
+                rec.onScreenMargin = rec.inFront && rec.proj.u >= -0.2 && rec.proj.u <= 1.2 && rec.proj.v >= -0.2 && rec.proj.v <= 1.2;
+            } else { rec.inFront = false; rec.onScreen = false; rec.onScreenMargin = false; rec.dist = 0; }
+        } else { rec.proj = null; rec.inFront = false; rec.onScreen = false; rec.onScreenMargin = false; rec.dist = 0; }
+        st.avatars++;
+        if (rec.isSelf) st.self++;
+        else if (rec.isBot) st.bot++;
+        else if (rec.isTeammate) st.team++;
+        else st.enemy++;
+        if (rec.inFront) st.inFront++;
+        if (rec.onScreen) st.onScreen++;
+    }
+    st.detected = st.team + st.enemy + st.bot;
+    entityStats = st;
+    var dead = [];
+    entityCache.forEach(function (r, k) {
+        if (!seen.has(k) && now - (r.lastSeen || 0) > 5000) dead.push(k);
+    });
+    for (var d = 0; d < dead.length; d++) entityCache.delete(dead[d]);
+}
+
+// Compute the screen box and projected skeleton points (logical upright screen coordinates).
+function buildEntityVisual(rec) {
+    if (!rec.proj || !rec.world) return null;
+    var LW = rotationState.logicalW, LH = rotationState.logicalH;
+    var p = rec.proj;
+    var feetX = p.u * LW, feetY = p.v * LH;
+    var box = null, bonePts = null;
+    if (cfg.showBones || true) {
+        if (isPtr(rec.skeletonNative) && !rec.boneResolved) resolveSkeleton(rec);
+        if (rec.boneResolved && rec.boneIdx && isPtr(rec.boneBegin) && rec.rot) {
+            var idx = rec.boneIdx;
+            var order = [idx.head, idx.neck, idx.pelvis, idx.lsh, idx.lel, idx.lhand, idx.rsh, idx.rel, idx.rhand,
+                idx.lhip, idx.lknee, idx.lfoot, idx.rhip, idx.rknee, idx.rfoot];
+            var screen = [], okAny = false;
+            for (var i = 0; i < order.length; i++) {
+                var loc = readBoneLocal(rec, order[i]);
+                if (!loc) { screen.push(null); continue; }
+                var w = boneWorld(rec.rot, rec.world, loc);
+                var pr = w2s(w[0], w[1], w[2]);
+                if (pr && pr.inFront) { screen.push({ x: pr.u * LW, y: pr.v * LH }); okAny = true; }
+                else screen.push(null);
+            }
+            if (!screen[4] && screen[3] && screen[5]) screen[4] = { x: (screen[3].x + screen[5].x) / 2, y: (screen[3].y + screen[5].y) / 2 };
+            if (!screen[7] && screen[6] && screen[8]) screen[7] = { x: (screen[6].x + screen[8].x) / 2, y: (screen[6].y + screen[8].y) / 2 };
+            if (okAny) {
+                bonePts = screen;
+                var minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9, cnt = 0;
+                for (var s = 0; s < screen.length; s++) {
+                    if (!screen[s]) continue;
+                    var q = screen[s];
+                    if (q.x < minX) minX = q.x;
+                    if (q.x > maxX) maxX = q.x;
+                    if (q.y < minY) minY = q.y;
+                    if (q.y > maxY) maxY = q.y;
+                    cnt++;
+                }
+                if (cnt >= 3 && maxY > minY) {
+                    var bh = maxY - minY;
+                    var padX = Math.max(2, bh * 0.10), padT = Math.max(2, bh * 0.05), padB = Math.max(1, bh * 0.02);
+                    var cx = (minX + maxX) / 2;
+                    var bw = Math.max((maxX - minX) + padX * 2, bh * 0.26);
+                    box = { l: cx - bw / 2, r: cx + bw / 2, t: minY - padT, b: maxY + padB };
+                }
+            }
+        }
+    }
+    if (!box) {
+        var cot = 1 / Math.tan(cam.fov * Math.PI / 360);
+        var depth = Math.max(p.depth, 0.5);
+        var hn = 0.5 * ENTITY_HEIGHT * cot / depth;
+        var wn = hn * (52 / 180) * (cam.h / cam.w);
+        var heightPx = hn * LH, widthPx = Math.max(6, wn * LW);
+        box = { l: feetX - widthPx / 2, r: feetX + widthPx / 2, t: feetY - heightPx, b: feetY };
+    }
+    return { box: box, bones: bonePts };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Drawing (logical upright screen coordinates; the native renderer applies the rotation)
+// ---------------------------------------------------------------------------------------------------------
+function rgba(hex, alpha) {
+    hex = String(hex || '#FFFFFF');
+    if (hex.charAt(0) === '#') hex = hex.slice(1);
+    if (hex.length === 3) hex = hex.charAt(0) + hex.charAt(0) + hex.charAt(1) + hex.charAt(1) + hex.charAt(2) + hex.charAt(2);
+    var r = parseInt(hex.slice(0, 2), 16), g = parseInt(hex.slice(2, 4), 16), b = parseInt(hex.slice(4, 6), 16);
+    if (isNaN(r) || isNaN(g) || isNaN(b)) { r = 255; g = 255; b = 255; }
+    if (alpha < 0) alpha = 0;
+    if (alpha > 1) alpha = 1;
+    return 'rgba(' + r + ',' + g + ',' + b + ',' + (Math.round(alpha * 100) / 100) + ')';
+}
+
+function drawEntitiesOps(items, ops, LW, LH) {
+    var maxD = cfg.maxDistance > 0 ? cfg.maxDistance : 300;
+    for (var i = 0; i < items.length; i++) {
+        var it = items[i], b = it.box;
+        if (!b || !(b.r > b.l) || !(b.b > b.t)) continue;
+        var w = b.r - b.l, h = b.b - b.t;
+        var df = (it.dist > 0) ? clamp(it.dist / maxD, 0, 1) : 0.25;
+        var alpha = 1 - 0.60 * df;
+        if (it.isBot) alpha *= 0.72;
+        var lw = 0.9 + 0.7 * (1 - df);
+        if (it.isBot) lw *= 0.8;
+        var base;
+        if (it.isBot) base = cfg.botColor;
+        else if (it.isTeammate) base = (cfg.useTeamPalette && it.hasTeam) ? palette[Math.abs(it.team) % palette.length] : cfg.teammateColor;
+        else base = (cfg.useTeamPalette && it.hasTeam) ? palette[Math.abs(it.team) % palette.length] : cfg.enemyColor;
+        var dash = it.isBot ? [3, 3] : null;
+        var cx = (b.l + b.r) / 2;
+        if (cfg.showSnapline) {
+            ops.push({ t: 'line', x1: pad4(LW / 2), y1: 0, x2: pad4(cx), y2: pad4(b.b), c: rgba(base, 0.50 * alpha), lw: 0.8 });
+        }
+        if (cfg.showBox) {
+            if (cfg.boxStyle === 'box') {
+                var rectOp = { t: 'rect', x: pad4(b.l), y: pad4(b.t), w: pad4(w), h: pad4(h), c: rgba(base, alpha), lw: pad4(lw) };
+                if (dash) rectOp.dash = dash;
+                ops.push(rectOp);
+            } else {
+                var corOp = { t: 'corners', x: pad4(b.l), y: pad4(b.t), w: pad4(w), h: pad4(h), c: rgba(base, alpha), lw: pad4(lw) };
+                if (dash) corOp.dash = dash;
+                ops.push(corOp);
+            }
+        }
+        if (cfg.showBones && it.bones && it.bones.length >= 15) {
+            var pts = it.bones;
+            var chains = [[1, 2], [3, 1, 6], [3, 4, 5], [6, 7, 8], [2, 9, 10, 11], [2, 12, 13, 14]];
+            var bc = rgba(base, 0.9 * alpha);
+            var blw = pad4(Math.max(0.7, lw * 0.85));
+            for (var c = 0; c < chains.length; c++) {
+                var ch = chains[c], poly = [];
+                for (var k = 0; k < ch.length; k++) {
+                    var p = pts[ch[k]];
+                    if (!p) continue;
+                    poly.push(pad4(p.x));
+                    poly.push(pad4(p.y));
+                }
+                if (poly.length >= 4) ops.push({ t: 'poly', pts: poly, c: bc, lw: blw });
+            }
+            var head = pts[0];
+            if (head) ops.push({ t: 'circle', x: pad4(head.x), y: pad4(head.y), r: pad4(Math.max(1.8, h * 0.045)), c: bc, lw: blw });
+        }
+        if (cfg.showHpBar && it.hasHp) {
+            var hp = clamp(it.hp, 0, 1), by = b.b + 3;
+            ops.push({ t: 'rect', x: pad4(b.l), y: pad4(by), w: pad4(w), h: 3, c: rgba('#000000', 0.55), fill: true });
+            var hcol = hp > 0.5 ? '#30D158' : (hp > 0.25 ? '#FFD60A' : '#FF453A');
+            if (w * hp > 0.5) ops.push({ t: 'rect', x: pad4(b.l), y: pad4(by), w: pad4(w * hp), h: 3, c: rgba(hcol, alpha), fill: true });
+        }
+        if (cfg.showNames && it.name) {
+            ops.push({ t: 'text', x: pad4(cx), y: pad4(b.t - 15), s: String(it.name).slice(0, 16), size: 10, c: rgba('#FFFFFF', 0.95 * alpha), align: 'center', weight: '600', shadow: true, maxw: pad4(Math.max(70, w * 3)) });
+        }
+        if (cfg.showDistance && it.distText && it.dist > 0) {
+            var ty = (cfg.showNames && it.name) ? b.t - 4 : b.t - 5;
+            ops.push({ t: 'text', x: pad4(cx), y: pad4(ty), s: Math.round(it.dist) + 'm', size: 9, c: rgba('#FFFFFF', 0.9 * alpha), align: 'center', weight: '500', mono: true, shadow: true });
+        }
+    }
+}
+
+function pollRenderTitle(now) {
+    if (now - renderInfo.lastTitleAt < 500) return;
+    renderInfo.lastTitleAt = now;
+    var t = overlay.title() || '';
+    renderInfo.title = t;
+    var parts = t.split(';');
+    for (var i = 0; i < parts.length; i++) {
+        var kv = parts[i].split('=');
+        if (kv.length < 2) continue;
+        var k = kv[0], v = parseFloat(kv[1]);
+        if (k === 'fps' && isFinite(v)) renderInfo.fps = v;
+        else if (k === 'draw' && isFinite(v)) renderInfo.draw = v;
+        else if (k === 'ops' && isFinite(v)) renderInfo.ops = v;
+    }
+}
+
+function addChromeOps(ops, LW, LH, progress, now) {
+    pollRenderTitle(now);
+    var fps = renderInfo.fps > 0 ? renderInfo.fps : loopFps;
+    if (cfg.showStats) {
+        var n = entityStats.detected;
+        ops.push({ t: 'text', x: pad4(LW / 2), y: 15, s: n + ' players  ' + Math.round(fps) + 'fps', size: 11, c: 'rgba(255,255,255,0.95)', align: 'center', weight: '600', shadow: true });
+        if (cfg.showBreakdown) {
+            ops.push({ t: 'text', x: pad4(LW / 2), y: 27, s: 'team ' + entityStats.team + ' | enemy ' + entityStats.enemy + ' | bot ' + entityStats.bot, size: 9, c: 'rgba(255,255,255,0.8)', align: 'center', weight: '500', shadow: true });
+        }
+    }
+    if (cfg.showProgress && progress) {
+        ops.push({ t: 'text', x: 8, y: pad4(LH - 8), s: progress, size: 9, c: 'rgba(255,255,255,0.86)', align: 'left', weight: '500', mono: true, shadow: true, maxw: pad4(LW - 16) });
+    }
+}
+
+function buildDemoItems(now, LW, LH) {
+    var t = now / 1000;
+    var kinds = ['team', 'enemy', 'enemy', 'team', 'enemy', 'bot', 'enemy', 'enemy'];
+    var list = [];
+    for (var i = 0; i < 8; i++) {
+        var kind = kinds[i];
+        var cx = LW * (0.12 + 0.76 * (0.5 + 0.42 * Math.sin(t * 0.6 + i * 1.31)));
+        var feet = LH * (0.48 + 0.44 * (0.5 + 0.45 * Math.cos(t * 0.45 + i * 0.77)));
+        var h = LH * (0.10 + 0.035 * ((i % 4) + 1));
+        var w = Math.max(8, h * 0.34);
+        var box = { l: cx - w / 2, r: cx + w / 2, t: feet - h, b: feet };
+        var mid = cx, top = box.t, bot = box.b, bw = w, bh = h;
+        var bones = [
+            { x: mid, y: top + 0.09 * bh }, { x: mid, y: top + 0.19 * bh }, { x: mid, y: top + 0.52 * bh },
+            { x: mid - 0.34 * bw, y: top + 0.23 * bh }, { x: mid - 0.42 * bw, y: top + 0.38 * bh }, { x: mid - 0.36 * bw, y: top + 0.52 * bh },
+            { x: mid + 0.34 * bw, y: top + 0.23 * bh }, { x: mid + 0.42 * bw, y: top + 0.38 * bh }, { x: mid + 0.36 * bw, y: top + 0.52 * bh },
+            { x: mid - 0.18 * bw, y: top + 0.54 * bh }, { x: mid - 0.22 * bw, y: top + 0.76 * bh }, { x: mid - 0.20 * bw, y: bot },
+            { x: mid + 0.18 * bw, y: top + 0.54 * bh }, { x: mid + 0.22 * bw, y: top + 0.76 * bh }, { x: mid + 0.20 * bw, y: bot }
+        ];
+        var dist = 18 + i * 22 + 6 * Math.sin(t * 0.9 + i);
+        list.push({
+            isBot: kind === 'bot', isTeammate: kind === 'team', isEnemy: kind === 'enemy', hasTeam: true, team: i % 3,
+            box: box, bones: bones, hasHp: true, hp: clamp(0.35 + 0.6 * (0.5 + 0.5 * Math.sin(t * 1.1 + i * 1.1)), 0, 1),
+            name: (kind === 'team' ? 'Ally' : kind === 'bot' ? 'Bot' : 'Enemy') + (i + 1), dist: dist, distText: i < cfg.distanceTopN
+        });
+    }
+    return list;
+}
+
+function buildOps(now) {
+    var ops = [];
+    var LW = rotationState.logicalW, LH = rotationState.logicalH;
+    lastDrawnItems = [];
+    if (cfg.demo) {
+        var demos = buildDemoItems(now, LW, LH);
+        var st = { avatars: demos.length + 1, team: 0, enemy: 0, bot: 0, detected: 0, drawn: demos.length, inFront: demos.length, onScreen: demos.length, self: 1, pending: 0 };
+        for (var d = 0; d < demos.length; d++) {
+            if (demos[d].isBot) st.bot++;
+            else if (demos[d].isTeammate) st.team++;
+            else st.enemy++;
+            lastDrawnItems.push({ id: demos[d].name, type: 'Demo', kind: demos[d].isBot ? 'bot' : (demos[d].isTeammate ? 'team' : 'enemy'), dist: Math.round(demos[d].dist), box: demos[d].box, bones: true, hp: Math.round(demos[d].hp * 100) / 100 });
+        }
+        st.detected = st.team + st.enemy + st.bot;
+        entityStats = st;
+        drawEntitiesOps(demos, ops, LW, LH);
+        addChromeOps(ops, LW, LH, 'ESP: demo data (renderer test) / avatars ' + st.avatars + ' (team ' + st.team + ', enemy ' + st.enemy + ', bot ' + st.bot + ')', now);
+        return ops;
+    }
+    var candidates = [];
+    entityCache.forEach(function (r) {
+        if (!r.resolved || !r.hasWorld || !r.proj || !r.proj.inFront || !r.onScreenMargin) return;
+        if (r.isSelf) return;
+        if (!r.alive) return;
+        if (cfg.hideBots && r.isBot) return;
+        if (!cfg.showTeam && r.isTeammate) return;
+        if (cfg.maxDistance > 0 && r.dist > cfg.maxDistance) return;
+        candidates.push(r);
+    });
+    candidates.sort(function (a, b) { return a.dist - b.dist; });
+    var maxN = Math.min(candidates.length, cfg.maxEntities);
+    var items = [];
+    for (var i = 0; i < maxN; i++) {
+        var rr = candidates[i];
+        var vis = buildEntityVisual(rr);
+        if (!vis || !vis.box) continue;
+        items.push({
+            isBot: rr.isBot, isTeammate: rr.isTeammate, isEnemy: rr.isEnemy, hasTeam: rr.hasTeam, team: rr.team,
+            box: vis.box, bones: vis.bones, hp: rr.hp, hasHp: rr.hasHp, name: rr.name, dist: rr.dist, distText: i < cfg.distanceTopN
+        });
+        lastDrawnItems.push({
+            id: rr.id, type: rr.typeName, kind: rr.isBot ? 'bot' : (rr.isTeammate ? 'team' : 'enemy'),
+            dist: Math.round(rr.dist * 10) / 10, box: vis.box, bones: vis.bones ? vis.bones.length : 0,
+            hasHp: rr.hasHp, hp: rr.hasHp ? Math.round(rr.hp * 100) / 100 : -1, name: rr.name || ''
+        });
+    }
+    entityStats.drawn = items.length;
+    drawEntitiesOps(items, ops, LW, LH);
+    var engOk = mem.engineReady() && PID > 0;
+    var camOk = cam.valid;
+    var avOk = py.ok && spaceState.obj > 0;
+    var posOk = selfState.ok;
+    var prog = 'ESP: engine ' + (engOk ? 'OK' : 'NO') + ' / cam ' + (camOk ? 'OK' : 'NO') + ' / pos ' + (posOk ? 'OK' : (selfState.obj ? 'NO' : '-'))
+        + ' / avatars ' + (avOk ? (entityStats.avatars + ' (team ' + entityStats.team + ', enemy ' + entityStats.enemy + ', bot ' + entityStats.bot + ')') : '?');
+    if (lastErrors.engine) prog += ' [' + lastErrors.engine + ']';
+    else if (lastErrors.py) prog += ' [' + lastErrors.py + ']';
+    else if (lastErrors.cam) prog += ' [' + lastErrors.cam + ']';
+    addChromeOps(ops, LW, LH, prog, now);
+    return ops;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Orientation, tick and public control functions
+// ---------------------------------------------------------------------------------------------------------
+function updateOrientation() {
+    var o = null;
+    try { o = overlay.orientation(); } catch (e) { o = null; }
+    lastOri = o;
+    var rot = 90;
+    if (cfg.rotation && cfg.rotation !== 'auto') {
+        var fixed = parseInt(cfg.rotation, 10);
+        if (fixed === 0 || fixed === 90 || fixed === 180 || fixed === 270) rot = fixed;
+    } else {
+        rot = (o && typeof o.rotation === 'number') ? o.rotation : 90;
+        if (cam.valid) {
+            var landscapeCam = cam.w > cam.h;
+            if (landscapeCam && (rot === 0 || rot === 180)) rot = (rotationState.lastLandscape === 270) ? 270 : 90;
+            else if (!landscapeCam && (rot === 90 || rot === 270)) rot = 0;
+            if (rot === 90 || rot === 270) rotationState.lastLandscape = rot;
+        }
+    }
+    if (rot !== 0 && rot !== 90 && rot !== 180 && rot !== 270) rot = 0;
+    var ww = (o && o.windowWidth > 1) ? o.windowWidth : 402;
+    var wh = (o && o.windowHeight > 1) ? o.windowHeight : 874;
+    rotationState.rot = rot;
+    rotationState.windowW = ww;
+    rotationState.windowH = wh;
+    rotationState.logicalW = (rot === 90 || rot === 270) ? wh : ww;
+    rotationState.logicalH = (rot === 90 || rot === 270) ? ww : wh;
+    rotationState.source = o ? o.source : 'none';
+    rotationState.device = o ? o.deviceOrientation : 0;
+    rotationState.statusBar = o ? o.statusBarOrientation : 0;
+}
+
+var lastErrLogAt = 0, lastDropLogAt = 0, dropLogSuppressed = 0;
+
+function tick() {
+    var now = Date.now();
+    try {
+        if (!started) started = true;
+        if (!overlay.shown()) overlay.show();
+        updateOrientation();
+        if (cfg.demo) {
+            /* demo data needs no memory reads */
+        } else if (ensureTarget(now)) {
+            updateCamera(now);
+            if (resolvePython(now)) {
+                readGenvPointers();
+                updateSpace(now);
+                updateSelf(now);
+                updateEntities(now);
+            } else {
+                entityStats = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0 };
+            }
+        } else {
+            entityStats = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0 };
+        }
+        var ops = buildOps(now);
+        var scene = { rotation: rotationState.rot, ops: ops };
+        var ok = overlay.draw(scene);
+        if (!ok && now - lastDropLogAt > 5000) {
+            lastDropLogAt = now;
+            log('[KnivesESP] overlay.draw failed/dropped (ops=' + ops.length + ')');
+        }
+        var dt = lastTickTime ? (now - lastTickTime) : 0;
+        lastTickTime = now;
+        if (dt > 0 && dt < 5000) { loopMsAvg = loopMsAvg ? loopMsAvg * 0.85 + dt * 0.15 : dt; loopFps = loopMsAvg > 0 ? 1000 / loopMsAvg : 0; }
+        tickCount++;
+        if (now - lastLogAt >= 1000) {
+            lastLogAt = now;
+            log('[KnivesESP] engine=' + (mem.engineReady() ? 'OK' : 'NO') + ' cam=' + (cam.valid ? 'OK' : 'NO')
+                + ' pos=' + (selfState.ok ? 'OK' : '-') + ' avatars=' + entityStats.avatars + ' team=' + entityStats.team
+                + ' enemy=' + entityStats.enemy + ' bot=' + entityStats.bot + ' drawn=' + entityStats.drawn
+                + ' pending=' + entityStats.pending + ' fps=' + (renderInfo.fps || 0).toFixed(1)
+                + ' loop=' + loopFps.toFixed(1) + ' rot=' + rotationState.rot + ' demo=' + (cfg.demo ? 1 : 0)
+                + (lastErrors.engine ? ' err=' + lastErrors.engine : '') + (lastErrors.py ? ' pyerr=' + lastErrors.py : '')
+                + (lastErrors.cam ? ' camerr=' + lastErrors.cam : ''));
+        }
+    } catch (e) {
+        lastTickError = String(e);
+        if (now - lastErrLogAt > 2000) {
+            lastErrLogAt = now;
+            log('[KnivesESP] tick error: ' + lastTickError);
+        }
+    }
+}
+
+function scheduleTimer() {
+    if (timerStop) { try { timerStop(); } catch (e) {} timerStop = null; }
+    var hz = clamp(Math.round(cfg.updateHz || 20), 5, 60);
+    timerStop = every(1 / hz, tick);
+}
+
+function cfgSummary() {
+    return {
+        demo: cfg.demo, rotation: cfg.rotation, boxStyle: cfg.boxStyle,
+        showBox: cfg.showBox, showBones: cfg.showBones, showHpBar: cfg.showHpBar, showSnapline: cfg.showSnapline,
+        showNames: cfg.showNames, showDistance: cfg.showDistance, hideBots: cfg.hideBots, showTeam: cfg.showTeam,
+        showStats: cfg.showStats, showBreakdown: cfg.showBreakdown, showProgress: cfg.showProgress, useTeamPalette: cfg.useTeamPalette,
+        enemyColor: cfg.enemyColor, teammateColor: cfg.teammateColor, botColor: cfg.botColor, palette: palette,
+        maxEntities: cfg.maxEntities, maxDistance: cfg.maxDistance, distanceTopN: cfg.distanceTopN, updateHz: cfg.updateHz,
+        overrides: overrides
+    };
+}
+
+function buildStatus() {
+    var ents = [];
+    entityCache.forEach(function (r, k) {
+        if (ents.length >= 64) return;
+        ents.push({
+            ptr: '0x' + k.toString(16), id: r.id, type: r.typeName, self: !!r.isSelf,
+            kind: r.isSelf ? 'self' : (r.isBot ? 'bot' : (r.isTeammate ? 'team' : 'enemy')),
+            inTeamKnown: r.inTeamKnown, isInTeam: r.isInTeam, hasTeam: r.hasTeam, teamId: r.team,
+            name: r.name || '', oriName: r.oriName || '', resolved: r.resolved, hasWorld: !!r.hasWorld,
+            world: r.world ? [Math.round(r.world[0] * 10) / 10, Math.round(r.world[1] * 10) / 10, Math.round(r.world[2] * 10) / 10] : null,
+            dist: r.dist ? Math.round(r.dist * 10) / 10 : 0, inFront: !!r.inFront, onScreen: !!r.onScreen,
+            hasModel: isPtr(r.native), hasSkeleton: isPtr(r.skeletonNative), boneCount: r.boneCount || 0,
+            boneIdx: r.boneIdx || null, hasHp: r.hasHp, hp: r.hasHp ? Math.round(r.hp * 1000) / 1000 : -1, alive: r.alive
+        });
+    });
+    return {
+        script: 'KnivesESP',
+        pid: PID, base: BASE ? '0x' + BASE.toString(16) : '', engineOK: mem.engineReady(),
+        cam: cam.valid ? { w: cam.w, h: cam.h, fov: cam.fov, origin: [cam.ox, cam.oy, cam.oz], matrix: cam.m, flag430: cam.flag430 } : { valid: false, error: lastErrors.cam },
+        py: {
+            ok: py.ok, interp: py.interp ? '0x' + py.interp.toString(16) : '', builtins: py.builtins ? '0x' + py.builtins.toString(16) : '',
+            genv: py.genv ? '0x' + py.genv.toString(16) : '', space: spaceState.obj ? '0x' + spaceState.obj.toString(16) : '',
+            avatarsDict: spaceState.avatarsDict ? '0x' + spaceState.avatarsDict.toString(16) : '',
+            entitiesDict: spaceState.entitiesDict ? '0x' + spaceState.entitiesDict.toString(16) : '',
+            avatarsDictEntries: spaceState.avatarsDict ? (dictEntries(spaceState.avatarsDict) || { entries: [] }).entries.length : 0,
+            entitiesDictEntries: spaceState.entitiesDict ? (dictEntries(spaceState.entitiesDict) || { entries: [] }).entries.length : 0,
+            error: lastErrors.py
+        },
+        self: { obj: selfState.obj ? '0x' + selfState.obj.toString(16) : '', native: selfState.native ? '0x' + selfState.native.toString(16) : '', world: selfState.world, ok: selfState.ok },
+        stats: entityStats,
+        drawnItems: lastDrawnItems.slice(0, 32),
+        orientation: {
+            rot: rotationState.rot, logicalW: rotationState.logicalW, logicalH: rotationState.logicalH,
+            windowW: rotationState.windowW, windowH: rotationState.windowH, source: rotationState.source,
+            device: rotationState.device, statusBar: rotationState.statusBar, lastOrientation: lastOri
+        },
+        render: renderInfo, loop: { fps: Math.round(loopFps * 10) / 10, ms: Math.round(loopMsAvg * 100) / 100, ticks: tickCount },
+        errors: lastErrors, lastTickError: lastTickError,
+        config: cfgSummary(), entities: ents
+    };
+}
+
+globalThis.espSetConfig = function (obj) {
+    if (obj && typeof obj === 'object') {
+        for (var k in obj) if (obj.hasOwnProperty(k)) overrides[k] = obj[k];
+        loadConfig();
+        scheduleTimer();
+    }
+    return cfgSummary();
+};
+globalThis.espResetConfig = function () {
+    overrides = {};
+    loadConfig();
+    scheduleTimer();
+    return cfgSummary();
+};
+globalThis.espDemo = function (on) {
+    overrides.demo = !!on;
+    loadConfig();
+    return cfgSummary();
+};
+globalThis.espStatus = function () {
+    try { return buildStatus(); } catch (e) { return { script: 'KnivesESP', error: String(e), lastTickError: lastTickError }; }
+};
+
+// ---------------------------------------------------------------------------------------------------------
+// Start
+// ---------------------------------------------------------------------------------------------------------
+loadConfig();
+onPrefs(function () { loadConfig(); scheduleTimer(); });
+onSwitch(function (on) {
+    if (on) { try { overlay.show(); } catch (e) {} }
+    else { try { overlay.hide(); } catch (e) {} }
+});
+try { overlay.show(); } catch (e) {}
+scheduleTimer();
+log('[KnivesESP] script loaded (overlay=' + (overlay.shown() ? 'shown' : 'hidden') + ', demo=' + (cfg.demo ? 1 : 0) + ', updateHz=' + cfg.updateHz + ')');

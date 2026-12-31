@@ -303,6 +303,8 @@ static uint64_t MEMappingPointer(uint64_t raw, uint32_t bits) {
 // Every engine kernel read goes through this counter so status/bench can report
 // how many krw_kreadbuf calls (and bytes) each operation needed.
 static _Atomic uint64_t gKreadCalls, gKreadBytes;
+static _Atomic uint64_t gReadMemoryCalls, gReadMemoryFailures, gGetValueCalls, gGetValueFailures;
+static _Atomic uint64_t gFastReadCalls, gFastReadFailures, gFastReadBytes;
 static int MEKReadStatus(uint64_t address, void *output, size_t size) {
     atomic_fetch_add_explicit(&gKreadCalls, 1, memory_order_relaxed);
     atomic_fetch_add_explicit(&gKreadBytes, (uint64_t)size, memory_order_relaxed);
@@ -1053,24 +1055,26 @@ pid_t jinsb_engine_attached_pid(void) {
 BOOL jinsb_engine_read_fast(pid_t pid, uint64_t address, void *output, size_t length, NSString **error) {
     MEInit();
     if (error) *error = nil;
-    if (!output && length) return MEFail(error, @"missing output buffer");
+    atomic_fetch_add_explicit(&gFastReadCalls, 1, memory_order_relaxed);
+    if (!output && length) { atomic_fetch_add_explicit(&gFastReadFailures, 1, memory_order_relaxed); return MEFail(error, @"missing output buffer"); }
     if (length == 0) return YES;
-    if (length > kMEMaxTransfer) return MEFail(error, @"length exceeds the 1 MiB transfer limit");
-    if (!MESnapshotReady()) return MEFail(error, @"KRW session is not running; call run_exploit first");
+    if (length > kMEMaxTransfer) { atomic_fetch_add_explicit(&gFastReadFailures, 1, memory_order_relaxed); return MEFail(error, @"length exceeds the 1 MiB transfer limit"); }
+    if (!MESnapshotReady()) { atomic_fetch_add_explicit(&gFastReadFailures, 1, memory_order_relaxed); return MEFail(error, @"KRW session is not running; call run_exploit first"); }
     uint64_t end = 0;
     if (__builtin_add_overflow(address, (uint64_t)length - 1, &end) || address < 0x1000 || end > kMEUserVAMax) {
+        atomic_fetch_add_explicit(&gFastReadFailures, 1, memory_order_relaxed);
         return MEFail(error, @"address range is not a user virtual address");
     }
     [gOpLock lock];
     @try {
-        if (!MESnapshotReady()) return MEFail(error, @"KRW session is not running; call run_exploit first");
+        if (!MESnapshotReady()) { atomic_fetch_add_explicit(&gFastReadFailures, 1, memory_order_relaxed); return MEFail(error, @"KRW session is not running; call run_exploit first"); }
         pid_t target = 0;
-        if (!MEResolveTargetPid(pid, &target, error)) return NO;
+        if (!MEResolveTargetPid(pid, &target, error)) { atomic_fetch_add_explicit(&gFastReadFailures, 1, memory_order_relaxed); return NO; }
         uint64_t epoch = atomic_load_explicit(&gSessionEpoch, memory_order_acquire);
         if (!gFastContextValid || gFastContextPid != target || gFastContextEpoch != epoch) {
             gFastContextValid = NO;
             MEContext context;
-            if (!MEResolveContext(target, &context, NULL, NULL, NULL, error)) return NO;
+            if (!MEResolveContext(target, &context, NULL, NULL, NULL, error)) { atomic_fetch_add_explicit(&gFastReadFailures, 1, memory_order_relaxed); return NO; }
             gFastContext = context;
             gFastContextPid = target;
             gFastContextEpoch = epoch;
@@ -1078,8 +1082,10 @@ BOOL jinsb_engine_read_fast(pid_t pid, uint64_t address, void *output, size_t le
         }
         if (!MEReadRangeWithContext(&gFastContext, address, length, output, error)) {
             gFastContextValid = NO;         // the pmap may have changed: re-resolve on the next call
+            atomic_fetch_add_explicit(&gFastReadFailures, 1, memory_order_relaxed);
             return NO;
         }
+        atomic_fetch_add_explicit(&gFastReadBytes, (uint64_t)length, memory_order_relaxed);
         return YES;
     } @finally {
         [gOpLock unlock];
@@ -1301,12 +1307,14 @@ static NSString *MEAsciiDump(NSData *data, NSUInteger maxBytes) {
 NSDictionary *jinsb_engine_read_memory(uint64_t address, uint64_t length, pid_t pid, NSString **error) {
     MEInit();
     if (error) *error = nil;
-    if (!MESnapshotReady()) { MEFail(error, @"KRW session is not running; call run_exploit first"); return nil; }
-    if (length == 0 || length > 65536) { MEFail(error, @"length must be 1..65536"); return nil; }
+    atomic_fetch_add_explicit(&gReadMemoryCalls, 1, memory_order_relaxed);
+    if (!MESnapshotReady()) { atomic_fetch_add_explicit(&gReadMemoryFailures, 1, memory_order_relaxed); MEFail(error, @"KRW session is not running; call run_exploit first"); return nil; }
+    if (length == 0 || length > 65536) { atomic_fetch_add_explicit(&gReadMemoryFailures, 1, memory_order_relaxed); MEFail(error, @"length must be 1..65536"); return nil; }
     double readStart = MEDoubleMs();
     uint64_t readCalls0 = atomic_load_explicit(&gKreadCalls, memory_order_relaxed);
     uint64_t readBytes0 = atomic_load_explicit(&gKreadBytes, memory_order_relaxed);
     [gOpLock lock];
+    BOOL meReadOk = NO;
     @try {
         NSData *data = nil;
         if (address >= UINT64_C(0xffff000000000000)) {
@@ -1329,9 +1337,7 @@ NSDictionary *jinsb_engine_read_memory(uint64_t address, uint64_t length, pid_t 
         double resolveMs = gTimings.resolveMs;
         double rangeMs = gTimings.rangeReadMs;
         pthread_mutex_unlock(&gStateLock);
-        MELog(@"[mng] read_memory addr=0x%llx len=%llu -> %.2f ms (resolve %.2f, walk/read %.2f, %llu kreads, %llu bytes)",
-              (unsigned long long)address, (unsigned long long)data.length, readMs,
-              resolveMs, rangeMs, (unsigned long long)readCalls, (unsigned long long)readBytes);
+        meReadOk = YES;
         return @{
             @"ok": @YES,
             @"address": MEHex(address),
@@ -1347,6 +1353,7 @@ NSDictionary *jinsb_engine_read_memory(uint64_t address, uint64_t length, pid_t 
         };
     } @finally {
         [gOpLock unlock];
+        if (!meReadOk) atomic_fetch_add_explicit(&gReadMemoryFailures, 1, memory_order_relaxed);
     }
 }
 
@@ -1570,14 +1577,16 @@ static BOOL MEMatches(const MEMatch *match, const uint8_t *p) {
 NSDictionary *jinsb_engine_get_value(uint64_t address, NSString *typeText, pid_t pid, NSString **error) {
     MEInit();
     if (error) *error = nil;
-    if (!MESnapshotReady()) { MEFail(error, @"KRW session is not running; call run_exploit first"); return nil; }
+    atomic_fetch_add_explicit(&gGetValueCalls, 1, memory_order_relaxed);
+    if (!MESnapshotReady()) { atomic_fetch_add_explicit(&gGetValueFailures, 1, memory_order_relaxed); MEFail(error, @"KRW session is not running; call run_exploit first"); return nil; }
     MEEngineType type = MEEngineTypeError;
-    if (!METypeFromString(typeText, &type)) { MEFail(error, @"unsupported value type (use I8/U8/I16/U16/I32/U32/I64/U64/F32/F64)"); return nil; }
+    if (!METypeFromString(typeText, &type)) { atomic_fetch_add_explicit(&gGetValueFailures, 1, memory_order_relaxed); MEFail(error, @"unsupported value type (use I8/U8/I16/U16/I32/U32/I64/U64/F32/F64)"); return nil; }
     size_t valueSize = METypeSize(type);
     double valueStart = MEDoubleMs();
     uint64_t valueCalls0 = atomic_load_explicit(&gKreadCalls, memory_order_relaxed);
     uint64_t valueBytes0 = atomic_load_explicit(&gKreadBytes, memory_order_relaxed);
     [gOpLock lock];
+    BOOL meValueOk = NO;
     @try {
         NSData *data = nil;
         if (address >= UINT64_C(0xffff000000000000)) {
@@ -1599,9 +1608,7 @@ NSDictionary *jinsb_engine_get_value(uint64_t address, NSString *typeText, pid_t
         double resolveMs = gTimings.resolveMs;
         double rangeMs = gTimings.rangeReadMs;
         pthread_mutex_unlock(&gStateLock);
-        MELog(@"[mng] get_value addr=0x%llx %@ -> %@ in %.2f ms (resolve %.2f, walk/read %.2f, %llu kreads)",
-              (unsigned long long)address, METypeName(type), formatted ?: @"", valueMs,
-              resolveMs, rangeMs, (unsigned long long)valueCalls);
+        meValueOk = YES;
         return @{
             @"ok": @YES,
             @"address": MEHex(address),
@@ -1618,6 +1625,7 @@ NSDictionary *jinsb_engine_get_value(uint64_t address, NSString *typeText, pid_t
         };
     } @finally {
         [gOpLock unlock];
+        if (!meValueOk) atomic_fetch_add_explicit(&gGetValueFailures, 1, memory_order_relaxed);
     }
 }
 
@@ -2659,6 +2667,13 @@ NSDictionary *jinsb_engine_status(void) {
         @"lastKreadBytes": @(timings.lastKreadBytes),
         @"kreadCallsTotal": @(atomic_load_explicit(&gKreadCalls, memory_order_relaxed)),
         @"kreadBytesTotal": @(atomic_load_explicit(&gKreadBytes, memory_order_relaxed)),
+        @"readMemoryCalls": @(atomic_load_explicit(&gReadMemoryCalls, memory_order_relaxed)),
+        @"readMemoryFailures": @(atomic_load_explicit(&gReadMemoryFailures, memory_order_relaxed)),
+        @"getValueCalls": @(atomic_load_explicit(&gGetValueCalls, memory_order_relaxed)),
+        @"getValueFailures": @(atomic_load_explicit(&gGetValueFailures, memory_order_relaxed)),
+        @"fastReadCalls": @(atomic_load_explicit(&gFastReadCalls, memory_order_relaxed)),
+        @"fastReadFailures": @(atomic_load_explicit(&gFastReadFailures, memory_order_relaxed)),
+        @"fastReadBytes": @(atomic_load_explicit(&gFastReadBytes, memory_order_relaxed)),
     };
     if (bench) d[@"bench"] = bench;
     return d;

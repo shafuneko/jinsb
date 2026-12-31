@@ -1,0 +1,625 @@
+// ScriptCanvas.m - generic SpringBoard canvas overlay for JavaScript scripts (see jinsb/ScriptCanvas.h).
+//
+// A self-authored jinsb tweak source (compiled with tools/add_tweak.sh tweak_sources/ScriptCanvas ScriptCanvas):
+// the code runs in this app, its views/window live in SpringBoard through the RLTweak/Bridge proxies. The
+// overlay is a transparent, touch-through WKWebView + HTML canvas in SpringBoard's AXUIPassiveWindow (or
+// ScriptCanvasWindow with forced remote hitTest nil), full-screen, with the scroll view's automatic safe-area
+// inset disabled so the page origin is the window origin. Scripts push generic scenes (rect / corners / line /
+// poly / circle / text) in logical screen points plus a rotation; the built-in renderer (ScriptCanvasHtml.m)
+// applies the rotation transform and redraws on requestAnimationFrame. Scripts can also load their own HTML
+// renderer and evaluate JS in it. Orientation follows the device (UIDevice/status bar/scene orientation) with
+// the measured landscape mapping (UIDeviceOrientationLandscapeLeft = home button right -> rotation 90).
+#import <UIKit/UIKit.h>
+#import <QuartzCore/QuartzCore.h>
+#import <math.h>
+#import <stdio.h>
+#import <string.h>
+#import "ScriptCanvas.h"
+
+extern int g_rl_ready;
+extern int g_inj_ready;
+extern dispatch_queue_t rl_tweak_queue(void);
+extern uint64_t rl_c(const char *function, int nargs, ...);
+extern uint64_t rl_fn(const char *name);
+extern uint64_t rl_sel(const char *name);
+extern NSString *rl_string(uint64_t remoteString);
+extern uint64_t rl_class(const char *name);
+extern uint64_t rl_cstr(const char *s);
+@class RLProxy;
+@interface RLProxy : NSProxy
+@property (nonatomic, readonly) uint64_t remote;
+@end
+extern RLProxy *rl_as_proxy(id object);
+extern NSString *script_canvas_html(void);
+
+@interface WKWebViewConfiguration : NSObject
++ (instancetype)alloc;
+- (instancetype)init;
+@end
+@interface WKWebView : UIView
++ (instancetype)alloc;
+- (instancetype)initWithFrame:(CGRect)frame configuration:(WKWebViewConfiguration *)configuration;
+- (void)loadHTMLString:(NSString *)string baseURL:(NSURL *)baseURL;
+- (void)evaluateJavaScript:(NSString *)javaScriptString completionHandler:(void (^ _Nullable)(id _Nullable result, NSError * _Nullable error))completionHandler;
+@property (nonatomic, readonly, copy) NSString *title;
+@property (nonatomic, readonly, strong) UIScrollView *scrollView;
+@end
+
+@interface ScriptCanvasWindow : UIWindow
+@end
+@implementation ScriptCanvasWindow
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event { (void)point; (void)event; return nil; }
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event { (void)point; (void)event; return NO; }
+@end
+
+@interface ScriptCanvasRootView : UIView
+@end
+@implementation ScriptCanvasRootView
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event { (void)point; (void)event; return nil; }
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event { (void)point; (void)event; return NO; }
+@end
+
+#define SC_MAX_JS_BYTES 65536u
+#define SC_MAX_EWMA_MS 12.0
+
+static ScriptCanvasWindow *gWin;
+static ScriptCanvasRootView *gRoot;
+static CGRect gBounds;
+static BOOL gWinIsPassive;
+static BOOL gWinForcedHitTestNil;
+static NSString *gWinRemoteClass;
+static uint64_t gWinHitTestIMP, gUIWindowHitTestIMP;
+static BOOL gWinHasIgnoresHitTestIvar;
+static BOOL gWinRemoteHitTestNil;
+static NSString *gWinHitTestTarget;
+static WKWebView *gWebView;
+static uint64_t gWebViewRemote;
+static BOOL gShown;
+static BOOL gTitleSeen;
+static NSString *gTitleLast;
+static NSString *gCustomHTML;
+static NSString *gOwner;
+static NSString *gLastError;
+static double gStartTime, gLastTitleChange, gSendEwmaMs;
+static unsigned long gPushes, gDropped;
+static long gLastBytes;
+static double gFps, gDrawMs, gViewW, gViewH, gDpr, gOffTop, gOffLeft, gVH;
+static int gOpsCount, gRenderRot;
+static int gLastRotation, gRotationSource;
+static int gDevOrientRaw, gStatusBarOrientRaw, gSceneOrientRaw;
+static double gLastOrientPoll;
+static BOOL gTitleReady;
+
+static void sc_error(NSString *message) {
+    gLastError = [message copy];
+    if (message.length) rl_log(@"[scriptcanvas] error: %@", message);
+}
+
+static UIWindowScene *sc_active_scene(void) {
+    @try {
+        UIApplication *app = [UIApplication sharedApplication];
+        if ([app respondsToSelector:NSSelectorFromString(@"windowSceneManager")]) {
+            id manager = [(id)app performSelector:NSSelectorFromString(@"windowSceneManager")];
+            for (NSString *name in @[@"activeDisplayWindowScene", @"embeddedDisplayWindowScene"]) {
+                SEL sel = NSSelectorFromString(name);
+                if (manager && [manager respondsToSelector:sel]) {
+                    id sc = [(id)manager performSelector:sel];
+                    if ([sc isKindOfClass:[UIWindowScene class]]) return (UIWindowScene *)sc;
+                }
+            }
+        }
+        Class sbScene = NSClassFromString(@"SBWindowScene");
+        UIWindowScene *best = nil;
+        NSInteger bestScore = -1;
+        for (UIScene *s in app.connectedScenes) {
+            if (![s isKindOfClass:[UIWindowScene class]]) continue;
+            NSInteger score = (sbScene && [s isKindOfClass:sbScene] ? 2 : 0) + (s.activationState == UISceneActivationStateForegroundActive ? 1 : 0);
+            if (score > bestScore) { bestScore = score; best = (UIWindowScene *)s; }
+        }
+        return best;
+    } @catch (id e) { return nil; }
+}
+
+static void sc_disable_interaction_recursive(id view, int depth) {
+    if (!view || depth > 32) return;
+    @try { [(UIView *)view setUserInteractionEnabled:NO]; } @catch (id e) {}
+    NSArray *subs = nil;
+    @try { subs = [(UIView *)view subviews]; } @catch (id e) {}
+    for (id sub in subs) sc_disable_interaction_recursive(sub, depth + 1);
+}
+
+static BOOL sc_force_remote_hit_test_nil(id window) {
+    RLProxy *wp = rl_as_proxy(window);
+    uint64_t remote = wp ? wp.remote : 0;
+    if (!remote) return NO;
+    uint64_t rcls = rl_c("object_getClass", 1, remote);
+    uint64_t zeroImp = rl_fn("sched_yield");
+    if (!rcls || !zeroImp) return NO;
+    uint64_t hitSel = rl_sel("hitTest:withEvent:");
+    uint64_t insideSel = rl_sel("pointInside:withEvent:");
+    uint64_t hitTypes = rl_cstr("@40@0:8{CGPoint=dd}16@32");
+    uint64_t oldHit = rl_c("class_replaceMethod", 4, rcls, hitSel, zeroImp, hitTypes);
+    uint64_t insideTypes = rl_cstr("B40@0:8{CGPoint=dd}16@32");
+    uint64_t oldInside = rl_c("class_replaceMethod", 4, rcls, insideSel, zeroImp, insideTypes);
+    rl_log(@"[scriptcanvas] forced remote hitTest/pointInside -> 0 (class=0x%llx oldHit=0x%llx oldPointInside=0x%llx)",
+          (unsigned long long)rcls, (unsigned long long)oldHit, (unsigned long long)oldInside);
+    return YES;
+}
+
+static BOOL sc_probe_remote_hit_test(id window, NSString **targetOut) {
+    RLProxy *wp = rl_as_proxy(window);
+    uint64_t remote = wp ? wp.remote : 0;
+    if (!remote) { if (targetOut) *targetOut = @"no-remote"; return YES; }
+    id plain = rl_plain_proxy(remote);
+    UIView *hit = nil;
+    @try {
+        double mx = gBounds.size.width > 1.0 ? CGRectGetMidX(gBounds) : 201.0;
+        double my = gBounds.size.height > 1.0 ? CGRectGetMidY(gBounds) : 437.0;
+        hit = (UIView *)[(id)plain hitTest:CGPointMake(mx, my) withEvent:nil];
+    } @catch (id e) {
+        if (targetOut) *targetOut = [NSString stringWithFormat:@"probe-exception: %@", e];
+        return YES;
+    }
+    if (!hit) { if (targetOut) *targetOut = @"nil"; return YES; }
+    const char *cn = rl_object_getClassName(hit);
+    if (targetOut) *targetOut = [NSString stringWithFormat:@"%s", cn ?: "?"];
+    return NO;
+}
+
+static void sc_update_passthrough_report(id window) {
+    gWinRemoteClass = nil;
+    gWinHitTestIMP = gUIWindowHitTestIMP = 0;
+    gWinHasIgnoresHitTestIvar = NO;
+    RLProxy *wp = rl_as_proxy(window);
+    uint64_t remote = wp ? wp.remote : 0;
+    if (remote) {
+        uint64_t rcls = rl_c("object_getClass", 1, remote);
+        if (rcls) {
+            gWinRemoteClass = rl_string(rl_c("class_getName", 1, rcls));
+            uint64_t sel = rl_sel("hitTest:withEvent:");
+            uint64_t m = rl_c("class_getInstanceMethod", 2, rcls, sel);
+            gWinHitTestIMP = m ? rl_c("method_getImplementation", 1, m) : 0;
+            uint64_t ui = rl_class("UIWindow");
+            uint64_t um = ui ? rl_c("class_getInstanceMethod", 2, ui, sel) : 0;
+            gUIWindowHitTestIMP = um ? rl_c("method_getImplementation", 1, um) : 0;
+            gWinHasIgnoresHitTestIvar = rl_c("class_getInstanceVariable", 2, rcls, rl_cstr("_ignoresHitTest")) != 0;
+        }
+    }
+    NSString *target = @"?";
+    gWinRemoteHitTestNil = sc_probe_remote_hit_test(window, &target);
+    gWinHitTestTarget = target ?: @"?";
+    rl_log(@"[scriptcanvas] passthrough verify: remoteClass=%@ AXUIPassiveWindow=%d forcedHitTestNil=%d remoteHitTestNil=%d target=%@",
+          gWinRemoteClass ?: @"?", gWinIsPassive, gWinForcedHitTestNil, gWinRemoteHitTestNil, gWinHitTestTarget);
+}
+
+static void sc_reinforce_passthrough(void) {
+    if (!gWin || !gRoot) return;
+    @try { gWin.userInteractionEnabled = NO; } @catch (id e) {}
+    @try { gRoot.userInteractionEnabled = NO; } @catch (id e) {}
+    if (gWebView) {
+        @try { gWebView.userInteractionEnabled = NO; } @catch (id e) {}
+        @try {
+            UIScrollView *sv = gWebView.scrollView;
+            if (sv) {
+                sv.scrollEnabled = NO;
+                sv.userInteractionEnabled = NO;
+                sv.panGestureRecognizer.enabled = NO;
+            }
+        } @catch (id e) {}
+    }
+    sc_disable_interaction_recursive(gRoot, 0);
+}
+
+static BOOL sc_ensure_window(void) {
+    if (gWin && gRoot) return YES;
+    if (g_rl_ready == 0 || g_inj_ready == 0) {
+        sc_error(@"not injected: tap Inject on the Log tab first (or run_action inject)");
+        return NO;
+    }
+    @try {
+        UIWindowScene *scene = sc_active_scene();
+        UIWindow *window = nil;
+        gWinIsPassive = NO;
+        gWinForcedHitTestNil = NO;
+        Class passiveClass = NSClassFromString(@"AXUIPassiveWindow");
+        if (passiveClass) {
+            @try {
+                id w = [(id)passiveClass alloc];
+                if (scene) w = [(id)w initWithWindowScene:scene];
+                else w = [(id)w initWithFrame:[UIScreen mainScreen].bounds];
+                if (w) { window = (UIWindow *)w; gWinIsPassive = YES; }
+            } @catch (id e) {
+                rl_log(@"[scriptcanvas] AXUIPassiveWindow creation failed: %@; using ScriptCanvasWindow", e);
+            }
+        }
+        if (!window) {
+            ScriptCanvasWindow *w = nil;
+            if (scene) w = [[ScriptCanvasWindow alloc] initWithWindowScene:scene];
+            if (!w) w = [[ScriptCanvasWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
+            window = w;
+        }
+        if (!window) { sc_error(@"overlay window could not be created"); return NO; }
+        window.backgroundColor = [UIColor clearColor];
+        window.opaque = NO;
+        window.windowLevel = UIWindowLevelAlert + 5;
+        window.userInteractionEnabled = NO;
+        window.hidden = YES;
+        if (!gWinIsPassive) gWinForcedHitTestNil = sc_force_remote_hit_test_nil(window);
+        ScriptCanvasRootView *root = [[ScriptCanvasRootView alloc] initWithFrame:window.bounds];
+        if (!root) { sc_error(@"overlay root view could not be created"); return NO; }
+        root.backgroundColor = [UIColor clearColor];
+        root.opaque = NO;
+        root.userInteractionEnabled = NO;
+        root.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        [window addSubview:root];
+        gWin = (ScriptCanvasWindow *)window;
+        gRoot = root;
+        gBounds = window.bounds;
+        sc_disable_interaction_recursive(root, 0);
+        sc_update_passthrough_report(window);
+        return YES;
+    } @catch (id e) {
+        sc_error([NSString stringWithFormat:@"overlay window: %@", e]);
+        return NO;
+    }
+}
+
+// ---------------- orientation ----------------
+static int sc_map_device_orientation(int dev) {
+    switch (dev) {
+        case 1: return 0;
+        case 2: return 180;
+        case 3: return 90;      // UIDeviceOrientationLandscapeLeft: home button right (measured)
+        case 4: return 270;     // UIDeviceOrientationLandscapeRight: home button left
+        default: return -1;
+    }
+}
+static int sc_map_ui_orientation(int ui) {
+    switch (ui) {
+        case 1: return 0;
+        case 2: return 180;
+        case 3: return 270;     // UIInterfaceOrientationLandscapeLeft = home button left
+        case 4: return 90;      // UIInterfaceOrientationLandscapeRight = home button right
+        default: return -1;
+    }
+}
+static int sc_detect_rotation(double now) {
+    if (now - gLastOrientPoll >= 0.25) {
+        gLastOrientPoll = now;
+        int dev = 0, sb = 0, scene = 0;
+        @try { dev = (int)[UIDevice currentDevice].orientation; } @catch (id e) { dev = 0; }
+        @try { sb = (int)[UIApplication sharedApplication].statusBarOrientation; } @catch (id e) { sb = 0; }
+        gDevOrientRaw = dev;
+        gStatusBarOrientRaw = sb;
+        int r = sc_map_device_orientation(dev);
+        int src = 1;
+        if (r < 0) { r = sc_map_ui_orientation(sb); src = 2; }
+        if (r < 0) {
+            @try { UIWindowScene *sc = sc_active_scene(); if (sc) scene = (int)sc.interfaceOrientation; } @catch (id e) { scene = 0; }
+            gSceneOrientRaw = scene;
+            r = sc_map_ui_orientation(scene);
+            src = 3;
+        }
+        if (r < 0) { r = (gLastRotation == 90 || gLastRotation == 180 || gLastRotation == 270) ? gLastRotation : 0; src = 4; }
+        gLastRotation = r;
+        gRotationSource = src;
+    }
+    return gLastRotation;
+}
+static NSString *sc_rotation_source(void) {
+    switch (gRotationSource) {
+        case 1: return @"device";
+        case 2: return @"statusbar";
+        case 3: return @"scene";
+        case 4: return @"last";
+        default: return @"none";
+    }
+}
+static void sc_window_size(double *w, double *h) {
+    if (gWin && gBounds.size.width > 1.0 && gBounds.size.height > 1.0) { if (w) *w = gBounds.size.width; if (h) *h = gBounds.size.height; return; }
+    CGRect b = CGRectMake(0, 0, 402, 874);
+    @try { b = [UIScreen mainScreen].bounds; } @catch (id e) {}
+    if (w) *w = b.size.width > 1.0 ? b.size.width : 402.0;
+    if (h) *h = b.size.height > 1.0 ? b.size.height : 874.0;
+}
+
+// ---------------- canvas ----------------
+static void sc_poll_title(void) {
+    if (!gWebView) return;
+    NSString *t = nil;
+    @try { t = gWebView.title; } @catch (id e) { return; }
+    if (![t isKindOfClass:NSString.class] || !t.length) return;
+    if (!gTitleSeen) {
+        gTitleSeen = YES;
+        rl_log(@"[scriptcanvas] WebContent ready (title=%@)", t);
+    }
+    if (gTitleLast && [t isEqualToString:gTitleLast]) return;
+    gTitleLast = [t copy];
+    gLastTitleChange = CACurrentMediaTime();
+    for (NSString *part in [t componentsSeparatedByString:@";"]) {
+        NSArray<NSString *> *kv = [part componentsSeparatedByString:@"="];
+        if (kv.count < 2) continue;
+        NSString *k = [kv[0] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+        NSString *val = kv[1];
+        if ([k isEqualToString:@"rdy"]) gTitleReady = [val integerValue] != 0;
+        else if ([k isEqualToString:@"fps"]) gFps = [val doubleValue];
+        else if ([k isEqualToString:@"draw"]) gDrawMs = [val doubleValue];
+        else if ([k isEqualToString:@"ops"]) gOpsCount = [val intValue];
+        else if ([k isEqualToString:@"rot"]) gRenderRot = [val intValue];
+        else if ([k isEqualToString:@"vw"]) gViewW = [val doubleValue];
+        else if ([k isEqualToString:@"vh"]) gViewH = [val doubleValue];
+        else if ([k isEqualToString:@"dpr"]) gDpr = [val doubleValue];
+        else if ([k isEqualToString:@"vvo"]) {
+            NSArray<NSString *> *o = [val componentsSeparatedByString:@","];
+            if (o.count >= 2) { gOffTop = [o[0] doubleValue]; gOffLeft = [o[1] doubleValue]; }
+        } else if ([k isEqualToString:@"vvh"]) gVH = [val doubleValue];
+    }
+}
+
+static void sc_teardown_webview(void) {
+    @try { if (gWebView) [gWebView removeFromSuperview]; } @catch (id e) {}
+    gWebView = nil;
+    gWebViewRemote = 0;
+    gTitleSeen = NO;
+    gTitleLast = nil;
+    gTitleReady = NO;
+    gLastTitleChange = 0;
+}
+
+static BOOL sc_setup_webview(NSString **error) {
+    if (g_rl_ready == 0 || g_inj_ready == 0) { if (error) *error = @"not injected"; return NO; }
+    @try {
+        Class wk = NSClassFromString(@"WKWebView");
+        Class cfgCls = NSClassFromString(@"WKWebViewConfiguration");
+        if (!wk || !cfgCls) {
+            uint64_t h = rl_c("dlopen", 2, rl_cstr("/System/Library/Frameworks/WebKit.framework/WebKit"), 1ull);
+            wk = NSClassFromString(@"WKWebView");
+            cfgCls = NSClassFromString(@"WKWebViewConfiguration");
+            rl_log(@"[scriptcanvas] WebKit was not loaded in SpringBoard; dlopen=0x%llx WKWebView=%s WKWebViewConfiguration=%s",
+                  (unsigned long long)h, wk ? "yes" : "no", cfgCls ? "yes" : "no");
+        }
+        if (!wk || !cfgCls) { if (error) *error = @"WKWebView is not available in SpringBoard (WebKit could not be loaded)"; return NO; }
+        id cfgAlloc = [(id)cfgCls alloc];
+        WKWebViewConfiguration *cfg = [(WKWebViewConfiguration *)cfgAlloc init];
+        if (!cfg) { if (error) *error = @"WKWebViewConfiguration could not be created"; return NO; }
+        id wvAlloc = [(id)wk alloc];
+        WKWebView *wv = [(WKWebView *)wvAlloc initWithFrame:gBounds configuration:cfg];
+        if (!wv) { if (error) *error = @"WKWebView -initWithFrame:configuration: returned nil"; return NO; }
+        wv.frame = gBounds;
+        wv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        wv.opaque = NO;
+        wv.backgroundColor = [UIColor clearColor];
+        wv.userInteractionEnabled = NO;
+        @try {
+            UIScrollView *sv = wv.scrollView;
+            if (sv) {
+                sv.backgroundColor = [UIColor clearColor];
+                sv.opaque = NO;
+                sv.scrollEnabled = NO;
+                sv.userInteractionEnabled = NO;
+                sv.panGestureRecognizer.enabled = NO;
+                sv.bounces = NO;
+                sv.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+                sv.contentInset = UIEdgeInsetsZero;
+                sv.scrollIndicatorInsets = UIEdgeInsetsZero;
+                sv.insetsLayoutMarginsFromSafeArea = NO;
+            }
+        } @catch (id e) { rl_log(@"[scriptcanvas] scrollView setup: %@", e); }
+        [gRoot addSubview:wv];
+        gWebView = wv;
+        RLProxy *p = rl_as_proxy(wv);
+        gWebViewRemote = p ? p.remote : 0;
+        gStartTime = CACurrentMediaTime();
+        gTitleSeen = NO;
+        gTitleReady = NO;
+        gTitleLast = nil;
+        gLastTitleChange = 0;
+        // owned HTML for the string lifetime
+        NSString *html = gCustomHTML.length ? gCustomHTML : script_canvas_html();
+        [wv loadHTMLString:html baseURL:nil];
+        sc_reinforce_passthrough();
+        rl_log(@"[scriptcanvas] WKWebView created id=0x%llx bounds=%.0fx%.0f html=%s chars",
+              (unsigned long long)gWebViewRemote, (double)gBounds.size.width, (double)gBounds.size.height,
+              gCustomHTML.length ? "custom" : "default");
+        return YES;
+    } @catch (id e) {
+        if (error) *error = [NSString stringWithFormat:@"canvas setup exception: %@", e];
+        gWebView = nil;
+        gWebViewRemote = 0;
+        return NO;
+    }
+}
+
+// ---------------- public API ----------------
+void script_canvas_set_owner(NSString *owner) {
+    gOwner = [owner copy];
+}
+
+NSString *script_canvas_owner(void) { return gOwner ?: @""; }
+
+BOOL script_canvas_show(NSString **error) {
+    if (error) *error = nil;
+    if (g_rl_ready == 0 || g_inj_ready == 0) {
+        if (error) *error = @"not injected: tap Inject on the Log tab first";
+        return NO;
+    }
+    if (!sc_ensure_window()) { if (error) *error = gLastError ?: @"overlay window could not be created"; return NO; }
+    gWin.hidden = NO;
+    gShown = YES;
+    if (!gWebView) {
+        NSString *why = nil;
+        if (!sc_setup_webview(&why)) {
+            if (error) *error = why ?: @"canvas setup failed";
+            gShown = NO;
+            @try { gWin.hidden = YES; } @catch (id e) {}
+            return NO;
+        }
+    }
+    return YES;
+}
+
+void script_canvas_hide(void) {
+    gShown = NO;
+    @try { if (gWin) gWin.hidden = YES; } @catch (id e) {}
+}
+
+void script_canvas_reset(void) {
+    script_canvas_hide();
+    sc_teardown_webview();
+    gCustomHTML = nil;
+    gPushes = 0;
+    gDropped = 0;
+    gSendEwmaMs = 0;
+    gLastBytes = 0;
+    gFps = 0; gDrawMs = 0; gOpsCount = 0; gRenderRot = 0;
+    gLastError = nil;
+    gOwner = nil;
+}
+
+BOOL script_canvas_shown(void) { return gShown; }
+
+BOOL script_canvas_draw_json(NSString *json, NSString **error) {
+    if (error) *error = nil;
+    if (!gShown || !gWebView) { if (error) *error = @"overlay is not shown (call overlay.show first)"; return NO; }
+    if (![json isKindOfClass:NSString.class] || !json.length) { if (error) *error = @"scene is empty"; return NO; }
+    if (json.length > SC_MAX_JS_BYTES) { gDropped++; if (error) *error = [NSString stringWithFormat:@"scene too large (%lu bytes > %u)", (unsigned long)json.length, SC_MAX_JS_BYTES]; return NO; }
+    if (gPushes > 5 && gSendEwmaMs > SC_MAX_EWMA_MS) { gDropped++; if (error) *error = @"dropped: renderer backpressure"; return NO; }
+    double t0 = CACurrentMediaTime();
+    @try {
+        NSString *code = [NSString stringWithFormat:@"window.__frame(%@);", json];
+        [gWebView evaluateJavaScript:code completionHandler:nil];
+    } @catch (id e) {
+        if (error) *error = [NSString stringWithFormat:@"evaluateJavaScript: %@", e];
+        return NO;
+    }
+    double send = (CACurrentMediaTime() - t0) * 1000.0;
+    gSendEwmaMs = gSendEwmaMs > 0 ? gSendEwmaMs * 0.8 + send * 0.2 : send;
+    gPushes++;
+    gLastBytes = (long)json.length;
+    return YES;
+}
+
+BOOL script_canvas_load_html(NSString *html, NSString **error) {
+    if (error) *error = nil;
+    if (![html isKindOfClass:NSString.class]) html = nil;
+    if (html.length > 512 * 1024) { if (error) *error = @"HTML too large (max 512 KiB)"; return NO; }
+    gCustomHTML = html.length ? [html copy] : nil;
+    if (gWebView) {
+        @try {
+            [gWebView loadHTMLString:(gCustomHTML.length ? gCustomHTML : script_canvas_html()) baseURL:nil];
+            gStartTime = CACurrentMediaTime();
+            gTitleSeen = NO;
+            gTitleReady = NO;
+            gTitleLast = nil;
+            gLastTitleChange = 0;
+        } @catch (id e) {
+            if (error) *error = [NSString stringWithFormat:@"loadHTMLString: %@", e];
+            return NO;
+        }
+    }
+    return YES;
+}
+
+BOOL script_canvas_eval(NSString *js, NSString **error) {
+    if (error) *error = nil;
+    if (!gShown || !gWebView) { if (error) *error = @"overlay is not shown (call overlay.show first)"; return NO; }
+    if (![js isKindOfClass:NSString.class] || !js.length) return YES;
+    if (js.length > 512 * 1024) { if (error) *error = @"script too large"; return NO; }
+    @try { [gWebView evaluateJavaScript:js completionHandler:nil]; }
+    @catch (id e) { if (error) *error = [NSString stringWithFormat:@"evaluateJavaScript: %@", e]; return NO; }
+    return YES;
+}
+
+NSString *script_canvas_title(void) {
+    if (!gWebView) return @"";
+    NSString *t = nil;
+    @try { t = gWebView.title; } @catch (id e) { t = nil; }
+    return [t isKindOfClass:NSString.class] ? (t ?: @"") : @"";
+}
+
+NSDictionary *script_canvas_orientation(void) {
+    double now = CACurrentMediaTime();
+    int rot = sc_detect_rotation(now);
+    double w = 0, h = 0;
+    sc_window_size(&w, &h);
+    int lw = (rot == 90 || rot == 270) ? (int)h : (int)w;
+    int lh = (rot == 90 || rot == 270) ? (int)w : (int)h;
+    return @{
+        @"deviceOrientation": @(gDevOrientRaw),
+        @"statusBarOrientation": @(gStatusBarOrientRaw),
+        @"sceneOrientation": @(gSceneOrientRaw),
+        @"rotation": @(rot),
+        @"source": sc_rotation_source(),
+        @"windowWidth": @(w),
+        @"windowHeight": @(h),
+        @"logicalWidth": @(lw),
+        @"logicalHeight": @(lh),
+    };
+}
+
+static NSDictionary *sc_window_dict(void) {
+    if (!gWin || !gRoot) return @{};
+    @try {
+        RLProxy *wp = rl_as_proxy(gWin);
+        NSString *probeTarget = nil;
+        BOOL remoteProbeNil = sc_probe_remote_hit_test(gWin, &probeTarget);
+        BOOL localProbeNil = YES;
+        @try { localProbeNil = ([gWin hitTest:CGPointMake(CGRectGetMidX(gBounds), CGRectGetMidY(gBounds)) withEvent:nil] == nil); } @catch (id e) {}
+        return @{
+            @"id": [NSString stringWithFormat:@"0x%llx", (unsigned long long)(wp ? wp.remote : 0)],
+            @"class": gWinRemoteClass ?: (gWinIsPassive ? @"AXUIPassiveWindow" : @"ScriptCanvasWindow"),
+            @"isAXUIPassiveWindow": @(gWinIsPassive ? YES : NO),
+            @"forcedHitTestNil": @(gWinForcedHitTestNil ? YES : NO),
+            @"hitTestNil": @(remoteProbeNil ? YES : NO),
+            @"hitTestLocalNil": @(localProbeNil ? YES : NO),
+            @"hitTestTarget": probeTarget ?: @"?",
+            @"ignoresHitTestIvar": @(gWinHasIgnoresHitTestIvar ? YES : NO),
+            @"hidden": @((BOOL)gWin.hidden),
+            @"webviewId": [NSString stringWithFormat:@"0x%llx", (unsigned long long)gWebViewRemote],
+            @"width": @((double)gBounds.size.width),
+            @"height": @((double)gBounds.size.height),
+        };
+    } @catch (id e) { return @{}; }
+}
+
+NSDictionary *script_canvas_status(void) {
+    sc_poll_title();
+    double now = CACurrentMediaTime();
+    int rot = sc_detect_rotation(now);
+    double w = 0, h = 0;
+    sc_window_size(&w, &h);
+    int lw = (rot == 90 || rot == 270) ? (int)h : (int)w;
+    int lh = (rot == 90 || rot == 270) ? (int)w : (int)h;
+    return @{
+        @"shown": @(gShown ? YES : NO),
+        @"ready": @(gTitleReady ? YES : NO),
+        @"titleSeen": @(gTitleSeen ? YES : NO),
+        @"htmlMode": gCustomHTML.length ? @"custom" : @"default",
+        @"owner": gOwner ?: @"",
+        @"title": gTitleLast ?: @"",
+        @"fps": @(gFps),
+        @"draw_ms": @(gDrawMs),
+        @"ops": @(gOpsCount),
+        @"renderRotation": @(gRenderRot),
+        @"viewport": @{
+            @"innerWidth": @(gViewW), @"innerHeight": @(gViewH), @"dpr": @(gDpr),
+            @"visualViewportOffsetTop": @(gOffTop), @"visualViewportOffsetLeft": @(gOffLeft),
+            @"visualViewportHeight": @(gVH),
+        },
+        @"pushes": @(gPushes),
+        @"dropped": @(gDropped),
+        @"send_ewma_ms": @(gSendEwmaMs),
+        @"last_scene_bytes": @(gLastBytes),
+        @"title_age_ms": gLastTitleChange > 0 ? @((now - gLastTitleChange) * 1000.0) : @(-1),
+        @"lastError": gLastError ?: @"",
+        @"orientation": @{
+            @"rotation": @(rot), @"source": sc_rotation_source(),
+            @"deviceOrientation": @(gDevOrientRaw), @"statusBarOrientation": @(gStatusBarOrientRaw),
+            @"sceneOrientation": @(gSceneOrientRaw),
+            @"windowWidth": @(w), @"windowHeight": @(h),
+            @"logicalWidth": @(lw),
+            @"logicalHeight": @(lh),
+        },
+        @"window": sc_window_dict(),
+    };
+}

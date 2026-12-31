@@ -15,12 +15,14 @@ def load(path):
     except Exception as e: die(f'{path}: {e}')
 
 ap = argparse.ArgumentParser(); ap.add_argument('folder'); ap.add_argument('-o', '--out'); ap.add_argument('--inline')
+ap.add_argument('--only', default='', help='comma separated package ids to include (default: all)')
 a = ap.parse_args()
 if bool(a.out) == bool(a.inline): die('give -o <folder> or --inline <file>')
 src = load(os.path.join(a.folder, 'source.json'))
 if not isinstance(src.get('name'), str): die('source.json needs "name"')
 KINDS = {'switch', 'slider', 'text', 'choice', 'note'}
 packages = []
+only = set(x.strip() for x in a.only.split(',') if x.strip())
 tweaks = os.path.join(a.folder, 'tweaks')
 for name in sorted(os.listdir(tweaks)) if os.path.isdir(tweaks) else []:
     d = os.path.join(tweaks, name)
@@ -39,10 +41,13 @@ for name in sorted(os.listdir(tweaks)) if os.path.isdir(tweaks) else []:
         if r['kind'] != 'note' and not r.get('key'): die(f'{name}: a setting needs "key"')
     icon = os.path.join(d, 'icon.png')
     packages.append((p, open(js, encoding='utf-8').read(), icon if os.path.isfile(icon) else None))
-if not packages: die('no tweak found in ' + tweaks)
+    if not packages: die('no tweak found in ' + tweaks)
+if only:
+    packages = [x for x in packages if x[0]['id'] in only]
+    if not packages: die('no tweak matched --only ' + a.only)
 src_icon = os.path.join(a.folder, src.get('icon', 'icon.png'))
 b64 = lambda path: base64.b64encode(open(path, 'rb').read()).decode()
-INDEX = ('id', 'name', 'version', 'author', 'description', 'section', 'only', 'app')
+INDEX = ('id', 'name', 'version', 'author', 'description', 'section', 'only', 'app', 'auto')
 
 if a.inline:
     repo = {'name': src['name'], 'description': src.get('description', ''), 'packages': []}
