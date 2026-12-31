@@ -448,6 +448,15 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は **3,613,658 bytes**、SHA256
   **`328416e78ed5329e2d717ebce4b310e7fad833971c8e616afd0a6b76fabbdc06`**（fat `arm64e + arm64e.x1`、bundle id
   `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。生成 assembly は CI artifact と全件一致。詳細は [ESP_FIXES2.md](ESP_FIXES2.md) §3.5 / §6。
+- **ESP 修正第3弾 / KnivesESP v1.0.6 ビルド（2027-01-01）**: branch `esp` commit `2950ea1`（Log タブ **Start KRW** ボタン＋
+  Game 自動 attach、骨 local キャッシュ/boneHz 20、同一シーン描画スキップ、diag 読み回数、完全 biped スケルトン検証
+  （50/80 本の部分リグ拒否・1 秒再試行/箱フォールバック）、厳密 UTF-8 → Shift-JIS ボット名デコード、1 行 stats +
+  `statsPosition`、updateHz スライダー 5〜60）。CI run
+  <https://github.com/shafuneko/jinsb/actions/runs/53015399868>（`success`、3m7s、`macos-26-intel` / Xcode SDK 26.5、
+  ホストテスト **165 checks PASS**）。Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は
+  **3,623,848 bytes**、SHA256 **`58e107e079005ddd55005d9a4d8c0411ad3f682f71d8d1457afe76bccea8c6d1`**
+  （fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。生成 assembly は CI artifact と
+  全件一致。変更点・テスト・実機確認手順は [ESP_FIXES3.md](ESP_FIXES3.md) を参照。**実機確認は Breaker が実施（未検証）**。
 - **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
   `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`）と、監査前 `80848aa`
   （run 52985513834、SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`）。
