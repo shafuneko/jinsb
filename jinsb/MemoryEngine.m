@@ -1802,7 +1802,7 @@ int jinsb_engine_start(NSString **error) {
                     }
                     atomic_store(&gReady, YES);
                     rc = 0;
-                    MELog(@"[K] persistent KRW session ready: slide 0x%llx, %@ carrier, %u-bit VA, allproc 0x%llx, pid+0x%x, proc_ro+0x%x, aperture %s",
+                    MELog(@"[K] persistent KRW session ready: slide 0x%llx, %s carrier, %u-bit VA, allproc 0x%llx, pid+0x%x, proc_ro+0x%x, aperture %s",
                           (unsigned long long)info.kernelSlide, gCarrierText.UTF8String, bits,
                           (unsigned long long)layout.allproc, layout.procPidOffset, layout.procROOffset, aperture ? "ok" : "unavailable");
                 }
