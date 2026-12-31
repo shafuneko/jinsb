@@ -467,6 +467,7 @@ var selfState = { obj: 0, slots: null, modelObj: 0, native: 0, world: null, ok: 
 var entityCache = new Map();
 var candidateCache = new Map();
 var objTypeCache = new Map();
+var boneMapCache = new Map();
 var skeletonLogged = false;
 var lastPidCheck = 0, lastBaseCheck = 0, lastPid = 0;
 var lastErrors = { engine: '', cam: '', py: '', entity: '' };
@@ -484,6 +485,7 @@ function resetAllCaches() {
     dictScanCache = new Map();
     objTypeCache = new Map();
     candidateCache = new Map();
+    boneMapCache = new Map();
     entityCache = new Map();
     py = { ok: false, runtime: 0, interp: 0, builtins: 0, genv: 0, slots: null, lastTry: 0, lastError: '' };
     spaceState = { obj: 0, slots: null, avatarsDict: 0, entitiesDict: 0, lookupDict: 0, lastCollectAt: 0 };
@@ -706,10 +708,12 @@ function readEntityWorld(native) {
 }
 
 function boneWorld(rot, pos, local) {
+    // rot is float[9] @ native+0x58, column-major (col0 = rot[0..2], col1 = rot[3..5], col2 = rot[6..8]);
+    // world = R * local + entity world position (verified live by fluke / piddock).
     return [
-        rot[0] * local[0] + rot[1] * local[1] + rot[2] * local[2] + pos[0],
-        rot[3] * local[0] + rot[4] * local[1] + rot[5] * local[2] + pos[1],
-        rot[6] * local[0] + rot[7] * local[1] + rot[8] * local[2] + pos[2]
+        rot[0] * local[0] + rot[3] * local[1] + rot[6] * local[2] + pos[0],
+        rot[1] * local[0] + rot[4] * local[1] + rot[7] * local[2] + pos[1],
+        rot[2] * local[0] + rot[5] * local[1] + rot[8] * local[2] + pos[2]
     ];
 }
 
@@ -768,10 +772,18 @@ function resolveSkeleton(rec) {
     if (!isPtr(begin) || !isPtr(end) || end <= begin) return;
     var count = Math.floor((end - begin) / 0xA0);
     if (count < 5 || count > 512) return;
-    var entries = blob(begin, count * 0xA0);
-    if (!entries) return;
-    var binfo0 = le64(entries, 0x88);
+    rec.boneBegin = begin;
+    rec.boneCount = count;
+    // bone indices differ per skeleton asset even in the same match (head idx 8/11/26 ...): resolve by name and
+    // cache the result by the binfo array pointer (shared by skeletons of the same character model).
+    var binfo0 = u64(begin + 0x88);
     if (!isPtr(binfo0)) return;
+    var cached = boneMapCache.get(binfo0);
+    if (cached) {
+        rec.boneMap = cached.map;
+        rec.boneIdx = cached.idx;
+        return;
+    }
     var binfo = blob(binfo0, count * 0x88);
     if (!binfo) return;
     var name0 = le64(binfo, 0x58);
@@ -799,15 +811,13 @@ function resolveSkeleton(rec) {
         if (all.length < 400) all.push(s);
     }
     if (!all.length) return;
-    rec.boneBegin = begin;
-    rec.boneCount = count;
     rec.boneMap = map;
     rec.boneIdx = pickBones(map);
-    if (!skeletonLogged) {
-        skeletonLogged = true;
+    boneMapCache.set(binfo0, { map: map, idx: rec.boneIdx, count: count });
+    if (boneMapCache.size <= 3) {
         var biped = [];
         for (var q = 0; q < all.length; q++) if (all[q].toLowerCase().indexOf('biped') >= 0) biped.push(all[q]);
-        log('[KnivesESP] skeleton bones=' + count + ' biped=[' + biped.join(', ') + ']');
+        log('[KnivesESP] skeleton bones=' + count + ' binfo=0x' + binfo0.toString(16) + ' biped=[' + biped.join(', ') + ']');
     }
 }
 

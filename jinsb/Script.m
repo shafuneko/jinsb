@@ -764,6 +764,15 @@ static void script_stop_on_queue(NSString *identifier) {
     [tw.timers removeAllObjects];
     for (JSValue *fn in [tw.switches copy]) { @try { [fn callWithArguments:@[@NO]]; } @catch (id e) {} }
     if ([script_canvas_owner() isEqualToString:identifier]) script_canvas_reset();
+    // Hooks registered in Hook.m keep the ScriptHook (ctx) alive; retiring a tweak that installed hooks keeps
+    // those hook records valid (its `active` flag is NO, so they pass calls through). Scripts without hooks are released.
+    BOOL hasHooks = NO;
+    for (id o in tw.keep) { if ([o isKindOfClass:ScriptHook.class]) { hasHooks = YES; break; } }
+    if (hasHooks) {
+        static NSMutableArray *retired; static dispatch_once_t once;
+        dispatch_once(&once, ^{ retired = [NSMutableArray array]; });
+        @synchronized (retired) { [retired addObject:tw]; }
+    }
     rl_log(@"[JS %@] stopped", identifier);
 }
 
