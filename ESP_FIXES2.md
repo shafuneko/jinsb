@@ -250,6 +250,20 @@ ALL KNIVESESP HOST TESTS PASSED
   - この assembly 同期と本レポート/ESP.md の最終値追記は `[skip ci]` のドキュメントコミットで行う（コード・ビルド内容は
     `b74c39c` の CI run と同一。IPA は非決定的のため再ビルドしない）。
 
+### v1.0.5 統合ビルド（2027-01-01）
+
+- コード commit: `8e18660d4bc74865d10b1ff385cca5ca674543df`（`esp`、ベース `b74c39c` / `d9ec56a`）
+- CI run: <https://github.com/shafuneko/jinsb/actions/runs/53011336046>（`success`、2m10s、`macos-26-intel` / Xcode SDK 26.5）
+  - `Generate built-in source and tweak assembly` / `Host tests` 通過（生成物差分なし、`node tools/test_knivesesp.js` **130 checks PASS**）
+  - `Package and verify unsigned fat IPA`: `FAT CHECK OK: arm64e + arm64e.x1`、`SYMBOL CHECK OK`
+- Release **`mcp-overlay-latest`** 更新済み（ノートにビルド元 `8e18660` を記載）:
+  - `jinsb-mcp-overlay-unsigned.ipa`: **3,613,658 bytes**
+  - SHA256: **`328416e78ed5329e2d717ebce4b310e7fad833971c8e616afd0a6b76fabbdc06`**
+  - fat `arm64e + arm64e.x1`（cpusubtypes `[2, 12]`）、bundle id `com.shafuneko.jinsb.mcp`
+  - `generated-tweaks.tar.gz`: 156,671 bytes（SHA256 `002110d8a96a0cf09c45b8f79076bc1fd156bb444bf16b3757dd92eb60a6bf27`）
+- CI artifact の生成 assembly（`OverlayHUD` / `EspDemo` / `ScriptCanvas` / `ScriptCanvasHtml`）はすべてリポジトリと
+  SHA256 一致を確認（ネイティブ ScriptCanvas 修正は不変のため追加同期不要）。
+
 ## 7. 実機確認手順（Breaker 向け）
 
 前提: 新 IPA を署名・インストールし、MCP で `run_exploit` → `attach`（Game）→ `set_tweak com.34306.knivesesp true`。

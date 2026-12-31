@@ -414,6 +414,14 @@ espStatus()   // pid/base/cam/py/self/stats/drawnItems/orientation/render/loop/e
   SHA256 **`10a46561aeeee8ec02da0f76daf993614b17aa18fe1d015f489722366ccc933a`**（fat `arm64e + arm64e.x1`、
   bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。CI artifact の再生成 `ScriptCanvas_ScriptCanvas.s` も同期済み。
   変更点・テスト・実機確認手順は [ESP_FIXES2.md](ESP_FIXES2.md) を参照。**実機確認は Breaker が実施（未検証）**。
+- **KnivesESP v1.0.5 統合ビルド（2027-01-01）**: branch `esp` commit `8e18660`（実機検証済み `%TEMP%\tweak_hotfix5.js` の
+  差分を同期: 任意 `*Model`（DeathMatchModel 等）、`space.robots` + `HelenBattleRoyaleModel`、`_skeleton=NoneType` でも
+  entity component 使用、HP 250ms 更新、味方緑/bot ピンク `#FF2D95`/敵チーム palette・緑なし、細い枠/スナップ/骨/HP バー、
+  `updateHz` 既定 30、prefs defaults 更新）。CI run <https://github.com/shafuneko/jinsb/actions/runs/53011336046>
+  （`success`、2m10s、`macos-26-intel` / Xcode SDK 26.5、ホストテスト **130 checks PASS**）。
+  Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は **3,613,658 bytes**、SHA256
+  **`328416e78ed5329e2d717ebce4b310e7fad833971c8e616afd0a6b76fabbdc06`**（fat `arm64e + arm64e.x1`、bundle id
+  `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。生成 assembly は CI artifact と全件一致。詳細は [ESP_FIXES2.md](ESP_FIXES2.md) §3.5 / §6。
 - **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
   `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`）と、監査前 `80848aa`
   （run 52985513834、SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`）。
