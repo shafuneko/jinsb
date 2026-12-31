@@ -507,6 +507,15 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   **3,664,441 bytes**、SHA256 **`0a1537470c2e541ed4e47c89ae9c94417bce86ed40c2586eab738514cf9d88c6`**
   （fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。生成 assembly は CI artifact と
   全件一致。変更点・テスト・実機確認手順は [ESP_FIXES4.md](ESP_FIXES4.md) を参照。**実機確認は Breaker が実施（未検証）**。
+- **ESP 修正第5弾（M1 iPad: attach 後カーネル読み EFAULT 修正、2027-01-01）**: branch `esp` commit `0cb2377`
+  （`KRWCanonicalizeKernelAddress`: 42-bit 非MTE カーネルで bits 59:56 の PAC ビットを 42bit マスク＋bit41 符号拡張で除去し、
+  `readAtAddress:` / `writeAtAddress:` と ANE/bulk/socket の各入口で carrier に渡す前に正規化。`0xfffffd...` 物理 aperture
+  エイリアス・MTE タグ付き iPhone アドレス・39-bit は不変。最初の正規化時のみログ出力）。CI run
+  <https://github.com/shafuneko/jinsb/actions/runs/53021278964>（`success`、3m23s、`macos-26-intel` / Xcode SDK 26.5、
+  ホストテスト **191 checks PASS**）。Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は
+  **3,666,733 bytes**、SHA256 **`6c7d3fd918abfa8707e14e07a0749e57a433c1e8dcb7e1a432d0b6e4232b8fd3`**
+  （fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。生成 assembly は CI artifact と
+  全件一致。変更点・実機確認手順は [ESP_FIXES5.md](ESP_FIXES5.md) を参照。**実機確認は Breaker が実施（未検証）**。
 - **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
   `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`）と、監査前 `80848aa`
   （run 52985513834、SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`）。
