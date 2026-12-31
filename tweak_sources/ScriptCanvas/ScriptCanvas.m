@@ -56,6 +56,7 @@ extern RLProxy *rl_as_proxy(id object);
 @end
 
 static void sc_display_tick(void);
+static void sc_capture_changed(void);
 
 @interface ScriptCanvasWindow : UIWindow
 @end
@@ -71,6 +72,8 @@ static void sc_display_tick(void);
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event { (void)point; (void)event; return NO; }
 // CADisplayLink target in SpringBoard (installed in the twin class); the actual render runs in this app.
 - (void)sc_displayTick:(id)link { (void)link; sc_display_tick(); }
+// UIScreenCapturedDidChangeNotification target in SpringBoard (installed in the twin class).
+- (void)sc_capturedDidChange:(id)note { (void)note; sc_capture_changed(); }
 @end
 
 #define SC_MAX_JS_BYTES 65536u
@@ -116,6 +119,14 @@ static _Atomic unsigned gCanvasSeq;
 
 static BOOL gTitleSeen, gTitleReady;
 static NSString *gTitleLast, *gLastDropReason;
+static NSString *gRecordMode;
+static BOOL gCaptured, gHiddenForRecording, gCaptureObserverRegistered;
+static uint64_t gScreenRemote;
+static double gLastCapturePoll;
+static NSString *gCaptureProtection, *gCaptureProbeSummary;
+static BOOL gCaptureProtectedActive, gCaptureProbeDone, gCaptureUsedFilters, gCaptureUsedField;
+static char gCaptureMethod[160], gCaptureWinSetter[72], gCaptureLayerSetter[72];
+static UITextField *gSecureField;
 static double gStartTime, gLastTitleChange, gSendEwmaMs, gLastSendMs, gLastSendAt, gLastDropAt;
 static unsigned long gPushes, gDropped, gProbeSends, gBackpressureDrops;
 static BOOL gBackpressured;
@@ -764,10 +775,269 @@ static void sc_check_driver_health(void) {
     }
 }
 
+// ---------------- screen recording visibility (recordMode pref) ----------------
+// "見せる" (default): the overlay stays in screen recordings. "録画中は隠す": SpringBoard-side
+// UIScreen.mainScreen.isCaptured + UIScreenCapturedDidChangeNotification hide the overlay CALayer (hidden + contents
+// cleared) and stop native scene rendering while captured; when capture ends the layer is shown and the latest
+// scene is redrawn. SpringBoard-side capture-exclusion private APIs (_setSecure:/secure/UITextField tricks) are
+// deliberately not used (fixes7 respring lesson); no "always hidden" mode is offered.
+static NSString *sc_record_mode_name(void) { return gRecordMode ?: @"見せる"; }
+
+static BOOL sc_record_mode_hides(void) {
+    NSString *m = sc_record_mode_name();
+    return [m isEqualToString:@"録画中は隠す"] || [m isEqualToString:@"hide"] || [m isEqualToString:@"hideDuringRecording"];
+}
+
+static void sc_apply_layer_hidden(BOOL hidden) {
+    if (!gLayerRemote) return;
+    @try {
+        if (hidden) {
+            rl_m(gLayerRemote, "setHidden:", 1, 1ull);
+            rl_m(gLayerRemote, "setContents:", 1, 0ull);
+        } else {
+            rl_m(gLayerRemote, "setHidden:", 1, 0ull);
+        }
+    } @catch (id e) {}
+}
+
+static void sc_refresh_capture_state(BOOL forceApply) {
+    BOOL captured = gCaptured;
+    if (gScreenRemote) {
+        @try { captured = (rl_m(gScreenRemote, "isCaptured", 0) & 0xff) != 0; } @catch (id e) {}
+    }
+    BOOL hide = captured && sc_record_mode_hides();
+    BOOL changed = NO, unhidden = NO;
+    pthread_mutex_lock(&gRenderLock);
+    changed = (gCaptured != captured) || (gHiddenForRecording != hide);
+    gCaptured = captured;
+    if (gHiddenForRecording && !hide) unhidden = YES;
+    gHiddenForRecording = hide;
+    if (unhidden && gActiveScene) gNeedsDraw = YES;
+    pthread_mutex_unlock(&gRenderLock);
+    if (changed || forceApply) {
+        if (pthread_mutex_trylock(&gExecLock) == 0) {
+            sc_apply_layer_hidden(hide);
+            pthread_mutex_unlock(&gExecLock);
+        }
+    }
+    if (changed || forceApply) {
+        rl_log(@"[scriptcanvas] screen capture state: isCaptured=%d recordMode=%@ hiddenForRecording=%d method=UIScreen.isCaptured+UIScreenCapturedDidChangeNotification+layer.hidden observer=%d",
+              captured ? 1 : 0, sc_record_mode_name(), hide ? 1 : 0, gCaptureObserverRegistered ? 1 : 0);
+    }
+}
+
+static void sc_capture_changed(void) {
+    sc_refresh_capture_state(NO);
+}
+
+void script_canvas_set_record_mode(NSString *mode) {
+    NSString *m = [mode isKindOfClass:NSString.class] && mode.length ? mode : @"見せる";
+    if ([m isEqualToString:@"hide"] || [m isEqualToString:@"hideDuringRecording"] || [m isEqualToString:@"録画中は隠す"]) m = @"録画中は隠す";
+    else if ([m isEqualToString:@"show"] || [m isEqualToString:@"見せる"]) m = @"見せる";
+    else m = @"見せる";
+    if (!gRecordMode || ![gRecordMode isEqualToString:m]) {
+        gRecordMode = [m copy];
+        rl_log(@"[scriptcanvas] recordMode=%@", gRecordMode);
+        sc_refresh_capture_state(YES);
+    }
+}
+
+NSString *script_canvas_record_mode(void) { return sc_record_mode_name(); }
+
+// ---------------- screen capture protection (captureProtection pref) ----------------
+// "保護（スクショ・画面録画に映らない）": keep the overlay out of screenshots/screen recordings while still
+// visible on the physical display. Candidates are probed and logged at runtime (UIWindow/UIView/UIWindowScene/
+// CALayer methods containing secure/capture/protect/snapshot/record, _UISecureWindow, secure UITextField); the
+// applied path is logged and reported in status().captureMethod / captureProtected. Failures fall back to normal
+// rendering (all private/candidate calls are respondsToSelector-guarded and wrapped in @try).
+static const char *kCapProbe[] = {
+    "_setSecure:", "setSecure:", "isSecure", "_isSecure", "secure", "setSecureTextEntry:", "secureTextEntry",
+    "_setSecureWindow:", "setSecureWindow:", "_setSecureMode:", "setSecureMode:",
+    "_setCaptureProtected:", "setCaptureProtected:", "isCaptureProtected",
+    "_setScreenCaptureProtected:", "setScreenCaptureProtected:",
+    "_setPreventsScreenCapture:", "setPreventsScreenCapture:",
+    "_setDisableCapture:", "setDisableCapture:", "_setSnapshotProtected:", "setSnapshotProtected:",
+    "_setRecordProtected:", "setRecordProtected:", "_setCaptureProtection:", "setCaptureProtection:",
+    "_setAllowsScreenCapture:", "setAllowsScreenCapture:", "_setContentProtection:", "setContentProtection:",
+    "_setSecureContent:", "setSecureContent:", "_setLayerSecure:", "setLayerSecure:", "setFilters:", "filters",
+};
+static const char *kCapBoolSetters[] = {
+    "_setSecure:", "setSecure:", "_setSecureMode:", "setSecureMode:",
+    "_setCaptureProtected:", "setCaptureProtected:", "_setScreenCaptureProtected:", "setScreenCaptureProtected:",
+    "_setPreventsScreenCapture:", "setPreventsScreenCapture:", "_setDisableCapture:", "setDisableCapture:",
+    "_setSnapshotProtected:", "setSnapshotProtected:", "_setRecordProtected:", "setRecordProtected:",
+};
+
+static NSString *sc_probe_methods(uint64_t obj, const char **names, int count) {
+    if (!obj) return @"";
+    NSMutableArray *found = [NSMutableArray array];
+    for (int i = 0; i < count; i++) {
+        if (rl_m(obj, "respondsToSelector:", 1, rl_sel(names[i])) & 1) {
+            NSString *n = [NSString stringWithUTF8String:names[i]];
+            if (n) [found addObject:n];
+        }
+    }
+    return [found componentsJoinedByString:@","];
+}
+
+static void sc_probe_capture_candidates(void) {
+    if (gCaptureProbeDone) return;
+    gCaptureProbeDone = YES;
+    RLProxy *wp = rl_as_proxy(gWin), *rp = rl_as_proxy(gRoot), *lp = rl_as_proxy(gLayer);
+    uint64_t w = wp ? wp.remote : 0, r = rp ? rp.remote : 0, l = lp ? lp.remote : 0;
+    uint64_t scene = 0;
+    @try { UIWindowScene *ws = gWin.windowScene; RLProxy *sp = rl_as_proxy(ws); scene = sp ? sp.remote : 0; } @catch (id e) {}
+    uint64_t secureCls = rl_c("objc_getClass", 1, rl_cstr("_UISecureWindow"));
+    NSString *secureName = secureCls ? rl_string(rl_c("class_getName", 1, secureCls)) : @"none";
+    int n = (int)(sizeof(kCapProbe) / sizeof(kCapProbe[0]));
+    NSString *sw = sc_probe_methods(w, kCapProbe, n), *sr = sc_probe_methods(r, kCapProbe, n);
+    NSString *ss = sc_probe_methods(scene, kCapProbe, n), *sl = sc_probe_methods(l, kCapProbe, n);
+    gCaptureProbeSummary = [NSString stringWithFormat:@"_UISecureWindow=%@ UIWindow[%@] UIView[%@] UIWindowScene[%@] CALayer[%@]",
+                            secureName ?: @"none", sw, sr, ss, sl];
+    rl_log(@"[scriptcanvas] capture protection candidates: %@", gCaptureProbeSummary);
+}
+
+static BOOL sc_find_bool_setter(uint64_t obj, const char **names, int count, char *out, size_t outsz) {
+    if (!obj) return NO;
+    for (int i = 0; i < count; i++) {
+        if (rl_m(obj, "respondsToSelector:", 1, rl_sel(names[i])) & 1) {
+            strlcpy(out, names[i], outsz);
+            return YES;
+        }
+    }
+    return NO;
+}
+
+static void sc_add_secure_field(BOOL add) {
+    if (add) {
+        if (gCaptureUsedField && gSecureField) return;
+        @try {
+            UITextField *f = [[UITextField alloc] initWithFrame:CGRectMake(gBounds.size.width / 2.0, gBounds.size.height / 2.0, 2.0, 2.0)];
+            if (!f) return;
+            f.secureTextEntry = YES;
+            f.userInteractionEnabled = NO;
+            f.alpha = 0.01;
+            f.backgroundColor = [UIColor clearColor];
+            [gRoot addSubview:f];
+            BOOL fr = [f becomeFirstResponder] ? YES : NO;
+            gSecureField = f;
+            gCaptureUsedField = YES;
+            rl_log(@"[scriptcanvas] capture protection fallback: secure UITextField added (becomeFirstResponder=%d)", fr ? 1 : 0);
+        } @catch (id e) {
+            rl_log(@"[scriptcanvas] secure UITextField setup failed: %@", e);
+        }
+    } else if (gSecureField) {
+        @try {
+            [gSecureField resignFirstResponder];
+            [gSecureField removeFromSuperview];
+        } @catch (id e) {}
+        gSecureField = nil;
+        gCaptureUsedField = NO;
+    }
+}
+
+static void sc_capture_protection_undo(void) {
+    RLProxy *wp = rl_as_proxy(gWin), *lp = rl_as_proxy(gLayer);
+    uint64_t w = wp ? wp.remote : 0, l = lp ? lp.remote : 0;
+    if (gCaptureWinSetter[0] && w) {
+        @try { rl_m(w, gCaptureWinSetter, 1, 0ull); } @catch (id e) {}
+    }
+    if (gCaptureLayerSetter[0] && l) {
+        @try { rl_m(l, gCaptureLayerSetter, 1, 0ull); } @catch (id e) {}
+    }
+    if (gCaptureUsedFilters && gLayer) {
+        @try { gLayer.filters = nil; } @catch (id e) {}
+    }
+    sc_add_secure_field(NO);
+    gCaptureWinSetter[0] = 0; gCaptureLayerSetter[0] = 0;
+    gCaptureUsedFilters = NO;
+    gCaptureProtectedActive = NO;
+    gCaptureMethod[0] = 0;
+}
+
+static BOOL sc_apply_capture_protection(BOOL enable) {
+    if (!enable) {
+        BOOL was = gCaptureProtectedActive || gCaptureUsedField || gCaptureWinSetter[0] || gCaptureLayerSetter[0];
+        sc_capture_protection_undo();
+        if (was) rl_log(@"[scriptcanvas] capture protection disabled -> normal rendering (method=none)");
+        return YES;
+    }
+    if (gCaptureProtectedActive) return YES;
+    if (!gNativeReady || !gWin || !gRoot) return NO;
+    sc_probe_capture_candidates();
+    RLProxy *wp = rl_as_proxy(gWin), *lp = rl_as_proxy(gLayer);
+    uint64_t w = wp ? wp.remote : 0, l = lp ? lp.remote : 0;
+    int nb = (int)(sizeof(kCapBoolSetters) / sizeof(kCapBoolSetters[0]));
+    BOOL applied = NO;
+    BOOL verified = NO;
+    // 1) Window secure/capture-protected setters (only methods that exist are called; BOOL argument).
+    if (sc_find_bool_setter(w, kCapBoolSetters, nb, gCaptureWinSetter, sizeof gCaptureWinSetter)) {
+        @try { rl_m(w, gCaptureWinSetter, 1, 1ull); applied = YES; } @catch (id e) { gCaptureWinSetter[0] = 0; }
+        @try {
+            if (rl_m(w, "respondsToSelector:", 1, rl_sel("isSecure")) & 1) { verified = (rl_m(w, "isSecure", 0) & 1) != 0; }
+            else if (rl_m(w, "respondsToSelector:", 1, rl_sel("_isSecure")) & 1) { verified = (rl_m(w, "_isSecure", 0) & 1) != 0; }
+        } @catch (id e) {}
+    }
+    // 2) Secure CALayer setter if the window had none.
+    if (!applied && sc_find_bool_setter(l, kCapBoolSetters, nb, gCaptureLayerSetter, sizeof gCaptureLayerSetter)) {
+        @try { rl_m(l, gCaptureLayerSetter, 1, 1ull); applied = YES; } @catch (id e) { gCaptureLayerSetter[0] = 0; }
+    }
+    // 3) Public secure UITextField fallback (also added when the private window setter has no verifying getter).
+    if (!applied || !verified) sc_add_secure_field(YES);
+    if (!applied && gCaptureUsedField) applied = YES;
+    if (applied) {
+        gCaptureProtectedActive = YES;
+        if (gCaptureWinSetter[0] && gCaptureUsedField) {
+            snprintf(gCaptureMethod, sizeof gCaptureMethod, "UIWindow.%s+secureUITextField", gCaptureWinSetter);
+        } else if (gCaptureWinSetter[0]) {
+            snprintf(gCaptureMethod, sizeof gCaptureMethod, "UIWindow.%s(verified=%d)", gCaptureWinSetter, verified ? 1 : 0);
+        } else if (gCaptureLayerSetter[0]) {
+            snprintf(gCaptureMethod, sizeof gCaptureMethod, "CALayer.%s", gCaptureLayerSetter);
+        } else if (gCaptureUsedField) {
+            snprintf(gCaptureMethod, sizeof gCaptureMethod, "secureUITextField");
+        }
+    } else {
+        strlcpy(gCaptureMethod, "none (fallback: normal rendering)", sizeof gCaptureMethod);
+    }
+    rl_log(@"[scriptcanvas] capture protection %s: active=%d method=%s verified=%d candidates=%@",
+          gCaptureProtectedActive ? "applied" : "fallback-normal", gCaptureProtectedActive ? 1 : 0,
+          gCaptureMethod, verified ? 1 : 0, gCaptureProbeSummary ?: @"");
+    return gCaptureProtectedActive;
+}
+
+void script_canvas_set_capture_protection(NSString *mode) {
+    NSString *m = [mode isKindOfClass:NSString.class] && mode.length ? mode : @"通常（スクショ・録画に映る）";
+    if ([m isEqualToString:@"保護（スクショ・画面録画に映らない）"] || [m isEqualToString:@"保護"] ||
+        [m isEqualToString:@"protect"] || [m isEqualToString:@"protected"]) {
+        m = @"保護（スクショ・画面録画に映らない）";
+    } else {
+        m = @"通常（スクショ・録画に映る）";
+    }
+    if (gCaptureProtection && [gCaptureProtection isEqualToString:m]) return;
+    gCaptureProtection = [m copy];
+    rl_log(@"[scriptcanvas] captureProtection=%@", gCaptureProtection);
+    if (gNativeReady) {
+        BOOL want = [m isEqualToString:@"保護（スクショ・画面録画に映らない）"];
+        if (!sc_apply_capture_protection(want) && want) {
+            rl_log(@"[scriptcanvas] capture protection unavailable; keeping normal rendering (visible in capture)");
+        }
+    }
+}
+
+NSString *script_canvas_capture_protection(void) {
+    return gCaptureProtection ?: @"通常（スクショ・録画に映る）";
+}
+
 static void sc_teardown_native(void) {
     pthread_mutex_lock(&gExecLock);
     gNativeReady = NO;
+    sc_capture_protection_undo();
     sc_stop_driver();
+    if (gCaptureObserverRegistered && gRoot) {
+        @try { [[NSNotificationCenter defaultCenter] removeObserver:gRoot name:UIScreenCapturedDidChangeNotification object:nil]; } @catch (id e) {}
+    }
+    gCaptureObserverRegistered = NO;
+    gScreenRemote = 0; gCaptured = NO; gHiddenForRecording = NO;
     @try { if (gLayer) { [gLayer removeFromSuperlayer]; gLayer = nil; } } @catch (id e) {}
     gLayerRemote = 0;
     for (int i = 0; i < SC_SLOTS; i++) {
@@ -795,6 +1065,8 @@ static BOOL sc_setup_native(NSString **error) {
     if (gNativeReady) return YES;
     if (g_rl_ready == 0 || g_inj_ready == 0) { if (error) *error = @"not injected"; return NO; }
     if (!gWin || !gRoot) { if (error) *error = @"overlay window is missing"; return NO; }
+    if (!gRecordMode) gRecordMode = @"見せる";
+    if (!gCaptureProtection) gCaptureProtection = @"通常（スクショ・録画に映る）";
     @try {
         double w = gBounds.size.width, h = gBounds.size.height;
         if (!(w >= 1.0 && h >= 1.0)) { if (error) *error = @"overlay bounds are empty"; return NO; }
@@ -861,6 +1133,22 @@ static BOOL sc_setup_native(NSString **error) {
         RLProxy *lp = rl_as_proxy(gLayer);
         gLayerRemote = lp ? lp.remote : 0;
         if (!gLayerRemote) { if (error) *error = @"native canvas layer has no remote object"; sc_teardown_native(); return NO; }
+        // SpringBoard-side screen recording monitor: UIScreen.isCaptured + UIScreenCapturedDidChangeNotification.
+        @try {
+            UIScreen *screen = [UIScreen mainScreen];
+            RLProxy *sp = rl_as_proxy(screen);
+            gScreenRemote = sp ? sp.remote : 0;
+        } @catch (id e) { gScreenRemote = 0; }
+        @try {
+            [[NSNotificationCenter defaultCenter] addObserver:gRoot selector:@selector(sc_capturedDidChange:)
+                                                         name:UIScreenCapturedDidChangeNotification object:nil];
+            gCaptureObserverRegistered = YES;
+        } @catch (id e) {
+            rl_log(@"[scriptcanvas] UIScreenCapturedDidChangeNotification observer failed: %@", e);
+        }
+        gCaptured = NO; gHiddenForRecording = NO;
+        gLastCapturePoll = CACurrentMediaTime();
+        sc_refresh_capture_state(YES);
         sc_reinforce_passthrough();
         pthread_mutex_lock(&gRenderLock);
         gPendingScene = nil; gActiveScene = nil; gNeedsDraw = NO; gPendingGen = gActiveGen = 0;
@@ -890,6 +1178,9 @@ static BOOL sc_setup_native(NSString **error) {
         sc_update_display_link_rate(0, YES);
         if (!linkReady) sc_use_timer_driver(@"CADisplayLink creation/add failed");
         gNativeReady = YES;
+        if ([gCaptureProtection isEqualToString:@"保護（スクショ・画面録画に映らない）"]) {
+            sc_apply_capture_protection(YES);
+        }
         rl_log(@"[scriptcanvas] native renderer ready: mode=native layer=0x%llx bounds=%.0fx%.0f buffer=%dx%d slots=%d stride=%d shared=%@ driver=%@ deviceMax=%d",
               (unsigned long long)gLayerRemote, w, h, gBufW, gBufH, SC_SLOTS, gBufStride,
               [NSString stringWithUTF8String:gShmPath], gUseTimerDriver ? @"timer" : @"CADisplayLink", gDeviceMaxFps);
@@ -903,6 +1194,10 @@ static BOOL sc_setup_native(NSString **error) {
 
 static void sc_display_tick(void) {
     double now = CACurrentMediaTime();
+    if (gScreenRemote && now - gLastCapturePoll >= 0.5) {
+        gLastCapturePoll = now;
+        sc_refresh_capture_state(NO);
+    }
     NSDictionary *scene = nil;
     BOOL shown = NO, rateChanged = NO;
     double rateTarget = 0;
@@ -932,7 +1227,7 @@ static void sc_display_tick(void) {
             rateTarget = gTargetFps;
             rateChanged = fabs(prevTarget - gTargetFps) > 0.5;
         }
-        if (gActiveScene && gNeedsDraw) {
+        if (gActiveScene && gNeedsDraw && !gHiddenForRecording) {
             double target = gTargetFps;
             BOOL due = !(target > 0 && gLastDrawTime > 0 && (now - gLastDrawTime) < (1.0 / target - 0.00025));
             if (due) {
@@ -956,9 +1251,11 @@ static void sc_display_tick(void) {
     if (rateChanged) sc_update_display_link_rate(rateTarget, NO);
     if (!scene) return;
     double t0 = CACurrentMediaTime();
-    pthread_mutex_lock(&gExecLock);
-    BOOL ok = gNativeReady ? sc_render_scene(scene) : NO;
-    pthread_mutex_unlock(&gExecLock);
+    BOOL ok = NO;
+    if (pthread_mutex_trylock(&gExecLock) == 0) {
+        ok = gNativeReady ? sc_render_scene(scene) : NO;
+        pthread_mutex_unlock(&gExecLock);
+    }
     double ms = (CACurrentMediaTime() - t0) * 1000.0;
     if (ok && ms >= 0 && ms < 60000) {
         pthread_mutex_lock(&gRenderLock);
@@ -992,6 +1289,7 @@ BOOL script_canvas_show(NSString **error) {
     BOOL wasShown = gShown;
     gWin.hidden = NO;
     gShown = YES;
+    if (gNativeReady) sc_refresh_capture_state(NO);
     if (!gUseTimerDriver && gDisplayLink) { @try { gDisplayLink.paused = NO; } @catch (id e) {} }
     if (!wasShown) {
         pthread_mutex_lock(&gRenderLock);
@@ -1016,6 +1314,10 @@ void script_canvas_hide(void) {
 void script_canvas_reset(void) {
     script_canvas_hide();
     sc_teardown_native();
+    gRecordMode = @"見せる";
+    gCaptureProtection = @"通常（スクショ・録画に映る）";
+    gCaptureProtectedActive = NO; gCaptureProbeDone = NO; gCaptureProbeSummary = nil; gCaptureMethod[0] = 0;
+    gCaptured = NO; gHiddenForRecording = NO; gLastCapturePoll = 0;
     gCustomHTML = nil;
     gFps = 0; gDrawMs = 0; gOpsCount = 0; gRenderRot = 0; gTargetFps = 0; gDrawFps = 0;
     gPrefFpsMin = gPrefFpsMax = gPrefFpsPreferred = 0; gPrefFpsApplied = NO; gPrefFpsSelector[0] = 0;
@@ -1173,7 +1475,13 @@ NSDictionary *script_canvas_status(void) {
     double titleChange = gLastTitleChange;
     NSString *dropReason = gLastDropReason;
     BOOL titleSeen = gTitleSeen, titleReady = gTitleReady;
+    BOOL recordingSnap = gCaptured, hiddenRecSnap = gHiddenForRecording;
+    BOOL capProtectedSnap = gCaptureProtectedActive;
     pthread_mutex_unlock(&gRenderLock);
+    NSString *recordModeSnap = sc_record_mode_name();
+    NSString *capModeSnap = script_canvas_capture_protection();
+    NSString *capMethodSnap = gCaptureMethod[0] ? [NSString stringWithUTF8String:gCaptureMethod] : @"";
+    NSString *capProbeSnap = gCaptureProbeSummary ?: @"";
     return @{
         @"shown": @(gShown ? YES : NO),
         @"ready": @(titleReady ? YES : NO),
@@ -1184,6 +1492,16 @@ NSDictionary *script_canvas_status(void) {
         @"driver": gUseTimerDriver ? @"timer" : (gDisplayLink ? @"CADisplayLink" : @"none"),
         @"htmlMode": gCustomHTML.length ? @"custom" : @"default",
         @"htmlIgnored": @(gCustomHTML.length ? YES : NO),
+        @"recording": @(recordingSnap ? YES : NO),
+        @"recordMode": recordModeSnap,
+        @"hiddenForRecording": @(hiddenRecSnap ? YES : NO),
+        @"visible": @((gShown && !hiddenRecSnap) ? YES : NO),
+        @"recordMethod": @"UIScreen.isCaptured+UIScreenCapturedDidChangeNotification+layer.hidden",
+        @"captureObserver": @(gCaptureObserverRegistered ? YES : NO),
+        @"captureProtection": capModeSnap,
+        @"captureProtected": @(capProtectedSnap ? YES : NO),
+        @"captureMethod": capMethodSnap,
+        @"captureCandidates": capProbeSnap,
         @"owner": gOwner ?: @"",
         @"title": title ?: @"",
         @"fps": @(fps),

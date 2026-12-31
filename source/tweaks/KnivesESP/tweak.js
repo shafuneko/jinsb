@@ -428,7 +428,7 @@ var CONFIG_DEFAULTS = {
     palette: '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA',
     maxEntities: 24, maxDistance: 500, distanceTopN: 5, updateHz: 30, renderFps: '60',
     boneHz: 20, statsPosition: 'topLeft', lineWidth: 1.0, showHeadMarker: true,
-    headFill: false, headColor: '#FF3B30'
+    headFill: false, headColor: '#FF3B30', captureProtection: '通常（スクショ・録画に映る）'
 };
 var cfg = {};
 var overrides = {};
@@ -490,6 +490,12 @@ function normStatsPosition(v) {
     if (v === 'topLeft' || v === '左上') return 'topLeft';
     return 'topLeft';
 }
+function normCaptureProtection(v) {
+    if (v === '保護（スクショ・画面録画に映らない）' || v === '保護' || v === 'protect' || v === 'protected' || v === true) {
+        return '保護（スクショ・画面録画に映らない）';
+    }
+    return '通常（スクショ・録画に映る）';
+}
 // renderFps: 'auto' (device maximum refresh rate) or an explicit fps (15..240; capped to the display maximum
 // when the scene is built). Japanese label 自動 and numeric overrides are accepted; old values stay valid.
 function normRenderFps(v) {
@@ -537,6 +543,7 @@ function loadConfig() {
     c.headFill = pbool('headFill', CONFIG_DEFAULTS.headFill);
     c.headColor = validColor(pstr('headColor', CONFIG_DEFAULTS.headColor), '#FF3B30');
     c.statsPosition = normStatsPosition(pstr('statsPosition', CONFIG_DEFAULTS.statsPosition));
+    c.captureProtection = normCaptureProtection(pstr('captureProtection', CONFIG_DEFAULTS.captureProtection));
     for (var k in overrides) {
         if (overrides.hasOwnProperty(k)) c[k] = overrides[k];
     }
@@ -556,8 +563,10 @@ function loadConfig() {
     c.headFill = !!c.headFill;
     c.headColor = validColor(c.headColor, '#FF3B30');
     c.statsPosition = normStatsPosition(c.statsPosition);
+    c.captureProtection = normCaptureProtection(c.captureProtection);
     palette = parsePalette(c.palette, CONFIG_DEFAULTS.palette);
     cfg = c;
+    renderInfo.lastTitleAt = 0;
     updatePropNeeds();
     updateAttrNeeds();
     // Config changes take effect on the next tick: reset static/property throttles and (when showBones toggled)
@@ -607,6 +616,7 @@ var rotationState = { rot: 90, lastLandscape: 90, logicalW: 874, logicalH: 402, 
 var lastOri = null;
 var entityStats = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0, unresolved: 0 };
 var renderInfo = { fps: 0, draw: 0, ops: 0, title: '', lastTitleAt: 0, drawFps: 0, targetFps: 0 };
+var recordInfo = { recording: false, captureProtection: '通常（スクショ・録画に映る）', captureProtected: false, visible: true, renderer: '', driver: '', method: '' };
 var lastLogAt = 0, tickCount = 0, loopMsAvg = 0, loopFps = 0, progressText = '';
 var lastTickTime = 0, timerStop = null, started = false, lastTickError = '';
 var readStats = { lastReads: 0, lastSkelReads: 0, readsAvg: 0, readsMax: 0, skelReadsAvg: 0, skelReadsMax: 0,
@@ -2478,6 +2488,18 @@ function pollRenderTitle(now) {
         else if (k === 'draw' && isFinite(v)) renderInfo.draw = v;
         else if (k === 'ops' && isFinite(v)) renderInfo.ops = v;
     }
+    try {
+        var os = (typeof overlay.status === 'function') ? overlay.status() : null;
+        if (os && typeof os === 'object') {
+            recordInfo.recording = !!os.recording;
+            recordInfo.captureProtection = (typeof os.captureProtection === 'string' && os.captureProtection) ? os.captureProtection : cfg.captureProtection;
+            recordInfo.captureProtected = !!os.captureProtected;
+            recordInfo.visible = (typeof os.visible === 'boolean') ? os.visible : true;
+            recordInfo.renderer = os.renderer || os.mode || '';
+            recordInfo.driver = os.driver || '';
+            recordInfo.method = os.captureMethod || os.recordMethod || '';
+        }
+    } catch (e) {}
 }
 
 function addChromeOps(ops, LW, LH, progress, now) {
@@ -2724,6 +2746,8 @@ function tick() {
             shown = overlay.shown();
         }
         updateOrientation();
+        try { if (typeof overlay.setCaptureProtection === 'function') overlay.setCaptureProtection(cfg.captureProtection); } catch (e0) {}
+        pollRenderTitle(now);
         // Engine carrier diagnostics (refreshed every 2 s, demo or not): "socket" on MTE iPhones, "ane+bulk" on
         // 42-bit non-MTE iPads (ANE carrier is slower, see espStatus().engine.recommendedUpdateHz).
         if (now - (engineInfo.lastPollAt || 0) > 2000) {
@@ -2853,7 +2877,7 @@ function cfgSummary() {
         enemyColor: cfg.enemyColor, teammateColor: cfg.teammateColor, botColor: cfg.botColor, palette: palette,
         maxEntities: cfg.maxEntities, maxDistance: cfg.maxDistance, distanceTopN: cfg.distanceTopN, updateHz: cfg.updateHz,
         renderFps: cfg.renderFps, boneHz: cfg.boneHz, lineWidth: cfg.lineWidth, showHeadMarker: cfg.showHeadMarker,
-        headFill: cfg.headFill, headColor: cfg.headColor, statsPosition: cfg.statsPosition,
+        headFill: cfg.headFill, headColor: cfg.headColor, statsPosition: cfg.statsPosition, captureProtection: cfg.captureProtection,
         overrides: overrides
     };
 }
@@ -2939,6 +2963,16 @@ function buildStatus() {
             fps: renderInfo.fps, draw: renderInfo.draw, ops: renderInfo.ops, title: renderInfo.title, lastTitleAt: renderInfo.lastTitleAt,
             drawFps: renderInfo.drawFps, rendererTargetFps: renderInfo.targetFps,
             targetFps: resolveRenderFps(), requestedFps: cfg.renderFps, maximumFramesPerSecond: rotationState.deviceMaxFps
+        },
+        capture: {
+            mode: cfg.captureProtection,
+            protected: !!recordInfo.captureProtected,
+            nativeMode: recordInfo.captureProtection || '',
+            recording: !!recordInfo.recording,
+            visible: recordInfo.visible !== false,
+            renderer: recordInfo.renderer || '',
+            driver: recordInfo.driver || '',
+            method: recordInfo.method || ''
         },
         loop: { fps: Math.round(loopFps * 10) / 10, ms: Math.round(loopMsAvg * 100) / 100, ticks: tickCount, requestedHz: cfg.updateHz, actualHz: Math.round(loopFps * 10) / 10 },
         engine: {

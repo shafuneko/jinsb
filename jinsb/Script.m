@@ -619,6 +619,14 @@ static void script_bind_mem_overlay(JSContext *c, NSString *identifier) {
         NSString *err = nil;
         return script_canvas_eval(js, &err) ? YES : NO;
     };
+    overlay[@"setRecordMode"] = ^(NSString *mode) {
+        script_canvas_set_record_mode(mode);
+    };
+    overlay[@"recordMode"] = ^NSString *(void) { return script_canvas_record_mode() ?: @""; };
+    overlay[@"setCaptureProtection"] = ^(NSString *mode) {
+        script_canvas_set_capture_protection(mode);
+    };
+    overlay[@"captureProtection"] = ^NSString *(void) { return script_canvas_capture_protection() ?: @""; };
     overlay[@"title"] = ^NSString *(void) { return script_canvas_title() ?: @""; };
     overlay[@"orientation"] = ^JSValue *(void) { return obj_to_js(script_canvas_orientation(), [JSContext currentContext]); };
     overlay[@"status"] = ^JSValue *(void) { return obj_to_js(script_canvas_status(), [JSContext currentContext]); };

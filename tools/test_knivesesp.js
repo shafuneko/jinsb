@@ -79,14 +79,20 @@ function makeSandbox(prefs, extra) {
         log: (...a) => { logs.push(a.join(' ')); },
         overlay: {
             _shown: false,
+            _captureMode: '',
             show() { this._shown = true; return true; },
             hide() { this._shown = false; },
             reset() { this._shown = false; },
             shown() { return this._shown; },
+            setCaptureProtection(mode) { this._captureMode = mode; },
             orientation() { return { rotation: 90, source: 'device', deviceOrientation: 3, statusBarOrientation: 4, windowWidth: 402, windowHeight: 874, logicalWidth: 874, logicalHeight: 402, maximumFramesPerSecond: 120 }; },
             title() { return 'rdy=1;fps=59.8;draw=0.3;ops=40;rot=90;vw=402;vh=874;dpr=3'; },
             draw(scene) { const s = typeof scene === 'string' ? JSON.parse(scene) : scene; draws.push(s); return true; },
-            status() { return { shown: this._shown }; },
+            status() {
+                const prot = this._captureMode.indexOf('保護') === 0;
+                return { shown: this._shown, recording: false, captureProtection: this._captureMode || '通常（スクショ・録画に映る）',
+                    captureProtected: prot, captureMethod: prot ? 'mock' : '', visible: true };
+            },
         },
         mem: {
             engineReady() { return false; }, attachedPid() { return 0; }, attachedName() { return ''; },
@@ -118,6 +124,20 @@ check('showBones defaults to OFF (no bone polylines; entity-height box fallback 
         return defaultScene.ops.some(o => o.t === 'circle' && Math.abs(o.x - cx) < 0.01 && Math.abs(o.y - cy) < 0.01);
     }),
     JSON.stringify({ showBones: cfgDef.showBones, types: Array.from(new Set(defaultScene.ops.map(o => o.t))) }));
+check('captureProtection defaults to visible (通常) and is sent to the native overlay',
+    cfgDef.captureProtection === '通常（スクショ・録画に映る）' && m.sandbox.overlay._captureMode === '通常（スクショ・録画に映る）',
+    JSON.stringify({ cfg: cfgDef.captureProtection, overlay: m.sandbox.overlay._captureMode }));
+const capS = makeSandbox({ demo: true });
+capS.tick(); capS.tick();
+const drawsBeforeCap = capS.draws.length;
+capS.sandbox.espSetConfig({ captureProtection: '保護（スクショ・画面録画に映らない）' });
+capS.tick(); capS.tick();
+const capSt = capS.sandbox.espStatus();
+check('captureProtection=保護 is forwarded to overlay and reported in diagnostics while drawing continues (visible on device)',
+    capS.sandbox.overlay._captureMode === '保護（スクショ・画面録画に映らない）' &&
+    capSt.capture && capSt.capture.protected === true && capSt.capture.method === 'mock' &&
+    capSt.capture.recording === false && capS.draws.length > drawsBeforeCap,
+    JSON.stringify({ overlay: capS.sandbox.overlay._captureMode, capture: capSt.capture, draws: capS.draws.length }));
 m.sandbox.espSetConfig({ showBones: true });
 m.tick(); m.tick();
 const scene = m.draws[m.draws.length - 1];
@@ -497,11 +517,14 @@ check('package has the ESP prefs (colors, toggles, limits)', ['showBox', 'showBo
 const prefDef = (k) => { const r = pkg.prefs.find((x) => x.key === k); return r ? r.default : undefined; };
 const updPref = pkg.prefs.find((x) => x.key === 'updateHz');
 const lwPref = pkg.prefs.find((x) => x.key === 'lineWidth');
+const capPref = pkg.prefs.find((x) => x.key === 'captureProtection');
 check('package v1.1.9 prefs defaults: botColor #FF2D95, palette without green, updateHz 30 (slider 5-120), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30',
     pkg.version === '1.1.9' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
     prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' && prefDef('renderFps') === '60' &&
     !!lwPref && lwPref.min === 0.5 && lwPref.max === 3 && lwPref.step === 0.25 && lwPref.default === 1 &&
     prefDef('showHeadMarker') === true && prefDef('headFill') === false && prefDef('headColor') === '#FF3B30' && prefDef('showBones') === false &&
+    !!capPref && capPref.options.length === 2 && capPref.options[0] === '通常（スクショ・録画に映る）' &&
+    capPref.options[1] === '保護（スクショ・画面録画に映らない）' && prefDef('captureProtection') === capPref.options[0] &&
     prefDef('palette') === '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA',
     JSON.stringify({ v: pkg.version, bot: prefDef('botColor'), hz: prefDef('updateHz'), min: updPref.min, max: updPref.max, render: prefDef('renderFps'), stats: prefDef('statsPosition') }));
 // v1.0.7: every pref title is Japanese, choice options are Japanese labels (default is one of them), and the package
@@ -513,13 +536,14 @@ check('all setting titles are Japanese and non-empty', settingRows.length >= 20 
     settingRows.filter((r) => !(typeof r.title === 'string' && jpRe.test(r.title))).map((r) => r.key + ':' + r.title).join(' | '));
 const choiceRows = settingRows.filter((r) => r.kind === 'choice');
 check('choice options are Japanese labels and every default is one of its options',
-    choiceRows.length === 4 && choiceRows.every((r) => Array.isArray(r.options) && r.options.length >= 2 && r.options.every((o) => typeof o === 'string' && o.length > 0) && r.options.includes(r.default)),
+    choiceRows.length === 5 && choiceRows.every((r) => Array.isArray(r.options) && r.options.length >= 2 && r.options.every((o) => typeof o === 'string' && o.length > 0) && r.options.includes(r.default)),
     JSON.stringify(choiceRows.map((r) => ({ k: r.key, o: r.options, d: r.default }))));
 check('choice labels: rotation 自動/0/90/180/270, boxStyle コーナー枠/四角枠, statsPosition 左上/中央上/右上, renderFps 自動/60/90/120',
     JSON.stringify(prefDef('rotation') && pkg.prefs.find((r) => r.key === 'rotation').options) === JSON.stringify(['自動', '0', '90', '180', '270']) &&
     JSON.stringify(pkg.prefs.find((r) => r.key === 'boxStyle').options) === JSON.stringify(['コーナー枠', '四角枠']) &&
     JSON.stringify(pkg.prefs.find((r) => r.key === 'statsPosition').options) === JSON.stringify(['左上', '中央上', '右上']) &&
-    JSON.stringify(pkg.prefs.find((r) => r.key === 'renderFps').options) === JSON.stringify(['自動', '60', '90', '120']));
+    JSON.stringify(pkg.prefs.find((r) => r.key === 'renderFps').options) === JSON.stringify(['自動', '60', '90', '120']) &&
+    JSON.stringify(pkg.prefs.find((r) => r.key === 'captureProtection').options) === JSON.stringify(['通常（スクショ・録画に映る）', '保護（スクショ・画面録画に映らない）']));
 const notesAll = noteRows.map((r) => r.title || '');
 const noteWith = (needle) => notesAll.filter((t) => t.indexOf(needle) >= 0);
 check('NOTE rows exist: overview names 荒野行動用ESP, Start KRW and デモ表示',
@@ -530,6 +554,9 @@ check('NOTE rows cover bone lines / head marker (頭を丸で強調, 頭を塗�
     noteWith('頭を塗りつぶす').length >= 1 && noteWith('頭の色').length >= 1 && noteWith('線の太さ').length >= 1 &&
     noteWith('人数・車両').length >= 1 && noteWith('OFF（既定）は全骨・boneMap・骨キャッシュを読まず').length >= 1 &&
     noteWith('ONは全骨格を読んで').length >= 1 && noteWith('showBones OFFでは軽量head-onlyの実頭座標').length >= 1);
+check('NOTE explains captureProtection (画面キャプチャ保護: 通常=映る / 保護=映らない)',
+    noteWith('画面キャプチャ保護').length >= 1 && noteWith('通常（既定）=スクショ・画面録画に映る').length >= 1 &&
+    noteWith('保護=スクショ・画面録画に映らない描画経路').length >= 1 && noteWith('secure UITextField').length >= 1);
 check('NOTE rows cover 枠 / 色 / スナップライン / HP・名前・距離 / 統計・進捗 / 更新レート / デモ',
     noteWith('コーナー枠＝四隅だけの細い枠').length >= 1 && noteWith('四角枠＝通常の枠').length >= 1 && noteWith('味方は常に緑').length >= 1 &&
     noteWith('ピンクの破線＋半透明').length >= 1 && noteWith('画面上端の中央から各対象へ細い線').length >= 1 &&
@@ -593,7 +620,7 @@ check('ScriptCanvas CADisplayLink driver: SpringBoard twin target sc_displayTick
     !/sc_apply_frame_rate_preferences/.test(canvasM) && !/gFrameRateSetCandidate/.test(canvasM));
 check('ScriptCanvas native renderer redraws only on new scene and throttles to scene.targetFps (dirty/gating)',
     /gNeedsDraw/.test(canvasM) && /gPendingScene/.test(canvasM) && /gLastDrawTime/.test(canvasM) &&
-    /if \(gActiveScene && gNeedsDraw\)/.test(canvasM) && /1\.0 \/ target - 0\.00025/.test(canvasM) &&
+    /if \(gActiveScene && gNeedsDraw && !gHiddenForRecording\)/.test(canvasM) && /1\.0 \/ target - 0\.00025/.test(canvasM) &&
     /sc_num\(pend\[@"targetFps"\], 0\.0\)/.test(canvasM) && /sc_num\(pend\[@"rotation"\], 0\)/.test(canvasM) &&
     /gActiveScene = pend;/.test(canvasM) && /sc_num\(scene\[@"rotation"\], 0\)/.test(canvasM));
 check('ScriptCanvas native renderer keeps the measured rotation transforms (90/270/180/0) and canvas y-down coordinates',
@@ -643,6 +670,22 @@ check('ScriptCanvas has a safe fallback timer driver if CADisplayLink cannot be 
     /dispatch_source_t gFallbackTimer/.test(canvasM) && /sc_use_timer_driver/.test(canvasM) &&
     /CADisplayLink produced no ticks within 1\.2 s/.test(canvasM) && /sc_start_fallback_timer/.test(canvasM) &&
     /dispatch_source_set_event_handler\(gFallbackTimer, \^\{ sc_display_tick\(\); \}\)/.test(canvasM));
+const scriptCanvasH = fs.readFileSync(path.join(root, 'jinsb/ScriptCanvas.h'), 'utf8');
+const scriptMBind = fs.readFileSync(path.join(root, 'jinsb/Script.m'), 'utf8');
+check('ScriptCanvas capture protection: overlay.setCaptureProtection API + runtime candidate probe/log + secure window/layer/UITextField fallback',
+    /script_canvas_set_capture_protection/.test(scriptCanvasH) && /script_canvas_capture_protection/.test(scriptCanvasH) &&
+    /overlay\[@"setCaptureProtection"\]/.test(scriptMBind) && /script_canvas_set_capture_protection\(mode\)/.test(scriptMBind) &&
+    /overlay\[@"captureProtection"\]/.test(scriptMBind) &&
+    /script_canvas_set_capture_protection\(NSString \*mode\)/.test(canvasM) &&
+    /_UISecureWindow/.test(canvasM) && /_setSecure:/.test(canvasM) && /setCaptureProtected:/.test(canvasM) &&
+    /capture protection candidates:/.test(canvasM) && /sc_probe_capture_candidates/.test(canvasM) &&
+    /sc_find_bool_setter/.test(canvasM) && /respondsToSelector:@selector|respondsToSelector:/.test(canvasM) &&
+    /UIWindow\.%s\+secureUITextField|secureUITextField/.test(canvasM) && /secureTextEntry = YES/.test(canvasM) &&
+    /becomeFirstResponder/.test(canvasM) && /CALayer\.%s/.test(canvasM) && /sc_capture_protection_undo/.test(canvasM) &&
+    /fallback: normal rendering/.test(canvasM) && /captureProtected/.test(canvasM) && /captureMethod/.test(canvasM) &&
+    /captureCandidates/.test(canvasM) && /captureProtection/.test(canvasM) &&
+    /@"通常（スクショ・録画に映る）"/.test(canvasM) && /@"保護（スクショ・画面録画に映らない）"/.test(canvasM) &&
+    !/setValue:.*forKey:@"secure"/.test(canvasM));
 check('ScriptCanvas native renderer uses no WebKit bindings and keeps AXUIPassiveWindow / pass-through', !/WKWebView/.test(canvasM) && !/dlopen/.test(canvasM) &&
     /AXUIPassiveWindow/.test(canvasM) && /sc_ensure_window/.test(canvasM) && /sc_force_remote_hit_test_nil/.test(canvasM) &&
     /sc_reinforce_passthrough/.test(canvasM));

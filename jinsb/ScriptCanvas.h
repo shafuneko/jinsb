@@ -1,20 +1,25 @@
 // ScriptCanvas.h - generic canvas overlay API for JavaScript scripts (see Script.m and tweak_sources/ScriptCanvas).
 //
-// The implementation is a self-authored jinsb tweak (compiled to arm64e assembly in jinsb/Tweaks/ScriptCanvas)
-// that puts a transparent, touch-through WKWebView + HTML canvas into SpringBoard's passive window
-// (AXUIPassiveWindow, _ignoresHitTest=YES, falling back to ScriptCanvasWindow with forced remote hitTest nil).
+// The implementation is a self-authored jinsb tweak (compiled to arm64e assembly in jinsb/Tweaks/ScriptCanvas).
+// Fixes11 native renderer: no WebView/WebContent. A transparent, touch-through window (AXUIPassiveWindow,
+// _ignoresHitTest=YES, or ScriptCanvasWindow with forced remote hitTest nil) hosts one SpringBoard CALayer whose
+// contents are frames drawn with CoreGraphics in this app into a triple-buffered shared-memory bitmap; a
+// CADisplayLink hosted in SpringBoard drives frame updates with the public setPreferredFrameRateRange: only.
 // Scripts control it through the `overlay` object in their JSContext:
 //     overlay.show() / overlay.hide() / overlay.shown()
 //     overlay.draw(scene)        pushes one scene (object or JSON string) to the built-in primitive renderer
 //     overlay.loadHTML(html)     optional custom renderer HTML ("" resets to the built-in renderer)
 //     overlay.eval(js)           evaluate JavaScript in the renderer page
+//     overlay.setRecordMode(mode) "見せる" (default, shown in screen recordings) or "録画中は隠す"
+//                                 (SpringBoard watches UIScreen.isCaptured + UIScreenCapturedDidChangeNotification,
+//                                  hides the CALayer and stops scene rendering while captured, restores afterwards)
 //     overlay.title()            document.title of the renderer (the built-in renderer reports ready/fps/draw)
 //     overlay.orientation()      { deviceOrientation, statusBarOrientation, sceneOrientation,
 //                                  activeInterfaceOrientation, fbsOrientation, rotation, source,
 //                                  windowWidth, windowHeight, logicalWidth, logicalHeight,
 //                                  maximumFramesPerSecond }
 //     overlay.status()           shown/ready/title/stats/backpressure/window touch-through verification
-// The built-in renderer draws `ops` (rect / corners / line / poly / circle / text) in logical upright screen
+// The built-in renderer draws `ops` (rect / corners / line / poly / circle(fill) / text) in logical upright screen
 // points (874x402 landscape, 402x874 portrait) and applies `rotation` (0/90/180/270, clockwise rotation of the
 // logical frame inside the natural portrait buffer; 90 is the owner's measured landscape-left orientation).
 // ProMotion / 120 Hz (iOS 15+): the scene may carry `targetFps`; the renderer keeps requestAnimationFrame at
@@ -48,6 +53,10 @@ BOOL script_canvas_shown(void);
 BOOL script_canvas_draw_json(NSString *json, NSString * _Nullable * _Nullable error);
 BOOL script_canvas_load_html(NSString * _Nullable html, NSString * _Nullable * _Nullable error);
 BOOL script_canvas_eval(NSString *js, NSString * _Nullable * _Nullable error);
+void script_canvas_set_record_mode(NSString * _Nullable mode);
+NSString *script_canvas_record_mode(void);
+void script_canvas_set_capture_protection(NSString * _Nullable mode);
+NSString *script_canvas_capture_protection(void);
 NSString *script_canvas_title(void);
 NSDictionary *script_canvas_orientation(void);
 NSDictionary *script_canvas_status(void);

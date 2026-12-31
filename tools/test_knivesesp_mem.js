@@ -627,6 +627,7 @@ function runMemoryTests(tweakCode, check) {
     const sc0 = scene();
     check('mem fixture: showBones defaults to OFF and uses head-only reads (no 15-joint skel cache, boneCount 0)',
         st0.config.showBones === false && st0.diag.headOnlyMode === true && st0.diag.skelRefreshes === 0 &&
+        st0.config.captureProtection === '通常（スクショ・録画に映る）' && st0.capture && st0.capture.protected === false &&
         st0.entities.every((e) => e.hasSkeleton === false && e.boneCount === 0) &&
         st0.diag.skelReadTotal > 0 && st0.diag.skelReadTotal < 1400 &&
         st0.diag.headOnlyReads > 0 && st0.diag.headOnlyReads <= 5 && st0.diag.headReadsAvg <= 5,
