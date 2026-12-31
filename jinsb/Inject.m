@@ -70,8 +70,12 @@ typedef struct {
 } inj_offsets_t;
 static inj_offsets_t g_off; static const inj_offsets_t *const O = &g_off; static int g_kerr, g_writes; static double g_t0;
 static NSString *g_inj_fail;      // the message of the last failed check of a bootstrap (nil: none yet)
+static NSString *inj_fmt(const char *fmt, ...) {     // CHECK formats are plain C strings
+    char buf[512]; va_list ap; va_start(ap, fmt); vsnprintf(buf, sizeof buf, fmt, ap); va_end(ap);
+    return [NSString stringWithUTF8String:buf] ?: @"(formatting failed)";
+}
 #define STEP(fmt, ...) L(@"[INJ] %4.1f s, %2d writes: " fmt, CFAbsoluteTimeGetCurrent() - g_t0, g_writes, ##__VA_ARGS__)
-#define CHECK(c, fmt, ...) do { if (!(c)) { g_inj_fail = [NSString stringWithFormat:fmt, ##__VA_ARGS__]; L(@"[INJ] FAILED: %@", g_inj_fail); return -1; } } while (0)
+#define CHECK(c, fmt, ...) do { if (!(c)) { g_inj_fail = inj_fmt(fmt, ##__VA_ARGS__); L(@"[INJ] FAILED: %@", g_inj_fail); return -1; } } while (0)
 
 // ---------------- kernel helpers ----------------
 // Reads are copied out 16 bytes at a time (about 10 ms each); no read may cross the end of a zone element.
