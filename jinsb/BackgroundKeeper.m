@@ -9,6 +9,8 @@
 #import <math.h>
 #import <signal.h>
 #import <fcntl.h>
+#import <stdarg.h>
+#import <stdio.h>
 #import <string.h>
 #import <unistd.h>
 #import <sys/stat.h>
@@ -23,6 +25,15 @@ static dispatch_source_t gKeeperTimer;
 static int gSignalLogFD = -1;
 static BOOL gLifecycleSetup;
 static NSMutableArray *gObserverTokens;
+
+// printf-style wrapper around the single-argument app_log().
+static void bk_log(const char *fmt, ...) {
+    char buf[1024];
+    va_list ap; va_start(ap, fmt);
+    vsnprintf(buf, sizeof buf, fmt, ap);
+    va_end(ap);
+    app_log(buf);
+}
 
 static NSString *bk_auth_text(CLAuthorizationStatus st) {
     switch (st) {
@@ -73,7 +84,7 @@ static NSData *bk_silent_wav(void) {
     __weak typeof(self) ws = self;
     self.bgTask = [app beginBackgroundTaskWithName:@"KRW background keeper" expirationHandler:^{
         JinsbBgKeeper *ss = ws; if (!ss) return;
-        app_log("[KEEPALIVE] background task expired; renewing while the KRW session stays open");
+        bk_log("[KEEPALIVE] background task expired; renewing while the KRW session stays open");
         ss.bgTask = UIBackgroundTaskInvalid;
         if (ss.running) dispatch_async(dispatch_get_main_queue(), ^{ [ss beginBgTaskIfNeeded]; });
     }];
@@ -85,12 +96,12 @@ static NSData *bk_silent_wav(void) {
     if (self.bgTask != UIBackgroundTaskInvalid && now - self.lastBgRenewAt < 20.0) return;
     if (self.bgTask != UIBackgroundTaskInvalid) { [UIApplication.sharedApplication endBackgroundTask:self.bgTask]; self.bgTask = UIBackgroundTaskInvalid; }
     self.bgTask = [UIApplication.sharedApplication beginBackgroundTaskWithName:@"KRW background keeper" expirationHandler:^{
-        app_log("[KEEPALIVE] background task expired; renewing while the KRW session stays open");
+        bk_log("[KEEPALIVE] background task expired; renewing while the KRW session stays open");
         JinsbBgKeeper *ss = [JinsbBgKeeper shared]; ss.bgTask = UIBackgroundTaskInvalid;
         if (ss.running) dispatch_async(dispatch_get_main_queue(), ^{ [ss beginBgTaskIfNeeded]; });
     }];
     self.lastBgRenewAt = now;
-    app_log("[KEEPALIVE] background task renewed (task=%ld, footprint=%d MB, keepalive=%s)", (long)self.bgTask, jinsb_phys_footprint_mb(),
+    bk_log("[KEEPALIVE] background task renewed (task=%ld, footprint=%d MB, keepalive=%s)", (long)self.bgTask, jinsb_phys_footprint_mb(),
             rl_keepalive_valid() ? "held" : "missing");
 }
 - (void)startAudio {
@@ -99,17 +110,17 @@ static NSData *bk_silent_wav(void) {
         AVAudioSession *session = AVAudioSession.sharedInstance;
         NSError *err = nil;
         if (![session setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeDefault options:AVAudioSessionCategoryOptionMixWithOthers error:&err])
-            app_log("[KEEPALIVE] audio category failed: %s", err.localizedDescription.UTF8String ?: "?");
+            bk_log("[KEEPALIVE] audio category failed: %s", err.localizedDescription.UTF8String ?: "?");
         if (![session setActive:YES error:&err])
-            app_log("[KEEPALIVE] audio session activate failed: %s", err.localizedDescription.UTF8String ?: "?");
+            bk_log("[KEEPALIVE] audio session activate failed: %s", err.localizedDescription.UTF8String ?: "?");
         NSData *wav = bk_silent_wav();
         AVAudioPlayer *player = wav ? [[AVAudioPlayer alloc] initWithData:wav error:&err] : nil;
-        if (!player) { self.lastError = err.localizedDescription ?: @"audio player"; app_log("[KEEPALIVE] silent audio player failed: %s", self.lastError.UTF8String); return; }
+        if (!player) { self.lastError = err.localizedDescription ?: @"audio player"; bk_log("[KEEPALIVE] silent audio player failed: %s", self.lastError.UTF8String); return; }
         player.numberOfLoops = -1; player.volume = 0.001f;
         [player prepareToPlay];
-        if (![player play]) { app_log("[KEEPALIVE] silent audio play failed"); return; }
+        if (![player play]) { bk_log("[KEEPALIVE] silent audio play failed"); return; }
         self.audio = player; self.audioActive = YES;
-        app_log("[KEEPALIVE] audio fallback active (silent loop, mode=%s)", self.mode.UTF8String ?: "?");
+        bk_log("[KEEPALIVE] audio fallback active (silent loop, mode=%s)", self.mode.UTF8String ?: "?");
     } @catch (id e) { app_log([[NSString stringWithFormat:@"[KEEPALIVE] audio fallback exception: %@", e] UTF8String]); }
 }
 - (void)stopAudio {
@@ -117,13 +128,13 @@ static NSData *bk_silent_wav(void) {
     if (self.audioActive) {
         self.audioActive = NO;
         @try { [AVAudioSession.sharedInstance setActive:NO withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:nil]; } @catch (id e) {}
-        app_log("[KEEPALIVE] audio fallback stopped");
+        bk_log("[KEEPALIVE] audio fallback stopped");
     }
 }
 - (void)startLocation {
     if (![CLLocationManager locationServicesEnabled]) {
         self.authText = @"services-off";
-        app_log("[KEEPALIVE] location services are off -> fallback audio");
+        bk_log("[KEEPALIVE] location services are off -> fallback audio");
         [self startAudio];
         return;
     }
@@ -142,31 +153,31 @@ static NSData *bk_silent_wav(void) {
     }
     CLAuthorizationStatus st = m.authorizationStatus;
     self.authText = bk_auth_text(st);
-    app_log("[KEEPALIVE] location authorization=%s (%ld)", self.authText.UTF8String, (long)st);
+    bk_log("[KEEPALIVE] location authorization=%s (%ld)", self.authText.UTF8String, (long)st);
     if (st == kCLAuthorizationStatusNotDetermined) {
-        app_log("[KEEPALIVE] location permission needed: requesting Always authorization - 位置情報の許可が必要です（ダイアログで「常に許可」を選んでください）");
+        bk_log("[KEEPALIVE] location permission needed: requesting Always authorization - 位置情報の許可が必要です（ダイアログで「常に許可」を選んでください）");
         [m requestAlwaysAuthorization];
         [self startAudio];      // interim survival while the permission dialog is pending
         return;
     }
     if (st == kCLAuthorizationStatusAuthorizedAlways || st == kCLAuthorizationStatusAuthorizedWhenInUse) {
         [m startUpdatingLocation];
-        app_log("[KEEPALIVE] location updates started (auth=%s)", self.authText.UTF8String);
+        bk_log("[KEEPALIVE] location updates started (auth=%s)", self.authText.UTF8String);
         if (st == kCLAuthorizationStatusAuthorizedWhenInUse && !self.askedAlways) {
             self.askedAlways = YES;
-            app_log("[KEEPALIVE] requesting Always authorization for background updates");
+            bk_log("[KEEPALIVE] requesting Always authorization for background updates");
             [m requestAlwaysAuthorization];
         }
         return;
     }
-    app_log("[KEEPALIVE] location permission denied/restricted (auth=%s) -> fallback audio", self.authText.UTF8String);
+    bk_log("[KEEPALIVE] location permission denied/restricted (auth=%s) -> fallback audio", self.authText.UTF8String);
     [self startAudio];
 }
 - (void)startNow {
     NSString *mode = jinsb_background_keeper_mode();
     if (self.running) {
         if ([mode isEqualToString:self.mode]) return;
-        app_log("[KEEPALIVE] mode changed %s -> %s: restarting keeper", self.mode.UTF8String, mode.UTF8String);
+        bk_log("[KEEPALIVE] mode changed %s -> %s: restarting keeper", self.mode.UTF8String, mode.UTF8String);
         [self stopLocationAndAudio];
         self.mode = mode;
         [self applyMode];
@@ -177,7 +188,7 @@ static NSData *bk_silent_wav(void) {
     self.locationActive = NO; self.audioActive = NO; self.loggedNoUpdates = NO; self.askedAlways = NO;
     self.lastLocationAt = 0; self.lastBgRenewAt = 0; self.checks = 0; self.lastKeepaliveValid = NO;
     self.lastError = @"";
-    app_log("[KEEPALIVE] background keeper start: mode=%s footprint=%d MB appState=%ld keepalive=%s",
+    bk_log("[KEEPALIVE] background keeper start: mode=%s footprint=%d MB appState=%ld keepalive=%s",
             self.mode.UTF8String, jinsb_phys_footprint_mb(), (long)UIApplication.sharedApplication.applicationState, rl_keepalive_state().UTF8String);
     [self beginBgTaskIfNeeded];
     [self applyMode];
@@ -192,7 +203,7 @@ static NSData *bk_silent_wav(void) {
 - (void)applyMode {
     if ([self.mode isEqualToString:@"location"]) [self startLocation];
     else if ([self.mode isEqualToString:@"audio"]) [self startAudio];
-    else app_log("[KEEPALIVE] mode=none: only the process assertions keep jinsb alive");
+    else bk_log("[KEEPALIVE] mode=none: only the process assertions keep jinsb alive");
 }
 - (void)stopLocationAndAudio {
     if (self.loc) { @try { [self.loc stopUpdatingLocation]; } @catch (id e) {} }
@@ -205,7 +216,7 @@ static NSData *bk_silent_wav(void) {
     [self stopLocationAndAudio];
     if (gKeeperTimer) { dispatch_source_cancel(gKeeperTimer); gKeeperTimer = nil; }
     if (self.bgTask != UIBackgroundTaskInvalid) { [UIApplication.sharedApplication endBackgroundTask:self.bgTask]; self.bgTask = UIBackgroundTaskInvalid; }
-    if (was) app_log("[KEEPALIVE] background keeper stopped (mode=%s locationUpdates=%d audio=%d footprint=%d MB)",
+    if (was) bk_log("[KEEPALIVE] background keeper stopped (mode=%s locationUpdates=%d audio=%d footprint=%d MB)",
                      self.mode.UTF8String, self.updates, self.audioActive ? 1 : 0, jinsb_phys_footprint_mb());
 }
 - (void)tick {
@@ -214,7 +225,7 @@ static NSData *bk_silent_wav(void) {
     BOOL valid = rl_keepalive_valid() != 0;
     self.checks++;
     if (rc != 0 || valid != self.lastKeepaliveValid || self.checks % 5 == 0) {
-        app_log("[KEEPALIVE] check: keepalive=%s %s footprint=%d MB location=%d (%d updates, age=%.0fs) audio=%d",
+        bk_log("[KEEPALIVE] check: keepalive=%s %s footprint=%d MB location=%d (%d updates, age=%.0fs) audio=%d",
                 valid ? "held" : "missing", rl_keepalive_state().UTF8String, jinsb_phys_footprint_mb(),
                 self.locationActive ? 1 : 0, self.updates,
                 self.lastLocationAt > 0 ? CFAbsoluteTimeGetCurrent() - self.lastLocationAt : -1.0, self.audioActive ? 1 : 0);
@@ -226,7 +237,7 @@ static NSData *bk_silent_wav(void) {
         if ([self.mode isEqualToString:@"location"] && !self.locationActive && !self.loggedNoUpdates &&
             CFAbsoluteTimeGetCurrent() - self.startedAt > 12.0) {
             self.loggedNoUpdates = YES;
-            app_log("[KEEPALIVE] no location updates after 12s (Wi-Fi-only iPad or location unavailable): falling back to audio/assertions");
+            bk_log("[KEEPALIVE] no location updates after 12s (Wi-Fi-only iPad or location unavailable): falling back to audio/assertions");
             [self startAudio];
         }
     });
@@ -234,13 +245,13 @@ static NSData *bk_silent_wav(void) {
 - (void)locationManagerDidChangeAuthorization:(CLLocationManager *)manager {
     CLAuthorizationStatus st = manager.authorizationStatus;
     self.authText = bk_auth_text(st);
-    app_log("[KEEPALIVE] location authorization changed: %s (%ld)", self.authText.UTF8String, (long)st);
+    bk_log("[KEEPALIVE] location authorization changed: %s (%ld)", self.authText.UTF8String, (long)st);
     if (!self.running) return;
     if (st == kCLAuthorizationStatusAuthorizedAlways || st == kCLAuthorizationStatusAuthorizedWhenInUse) {
         [manager startUpdatingLocation];
-        app_log("[KEEPALIVE] location updates started (auth=%s)", self.authText.UTF8String);
+        bk_log("[KEEPALIVE] location updates started (auth=%s)", self.authText.UTF8String);
     } else if (st == kCLAuthorizationStatusDenied || st == kCLAuthorizationStatusRestricted) {
-        app_log("[KEEPALIVE] location permission denied/restricted (auth=%s) -> fallback audio", self.authText.UTF8String);
+        bk_log("[KEEPALIVE] location permission denied/restricted (auth=%s) -> fallback audio", self.authText.UTF8String);
         [self startAudio];
     }
 }
@@ -250,20 +261,20 @@ static NSData *bk_silent_wav(void) {
     self.lastLocationAt = CFAbsoluteTimeGetCurrent();
     if (!self.locationActive) {
         self.locationActive = YES;
-        app_log("[KEEPALIVE] location updates active auth=%s", self.authText.UTF8String);
+        bk_log("[KEEPALIVE] location updates active auth=%s", self.authText.UTF8String);
         if (self.audioActive && [self.mode isEqualToString:@"location"]) {
-            app_log("[KEEPALIVE] location is delivering updates: stopping the audio fallback");
+            bk_log("[KEEPALIVE] location is delivering updates: stopping the audio fallback");
             [self stopAudio];
         }
     } else if (self.updates % 20 == 1) {
-        app_log("[KEEPALIVE] location updates continuing (%d)", self.updates);
+        bk_log("[KEEPALIVE] location updates continuing (%d)", self.updates);
     }
 }
 - (void)locationManager:(CLLocationManager *)manager didFailWithError:(NSError *)error {
     self.lastError = error.localizedDescription ?: @"location error";
-    app_log("[KEEPALIVE] location error: %s (code=%ld)", self.lastError.UTF8String, (long)error.code);
+    bk_log("[KEEPALIVE] location error: %s (code=%ld)", self.lastError.UTF8String, (long)error.code);
     if (error.code == kCLErrorDenied && self.running) {
-        app_log("[KEEPALIVE] location denied -> fallback audio");
+        bk_log("[KEEPALIVE] location denied -> fallback audio");
         [self startAudio];
     }
 }
@@ -325,7 +336,7 @@ static void bk_signal_handler(int sig) {
 }
 void jinsb_background_keeper_log_event(const char *event) {
     long state = [NSThread isMainThread] ? (long)UIApplication.sharedApplication.applicationState : -1;
-    app_log("[KEEPALIVE] event=%s state=%ld footprint=%d MB %s keeper=%s mode=%s",
+    bk_log("[KEEPALIVE] event=%s state=%ld footprint=%d MB %s keeper=%s mode=%s",
             event ?: "?", state, jinsb_phys_footprint_mb(),
             rl_keepalive_state().UTF8String, JinsbBgKeeper.shared.running ? "on" : "off",
             jinsb_background_keeper_mode().UTF8String);
@@ -354,5 +365,5 @@ void jinsb_background_keeper_setup_signals(void) {
         }];
         if (token) [gObserverTokens addObject:token];
     }
-    app_log("[KEEPALIVE] reason logging installed (fatal signals -> Documents/jinsb_log.txt, lifecycle notifications)");
+    bk_log("[KEEPALIVE] reason logging installed (fatal signals -> Documents/jinsb_log.txt, lifecycle notifications)");
 }
