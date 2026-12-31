@@ -7,6 +7,9 @@ name: mcp-overlay-build
 on:
   push:
     branches: [mcp-overlay]
+    paths-ignore:
+      - 'MCP.md'
+      - 'README.md'
   workflow_dispatch:
     inputs:
       runner:
@@ -173,7 +176,7 @@ jobs:
           retention-days: 30
 
       - name: Publish release (mcp-overlay-latest)
-        if: success() && (github.ref == 'refs/heads/mcp-overlay' || inputs.publish)
+        if: success() && (github.event_name == 'push' || inputs.publish)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -105,14 +105,14 @@ int jinsb_inject_now(void) {
 }
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    UIEdgeInsets in = self.view.safeAreaInsets; CGFloat w = self.view.bounds.size.width, h = 50, top = in.top + 6, pad = 8, bw = 78;
+    UIEdgeInsets in = self.view.safeAreaInsets; CGFloat w = self.view.bounds.size.width, h = 58, top = in.top + 6, pad = 8, bw = 78;
     _mcpView.frame = CGRectMake(pad, top, w - 2 * pad - bw - 6, h);
     _stopButton.frame = CGRectMake(w - pad - bw, top, bw, h);
     _tv.frame = CGRectMake(0, top + h + 4, w, self.view.bounds.size.height - top - h - 4 - in.bottom);
 }
 - (void)refresh {
-    _mcpView.text = [[JinsbMCP shared] uiText];
     BOOL running = jinsb_engine_running() ? YES : NO;
+    _mcpView.text = running ? [NSString stringWithFormat:@"%@\nKRW session OPEN - tap Stop KRW before closing (crash can panic kernel)", [[JinsbMCP shared] uiText]] : [[JinsbMCP shared] uiText];
     UIColor *tint = running ? UIColor.systemRedColor : UIColor.secondaryLabelColor;
     _stopButton.layer.borderWidth = 1.0; _stopButton.layer.borderColor = tint.CGColor;
     [_stopButton setTitleColor:tint forState:UIControlStateNormal];

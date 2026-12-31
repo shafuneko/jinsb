@@ -975,6 +975,10 @@ static NSDictionary *MCPToolScreenshot(NSDictionary *arguments, BOOL *isError) {
     }
     int width = (int)MCPIntegerArg(arguments, @"width", 0);
     int height = (int)MCPIntegerArg(arguments, @"height", 0);
+    if (mode == 2 && (width <= 0 || height <= 0)) {
+        *isError = YES;
+        return MCPErrorDict(@"display capture requires width and height (pixels), e.g. display=Main width=1206 height=2622");
+    }
     BOOL inlinePng = MCPBoolArg(arguments, @"inline", YES);
     if (MCPHasArg(arguments, @"base64")) inlinePng = MCPBoolArg(arguments, @"base64", inlinePng);
     NSString *error = nil;
@@ -1051,7 +1055,7 @@ static void MCPRegisterTools(void) {
             @[@"bundle"], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolInjectApp(a, e); });
         MCPRegisterTool(@"run_action",
             @"Run a jinsb action: inject (bootstrap + bridge + tweaks; stops an open KRW memory session first), respring, keepalive, stop_engine (alias stop_exploit), run_exploit, views {class}, screenshot.",
-            @{@"action": @{@"type": @"string", @"enum": @[@"inject", @"respring", @"keepalive", @"stop_engine", @"stop_exploit", @"stop_krw", @"run_exploit", @"views", @"screenshot"]},
+            @{@"action": @{@"type": @"string", @"enum": @[@"inject", @"respring", @"keepalive", @"stop_engine", @"stop_exploit", @"stop_krw", @"stop", @"run_exploit", @"start_engine", @"views", @"screenshot"]},
               @"args": @{@"type": @"object", @"description": @"Action arguments (e.g. {class:\"SBFooView\"} for views)"}},
             @[@"action"], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolRunAction(a, e); });
         MCPRegisterTool(@"eval_js",

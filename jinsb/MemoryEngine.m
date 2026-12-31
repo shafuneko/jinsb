@@ -1811,6 +1811,7 @@ int jinsb_engine_start(NSString **error) {
                     MELog(@"[K] persistent KRW session ready: slide 0x%llx, %s carrier, %u-bit VA, allproc 0x%llx, pid+0x%x, proc_ro+0x%x, aperture %s",
                           (unsigned long long)info.kernelSlide, gCarrierText.UTF8String, bits,
                           (unsigned long long)layout.allproc, layout.procPidOffset, layout.procROOffset, aperture ? "ok" : "unavailable");
+                    MELog(@"[mng] WARNING: the persistent KRW session stays open (carrier: %@). A crash or force-quit now can leave the carrier behind and panic the kernel (sbflush); tap Stop KRW on the Log tab or call MCP stop_exploit before closing jinsb.", gCarrierText);
                 }
             }
         } @finally {
