@@ -123,7 +123,7 @@ static NSString *gCanvasError;
 static NSString *gFallbackNote;
 static NSString *gTitleLast;
 static BOOL gCanvasReady;
-static BOOL gCanvasTitleWarned;
+static BOOL gCanvasTitleSeen;
 static double gCanvasStartTime;
 static double gLastTitlePoll;
 
@@ -343,6 +343,7 @@ static void esp_layers_setup(void) {
     gLayerStatsLabel.userInteractionEnabled = NO;
     gLayerStatsLabel.numberOfLines = 1;
     gLayerStatsLabel.hidden = !gShowStats;
+    gLayerStatsLabel.text = [NSString stringWithFormat:@"ESP layers waiting... n=%d", gEntities];
     [gRoot addSubview:gLayerStatsLabel];
 }
 
@@ -663,9 +664,8 @@ static void esp_canvas_poll_title(void) {
     NSString *t = nil;
     @try { t = gCanvasWebView.title; } @catch (id e) { return; }
     if (![t isKindOfClass:NSString.class] || !t.length) return;
-    if (!gCanvasReady) {
-        gCanvasReady = YES;
-        gCanvasTitleWarned = NO;
+    if (!gCanvasTitleSeen) {
+        gCanvasTitleSeen = YES;
         rl_log(@"[espdemo] canvas: WebContent ready (title=%@)", t);
     }
     if (gTitleLast && [t isEqualToString:gTitleLast]) return;
@@ -688,7 +688,7 @@ static void esp_canvas_poll_title(void) {
 static BOOL esp_canvas_setup(void) {
     gCanvasError = nil;
     gCanvasReady = NO;
-    gCanvasTitleWarned = NO;
+    gCanvasTitleSeen = NO;
     gTitleLast = nil;
     gJsFps = 0;
     gJsDrawMs = 0;
@@ -756,11 +756,10 @@ static void esp_canvas_frame(double *sendMs) {
             gLastTitlePoll = now;
             esp_canvas_poll_title();
         }
-        if (!gCanvasReady) {
-            if (!gCanvasTitleWarned && now - gCanvasStartTime > 5.0) {
-                gCanvasTitleWarned = YES;
-                rl_log(@"[espdemo] canvas: WebContent has not reported a title/ready state after 5 s (still waiting)");
-            }
+        if (now - gCanvasStartTime >= 1.5) {
+            gCanvasReady = YES;
+            rl_log(@"[espdemo] canvas: starting per-frame data push after %.1f s (title=%@)", now - gCanvasStartTime, gCanvasTitleSeen ? @"seen" : @"not yet");
+        } else {
             return;
         }
     }
@@ -794,8 +793,30 @@ static void esp_canvas_teardown(void) {
     gCanvasWebViewRemote = 0;
     gCanvasHTML = nil;
     gCanvasReady = NO;
-    gCanvasTitleWarned = NO;
+    gCanvasTitleSeen = NO;
     gTitleLast = nil;
+}
+
+static void esp_mode_cleanup(void);
+static BOOL esp_mode_start(NSString *requested, BOOL *usedFallback);
+static void esp_reset_stats(void);
+
+static void esp_canvas_fallback_now(void) {
+    NSString *why = @"canvas WebContent did not report a title/ready state within 6 s (WebKit/WebContent may be unavailable in SpringBoard)";
+    rl_log(@"[espdemo] canvas: %@; falling back to layers", why);
+    esp_mode_cleanup();
+    gCanvasError = why;
+    gFallbackNote = nil;
+    BOOL fb = NO;
+    if (!esp_mode_start(@"layers", &fb)) {
+        esp_set_error(@"fallback from canvas to layers failed");
+        return;
+    }
+    gCanvasError = why;
+    gFallbackNote = why;
+    if ([gMode isEqualToString:@"layers"]) esp_layers_apply_count();
+    esp_reset_stats();
+    rl_log(@"[espdemo] mode switched: requested=canvas actual=layers fallback=%@", why);
 }
 
 // ---------------- mode lifecycle ----------------
@@ -858,7 +879,7 @@ static void esp_schedule_timer(void) {
     if (interval < 1000000ull) interval = 1000000ull;
     dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, rl_tweak_queue());
     if (!timer) { esp_set_error(@"could not create EspDemo timer"); return; }
-    dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)interval), interval, interval / 10);
+    dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)interval), interval, interval / 100);
     dispatch_source_set_event_handler(timer, ^{ esp_tick(); });
     dispatch_resume(timer);
     gTimer = timer;
@@ -893,6 +914,10 @@ static void esp_layers_update_stats_label(void) {
 static void esp_tick(void) {
     if (!gRunning) return;
     double now = CACurrentMediaTime();
+    if ([gMode isEqualToString:@"canvas"] && !gCanvasTitleSeen && (now - gCanvasStartTime) > 6.0) {
+        esp_canvas_fallback_now();
+        now = CACurrentMediaTime();
+    }
     double dt = now - gLastTick;
     gLastTick = now;
     if (dt <= 0.0005) dt = 1.0 / (double)(gTargetFPS > 0 ? gTargetFPS : 60);
@@ -1034,9 +1059,9 @@ static int esp_start_internal(NSString *mode, BOOL *fallback) {
         return -1;
     }
     if (!gMode) {
-        esp_init_entities_range(0, gEntities);
         BOOL fb = NO;
         if (!esp_mode_start(mode, &fb)) return -1;
+        esp_init_entities_range(0, gEntities);
         if (fallback) *fallback = fb;
         if ([gMode isEqualToString:@"layers"]) esp_layers_apply_count();
         gRunning = YES;

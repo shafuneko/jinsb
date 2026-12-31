@@ -142,26 +142,27 @@ jobs:
           assert 12 in subs, 'missing arm64e.x1 (subtype 12) slice'
           print('FAT CHECK OK: arm64e + arm64e.x1')
           PY
-          : > build-artifacts/symbols-check.txt
-          if [ -d jinsb/Tweaks/OverlayHUD ]; then
-            if nm -arch arm64e "$EXE" 2>/dev/null | grep -Eq ' [Tt] _overlay_hud_(show|hide|commit|status)'; then
-              echo "overlay tweak symbols linked" | tee -a build-artifacts/symbols-check.txt
-              nm -arch arm64e "$EXE" 2>/dev/null | grep -E ' _overlay_hud_' | head -20 || true
-            else
-              echo "overlay symbols not found in executable (check tweak assembly)" | tee -a build-artifacts/symbols-check.txt
-            fi
-          fi
-          if [ -d jinsb/Tweaks/EspDemo ]; then
-            if nm -arch arm64e "$EXE" 2>/dev/null | grep -Eq ' [Tt] _esp_demo_(handle|status|start|stop)'; then
-              echo "EspDemo tweak symbols linked" | tee -a build-artifacts/symbols-check.txt
-              nm -arch arm64e "$EXE" 2>/dev/null | grep -E ' _esp_demo_' | head -20 || true
-            else
-              echo "EspDemo symbols not found in executable (check tweak assembly)" | tee -a build-artifacts/symbols-check.txt
-            fi
-          fi
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/Build/Products/Release-iphoneos/jinsb.app/Info.plist | tee build-artifacts/bundle-id.txt
           cat build-artifacts/jinsb-mcp-overlay-unsigned.ipa.sha256
           rm -rf build-artifacts/ipa-check
+          THIN=build/Build/Products/Release-iphoneos/jinsb.app/jinsb
+          : > build-artifacts/symbols-check.txt
+          if [ -d jinsb/Tweaks/OverlayHUD ]; then
+            if nm -arch arm64e "$THIN" 2>/dev/null | grep -Eq ' [Tt] _overlay_hud_(show|hide|commit|status)'; then
+              echo "overlay tweak symbols linked" | tee -a build-artifacts/symbols-check.txt
+              nm -arch arm64e "$THIN" 2>/dev/null | grep -E ' _overlay_hud_' | head -20 || true
+            else
+              echo "overlay symbols not found in thin build (check tweak assembly)" | tee -a build-artifacts/symbols-check.txt
+            fi
+          fi
+          if [ -d jinsb/Tweaks/EspDemo ]; then
+            if nm -arch arm64e "$THIN" 2>/dev/null | grep -Eq ' [Tt] _esp_demo_(handle|status|start|stop)'; then
+              echo "EspDemo tweak symbols linked" | tee -a build-artifacts/symbols-check.txt
+              nm -arch arm64e "$THIN" 2>/dev/null | grep -E ' _esp_demo_' | head -20 || true
+            else
+              echo "EspDemo symbols not found in thin build (check tweak assembly)" | tee -a build-artifacts/symbols-check.txt
+            fi
+          fi
 
       - name: Write job summary
         if: always()
