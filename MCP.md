@@ -22,14 +22,30 @@
 |---|---|
 | fork | https://github.com/shafuneko/jinsb |
 | ブランチ | `mcp-overlay`（`main` = `83559cc1` から分岐） |
+| 最終ビルドコミット | `ee2516b094ddfec2f6e6eb8f6da9c3eb03e3fa0c` |
 | CI | `.github/workflows/mcp-overlay.yml`（ホストランナー `macos-26-intel` 既定。`xcode-27` / `macos-26` / `macos-15-intel` を `workflow_dispatch` で選択可） |
+| CI run（最終） | https://github.com/shafuneko/jinsb/actions/runs/52934082294 （success） |
 | Release | https://github.com/shafuneko/jinsb/releases/tag/mcp-overlay-latest |
 | IPA | `jinsb-mcp-overlay-unsigned.ipa`（**unsigned**、fat `arm64e` + `arm64e.x1`） |
+| IPA SHA256 | `d57a4e68611f159a1d13401f8aebda5b0b8e85bbfc441a64cee3723d68cfb84a` |
+| `lipo -archs`（IPA 内実行ファイル） | `arm64e unknown(16777228,12)`（Xcode 26.6 表記。fat ヘッダの cpusubtype は `[2, 12]` = `arm64e` + `arm64e.x1`。Xcode 27.3 では `arm64e arm64e.x1`） |
 | Bundle ID | `com.shafuneko.jinsb.mcp`（workflow_dispatch の `bundle_id` で変更可） |
 | 署名・インストール | **arm64e / arm64e.x1 を保持する署名ツールで直接インストール**。LiveContainer 不可 |
 
-CI の最新実行 URL・IPA SHA256・`lipo -archs` は Release ノート / ジョブサマリに毎回出力されます
-（このファイル末尾の「実機確認チェックリスト」にも転記しています）。
+CI の最新実行 URL・IPA SHA256・`lipo -archs` は Release ノート / ジョブサマリに毎回出力されます。
+上記は最終ビルド時点のスナップショットで、以降の push で SHA256 は変わります（最新値は Release ノート参照）。
+
+### ランナー検証結果（2026-12-31）
+
+| ランナー | Xcode / SDK | 結果 |
+|---|---|---|
+| `macos-26-intel`（既定、x64 hosted） | Xcode 26.6 / iOS 26.5 SDK | **成功**（ビルド・fat IPA 検証・シンボル確認・Release 公開。CI run 52934082294） |
+| `xcode-27`（arm64 hosted） | Xcode 27.3 / iOS 27.3 SDK | **成功**（ビルド・fat IPA 検証・`lipo -archs: arm64e arm64e.x1`・シンボル確認。CI run 52933333814。旧 feasibility 時は 15 分取得できなかったが今回は 1 分半で完了） |
+| `macos-26`（arm64 hosted） | Xcode 26.6 / iOS 26.5 SDK | 5 分以上 queued のままランナー取得できず（未確認、キャンセル） |
+| `macos-15-intel`（x64 hosted） | Xcode 26.3 候補 / iOS 26.2 SDK 以下 | 5 分以上 queued のまま未確認。SDK が 26.5 未満なら `IPHONEOS_DEPLOYMENT_TARGET` を SDK に下げる設定だが、コードが 26.2 SDK で通るかは未確認 |
+
+`workflow_dispatch` の `publish=false` で Release を上書きせずテストビルドできることも確認済みです
+（CI run 52934479733: `xcode-27` でビルド成功、Publish ステップは skipped、Release は `ee2516b` のまま）。
 
 ### arm64e / arm64e.x1
 
@@ -247,16 +263,18 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
 - `eval_js` はアプリ内 JSC の簡易評価（SpringBoard オブジェクトへのアクセスや `h5gg.*` 互換 API はなし）。
   timeout した評価スレッドは停止できないためバックグラウンドで残ることがあります（テスト用途向け）。
 - macos-15-intel（Xcode 16.4 / 26.3、SDK 26.2）は deployment target を SDK に合わせて下げるワークフロー
-  設定にしていますが、コードが iOS 26.2 SDK で通るかは未確認。`xcode-27` ランナーは旧 feasibility 時に
-  15 分取得できなかったため、既定は `macos-26-intel` にしています（`workflow_dispatch` で切替可）。
+  設定にしていますが、コードが iOS 26.2 SDK で通るかは未確認で、このセッションではランナーが取得
+  できませんでした（queued のまま）。`macos-26`（arm64）も同様に未確認。`xcode-27` は今回取得成功
+  （Xcode 27.3 / iOS 27.3 SDK）。既定はキューが安定して速い `macos-26-intel` にしています
+  （`workflow_dispatch` で切替可）。
 - GPL-3.0: 新規ファイル（MCP.m / MemoryEngine.m / pm_walk.c / hud_stage.c / OverlayHUD.m）は
   krw-engine-v2 v3-clean（GPL-3.0、Terminus / KRW Engine 由来）からの移植を含みます。jinsb 本体の
   GPL-3.0 と各 tweak のライセンスを維持しています。
 
 ## 実機確認チェックリスト（オーナー記入用）
 
-- [ ] CI run URL: （Release ノート参照）
-- [ ] IPA SHA256 / `lipo -archs`: （Release ノート参照）
+- [x] CI run URL: https://github.com/shafuneko/jinsb/actions/runs/52934082294 （commit `ee2516b`）
+- [x] IPA SHA256: `d57a4e68611f159a1d13401f8aebda5b0b8e85bbfc441a64cee3723d68cfb84a` / `lipo -archs`: `arm64e unknown(16777228,12)`（fat cpusubtypes `[2, 12]`）
 - [ ] 署名・直接インストール成功（arm64e / arm64e.x1 保持、LiveContainer 不使用）
 - [ ] 起動時の `[mcp] server listening ...` と Log タブの URL/token 表示
 - [ ] `initialize` / `ping` / `tools/list`（33 tools）/ `jinsb_status` / `get_logs`

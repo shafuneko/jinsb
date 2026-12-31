@@ -67,6 +67,12 @@ and a **Stop KRW** button. See [MCP.md](MCP.md) for the detailed Japanese report
   `macos-15-intel`) and bundle id (`com.shafuneko.jinsb.mcp` default). The old `xcode-27`-only workflow was never
   acquired by a hosted runner; `macos-26-intel` (Xcode 26.6, iOS 26.5 SDK) cross-compiles arm64e fine after the
   `KRWHostVMInfo64Count` SDK workaround in `jinsb/terminus/krw` (same workaround as krw-engine-v2 v3-clean).
+  Verified runners: `macos-26-intel` (default, Xcode 26.6) and `xcode-27` (Xcode 27.3, iOS 27.3 SDK);
+  `macos-26` and `macos-15-intel` stayed queued for 5+ minutes in this session (unconfirmed). `workflow_dispatch`
+  with `publish=false` builds without overwriting the Release. Last verified build: commit `ee2516b`, SHA256
+  `d57a4e68611f159a1d13401f8aebda5b0b8e85bbfc441a64cee3723d68cfb84a`, `lipo -archs` `arm64e unknown(16777228,12)`
+  (fat cpusubtypes 2 and 12), CI run <https://github.com/shafuneko/jinsb/actions/runs/52934082294>
+  (see the Release notes for the latest values).
 - The executable is **fat arm64e + arm64e.x1** (Mach-O cpusubtypes 2 and 12), made by `tools/make_unsigned_ipa.sh`
   exactly like `tools/make_fat.sh`; CI checks both slices (`lipo -archs` and the fat header).
 - **Sign with a signing tool that keeps arm64e / arm64e.x1 and install the IPA directly.** Do **not** use
@@ -140,6 +146,8 @@ Screenshot: `screenshot`.
   `tweak_sources/OverlayHUD/OverlayHUD.m` (plain ObjC; compiled with
   `tools/add_tweak.sh tweak_sources/OverlayHUD OverlayHUD`, which needs no Theos for `.m` sources). Future ESP tweak
   sources can include `OverlayHUD.h` and call `overlay_hud_*` directly on the tweak queue.
+  `tools/mcp_smoke.py <url> <token> --full` exercises the HUD and screenshot tools and fetches
+  `GET /screenshot.png`; `--memory` exercises `run_exploit` / `list_processes` / `stop_exploit`.
 - `screenshot` uses SpringBoard's `_UICreateScreenUIImage` + `UIImagePNGRepresentation` through jinsb's
   `rl_screenshot`; it returns width/height/bytes, a LAN URL (`GET /screenshot.png`) and base64 by default
   (`inline:false` omits base64; PNGs over 8 MiB omit base64 with a note). Optional `screen=<index>` and
