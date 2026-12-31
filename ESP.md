@@ -554,7 +554,7 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   **3,671,486 bytes**、SHA256 **`546172a1b27a689039f3a09c79414aef2d48b2aa4cffed701515c4adc8ed86c9`**
   （fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。ScriptCanvas の生成 assembly は
   CI artifact から同期済み。変更点・実機確認手順は [ESP_FIXES6.md](ESP_FIXES6.md) を参照。**実機確認は Breaker が実施（未検証）**。
-- **ESP 修正第7弾 / CarrierGuardian + 位置情報バックグラウンド維持 + ProMotion 診断・scene skip（KnivesESP v1.1.0、2027-01-01）**:
+- **ESP 修正第7弾（初回ビルド・respring 回帰あり・使用しない） / CarrierGuardian + 位置情報バックグラウンド維持 + ProMotion 診断・scene skip（KnivesESP v1.1.0、2027-01-01）**:
   branch `esp` code commit `13867c7`（親 `259949c` / `de07be2`、ベース `76f5958`）。
   A) **SpringBoard 常駐 Socket Carrier Guardian**: carrier page を `/private/var/tmp/jinsb_carrier_<pid>_<n>.bin` の
   file-backed MAP_SHARED に変更し、carrier の 2 socket fd を AF_UNIX pathname socket + SCM_RIGHTS で SpringBoard に複製。
@@ -565,14 +565,14 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   non-blocking の emergency restore を試みる。42-bit（0xfffffe）iPad は guardian 確立時に socket carrier を使い、
   失敗時は ANE にフォールバック（`socketOptional` は YES のまま）。**Inject 後に Start KRW** する運用が必要
   （Inject せず Start KRW した場合は 42-bit socket carrier を諦めて ANE）。iPhone 17 MTE の socket 経路は維持。
-  B) **ProMotion 120Hz**: runtime SPI probe（UIView/UIScrollView/WKWebView/CALayer/UIWindow/UIScreen/UIWindowScene/UIScene/
-  WKContentView/WKPreferences/WKWebViewConfiguration/CADisplayLink の frame-rate 系セレクタと type encoding をログ）、
-  `respondsToSelector` を確認した setter（`setPreferredFrameRateRange:`/`_setPreferredFrameRateRange:` と probe が
-  見つけた 3 float CAFrameRateRange セッタ）を remote msgSend のレジスタフレーム（v0/v1/v2）で window/root/WKWebView/
-  scrollView/layer/UIScreen/windowScene に送信、bool の high-refresh セッタは view と WKWebView configuration/preferences に
-  試行。status に `preferredFrameRateRange.selector` を追加。既定 `renderFps` を 60 に変更（自動/60/90/120 は維持）、
-  renderer は新 scene が来ていないフレームの canvas 描画をスキップ（dirty flag、canvas 保持）。ただし fixes6 実機では
-  `respondsToSelector` が全 view で false（applied=0）だったため、実際に効く経路の確定は次回実機ログの probe 結果待ち。
+  B) **ProMotion 120Hz（fixes7 hotfix で安全化）**: 初回 fixes7 ビルドでは SpringBoard のメソッド列挙と
+  private/bool setter（`_setPreferredFrameRateRange:`、WKWebView configuration/preferences 等）を試み、
+  **KnivesESP を ON にすると SpringBoard が respring する**回帰を起こした（iPad13,4 / 24B119）。そのため
+  probe・private/bool/preferences setter 経路を全て削除し、現在は公開 `setPreferredFrameRateRange:` のみを
+  `respondsToSelector:` が YES の view（window/root/WKWebView/scrollView）に remote msgSend のレジスタフレーム
+  （v0/v1/v2 の 3 float）で送る。公開セッターが無ければ何も送らず `applied=0`（fixes6 実機と同様）。
+  既定 `renderFps` は 60（自動/60/90/120 は維持）、renderer は新 scene が来ていないフレームの canvas 描画を
+  スキップ（dirty flag、canvas 保持）。status は `preferredFrameRateRange.{min,max,preferred,applied,selector}`。
   C) **バックグラウンド維持（位置情報）**: Info.plist `UIBackgroundModes` に location + audio、日本語の
   `NSLocationWhenInUseUsageDescription`/`NSLocationAlwaysAndWhenInUseUsageDescription`。KRW セッション中のみ
   CoreLocation keeper（`requestAlwaysAuthorization`、`allowsBackgroundLocationUpdates=YES`、
@@ -587,6 +587,18 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   **3,715,673 bytes**、SHA256 **`41d0419e75fbedf85767916d997d17be8e37a991e8239b3b5f11cb04632a4795`**
   （fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。ScriptCanvas の生成 assembly は
   CI artifact から同期済み。変更点・実機確認手順は [ESP_FIXES7.md](ESP_FIXES7.md) を参照。**実機確認は Breaker が実施（未検証）**。
+- **ESP 修正第7弾 hotfix（KnivesESP ON で SpringBoard respring 修正、2027-01-01）**:
+  branch `esp` code commit `9eff35c`（親 `50e4bb5`）。iPad13,4 / 24B119 で KnivesESP を ON にすると
+  SpringBoard が respring する回帰の原因と判断した ProMotion の private SPI 探索・private/bool setter・
+  WKWebView configuration/preferences setter を全て削除し、公開 `setPreferredFrameRateRange:` のみを
+  `respondsToSelector:` YES の window/root/WKWebView/scrollView に送る安全な実装に戻した（公開セッターが
+  無ければ何もしない・`applied=0`）。renderFps 既定 60、scene 未変化時描画スキップ、CarrierGuardian、
+  位置情報バックグラウンド維持、keepalive 強化はそのまま維持。CI run
+  <https://github.com/shafuneko/jinsb/actions/runs/53038806096>（`success`、1m57s、`macos-26-intel` / Xcode SDK 26.5、
+  ホストテスト **223 checks PASS**）。Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は
+  **3,710,142 bytes**、SHA256 **`aa2803ee646b8a4c1b309b40cc84ee521309d22a7e825dd62a4bdda5b32c16a8`**
+  （fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。ScriptCanvas の生成 assembly は
+  hotfix CI artifact から同期済み。原因分析・実機確認手順は [ESP_FIXES7.md](ESP_FIXES7.md) §7 を参照。
 - **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
   `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`）と、監査前 `80848aa`
   （run 52985513834、SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`）。

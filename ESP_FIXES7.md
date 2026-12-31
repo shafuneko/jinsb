@@ -1,18 +1,24 @@
 # ESP Fixes7 — Socket Carrier Guardian / ProMotion 改善 / 位置情報ベースのバックグラウンド維持
 
-対象ブランチ: `esp`（コード commit `13867c7`、親 `259949c` / `de07be2`、ベース `76f5958`）
+対象ブランチ: `esp`（hotfix コード commit `9eff35c`、親 `50e4bb5`、ベース `76f5958`）
 関連: [ESP.md](ESP.md), [MCP.md](MCP.md), [ESP_FIXES6.md](ESP_FIXES6.md), [README.md](README.md)
 
 ## 0. ビルド / テスト / Release
 
-- CI run: <https://github.com/shafuneko/jinsb/actions/runs/53036273532>（`success`、4m29s、`macos-26-intel`、Xcode SDK 26.5）
+- **現在の安全なビルド（hotfix, ESP ON respring 修正済み）**:
+  code commit `9eff35c`、CI run <https://github.com/shafuneko/jinsb/actions/runs/53038806096>
+  （`success`、1m57s、`macos-26-intel`、Xcode SDK 26.5）。
+  Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は **3,710,142 bytes**、
+  SHA256 **`aa2803ee646b8a4c1b309b40cc84ee521309d22a7e825dd62a4bdda5b32c16a8`**
+  （fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。
+- **旧 fixes7 ビルド（respring 回帰あり・使用しないこと）**:
+  code commit `13867c7`、CI run <https://github.com/shafuneko/jinsb/actions/runs/53036273532>
+  （`success`、4m29s）、IPA 3,715,673 bytes、SHA256 `41d0419e75fbedf85767916d997d17be8e37a991e8239b3b5f11cb04632a4795`。
+  KnivesESP を ON にすると SpringBoard が respring する回帰があったため §7 の hotfix で置き換えた。
 - ホストテスト: `node tools/test_knivesesp.js` → **223 checks PASS**、`node tools/test_knivesesp_mem.js` → PASS
   （`esp` 側 CI の Host tests も PASS）
-- Release `mcp-overlay-latest`: `jinsb-mcp-overlay-unsigned.ipa` **3,715,673 bytes**、
-  SHA256 **`41d0419e75fbedf85767916d997d17be8e37a991e8239b3b5f11cb04632a4795`**
-  （fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。
 - 生成 assembly（`jinsb/Tweaks/ScriptCanvas/ScriptCanvas_ScriptCanvas.s` / `ScriptCanvas_ScriptCanvasHtml.s`）は
-  CI artifact の生成物に同期済み（docs+assembly commit）。
+  hotfix CI artifact の生成物に同期済み（docs+assembly commit）。
 - KnivesESP: **v1.1.0**（`source/tweaks/KnivesESP`、`jinsb/default_source.json`、`esp-repo/` 再生成済み）。
 - 実機確認は本ワーカーでは未実施（MCP / 実機には触っていない）。以下 §5 の手順で Breaker が確認する。
 
@@ -83,44 +89,35 @@
    - Inject していない起動直後に Start KRW した場合、42-bit では file 作成または guardian channel が取れず
      socket carrier を諦めて ANE になる（safe fallback、ログに理由が出る）。
 
-### 1.2 ProMotion / 120Hz の実適用試行・診断・既定 60fps・scene 変化時のみ描画
+### 1.2 ProMotion / 120Hz — 実機 respring 回帰の修正と安全な公開 API のみの適用
 
-fixes6 の実機（M1 iPad / iPadOS 27.2）では
-`preferredFrameRateRange {preferred:0,min:0,max:0,applied:0}`、`respondsToSelector:@selector(setPreferredFrameRateRange:)`
-が window/root/WKWebView/scrollView のすべてで false だった。Fixes7 では:
-
-- **runtime SPI probe** (`tweak_sources/ScriptCanvas/ScriptCanvas.m`)
-  - SpringBoard の `UIView` / `UIScrollView` / `WKWebView` / `CALayer` / `UIWindow` / `UIScreen` /
-    `UIWindowScene` / `UIScene` / `WKContentView` / `WKPreferences` / `WKWebViewConfiguration` / `CADisplayLink`
-    のメソッド一覧を `class_copyMethodList` + `method_getTypeEncoding` で調べ、
-    `framerat` / `refreshrate` / `highrefresh` / `preferredframe` / `framespersec` を含むセレクタを
-    type encoding 付きでログする:
-    `[scriptcanvas] frame-rate SPI probe <Class>: name(types), ...`
-  - probe が見つけた setter のうち、type encoding に `fff`（3 float の CAFrameRateRange）を含むものは
-    HFA セッタ候補に、`:8B` / `B16` の bool high-refresh セッタは bool 候補に自動追加する。
-- **実際の送信経路**
-  - `sc_remote_set_frame_rate()` が `respondsToSelector:` を remote で確認した上で、
-    `objc_msgSend` を pump のレジスタフレームで直接呼ぶ（x0=object, x1=selector, v0/v1/v2=q0/q1/q2 に
-    `minimum`/`maximum`/`preferred` の float 3 個）。候補は `setPreferredFrameRateRange:` /
-    `_setPreferredFrameRateRange:` + probe が追加したセッタ。対象は overlay window / root / WKWebView /
-    scrollView / wv.layer / window.layer / `UIScreen.mainScreen` / window.windowScene。
-  - bool high-refresh セッタが見つかった場合は view に加え、WKWebView の `configuration` / `preferences`
-    にも適用を試みる。
-  - `overlay.status().preferredFrameRateRange` に `{min,max,preferred,applied,selector}` を追加。
-    セットアップログは
-    `[scriptcanvas] WKWebView created ... frame rate deviceMax=%d preferredFrameRateRange=... applied=%d selector=%s responders=[window=0/0, root=0/0, webview=0/0, scrollView=0/0, layer=0/0]`。
-  - **現時点の制約**: fixes6 実機では公開 setter が存在しなかったため、iOS 27 SpringBoard で実際に効く経路は
-    次回実機の probe ログで確定する。probe が `set...FrameRate:` 系（3 float 引数）や bool high-refresh を
-    見つければ自動適用される。見つからない場合はログから次の一手を決める（既定 60fps なので通常運用は
-    60fps で安定）。
-- **既定 60fps + scene 未変化時描画スキップ** (`source/tweaks/KnivesESP/tweak.js`, `package.json`,
-  `tweak_sources/ScriptCanvas/ScriptCanvasHtml.m`)
-  - `renderFps` の既定を `自動` → **`60`** に変更（選択肢 自動/60/90/120 は維持。`espSetConfig({renderFps:'auto'})`
-    や pref `自動` は従来どおり端末最大）。pref 未設定時も 60。
-  - renderer JS に `dirty` フラグを追加。`window.__frame(scene)` で `dirty=true`、描画後に `dirty=false`。
-    `if(!S||!dirty)` のフレームは canvas を保持して描画をスキップ（rAF と title 更新は継続）。`targetFps`
-    スロットルは従来どおり併用するため、120fps を選んだ場合でも新しい scene が来た時だけ描画する。
-  - 日本語 NOTE を更新（既定 60、scene 未変化スキップ、120 は選択時のみ）。
+- **回帰**: fixes7 初回ビルド（`13867c7`）で KnivesESP を ON にすると iPad13,4 / 24B119 の SpringBoard が
+  respring した（fixes6 以前は発生せず）。ESP ON で ScriptCanvas の overlay が作られるときに追加した
+  ProMotion の private SPI 探索・private setter 呼び出しが原因と判断し、該当コードを全て削除した。
+- **削除した危険な経路** (`tweak_sources/ScriptCanvas/ScriptCanvas.m`):
+  - `sc_probe_frame_rate_api()` / `sc_probe_methods()`（SpringBoard 内で `class_copyMethodList` /
+    `method_getTypeEncoding` / `sel_getName` / `free` を実行）
+  - `gFrameRateSetCandidate` / `gHighRefreshSetCandidate` による private/bool setter の探索・呼び出し
+  - `_setPreferredFrameRateRange:`（private 綴り）の送信
+  - `sc_apply_frame_rate_preferences()`（WKWebView の `configuration` / `preferences` への bool setter）
+  - `wv.layer` / `gWin.layer` / `UIScreen.mainScreen` / `gWin.windowScene` への追加適用と responders ログ
+- **現在の安全な実装**:
+  - 既定では private SPI の列挙・private selector の推測・bool setter・configuration/preferences setter を
+    **一切行わない**。
+  - overlay window / root / WKWebView / scrollView の 4 対象だけに、**公開** `setPreferredFrameRateRange:`
+    を `[view respondsToSelector:@selector(setPreferredFrameRateRange:)]` が YES の場合のみ送る。
+    送信は remote `objc_msgSend` のレジスタフレーム（v0/v1/v2 に CAFrameRateRange の 3 float）で行う
+    （`sc_remote_set_frame_rate(id view, float lo, float hi, float preferred)`）。
+  - 公開セッターが無い端末では何も送らない（fixes6 実機はこの状態で `applied=0`）。
+    ログは fixes6 と同じ簡潔な 1 行:
+    `[scriptcanvas] WKWebView created ... frame rate deviceMax=%d preferredFrameRateRange=%.0f/%.0f/%.0f applied=%d`
+  - `overlay.status().preferredFrameRateRange` は `{min,max,preferred,applied,selector}` を維持
+    （`selector` は公開セッター適用時のみ `setPreferredFrameRateRange:`、未適用なら空文字）。
+  - 120fps を追求する場合も private SPI は既定で試さない。必要なら別途、開発者向け opt-in の実験モードに
+    隔離して実装する（今回は未実装。安全性優先）。
+- **既定 60fps + scene 未変化時描画スキップ**（KnivesESP v1.1.0 / `ScriptCanvasHtml.m`）は維持:
+  - `renderFps` の既定は **60**（自動/60/90/120 選択可、自動=端末最大）。
+  - renderer JS の `dirty` フラグで新 scene が来たフレームだけ描画（未変化フレームは canvas 保持）。
 
 ### 1.3 位置情報ベースのバックグラウンド維持 + keepalive 強化
 
@@ -192,8 +189,8 @@ fixes6 の実機（M1 iPad / iPadOS 27.2）では
 - `jinsb/AppDelegate.m` — keeper setup/stop、SIGTERM/applicationWillTerminate/memory warning ログ。
 - `jinsb/ViewController.m` — 「バックグラウンド維持」設定行 + NOTE、respring 前 emergency restore。
 - `jinsb/Info.plist` — `UIBackgroundModes` (location, audio)、位置情報 usage description（日本語）。
-- `tweak_sources/ScriptCanvas/ScriptCanvas.m` — ProMotion SPI probe、HFA/bool セッタ適用、responders/selector 診断、
-  windowScene/UIScreen 追加。
+- `tweak_sources/ScriptCanvas/ScriptCanvas.m` — 公開 `setPreferredFrameRateRange:` のみを
+  `respondsToSelector:` 確認付きで HFA 送信（SPI probe/private/bool/preferences は hotfix で削除）。
 - `tweak_sources/ScriptCanvas/ScriptCanvasHtml.m` — `dirty` flag による scene 未変化描画スキップ。
 - `source/tweaks/KnivesESP/tweak.js` / `package.json` — v1.1.0、renderFps 既定 60、NOTE 更新。
 - `jinsb/default_source.json` / `esp-repo/` — KnivesESP v1.1.0 再生成（1.0.9 削除）。
@@ -213,7 +210,9 @@ fixes6 の実機（M1 iPad / iPadOS 27.2）では
 - 42-bit `socketCompatible` 再有効化、`socketOptional` 維持、emergency restore の `tryLock`。
 - BackgroundKeeper の CoreLocation API 群、Always 要求、フォールバック audio、`rl_keepalive_refresh`、
   background task 更新、signal/lifecycle/memory warning/footprint ログ、日本語位置情報説明、設定 UI 行。
-- ScriptCanvas の probe / HFA フレーム / bool SPI / responders ログ / status selector、renderer の `dirty` skip。
+- ScriptCanvas が公開 `setPreferredFrameRateRange:` のみを `respondsToSelector:` 確認付きで送ること、
+  SPI probe / private selector / bool setter / preferences setter が存在しないこと、status selector、
+  renderer の `dirty` skip。
 - KnivesESP v1.1.0: renderFps 既定 60、`auto`/自動 120、missing pref 60、scene skip regex、NOTE 文言、
   v1.1.0 生成物一致。
 
@@ -249,7 +248,7 @@ jinsb が crash / SIGKILL:
 
 ### 5.1 準備（iPad13,4 / iPadOS 27.2 `24B119` 想定）
 
-1. 新しい IPA（3,715,673 bytes / SHA256 `41d0419e75fbedf85767916d997d17be8e37a991e8239b3b5f11cb04632a4795`）を
+1. 新しい IPA（hotfix: 3,710,142 bytes / SHA256 `aa2803ee646b8a4c1b309b40cc84ee521309d22a7e825dd62a4bdda5b32c16a8`）を
    arm64e を保持する署名ツールで署名してインストール。
 2. jinsb を起動 → **歯車（Settings）** を開き、「バックグラウンド維持」が
    **位置情報（推奨）** になっていること、フッターに日本語 NOTE が出ていることを確認。
@@ -263,7 +262,8 @@ jinsb が crash / SIGKILL:
    - `[KEEPALIVE] location updates active auth=always`
    - `KRW carrier selected: socket (kernelUsesMTE=0)`（`[K] persistent KRW session ready: ... socket carrier, 42-bit VA ...`）
    - `[guardian] socket carrier guardian armed: fds X/Y -> SpringBoard A/B, socket 0x..., page 0x..., calls=14`
-   - `[scriptcanvas] frame-rate SPI probe ...`、`[scriptcanvas] WKWebView created ... applied=... selector=... responders=[...]`
+   - `[scriptcanvas] WKWebView created ... frame rate deviceMax=120 preferredFrameRateRange=0/0/0 applied=0`
+     （公開 setter が無い場合はこの 1 行のみ。ESP ON で respring しないこと）
 
 ### 5.2 バックグラウンド生存（位置情報）
 
@@ -309,8 +309,8 @@ jinsb が crash / SIGKILL:
 
 1. `overlay.status()` / `script_status` の `preferredFrameRateRange` を確認:
    - `{min,max,preferred,applied,selector}` と `maximumFramesPerSecond=120`。
-   - ログの `[scriptcanvas] frame-rate SPI probe <Class>: ...` と
-     `... applied=... selector=... responders=[...]` を **必ず控える**（iOS 27 で有効な SPI 特定のため）。
+   - ログの `[scriptcanvas] WKWebView created ... frame rate deviceMax=... preferredFrameRateRange=... applied=...`
+     を控える（公開 setter が無い端末では `applied=0`）。
 2. KnivesESP 設定で `renderFps` を **60**（既定）→ `120` に変更し、`espStatus().render` の
    `targetFps` / `fps`（rAF 実測）/ `drawFps`（描画実測）/ `requestedFps` を比較。
    - 期待: 60 選択時 targetFps=60。120 選択時 targetFps=120、rAF が 120 なら fps≈120。
@@ -331,11 +331,11 @@ jinsb が crash / SIGKILL:
 
 ## 6. 既知の制限・未確認点（正直な記載）
 
-- **ProMotion 120fps の実効性は未確定**: fixes6 の実機では `setPreferredFrameRateRange:` が全 view で
-  `respondsToSelector:false` だった（`applied=0`）。Fixes7 は probe で実際のセレクタ/型を列挙し、
-  見つかった HFA setter / bool high-refresh setter を自動適用するが、iOS 27 SpringBoard にそのような SPI が
-  存在しない場合は rAF が 60Hz のままになる。既定を 60fps に下げ、scene 未変化描画スキップで負荷を抑えた。
-  実機ログの `frame-rate SPI probe` / `responders` を次回共有してほしい。
+- **ProMotion 120fps の実効性は未確定**: fixes6 の実機では公開 `setPreferredFrameRateRange:` が全 view で
+  `respondsToSelector:false` だった（`applied=0`）。fixes7 初回ビルドの private SPI 探索は
+  ESP ON で SpringBoard を respring させたため削除し、現在は公開セッターがある場合のみ静かに適用する。
+  iOS 27 SpringBoard で公開セッターが無い場合は rAF が 60Hz のままになる。既定を 60fps に下げ、
+  scene 未変化描画スキップで負荷を抑えた。120fps が必要なら、安全性を確認した別の opt-in 経路を検討する。
 - **guardian は Inject 前提**: bridge / dead-man switch / `/private/var` sandbox extension は Inject が作る。
   Inject せず Start KRW した 42-bit 端末は安全のため ANE にフォールバックする（socket 速度は出ない）。
 - **SpringBoard respring フックはベストエフォート**: 対象メソッドが存在して呼ばれた場合のみ動く。
@@ -351,3 +351,61 @@ jinsb が crash / SIGKILL:
   実機でのみ検証可能。MCP / 実機には触れていない。
 - **クラッシュ原因の完全特定**: SIGKILL は signal handler を実行しないため、OS による kill の場合は
   guardian log / SpringBoard 側の proc exit / 最後の `[KEEPALIVE] check` と footprint が手掛かりになる。
+
+## 7. 実機回帰（KnivesESP ON で SpringBoard respring）の原因分析と hotfix
+
+### 7.1 報告と切り分け
+
+- オーナー報告: iPad13,4 / iPadOS 27.2 `24B119` で **KnivesESP を ON にすると SpringBoard が respring する**
+  （「荒野のespオンにしたらrespringする」）。fixes6 以前は ESP ON で respring しなかった。
+- 実機ログは未取得。fixes6 最終（`76f5958`）と fixes7 初回（`13867c7`）の差分のうち、ESP ON の瞬間に
+  SpringBoard プロセス内で新たに走るのは **ScriptCanvas の overlay 作成処理**（`sc_ensure_window` / `sc_setup_webview`）。
+  KnivesESP v1.1.0 の変更（`renderFps` 既定 60、`dirty` 描画スキップ）と `ScriptCanvasHtml.m` の JS 変更は
+  WebContent の JS のみで、SpringBoard プロセスを直接落とすコードではない。
+
+### 7.2 原因候補（すべて fixes7 初回で追加した ProMotion コード）
+
+`tweak_sources/ScriptCanvas/ScriptCanvas.m` で overlay 作成直後に追加していた以下が respring の原因と判断した:
+
+1. **`sc_probe_frame_rate_api()` / `sc_probe_methods()`**
+   - SpringBoard 内で `objc_getClass` → `class_copyMethodList` → メソッド一覧を `rl_scratch` へ `memcpy` →
+     `sel_getName` / `method_getTypeEncoding` / `rl_string` → `free(list)` を実行していた。
+   - `WKWebView` 作成直後（WebKit ロード直後）に `UIView` / `UIScrollView` / `WKWebView` / `WKContentView` /
+     `WKPreferences` / `WKWebViewConfiguration` などのメソッド一覧を SpringBoard プロセスで走査しており、
+     SpringBoard 側のクラス実体化・メモリ確保・`free` の取り扱い（`rl_scratch` のサイズや `free` 対象ポインタ）が
+     少しでも食い違えば SpringBoard が例外/クラッシュ → respring する。
+2. **private selector / probe 由来 setter の呼び出し**
+   - `_setPreferredFrameRateRange:` や probe が拾った HFA (`fff`) / bool (`B16`) setter を `rl_raw` の
+     `objc_msgSend` フレームで送っていた。private メソッドは公開 API と引数 ABI・期待状態が異なる可能性が高く、
+     3 float HFA や BOOL を誤った実装に渡すと SpringBoard 内でクラッシュ・例外・WebKit 内部状態の破壊を起こし得る。
+3. **`sc_apply_frame_rate_preferences()` と追加ターゲット**
+   - WKWebView の `configuration` / `preferences` への private bool setter、`wv.layer` / `gWin.layer` /
+     `UIScreen.mainScreen` / `gWin.windowScene` への追加適用、responders 取得のための private selector 照会。
+   - ESP ON のたびに必ず実行されるため、「ESP ON 直後に必ず respring」という症状と一致する。
+
+実際にどの呼び出しで落ちたかはログ未取得のため断定できないが、fixes6 からの差分のうち SpringBoard 内で
+新規に実行される危険なコードは上記のみであり、hotfix ではこれらを**全て削除**した。
+
+### 7.3 hotfix の内容（`9eff35c`）
+
+- `sc_probe_frame_rate_api` / `sc_probe_methods` / `sc_apply_frame_rate_preferences` /
+  `sc_frame_rate_responders` / `gFrameRateSetCandidate` / `gHighRefreshSetCandidate` を削除。
+- private selector (`_setPreferredFrameRateRange:`)、bool high-refresh setter、WKWebView
+  configuration/preferences setter、layer/UIScreen/windowScene への追加適用を削除。
+- 残したのは **公開 `setPreferredFrameRateRange:` のみ**。`[view respondsToSelector:@selector(setPreferredFrameRateRange:)]`
+  が YES の場合だけ、`sc_remote_set_frame_rate(view, lo, hi, preferred)` が remote `objc_msgSend` の
+  レジスタフレーム（v0/v1/v2 に 3 float）で送る。対象は overlay window / root / WKWebView / scrollView の 4 つ。
+  存在しない端末（fixes6 実機）では何も送らず `applied=0`。ログは fixes6 と同じ 1 行:
+  `[scriptcanvas] WKWebView created ... frame rate deviceMax=%d preferredFrameRateRange=%.0f/%.0f/%.0f applied=%d`。
+- fixes7 のその他（CarrierGuardian、位置情報ベースのバックグラウンド維持、keepalive 強化、既定 renderFps 60、
+  scene 未変化時描画スキップ、KnivesESP v1.1.0）は変更なし。
+- 回帰防止テスト: 223 PASS のうち ScriptCanvas テストを更新し、probe / private selector / bool setter /
+  preferences setter がソースに存在しないこと、公開 `setPreferredFrameRateRange:` の respondsToSelector ガードと
+  4 対象のみの適用を検査するようにした。
+
+### 7.4 次回実機で確認すること
+
+1. ESP を ON → **SpringBoard が respring しない**こと（最重要）。
+2. `[scriptcanvas]` ログが `WKWebView created ... frame rate deviceMax=120 preferredFrameRateRange=0/0/0 applied=0`
+   の 1 行だけで、probe / private setter のログが出ないこと。
+3. 既存の `[KEEPALIVE]` / `[guardian]` ログと ESP 描画・scene skip が従来どおり動くこと。

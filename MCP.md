@@ -434,16 +434,17 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   - `overlay.show() / hide() / reset() / shown() / draw(scene) / loadHTML(html) / eval(js) / title() / orientation() / status()`。
     内蔵レンダラは `{rotation, targetFps?, ops:[rect/corners/line/poly/circle/text]}` を論理正立座標で描画し、`rotation` で
     portrait キャンバスへ回転（90/270/180/0）。`AXUIPassiveWindow` + タッチ貫通 + safe-area inset 無効化。
-    **ProMotion / 120Hz**: Info.plist `CADisableMinimumFrameDurationOnPhone=YES`。ScriptCanvas は起動時に SpringBoard の
-    UIView/UIScrollView/WKWebView/CALayer/UIWindow/UIScreen/UIWindowScene/UIScene/WKContentView/WKPreferences/
-    WKWebViewConfiguration/CADisplayLink の frame-rate 系セレクタと type encoding を runtime probe してログし、
-    `setPreferredFrameRateRange:`/`_setPreferredFrameRateRange:`（および probe が 3 float の CAFrameRateRange と
-    判定したセッタ）を remote objc_msgSend のレジスタフレーム（v0/v1/v2）で window/root/WKWebView/scrollView/layer/
-    UIScreen/windowScene に送る。bool の high-refresh セッタが見つかれば view と WKWebView configuration/preferences にも
-    適用する。`overlay.status().preferredFrameRateRange` は `{min,max,preferred,applied,selector}`、
-    ログは `... applied=... selector=... responders=[window=0/0, ...]`。fixes6 の実機では全 view で
-    `respondsToSelector` が false（applied=0）だったため、どの経路が iOS 27 SpringBoard で有効かは次回の probe ログで
-    確認する。renderer JS は rAF をディスプレイレートのまま回し、新しい scene が来たフレームだけ（`dirty`）かつ
+    **ProMotion / 120Hz（fixes7 hotfix で安全化）**: Info.plist `CADisableMinimumFrameDurationOnPhone=YES`。
+    fixes7 の初回ビルドは SpringBoard のメソッド列挙（`class_copyMethodList`）と private/bool セッター
+    （`_setPreferredFrameRateRange:`、WKWebView configuration/preferences 等）を試み、iPad13,4 / 24B119 で
+    **KnivesESP を ON にすると SpringBoard が respring する**回帰を起こしたため、これらをコードごと削除した。
+    現在の ScriptCanvas は **公開 `setPreferredFrameRateRange:` のみ**を、対象 view（overlay window/root/WKWebView/
+    scrollView）の `respondsToSelector:` が YES の場合だけ remote objc_msgSend のレジスタフレーム（v0/v1/v2 に
+    3 float）で送る。存在しなければ何も送らず `applied=0`。selector の推測・列挙・private/bool/preferences 呼び出しは
+    一切行わない。`overlay.status().preferredFrameRateRange` は `{min,max,preferred,applied,selector}`、
+    ログは `[scriptcanvas] WKWebView created ... frame rate deviceMax=%d preferredFrameRateRange=%.0f/%.0f/%.0f applied=%d`
+    の 1 行だけ。fixes6 の実機では全 view で公開セッターが false（applied=0）だった。
+    renderer JS は rAF をディスプレイレートのまま回し、新しい scene が来たフレームだけ（`dirty`）かつ
     `scene.targetFps` の間隔を満たす時に描画する（未変化フレームは canvas を保持してスキップ）。`document.title` は
     `fps`（実測 rAF）, `dfps`（実測描画）, `tfps`（適用 target）を含む。実機確認は `overlay.status()` の
     `fps`/`drawFps`/`targetFps`/`maximumFramesPerSecond`/`preferredFrameRateRange`。
