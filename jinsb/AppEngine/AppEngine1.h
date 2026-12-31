@@ -29,6 +29,7 @@
 #define g_slow_to_ ae1_g_slow_to_
 #define g_test_abort_next ae1_g_test_abort_next
 #define inj_discover ae1_inj_discover
+#define inj_fmt ae1_inj_fmt
 #define inj_offsets_t ae1_inj_offsets_t
 #define inj_sign ae1_inj_sign
 #define inj_signer_selftest ae1_inj_signer_selftest
@@ -151,6 +152,7 @@
 #define rl_orig_c ae1_rl_orig_c
 #define rl_parked ae1_rl_parked
 #define rl_parked_call ae1_rl_parked_call
+#define rl_plain_proxy ae1_rl_plain_proxy
 #define rl_poke_views ae1_rl_poke_views
 #define rl_raw ae1_rl_raw
 #define rl_raw2 ae1_rl_raw2
