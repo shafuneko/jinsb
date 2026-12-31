@@ -325,7 +325,7 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   最初に正規化したときだけログに
   `KRW 42-bit non-MTE kernel address canonicalized for the carrier (0x... -> 0x...; PAC bits 59:56 stripped)`
   が出る（`[K] ...` として記録）。
-  **42-bit 非MTE は ANE carrier 固定（Fixes6）**: 42-bit socket carrier はアプリ所有ページをソケットの mbuf
+  **42-bit 非MTE は ANE carrier 固定（Fixes6。Fixes7 で CarrierGuardian 付き socket carrier に変更）**: 42-bit socket carrier はアプリ所有ページをソケットの mbuf
   ヘッダに差し込むため、セッションを開いたまま jinsb がクラッシュ/SIGKILL/終了するとカーネルの後始末
   （`sbflush` @ `uipc_socket2.c:1768`）でパニックする（iPad13,4 / 24B119 で実機発生）。`KRWKernelUsesMTE` が
   NO の 42-bit（M1/M2 iPad）では `socketCompatible` を NO にし、上流 2.3.0 でも実績のある **ANE carrier**
@@ -339,6 +339,33 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   ESP 側は `espStatus().engine` で `carrier`（`socket` / `ane+bulk`）、`socketCarrier`、`bulkRead`、
   `recommendedUpdateHz`（ANE 時 15、socket 時 30）を確認できる。ANE 接続では読みが遅いため、必要なら
   `updateHz` を 15〜20 程度に下げる（既定は 30 のまま）。
+  **Fixes7: SpringBoard CarrierGuardian で 42-bit iPad を socket carrier に戻す**: carrier page を
+  `/private/var/tmp/jinsb_carrier_<pid>_<n>.bin` の file-backed `MAP_SHARED` にし、carrier の 2 socket fd を
+  AF_UNIX pathname socket + `SCM_RIGHTS` で SpringBoard に複製する。SpringBoard は state/page の mapping、dup fd、
+  dead-man の `gone` 配列に登録した exit 呼び出しリスト（restore header の memcpy → finalQueue の send → 空 queue の
+  recv → log write → close → unmap → unlink）を保持し、jinsb が crash/SIGKILL されると SpringBoard 自身が queue を
+  復元して fd を閉じ、`/private/var/tmp/jinsb_guardian.log` に
+  `[guardian] socket carrier restored after jinsb exit` を書く（sbflush パニック防止）。通常の Stop KRW は jinsb が
+  queue を復元してから guardian を disarm（SpringBoard の dup fd を閉じる）。SpringBoard の respring/終了
+  メソッド（`SpringBoard applicationWillTerminate:/_respring/respring/respringFromSource:`、`SBUIController respring/rebootNow`）
+  とアプリの respring ボタンは KRW ロックを `tryLock` する non-blocking emergency restore を試みる。
+  guardian 確立成功時は `KRW carrier selected: socket (kernelUsesMTE=0)`、失敗時は 42-bit では socket carrier を
+  諦めて ANE にフォールバックする（`socketOptional` は YES のまま）。**Inject でブリッジ・dead-man チャネル・
+  `/private/var` sandbox extension を用意してから Start KRW / run_exploit すること**（Inject 前の Start KRW は
+  guardian を張れず 42-bit では ANE になる）。iPhone 17 MTE と 39-bit の socket 経路は維持。
+  **Fixes7 バックグラウンド維持（位置情報）**: `UIBackgroundModes` に `location`（+ audio fallback）、日本語の
+  `NSLocationWhenInUseUsageDescription` / `NSLocationAlwaysAndWhenInUseUsageDescription` を追加。KRW セッション中だけ
+  CoreLocation keeper が動き、初回は `requestAlwaysAuthorization`（ログ
+  `[KEEPALIVE] location permission needed ... 位置情報の許可が必要です`）、`allowsBackgroundLocationUpdates=YES`、
+  `pausesLocationUpdatesAutomatically=NO`、`showsBackgroundLocationIndicator=YES`、km 精度・50m filter、
+  `startUpdatingLocation`。`didChangeAuthorization` / `didUpdateLocations` / `didFailWithError` を
+  `[KEEPALIVE] location ...` としてログ。権限拒否/制限/位置情報オフ、または 12 秒更新が来ない Wi-Fi-only iPad では
+  無音 `AVAudioPlayer` ループに自動フォールバックする。設定（歯車）に「バックグラウンド維持」
+  （位置情報（推奨）/オーディオ/なし、既定 位置情報、NSUserDefaults `backgroundKeeperMode`）を追加。
+  keepalive は 3 秒毎に RBS/BKS assertion の `isValid` を確認・再取得（`[BRIDGE] keep-alive: reacquired`）、
+  `beginBackgroundTask` を 20 秒毎に更新。background/foreground・memory warning・SIGTERM/applicationWillTerminate・
+  致命的シグナル（write のみ、Documents/jinsb_log.txt）・footprint をログし、`engine_status.background` に
+  現在の mode/auth/locationActive/audioActive/updates/keepaliveValid/footprintMB を出す。Stop KRW / Inject / 終了で停止。
 - HUD 描画（twin クラス、`CAShapeLayer`/`CATextLayer` のリモート生成、ポンプ経由のプロパティ設定）と
   タッチ貫通、スクリーンショットの実機動作は未確認。SpringBoard のメインスレッド負荷や描画性能は未計測。
 - 汎用 HUD（`hud_*`）は UIKit/QuartzCore のレイヤー描画（`CAShapeLayer`/`CATextLayer`）です。WKWebView は
@@ -407,15 +434,23 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   - `overlay.show() / hide() / reset() / shown() / draw(scene) / loadHTML(html) / eval(js) / title() / orientation() / status()`。
     内蔵レンダラは `{rotation, targetFps?, ops:[rect/corners/line/poly/circle/text]}` を論理正立座標で描画し、`rotation` で
     portrait キャンバスへ回転（90/270/180/0）。`AXUIPassiveWindow` + タッチ貫通 + safe-area inset 無効化。
-    **ProMotion / 120Hz**: Info.plist `CADisableMinimumFrameDurationOnPhone=YES`、ScriptCanvas が overlay
-    ウィンドウ/ルート/WKWebView/scrollView に `preferredFrameRateRange = CAFrameRateRangeMake(60, 最大, 最大)` を設定
-    （`UIScreen.maximumFramesPerSecond`）。renderer JS は rAF をディスプレイレートのまま回し、`scene.targetFps` が
-    あれば `1000/targetFps` 経過時のみ描画。`document.title` は `fps`（実測 rAF）, `dfps`（実測描画）, `tfps`（適用 target）を
-    含む。`overlay.status()` の `fps`/`drawFps`/`targetFps`/`maximumFramesPerSecond`/`preferredFrameRateRange` で実機確認できる。
+    **ProMotion / 120Hz**: Info.plist `CADisableMinimumFrameDurationOnPhone=YES`。ScriptCanvas は起動時に SpringBoard の
+    UIView/UIScrollView/WKWebView/CALayer/UIWindow/UIScreen/UIWindowScene/UIScene/WKContentView/WKPreferences/
+    WKWebViewConfiguration/CADisplayLink の frame-rate 系セレクタと type encoding を runtime probe してログし、
+    `setPreferredFrameRateRange:`/`_setPreferredFrameRateRange:`（および probe が 3 float の CAFrameRateRange と
+    判定したセッタ）を remote objc_msgSend のレジスタフレーム（v0/v1/v2）で window/root/WKWebView/scrollView/layer/
+    UIScreen/windowScene に送る。bool の high-refresh セッタが見つかれば view と WKWebView configuration/preferences にも
+    適用する。`overlay.status().preferredFrameRateRange` は `{min,max,preferred,applied,selector}`、
+    ログは `... applied=... selector=... responders=[window=0/0, ...]`。fixes6 の実機では全 view で
+    `respondsToSelector` が false（applied=0）だったため、どの経路が iOS 27 SpringBoard で有効かは次回の probe ログで
+    確認する。renderer JS は rAF をディスプレイレートのまま回し、新しい scene が来たフレームだけ（`dirty`）かつ
+    `scene.targetFps` の間隔を満たす時に描画する（未変化フレームは canvas を保持してスキップ）。`document.title` は
+    `fps`（実測 rAF）, `dfps`（実測描画）, `tfps`（適用 target）を含む。実機確認は `overlay.status()` の
+    `fps`/`drawFps`/`targetFps`/`maximumFramesPerSecond`/`preferredFrameRateRange`。
 - **KnivesESP スクリプト**: `com.34306.knivesesp`（built-in source に `auto:true` で同梱、スイッチ既定 OFF）。
   `tweak.js` は `space.entities`/`space.avatars` 列挙、カメラ/W2S、IEntity 座標、_skeleton ボーン、is_in_team 味方/敵、
   bot 型/フラグ、枠/ボーン/HPバー/上中央スナップライン/色/統計/進捗、`demo` データを実装。
-  v1.0.9: `renderFps`（自動/60/90/120、端末の最大リフレッシュレートで cap、既定 自動）と `updateHz`（5〜120、既定 30、
+  v1.1.0: `renderFps`（自動/60/90/120、端末の最大リフレッシュレートで cap、**既定 60**）と `updateHz`（5〜120、既定 30、
   スライダーも 5〜120）を追加。`espStatus().render` に `fps`/`drawFps`/`targetFps`/`requestedFps`/`maximumFramesPerSecond`、
   `espStatus().loop` に `requestedHz`/`actualHz`/`ms`、`espStatus().diag` に reads/tick・skelReads・requested/actual Hz、
   `espStatus().engine` に carrier（socket / ane+bulk）を出す。5 秒ログに `reqHz=` / `loop=` / `reads=` / `skel=` / `carrier=`。

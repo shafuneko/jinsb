@@ -331,9 +331,11 @@ script_stop    {"name":"com.34306.knivesesp"}
 - **エンジン接続方式の診断（v1.0.8）**: `mem.status()` が `carrier`（`socket` / `ane+bulk` / `ane`）、
   `socketCarrier`、`bulkRead` を返し、`espStatus().engine` に `carrier`, `socketCarrier`, `bulkRead`,
   `ane`, `recommendedUpdateHz`（ANE 時 15、socket 時 30）を出す。5 秒定期ログにも `carrier=...` を含める。
-  42-bit 非MTE の M1/M2 iPad は Fixes6 で **ANE carrier（`ane+bulk`）固定**（socket carrier を残して kill されると
-  `sbflush` パニックになるため）。ANE は socket より読みが遅いので、重い場合は `updateHz` を 15〜20 程度に下げる
-  （既定は 30 のまま、自動変更はしない）。
+  42-bit 非MTE の M1/M2 iPad は Fixes7 で **CarrierGuardian 付き socket carrier** に戻した（ページの
+  file-backed MAP_SHARED 化 + SCM_RIGHTS で SpringBoard に fd 共有 + jinsb 終了時の dead-man exit restore）。
+  guardian を確立できない 42-bit 端末では socket carrier を諦めて **ANE carrier（`ane+bulk`）にフォールバック**
+  する（socketOptional は YES のまま）。Start KRW の前に Inject してブリッジ・dead-man チャネル・
+  `/private/var` sandbox extension を用意する必要がある。詳細と実機確認手順は [ESP_FIXES7.md](ESP_FIXES7.md)。
 - **ProMotion / 120fps 描画（v1.0.9）**: `jinsb/Info.plist` に `CADisableMinimumFrameDurationOnPhone=YES` を追加。
   ScriptCanvas が overlay ウィンドウ/ルート/WKWebView/scrollView に
   `preferredFrameRateRange = CAFrameRateRangeMake(60, UIScreen.maximumFramesPerSecond, 最大)` を設定し、
@@ -552,6 +554,39 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   **3,671,486 bytes**、SHA256 **`546172a1b27a689039f3a09c79414aef2d48b2aa4cffed701515c4adc8ed86c9`**
   （fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。ScriptCanvas の生成 assembly は
   CI artifact から同期済み。変更点・実機確認手順は [ESP_FIXES6.md](ESP_FIXES6.md) を参照。**実機確認は Breaker が実施（未検証）**。
+- **ESP 修正第7弾 / CarrierGuardian + 位置情報バックグラウンド維持 + ProMotion 診断・scene skip（KnivesESP v1.1.0、2027-01-01）**:
+  branch `esp` code commit `13867c7`（親 `259949c` / `de07be2`、ベース `76f5958`）。
+  A) **SpringBoard 常駐 Socket Carrier Guardian**: carrier page を `/private/var/tmp/jinsb_carrier_<pid>_<n>.bin` の
+  file-backed MAP_SHARED に変更し、carrier の 2 socket fd を AF_UNIX pathname socket + SCM_RIGHTS で SpringBoard に複製。
+  SpringBoard は state file/page の mapping と dup fd、dead-man の `gone` 配列に登録した exit 呼び出しリスト
+  （memcpy/send/recv/write/close/unlink/munmap）を保持し、jinsb の crash/SIGKILL 時に queue を復元して fd を閉じ、
+  `/private/var/tmp/jinsb_guardian.log` に `[guardian] socket carrier restored after jinsb exit` を残す。通常 Stop KRW は
+  jinsb が queue 復元後に guardian を disarm。SpringBoard の respring/終了フックとアプリの respring ボタンは
+  non-blocking の emergency restore を試みる。42-bit（0xfffffe）iPad は guardian 確立時に socket carrier を使い、
+  失敗時は ANE にフォールバック（`socketOptional` は YES のまま）。**Inject 後に Start KRW** する運用が必要
+  （Inject せず Start KRW した場合は 42-bit socket carrier を諦めて ANE）。iPhone 17 MTE の socket 経路は維持。
+  B) **ProMotion 120Hz**: runtime SPI probe（UIView/UIScrollView/WKWebView/CALayer/UIWindow/UIScreen/UIWindowScene/UIScene/
+  WKContentView/WKPreferences/WKWebViewConfiguration/CADisplayLink の frame-rate 系セレクタと type encoding をログ）、
+  `respondsToSelector` を確認した setter（`setPreferredFrameRateRange:`/`_setPreferredFrameRateRange:` と probe が
+  見つけた 3 float CAFrameRateRange セッタ）を remote msgSend のレジスタフレーム（v0/v1/v2）で window/root/WKWebView/
+  scrollView/layer/UIScreen/windowScene に送信、bool の high-refresh セッタは view と WKWebView configuration/preferences に
+  試行。status に `preferredFrameRateRange.selector` を追加。既定 `renderFps` を 60 に変更（自動/60/90/120 は維持）、
+  renderer は新 scene が来ていないフレームの canvas 描画をスキップ（dirty flag、canvas 保持）。ただし fixes6 実機では
+  `respondsToSelector` が全 view で false（applied=0）だったため、実際に効く経路の確定は次回実機ログの probe 結果待ち。
+  C) **バックグラウンド維持（位置情報）**: Info.plist `UIBackgroundModes` に location + audio、日本語の
+  `NSLocationWhenInUseUsageDescription`/`NSLocationAlwaysAndWhenInUseUsageDescription`。KRW セッション中のみ
+  CoreLocation keeper（`requestAlwaysAuthorization`、`allowsBackgroundLocationUpdates=YES`、
+  `pausesLocationUpdatesAutomatically=NO`、`showsBackgroundLocationIndicator=YES`、km 精度・50m filter、
+  `startUpdatingLocation`、delegate ログ）。位置情報が拒否/制限/オフまたは 12 秒更新が来ない場合は無音
+  AVAudioPlayer ループに自動フォールバック。設定に「バックグラウンド維持」（位置情報（推奨）/オーディオ/なし、既定
+  位置情報、日本語 NOTE）。keepalive は 3 秒毎に RBS/BKS assertion の有効性を確認して再取得し、`beginBackgroundTask` を
+  更新。background/foreground 遷移・memory warning・SIGTERM/applicationWillTerminate・致命的シグナル（write のみ）・
+  footprint をログ。engine_status に `background` を追加。
+  CI run <https://github.com/shafuneko/jinsb/actions/runs/53036273532>（`success`、4m29s、`macos-26-intel` / Xcode SDK 26.5、
+  ホストテスト **223 checks PASS**）。Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は
+  **3,715,673 bytes**、SHA256 **`41d0419e75fbedf85767916d997d17be8e37a991e8239b3b5f11cb04632a4795`**
+  （fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。ScriptCanvas の生成 assembly は
+  CI artifact から同期済み。変更点・実機確認手順は [ESP_FIXES7.md](ESP_FIXES7.md) を参照。**実機確認は Breaker が実施（未検証）**。
 - **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
   `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`）と、監査前 `80848aa`
   （run 52985513834、SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`）。
