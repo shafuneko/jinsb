@@ -303,22 +303,20 @@ CPython 3.13 ローカル実測・CPython 3.14 ヘッダ）のみで監査した
 
 ### 6.4 CI / Release 結果
 
-- **修正 commit `373f74e`**（`esp` ブランチ、push 済み）:
-  - CI run **<https://github.com/shafuneko/jinsb/actions/runs/52996138670>** — `success`（`macos-26-intel` / Xcode SDK 26.5）。
-    Host tests step（生成物 `git diff --exit-code` + `node tools/test_knivesesp.js`）も成功。
+- **最終コード commit `cea7ded`**（`esp` ブランチ、push 済み）:
+  - CI run **<https://github.com/shafuneko/jinsb/actions/runs/52997664419>** — `success`（`macos-26-intel` / Xcode SDK 26.5）。
+    Host tests step（生成物 `git diff --exit-code` + `node tools/test_knivesesp.js`、ログに `ALL KNIVESESP HOST TESTS PASSED`）も成功。
   - ビルド: arm64e fat、`lipo -archs: arm64e unknown(16777228,12)`、arm64 cpusubtypes `[2, 12]`（`FAT CHECK OK: arm64e + arm64e.x1`）、
     bundle id `com.shafuneko.jinsb.mcp`、シンボル検査 13 シンボル `SYMBOL CHECK OK`。
-  - Release **`mcp-overlay-latest`** 更新: `jinsb-mcp-overlay-unsigned.ipa`（3,491,706 bytes）、
-    SHA256 **`4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`**（Release ノートの commit は `373f74e`）。
-    **旧 IPA（`80848aa` / SHA `68c9e1f8…`）には今回の修正は入っていない。新 IPA は未インストール。**
-  - CI artifact `jinsb-mcp-overlay-build` の `jinsb/Tweaks/ScriptCanvas/ScriptCanvas_ScriptCanvas.s` を取得し、
-    リポジトリの生成 assembly を CI 生成物と一致するよう同期した（`activeInterfaceOrientation` / `beginGeneratingDeviceOrientationNotifications` /
-    `FBSOrientationObserver` を含むことを確認。`ScriptCanvasHtml.s` / `EspDemo` / `OverlayHUD` の assembly は既存と同一）。
-- **本レポート・生成 assembly 同期 commit**（`373f74e` の後続、docs と `.s` のみでコード差分なし）:
-  - `ESP_REVIEW.md` / `ESP.md` / `MCP.md` / `README.md` と CI artifact 由来の `ScriptCanvas_ScriptCanvas.s` を追加。
-  - この commit でも `esp` push により CI が実行され、Release `mcp-overlay-latest` は同一ソース＋同期済み assembly で再ビルドされる
-    （ビルドは決定的で、IPA SHA256 は `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4` のままの見込み。
-    最終状態は GitHub Actions の `esp` 最新 run と Release ノートを参照）。
+  - Release **`mcp-overlay-latest`** 更新: `jinsb-mcp-overlay-unsigned.ipa`（3,491,914 bytes）、
+    SHA256 **`cb1369ac9f2071d76a2360e652ced5759b4c2c301601edf57af75ced05b9a5af`**。
+    CI artifact の `ScriptCanvas_ScriptCanvas.s` はリポジトリの同期済み assembly とハッシュ一致。
+- **途中 commit**:
+  - `373f74e`（主要修正）: CI run <https://github.com/shafuneko/jinsb/actions/runs/52996138670> `success`、
+    IPA SHA256 `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`（3,491,706 bytes）。
+  - `ae2a45e`（ESP_REVIEW 追加＋ScriptCanvas assembly 同期＋docs）: CI run は後続 push の concurrency で置換。
+  - `cea7ded`（`overlay.show` 再試行 2 秒スロットル、dict キャッシュ上限と space 変更時クリア）: 上記最終ビルド。
+  - **旧 IPA（`80848aa` / SHA `68c9e1f8…`）には今回の修正は入っていない。最終 IPA は未インストール（§8 待ち）。**
 
 ## 7. 修正一覧（commit `373f74e`）
 
@@ -331,6 +329,7 @@ CPython 3.13 ローカル実測・CPython 3.14 ヘッダ）のみで監査した
 | 5 | `tools/test_knivesesp.js`, `tools/test_knivesesp_mem.js` | 79 checks（静的検査・fixture・CRLF 正規化） | `node tools/test_knivesesp.js` PASS |
 | 6 | `jinsb/default_source.json`, `esp-repo/*` | 上記 tweak.js 反映の再生成 | テスト内一致検査 PASS |
 | 7 | `ESP.md`, `MCP.md`, `README.md`, `ESP_REVIEW.md` | 監査結果・仕様修正・実機確認待ちの記載 | 目視/整合確認 |
+| 8 | `source/tweaks/KnivesESP/tweak.js`, 生成物（commit `cea7ded`） | `overlay.show()` 失敗時の再試行を 2 秒に 1 回へ制限（未 Inject/WebKit 無しで 20Hz ログ連投を防止）。`dictScanCache` 256 件・`candidateCache` 128 件で最古を追い出し、space 変更時に `dictScanCache`/`keyNameCache` もクリアして長期試合の JS ヒープ増加を抑制 | `node tools/test_knivesesp.js` 79 checks PASS（CI run 52997664419） |
 
 ## 8. 実機確認待ちチェックリスト（オーナー帰宅後・Breaker 向け）
 
@@ -384,8 +383,10 @@ CPython 3.13 ローカル実測・CPython 3.14 ヘッダ）のみで監査した
 ## 9. 残リスク・未解決（まとめ）
 
 1. **実機未検証**: 新 IPA の実機動作（viewport、向き、実試合描画、骨名、HP/名前、性能、thread 安定性）はすべて §8 待ち。
-2. **新 IPA のビルド/署名**: 旧 IPA（SHA 68c9e1f8…）には今回の修正は入っていない。CI が更新する Release の IPA を再インストールする必要がある。
-3. **`ScriptCanvas_ScriptCanvas.s`**: コミット済み assembly は CI artifact 同期後（§6.4）。CI 自体は毎回 add_tweak.sh で再生成してビルドする。
+2. **新 IPA のビルド/署名**: 旧 IPA（SHA 68c9e1f8…）には今回の修正は入っていない。Release `mcp-overlay-latest` の
+   `cea7ded` ビルド（SHA256 `cb1369ac…`）を署名・再インストールする必要がある（未署名 IPA のため署名ツール必須）。
+3. **`ScriptCanvas_ScriptCanvas.s`**: `ae2a45e` で CI artifact と同期済み（CI run 52997664419 の再生成物とも一致確認）。
+   CI は毎回 `add_tweak.sh` で再生成してビルドする。
 4. **性能**: 骨 15 reads/描画体/tick と dict 更新時再走査は実機計測で必要なら更にバッチ化する。
 5. **スクリプトエンジン既存制約**: eval 無限ループ非中断、retired hook 保持、prefs ハンドラ蓄積、UIKit の tweak queue 実行。
 6. **HP/名前/チーム ID**: 実機確定フィールド待ち（best-effort・fail-safe 実装済み）。
