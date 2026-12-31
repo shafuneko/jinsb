@@ -5,10 +5,17 @@ name: feasibility-build
 on:
   push:
     branches: [feasibility]
+    paths-ignore:
+      - 'FEASIBILITY.md'
+      - 'README.md'
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: feasibility-build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -79,6 +86,7 @@ jobs:
           path: |
             build-artifacts/*
             build/xcodebuild.log
+            jinsb/Tweaks/Feasibility/*
           if-no-files-found: ignore
           retention-days: 30
 

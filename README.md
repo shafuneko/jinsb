@@ -50,6 +50,21 @@ A source of your own: `source_template/`.
     TEAM=<team id> BID=<bundle id> ./build.sh
     tools/make_fat.sh build/Build/Products/Debug-iphoneos/jinsb.app out     # one app for every device
 
+## Feasibility build (floating window + passthrough overlay tests)
+
+The `feasibility` branch adds, on top of upstream 2.0:
+
+- a GitHub Actions build of an unsigned fat IPA (`arm64e` + `arm64e.x1`) for direct install, published at the
+  `jinsb-feasibility-latest` release; build locally with `tools/make_unsigned_ipa.sh` after the xcodebuild in the workflow;
+- a small LAN HTTP server in the app (`jinsb/HTTP.m`, `0.0.0.0:8765`, random bearer token shown on the Log tab; `GET /ping`,
+  `GET /status`, `GET /logs?tail=N`, `POST /action`; launch with `nohttp` or `http=off` to disable, `httpport=NNNN` to change);
+- the `Feasibility` test tweak (`tweak_sources/Feasibility/Tweak.x`): a draggable/tappable square in an overlay window, a
+  full-screen transparent HUD (WKWebView canvas circles or CAShapeLayer circle fallback) whose touches pass through, a probe
+  action that logs window id / frame / level / hidden / hitTest results, and `open_float` which opens an app in a MilkyWay
+  floating window through `mw_openInWindow`;
+- `tools/feas_client.py` and `FEASIBILITY.md` with the build/sign/install steps, HTTP API, test procedures and the owner's
+  device checklist (not yet run on a device in this branch).
+
 ## Licence
 
 terminus is GPL-3.0. Its third-party parts and the tweak sources keep their own licences. `jinsb/Cylinder` is from [ios-cylinder](https://github.com/vishalvinjapuri/ios-cylinder) (AGPL-3.0), with Lua (MIT) and the effect scripts of Cylinder and Cylinder Reborn (MIT); the licence texts are in that folder.
