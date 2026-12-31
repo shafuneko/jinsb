@@ -56,7 +56,7 @@ if a.inline:
         e = {k: p[k] for k in INDEX if k in p}; e['prefs'] = p.get('prefs', []); e['script'] = js
         if icon: e['iconData'] = b64(icon)
         repo['packages'].append(e)
-    json.dump(repo, open(a.inline, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    json.dump(repo, open(a.inline, 'w', encoding='utf-8', newline='\n'), ensure_ascii=False, indent=1)
     print(f'{a.inline}: {len(packages)} tweak(s)')
 else:
     os.makedirs(os.path.join(a.out, 'packages'), exist_ok=True); os.makedirs(os.path.join(a.out, 'icons'), exist_ok=True)
@@ -69,5 +69,5 @@ else:
         e = {k: p[k] for k in INDEX if k in p}; e['file'] = rel; e['sha256'] = hashlib.sha256(data).hexdigest()
         if icon: shutil.copyfile(icon, os.path.join(a.out, 'icons', p['id'] + '.png')); e['icon'] = f'icons/{p["id"]}.png'
         repo['packages'].append(e)
-    json.dump(repo, open(os.path.join(a.out, 'repo.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    json.dump(repo, open(os.path.join(a.out, 'repo.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False, indent=1)
     print(f'{a.out}/repo.json: {len(packages)} tweak(s). Put the folder on a web server and add its address in the app.')

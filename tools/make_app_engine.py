@@ -13,7 +13,9 @@ words -= {w for w in words if w.startswith(('rl_pref', 'rl_rawAlloc', 'rl_orig_'
 words = {w for w in words if not w.endswith('_') or w == 'g_slow_to_'}
 os.makedirs(out, exist_ok=True)
 for n in range(1, SLOTS + 1):
-    with open(f'{out}/AppEngine{n}.h', 'w') as f:
+    with open(f'{out}/AppEngine{n}.h', 'w', encoding='utf-8', newline='\n') as f:
         f.write(f'// written by tools/make_app_engine.py: names of engine {n}\n#define RL_APP_ENGINE {n}\n#define RL_EP "ae{n}_"\n' + ''.join(f'#define {w} ae{n}_{w}\n' for w in sorted(words)))
-    for m in FILES: open(f'{out}/AE{n}_{m}.m', 'w').write(f'#include "AppEngine{n}.h"\n#include "../{m}.m"\n')
+    for m in FILES:
+        with open(f'{out}/AE{n}_{m}.m', 'w', encoding='utf-8', newline='\n') as f:
+            f.write(f'#include "AppEngine{n}.h"\n#include "../{m}.m"\n')
 print(f'{out}: {SLOTS} engines, {len(words)} names')
