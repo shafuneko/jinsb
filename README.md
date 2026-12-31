@@ -71,9 +71,9 @@ and a **Stop KRW** button, and the Tweaks tab gains an `EspDemo` entry. See [MCP
   `KRWHostVMInfo64Count` SDK workaround in `jinsb/terminus/krw` (same workaround as krw-engine-v2 v3-clean).
   Verified runners: `macos-26-intel` (default, Xcode 26.6) and `xcode-27` (Xcode 27.3, iOS 27.3 SDK);
   `macos-26` and `macos-15-intel` stayed queued for 5+ minutes in this session (unconfirmed). `workflow_dispatch`
-  with `publish=false` builds without overwriting the Release. Last verified build: commit `ee2516b`, SHA256
-  `d57a4e68611f159a1d13401f8aebda5b0b8e85bbfc441a64cee3723d68cfb84a`, `lipo -archs` `arm64e unknown(16777228,12)`
-  (fat cpusubtypes 2 and 12), CI run <https://github.com/shafuneko/jinsb/actions/runs/52934082294>
+  with `publish=false` builds without overwriting the Release. Last verified build (with EspDemo): commit `6cd2b9d`,
+  SHA256 `8f0f628be87f73745bfab0beb98bdeedba796b65fe27c0d7bf5a5ab587e2f9a2`, `lipo -archs` `arm64e unknown(16777228,12)`
+  (fat cpusubtypes 2 and 12), CI run <https://github.com/shafuneko/jinsb/actions/runs/52940421374>
   (see the Release notes for the latest values).
 - The executable is **fat arm64e + arm64e.x1** (Mach-O cpusubtypes 2 and 12), made by `tools/make_unsigned_ipa.sh`
   exactly like `tools/make_fat.sh`; CI checks both slices (`lipo -archs` and the fat header).

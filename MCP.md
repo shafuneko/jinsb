@@ -25,12 +25,12 @@ jinsb fork 内に追加しました。
 |---|---|
 | fork | https://github.com/shafuneko/jinsb |
 | ブランチ | `mcp-overlay`（`main` = `83559cc1` から分岐） |
-| 最終ビルドコミット | `ee2516b094ddfec2f6e6eb8f6da9c3eb03e3fa0c` |
+| 最終ビルドコミット | `6cd2b9dc9ceb1b8c553aff8bfe9c47f9185874ae` |
 | CI | `.github/workflows/mcp-overlay.yml`（ホストランナー `macos-26-intel` 既定。`xcode-27` / `macos-26` / `macos-15-intel` を `workflow_dispatch` で選択可） |
-| CI run（最終） | https://github.com/shafuneko/jinsb/actions/runs/52934082294 （success） |
+| CI run（最終） | https://github.com/shafuneko/jinsb/actions/runs/52940421374 （success） |
 | Release | https://github.com/shafuneko/jinsb/releases/tag/mcp-overlay-latest |
 | IPA | `jinsb-mcp-overlay-unsigned.ipa`（**unsigned**、fat `arm64e` + `arm64e.x1`） |
-| IPA SHA256 | `d57a4e68611f159a1d13401f8aebda5b0b8e85bbfc441a64cee3723d68cfb84a` |
+| IPA SHA256 | `8f0f628be87f73745bfab0beb98bdeedba796b65fe27c0d7bf5a5ab587e2f9a2` |
 | `lipo -archs`（IPA 内実行ファイル） | `arm64e unknown(16777228,12)`（Xcode 26.6 表記。fat ヘッダの cpusubtype は `[2, 12]` = `arm64e` + `arm64e.x1`。Xcode 27.3 では `arm64e arm64e.x1`） |
 | Bundle ID | `com.shafuneko.jinsb.mcp`（workflow_dispatch の `bundle_id` で変更可） |
 | 署名・インストール | **arm64e / arm64e.x1 を保持する署名ツールで直接インストール**。LiveContainer 不可 |
@@ -42,8 +42,8 @@ CI の最新実行 URL・IPA SHA256・`lipo -archs` は Release ノート / ジ�
 
 | ランナー | Xcode / SDK | 結果 |
 |---|---|---|
-| `macos-26-intel`（既定、x64 hosted） | Xcode 26.6 / iOS 26.5 SDK | **成功**（ビルド・fat IPA 検証・シンボル確認・Release 公開。CI run 52934082294） |
-| `xcode-27`（arm64 hosted） | Xcode 27.3 / iOS 27.3 SDK | **成功**（ビルド・fat IPA 検証・`lipo -archs: arm64e arm64e.x1`・シンボル確認。CI run 52933333814。旧 feasibility 時は 15 分取得できなかったが今回は 1 分半で完了） |
+| `macos-26-intel`（既定、x64 hosted） | Xcode 26.6 / iOS 26.5 SDK | **成功**（EspDemo 込みビルド・fat IPA 検証・シンボル確認・Release 公開。CI run 52940421374） |
+| `xcode-27`（arm64 hosted） | Xcode 27.3 / iOS 27.3 SDK | **成功**（ビルド・fat IPA 検証・`lipo -archs: arm64e arm64e.x1`・シンボル確認。CI run 52933333814 / 52934479733。旧 feasibility 時は 15 分取得できなかったが今回は 1〜2 分で完了） |
 | `macos-26`（arm64 hosted） | Xcode 26.6 / iOS 26.5 SDK | 5 分以上 queued のままランナー取得できず（未確認、キャンセル） |
 | `macos-15-intel`（x64 hosted） | Xcode 26.3 候補 / iOS 26.2 SDK 以下 | 5 分以上 queued のまま未確認。SDK が 26.5 未満なら `IPHONEOS_DEPLOYMENT_TARGET` を SDK に下げる設定だが、コードが 26.2 SDK で通るかは未確認 |
 
@@ -296,8 +296,8 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
 
 ## 実機確認チェックリスト（オーナー記入用）
 
-- [x] CI run URL: https://github.com/shafuneko/jinsb/actions/runs/52934082294 （commit `ee2516b`）
-- [x] IPA SHA256: `d57a4e68611f159a1d13401f8aebda5b0b8e85bbfc441a64cee3723d68cfb84a` / `lipo -archs`: `arm64e unknown(16777228,12)`（fat cpusubtypes `[2, 12]`）
+- [x] CI run URL: https://github.com/shafuneko/jinsb/actions/runs/52940421374 （commit `6cd2b9d`）
+- [x] IPA SHA256: `8f0f628be87f73745bfab0beb98bdeedba796b65fe27c0d7bf5a5ab587e2f9a2` / `lipo -archs`: `arm64e unknown(16777228,12)`（fat cpusubtypes `[2, 12]`）
 - [ ] 署名・直接インストール成功（arm64e / arm64e.x1 保持、LiveContainer 不使用）
 - [ ] 起動時の `[mcp] server listening ...` と Log タブの URL/token 表示
 - [ ] `initialize` / `ping` / `tools/list`（35 tools）/ `jinsb_status` / `get_logs`
