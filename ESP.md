@@ -497,6 +497,16 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   **3,623,848 bytes**、SHA256 **`58e107e079005ddd55005d9a4d8c0411ad3f682f71d8d1457afe76bccea8c6d1`**
   （fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。生成 assembly は CI artifact と
   全件一致。変更点・テスト・実機確認手順は [ESP_FIXES3.md](ESP_FIXES3.md) を参照。**実機確認は Breaker が実施（未検証）**。
+- **ESP 修正第4弾 / KnivesESP v1.0.7 + 上流 2.3.0 ビルド（2027-01-01）**: branch `esp` merge commit `818b149`
+  （`upstream/main` `31eaece` = 2.2.2 + 2.3.0 を取り込み。`origin/main` も `31eaece` に ff 更新）＋コード commit `d6599ff`
+  （骨描画を線だけの棒人間に修正・頭の丸廃止・視認性UP、KnivesESP 設定の日本語化＋NOTE 説明文/結果プレビュー 9 件、
+  M1 iPad の Inject kernel data abort 修正: `KRWKernelUsesMTE` が `hw.optional.arm.FEAT_MTE` → `hw.machine` フォールバック、
+  旧 iPad Air 5 限定リスト廃止、判定ログ出力）。CI run
+  <https://github.com/shafuneko/jinsb/actions/runs/53017245735>（`success`、1m44s、`macos-26-intel` / Xcode SDK 26.5、
+  ホストテスト **186 checks PASS**）。Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は
+  **3,664,441 bytes**、SHA256 **`0a1537470c2e541ed4e47c89ae9c94417bce86ed40c2586eab738514cf9d88c6`**
+  （fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。生成 assembly は CI artifact と
+  全件一致。変更点・テスト・実機確認手順は [ESP_FIXES4.md](ESP_FIXES4.md) を参照。**実機確認は Breaker が実施（未検証）**。
 - **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
   `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`）と、監査前 `80848aa`
   （run 52985513834、SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`）。

@@ -144,7 +144,21 @@ ALL KNIVESESP HOST TESTS PASSED
 
 ## 6. CI / Release / IPA
 
-（CI 完了後に追記）
+- コード commit: `d6599ff6e7ded483a8be9e404fa56062419c3fc4`（`esp`、親はマージ commit `818b149`、ベース `2125ddd`）
+- マージ commit: `818b149`（`upstream/main` `31eaece` = 2.3.0 を取り込み。`origin/main` も `ef64bc1` → `31eaece` に
+  fast-forward 更新済み）
+- CI run: <https://github.com/shafuneko/jinsb/actions/runs/53017245735>（`success`、1m44s、`macos-26-intel` / Xcode SDK 26.5）
+  - `Generate built-in source and tweak assembly` / `Host tests` 通過（生成物差分なし、`node tools/test_knivesesp.js` **186 checks PASS**）
+  - `Build app`: `BUILD SUCCEEDED`（上流 2.3.0 の Fonts / KeyboardStyle 含む）
+  - `Package and verify unsigned fat IPA`: `FAT CHECK OK: arm64e + arm64e.x1`、`SYMBOL CHECK OK`
+- Release **`mcp-overlay-latest`** 更新済み（ノートにビルド元 `d6599ff` を記載）:
+  - `jinsb-mcp-overlay-unsigned.ipa`: **3,664,441 bytes**
+  - SHA256: **`0a1537470c2e541ed4e47c89ae9c94417bce86ed40c2586eab738514cf9d88c6`**
+  - fat `arm64e + arm64e.x1`（cpusubtypes `[2, 12]`）、bundle id `com.shafuneko.jinsb.mcp`
+  - `generated-tweaks.tar.gz`: 156,668 bytes（SHA256 `1224f4eceb72bf4d9da14374d88ed6fffbb33db1161c7632cdaa7c9435a6e4b0`）
+- CI artifact の生成 assembly（`OverlayHUD` / `EspDemo` / `ScriptCanvas` / `ScriptCanvasHtml`）はリポジトリと SHA256 一致を確認。
+  Fonts / KeyboardStyle の assembly は上流コミット済みのものを使用（CI では再生成しない）。
+- この CI/Release 値の追記は `[skip ci]` のドキュメントコミットで行う（ビルド対象コードは `d6599ff` と同一）。
 
 ## 7. 実機確認手順（Breaker 向け）
 
