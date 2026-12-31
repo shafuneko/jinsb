@@ -230,33 +230,45 @@ script_stop    {"name":"com.34306.knivesesp"}
   `wrapper+0x20` = PyIEntity → `+0x18` = native Messiah::IEntity。1 read（native `+0x58` から `0x140` bytes）で
   回転 3×3 **列優先** f32 `+0x58..+0x7B`、`float3 @+0x7C..+0x87`、`int32[3] @+0x18C..+0x197`（`0x7fffffff` sentinel→0、
   それ以外は符号付き加算）を取得する。`PlayerAvatar.position`（Python list）は使わない。
-- ボーン: `model._skeleton`（ActorComponent wrapper 48B）→ `+0x20` PyActorComponent → `+0x18` native
-  ActorComponent → `+0xD0` poseCtx → `+0xA8` boneholder → `+0x10` begin / `+0x18` end（entry stride `0xA0`）。
+- ボーン: **native IEntity のコンポーネント配列を優先**する。`comps = u64(entity+0x40)`、`b = u8(entity+0xa1)` が
+  `0x80|idx` なら `comps[idx]` が SkeletonComponent（実測 `0x81` → `comps[1]`）。フォールバックは
+  `model._skeleton`（ActorComponent wrapper 48B → `+0x20` PyActorComponent → `+0x18` native ActorComponent）。
+  さらに `entity+0xa0..0xaf` の signed slot byte から他コンポーネントも走査する。
+  共通検証は vptr（`/Game` 内、既知 RVA `0x5AA6980` は tie-break）＋ `+0xD0` poseCtx → `+0xA8` boneholder →
+  `+0x10` begin / `+0x18` end（entry stride `0xA0`、`(end-begin)%0xA0==0`、count 4〜512）。
   `+0x30..+0x5F` = float[12]（回転 3×3 + local translation `+0x54/+0x58/+0x5C`）、`+0x88` = binfo（stride `0x88`）、
   `+0x94` = parent int16。binfo `+0x58` = name record（stride `0x40`、長さ = `+0x0C` の u32、文字列 `+0x18`）。
   bone world = `R_entity · local_trans + entity_world`。`R_entity` は `native+0x58` の float[9] **列優先**
-  （col0 = rot[0..2], col1 = rot[3..5], col2 = rot[6..8]）で `world = local.x*col0 + local.y*col1 + local.z*col2 + pos`
-  （2026-12-31 23:42 fluke 実測でローカル/味方/敵ロボすべて同一チェーン・画面位置一致）。
-  骨の index はキャラクタモデルごとに異なる（同一試合でも head idx = 8 / 11 / 26、本数 309〜321）ので、
+  （col0 = rot[0..2], col1 = rot[3..5], col2 = rot[6..8]）で `world = local.x*col0 + local.y*col1 + local.z*col2 + pos`。
+  候補は骨名を解析し、**biped Pelvis/Neck/Spine を含む major リグ**を優先（骨名スコア → 既知 vptr → bone 数）。
+  count が小さい別コンポーネント（実測 57〜92 本）は弾かれ、正しい 300 本前後のリグが選ばれる。
+  骨の index はキャラクタモデルごとに異なる（同一試合でも head idx = 8 / 11 / 26、本数 309〜334）ので、
   名前→index を **binfo 配列ポインタ単位**でキャッシュする（`boneMapCache`）。描画対象
   （距離順・最大 `maxEntities`・画面内）だけ 15 本の local translation を読む。
-  名前は `biped Head/Neck/Pelvis/L|R UpperArm/Forearm/Hand/Thigh/Calf/Foot`（実リグの頭骨は `FACIAL_head` のことがあるため別名、
-  `biped RUpperArm` のような連結名は side 文字で判定）を大文字小文字無視＋部分一致 fallback で解決
-  （前腕名が無い場合は肩と手の中点で補間）。最初の skeleton で見つけた `biped*` 名前一覧を `[KnivesESP] skeleton ...` ログに出す。
-  **スケルトン再生成対策**: 描画対象ごとに 1 秒毎に `_skeleton` スロット・poseCtx・holder begin/end を再検証し、変化していれば
-  index 表を再解決する。bone local の NaN/Inf/|値|>256 は不採用とし、15 本中 8 本以上が壊れていればキャッシュを破棄して
-  次回再解決（箱は足元投影フォールバック）。解決失敗時は `boneResolved` を立てず 1 秒後に再試行する。
+  名前は `biped Head/Neck/Pelvis/L|R UpperArm/Forearm/Hand/Thigh/Calf/Foot`（実リグの頭骨は `FACIAL_head` のことがあるため
+  `headBoneScore` で `biped head` → `facial_head`/`head` → token `head` の順に優先、IK/socket/attach は除外）を解決する
+  （前腕名が無い場合は肩と手の中点で補間）。**頭ボーンが無いコスチューム rig**（例: 334 bones で `biped Neck` まで）は、
+  neck local + 0.22m（モデル空間 +Y）を `R_entity` で変換した点を頭位置として頭丸・箱上端に使い、`headApprox=true` を status に出す。
+  最初の 3 skeleton で見つけた骨名を `[KnivesESP] skeleton bones=... head=... neck=... major=... names=[...]` ログに出す。
+  **スケルトン再生成対策**: 描画対象ごとに 1 秒毎に候補（entity comp / `_skeleton` / `+0xa1`）と poseCtx・holder begin/end を
+  再検証し、変化していれば index 表を再解決する。bone local の NaN/Inf/|値|>256 は不採用とし、15 本中 8 本以上が壊れていれば
+  キャッシュを破棄して次回再解決（箱は足元投影フォールバック）。解決失敗時は `boneResolved` を立てず 1 秒後に再試行する。
 - チーム/敵/bot: リモート `CombatAvatar` の `is_in_team` bool（true=味方, false=敵、読めない場合は `inTeamKnown=false` で
   ステータスに残し敵扱い）。自分は `PlayerCombatAvatar`/`PlayerAvatar` 型 or `genv.combat_player` と同一 ptr で除外。
   bot は型名に `Robot`/`bot` を含む（例 `HelenBattleRoyaleRobot`）、`is_robot/IsRobot/robot/is_bot/IsBot` の instance 属性、
   または **型 MRO の class dict の bool 定数** `IsRobot`/`IsBattleRoyalRobot`（`tp_base` を辿る。`is_human_robot` は
   property なので外部からは評価しない）が真なら bot。プレースホルダを除いた有効モデル個体だけを人数に数える。
-- HP/名前/チームID: `health`/`hp`/`max_health`/`max_hp`、`name`/`player_name`/`nickname`/`ori_name`、
-  `team`/`team_id`/`faction` の候補属性を instance dict から走査する best-effort。未確定フィールドが分かったら
-  **この JS を書き換えるだけ**（MCP `script_load` / Sources）で反映できる。現状、実機の CombatAvatar には HP/名前が
-  instance dict に無いため **HP バーは非表示**（`hp<=0` 単独か `hp`+`max_health` が取れた時だけ表示）、名前は
-  `name/player_name/nickname/ori_name` が取れた時だけ表示（`id` は status/drawnItems 用で表示には使わない）、
-  チームは `hasTeam=false`（チームパレットは実質未適用）。
+- HP/名前/チームID: **asiocore entity property** を外部 read-only で読む（Worker H 解析・`ESP_FIXES2.md` §3）。
+  `E+0x20 → ds → +0x20 shared → +0x10 P1`、`P1+0x18 → V`（slot 配列 16B、`+0x08` runtime tag）、
+  `P1+0x00 → P2 → +0x20 P3`（`+0x10` buckets / `+0x18` nbuckets / `+0x28` count、vptr RVA `0x5A712E0`）。
+  map node `{next, hash, key(PyUnicode*), prop_info*}`、`prop_info+0x00` slot index、`+0x30` type_desc（+0x08 declared tag）。
+  tag 0=int64/bool、1=double、2/5=**libc++ std::string ポインタ**（PyUnicode ではない。short/long + UTF-8 をデコード）、3/4=PyObject*。
+  `health`/`max_health`（毎 tick 再読して HP バーへ反映）、`faction`（`>=0` なら team id/パレットキー、`-1` は未設定）、
+  `name`（無ければ `ai_config_name` → instance dict `ori_name`）、`role_id`/`head_url`/`is_dying` を読む。
+  `is_in_team`（instance dict）による味方/敵判定・bot 判定は従来どおり。取得できない個体は fail-safe
+  （`propHealth=-1`, `propMaxHealth=-1`, `faction=-1`, `roleId=''`, `headUrl=''`）。クラス map は P3 ごとに 1 回走査してキャッシュ。
+  名前は `showNames` ON の時だけ表示（既定 OFF）。`espStatus()` に per-entity の `propChainOk/propMapOk/propName/faction/
+  propHealth/propMaxHealth/roleId/headUrl/isDying` とトップレベル `propStats` を出す。
 - 単位: IEntity の座標はメートル相当（lobby 実測: camera-foot ≈ 3 units、head-foot ≈ 1.35 units）とみなし
   `WORLD_TO_M = 1.0`, `ENTITY_HEIGHT = 1.8`。ボーンが取れない場合は足元投影 + 距離から箱を推定。
 - ローカル状態: `genv.combat_player.model` の IEntity 位置を `pos` として読む（progress の pos OK/NO）。
@@ -389,6 +401,13 @@ espStatus()   // pid/base/cam/py/self/stats/drawnItems/orientation/render/loop/e
   （fat `arm64e + arm64e.x1`、cpusubtypes `[2, 12]`、bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK` 2 slices / 13 シンボル）。
   競合解決・取り込み内容・テスト・注意点は [ESP_UPSTREAM_MERGE.md](ESP_UPSTREAM_MERGE.md) を参照。
   CI artifact（Release `generated-tweaks.tar.gz`）と比較し、`EspDemo_EspDemo.s` の 1 行（`_jinsb_timer_handler` 書き換え）を CI 生成物に同期済み。
+- **ESP 修正第2弾ビルド（2027-01-01）**: branch `esp` commit `b74c39c`（ScriptCanvas バックプレッシャー恒久修正、
+  スケルトン component 優先・頭ボーン推定、asiocore property による HP/名前/faction 統合、JS 応急復旧の整理）。
+  CI run <https://github.com/shafuneko/jinsb/actions/runs/53009566402>（`success`、2m21s、`macos-26-intel` / Xcode SDK 26.5、
+  ホストテスト 116 checks PASS）。Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は **3,613,030 bytes**、
+  SHA256 **`10a46561aeeee8ec02da0f76daf993614b17aa18fe1d015f489722366ccc933a`**（fat `arm64e + arm64e.x1`、
+  bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。CI artifact の再生成 `ScriptCanvas_ScriptCanvas.s` も同期済み。
+  変更点・テスト・実機確認手順は [ESP_FIXES2.md](ESP_FIXES2.md) を参照。**実機確認は Breaker が実施（未検証）**。
 - **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
   `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`）と、監査前 `80848aa`
   （run 52985513834、SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`）。
@@ -407,17 +426,17 @@ espStatus()   // pid/base/cam/py/self/stats/drawnItems/orientation/render/loop/e
   実機なしで行っており、`ESP_REVIEW.md` の「実機確認待ち」項目（viewport 402×874×3、`overlay.orientation()` の
   `source`/向き、実試合の描画位置、HP/名前、チームパレット等）はオーナー帰宅後の Breaker が確認する。
   特に旧 `ScriptCanvas.m` の UI orientation 写像の左右反転は監査で修正済みだが、修正後 IPA での実機確認は未実施。
-- **HP / 名前 / チーム ID / bot フラグの正確なフィールドは未確定**（並行 RE の結果待ち）。KnivesESP は候補属性を
-  best-effort で読む。確定したら `tweak.js` の `entityStaticUpdate()`（または C++ チェーン）を更新して
-  `script_load` するだけで反映できる（IPA 不要）。
+- **HP / 名前 / faction は asiocore property chain で読む実装済み（ESP_FIXES2.md）**。実機ライブの値・動的更新・
+  tag2 文字列デコードの最終確認は Breaker が行う。`CombatAvatar` 以外のクラスで map が取れない場合は fail-safe（-1/空）。
   bot は型名と class dict の `IsRobot`/`IsBattleRoyalRobot` で判定するが、`is_human_robot` は property のため
   外部読みでは評価しない。`is_in_team` が読めない個体は `inTeamKnown=false` として敵扱いで表示する。
 - **ワールド単位はメートル相当と仮定**（`WORLD_TO_M=1.0`）。実機の距離表示・`maxDistance` が合わない場合は定数を修正して
   MCP/Sources で更新。
-- **ボーン名の対応**は `biped Head/Neck/Pelvis/UpperArm/ForeArm/Hand/Thigh/Calf/Foot` + 頭の `FACIAL_head` 別名を想定。
-  実機の初回 skeleton で `[KnivesESP] skeleton bones=... biped=[...]` ログを確認し、名前が違えば `pickBones()` を更新する。
-  回転行列は列優先（`R*local+pos`、fluke 実機検証済み）。骨の index はキャラクタごとに違うため名前解決必須
-  （実装済み、`boneMapCache` で binfo ptr ごとにキャッシュ）。
+- **ボーン名の対応**は `biped Head/Neck/Pelvis/UpperArm/ForeArm/Hand/Thigh/Calf/Foot` + 頭の `FACIAL_head` 別名 +
+  頭ボーン無し rig の neck+0.22m 推定（ESP_FIXES2.md §2）。スケルトン取得は entity component（`+0xa1` → `comps[idx]`）優先。
+  実機の初回 skeleton ログ `[KnivesESP] skeleton bones=... head=... neck=... major=... names=[...]` を確認し、
+  名前が違えば `pickBones()` を更新する。回転行列は列優先（`R*local+pos`、fluke 実機検証済み）。
+  骨の index はキャラクタごとに違うため名前解決必須（実装済み、`boneMapCache` で binfo ptr ごとにキャッシュ）。
 - `space.entities` の AOI 仕様上、遠距離の敵はクライアントに存在しない（表示されないのが正常）。
 - **オーバーレイ/スクリプトのスレッド**: JS 実行・ScriptCanvas の WKWebView 操作・UIKit 呼び出しは既存 jinsb の
   流儀どおり `rl_tweak_queue()`（メインキューではない）上で行う。`overlay.title()` は WKWebView の
@@ -430,8 +449,10 @@ espStatus()   // pid/base/cam/py/self/stats/drawnItems/orientation/render/loop/e
   弱参照が nil の旧ハンドラが残る（動作には影響しないが配列は増える）。
 - **アプリ対象スクリプト（`"app"` 付き）には `mem`/`overlay` は公開されない**: `script_bind_mem_overlay` は
   SpringBoard ビルド（`#ifndef RL_APP_ENGINE`）のみ。KnivesESP は SpringBoard 対象。
-- `overlay.draw(scene)` は 64 KiB 上限・backpressure drop あり（`script_status.overlay.dropped`）。`maxEntities` 24 体 +
-  ボーン 6 polyline/体で約 10〜25 KiB。64 体近く設定するとドロップし得る。
+- `overlay.draw(scene)` は 64 KiB 上限・backpressure drop あり（`script_status.overlay.dropped`）。閾値は EWMA 80ms
+  （通常 ~0.5ms）、drop ごとに EWMA 減衰・0.75s ごとに probe 送信のため**永久 drop しない**（ESP_FIXES2.md §1）。
+  `script_status.overlay` に `last_send_ms/last_send_age_ms/last_drop_reason/backpressured/probe_sends/...` を出す。
+  `maxEntities` 24 体 + ボーン 6 polyline/体で約 10〜25 KiB。64 体近く設定するとシーン上限に近づく。
 - スクリプトの無限ループは JSContext 側で中断できない（`script_eval` は 10 秒でタイムアウトを返すが JS は走り続ける）。
   `script_load` で別スクリプトに差し替えると旧コンテキストは破棄される。
 - ゲームプロセスが再起動した場合は MCP の attach をやり直す（KnivesESP は `attachedPid`/`attachedName` を 2 秒毎に確認し、
