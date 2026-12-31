@@ -27,6 +27,8 @@ REQUIRED_TOOLS = [
     "hud_text", "hud_circle", "hud_commit", "hud_status",
     # screenshot
     "screenshot",
+    # dummy ESP demo
+    "esp_demo", "esp_demo_status",
 ]
 
 
@@ -87,6 +89,8 @@ def main():
                         help="also run run_exploit / engine_status / list_processes and stop_exploit")
     parser.add_argument("--keep-open", action="store_true",
                         help="with --memory: do not call stop_exploit at the end")
+    parser.add_argument("--esp", action="store_true",
+                        help="with --full: also start the dummy EspDemo (canvas) for ~2 s, print status/FPS, then stop")
     args = parser.parse_args()
 
     failures = 0
@@ -149,6 +153,9 @@ def main():
     status, _, result = call_tool(args.url, args.token, 8, "engine_status")
     check("engine_status", status == 200 and result is not None and not result[1],
           f"status={status} result={result}")
+    status, _, result = call_tool(args.url, args.token, 9, "esp_demo_status")
+    check("esp_demo_status", status == 200 and result is not None and not result[1],
+          f"status={status} result={result}")
 
     if args.full:
         status, _, result = call_tool(args.url, args.token, 20, "eval_js", {"code": "6*7"})
@@ -206,6 +213,25 @@ def main():
                               f"bytes={len(png)}")
                     except Exception as e:  # noqa: BLE001
                         check("GET /screenshot.png PNG", False, f"error={e}")
+            if args.esp:
+                status, _, result = call_tool(args.url, args.token, 34, "esp_demo", {
+                    "enabled": True, "mode": "canvas", "entities": 50, "fps": 60, "stats": True})
+                check("esp_demo start (canvas)", status == 200 and result is not None and not result[1],
+                      f"status={status} result={result}")
+                import time
+                time.sleep(2.2)
+                status, _, result = call_tool(args.url, args.token, 35, "esp_demo_status")
+                ok = status == 200 and result is not None and not result[1]
+                payload = (result[2] or parse_json_maybe(result[0]) or {}) if result else {}
+                check("esp_demo running with fps", ok and payload.get("running") is True,
+                      f"status={status} payload={str(payload)[:500]}")
+                print("esp_demo_status:", json.dumps(payload, ensure_ascii=False)[:1200])
+                status, _, result = call_tool(args.url, args.token, 36, "get_logs", {"tail": 8})
+                check("espdemo log lines", status == 200 and result is not None and "[espdemo]" in result[0],
+                      f"status={status} result={str(result)[:500]}")
+                status, _, result = call_tool(args.url, args.token, 37, "esp_demo", {"enabled": False})
+                check("esp_demo stop", status == 200 and result is not None and not result[1],
+                      f"status={status} result={result}")
 
     if args.memory:
         status, _, result = call_tool(args.url, args.token, 40, "run_exploit", timeout=300)

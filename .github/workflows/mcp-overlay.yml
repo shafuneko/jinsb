@@ -76,19 +76,24 @@ jobs:
           echo "deploy=$DEPLOY" >> "$GITHUB_OUTPUT"
           echo "runner=${RUNNER_NAME:-unknown}"
 
-      - name: Generate built-in source and OverlayHUD tweak assembly
+      - name: Generate built-in source and tweak assembly (OverlayHUD, EspDemo)
         run: |
           set -e
           python3 tools/make_source.py source --inline jinsb/default_source.json
           git status --short jinsb/default_source.json jinsb/Sources.m || true
+          chmod +x tools/add_tweak.sh
           if [ -d tweak_sources/OverlayHUD ]; then
-            chmod +x tools/add_tweak.sh
             tools/add_tweak.sh tweak_sources/OverlayHUD OverlayHUD
           else
             echo "tweak_sources/OverlayHUD not present yet"
           fi
+          if [ -d tweak_sources/EspDemo ]; then
+            tools/add_tweak.sh tweak_sources/EspDemo EspDemo
+          else
+            echo "tweak_sources/EspDemo not present yet"
+          fi
           mkdir -p build-artifacts
-          tar -czf build-artifacts/generated-tweaks.tar.gz jinsb/Tweaks/OverlayHUD 2>/dev/null || true
+          tar -czf build-artifacts/generated-tweaks.tar.gz jinsb/Tweaks/OverlayHUD jinsb/Tweaks/EspDemo 2>/dev/null || true
 
       - name: Build app (unsigned, arm64e)
         env:
@@ -137,12 +142,21 @@ jobs:
           assert 12 in subs, 'missing arm64e.x1 (subtype 12) slice'
           print('FAT CHECK OK: arm64e + arm64e.x1')
           PY
+          : > build-artifacts/symbols-check.txt
           if [ -d jinsb/Tweaks/OverlayHUD ]; then
             if nm -arch arm64e "$EXE" 2>/dev/null | grep -Eq ' [Tt] _overlay_hud_(show|hide|commit|status)'; then
-              echo "overlay tweak symbols linked" | tee build-artifacts/symbols-check.txt
+              echo "overlay tweak symbols linked" | tee -a build-artifacts/symbols-check.txt
               nm -arch arm64e "$EXE" 2>/dev/null | grep -E ' _overlay_hud_' | head -20 || true
             else
-              echo "overlay symbols not found in executable (check tweak assembly)" | tee build-artifacts/symbols-check.txt
+              echo "overlay symbols not found in executable (check tweak assembly)" | tee -a build-artifacts/symbols-check.txt
+            fi
+          fi
+          if [ -d jinsb/Tweaks/EspDemo ]; then
+            if nm -arch arm64e "$EXE" 2>/dev/null | grep -Eq ' [Tt] _esp_demo_(handle|status|start|stop)'; then
+              echo "EspDemo tweak symbols linked" | tee -a build-artifacts/symbols-check.txt
+              nm -arch arm64e "$EXE" 2>/dev/null | grep -E ' _esp_demo_' | head -20 || true
+            else
+              echo "EspDemo symbols not found in executable (check tweak assembly)" | tee -a build-artifacts/symbols-check.txt
             fi
           fi
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/Build/Products/Release-iphoneos/jinsb.app/Info.plist | tee build-artifacts/bundle-id.txt
@@ -172,6 +186,7 @@ jobs:
             build-artifacts/*
             build/xcodebuild.log
             jinsb/Tweaks/OverlayHUD/*
+            jinsb/Tweaks/EspDemo/*
           if-no-files-found: ignore
           retention-days: 30
 
@@ -194,6 +209,7 @@ jobs:
             "- Runner: ${{ inputs.runner || 'macos-26-intel' }} (Xcode SDK ${{ steps.xcode.outputs.sdk }})" \
             "- IPA executable: fat arm64e + arm64e.x1 (arm64e cpusubtypes 2 and 12); lipo -archs: ${ARCHS}; ${FAT}" \
             "- SHA256 of ${IPA}: ${SHA}" \
+            "- Includes dummy-data EspDemo overlay (modes: canvas / layers / image; scene is investigation-only): MCP esp_demo / esp_demo_status, log tag [espdemo]." \
             "- Sign with a signing tool that keeps arm64e / arm64e.x1 and install directly. Do NOT use LiveContainer." \
             "- MCP endpoint: http://<LAN-IP>:8765/mcp (POST, JSON-RPC 2.0, Authorization: Bearer <token> or X-API-Key)." \
             "  The URL and the per-launch token are shown on the app's Log tab and in the log line \"[mcp] server listening ...\"." \

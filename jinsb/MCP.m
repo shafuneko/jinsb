@@ -10,6 +10,7 @@
 #import "Inject.h"
 #import "MemoryEngine.h"
 #import "OverlayHUD.h"
+#import "EspDemo.h"
 #import "Sources.h"
 #import <JavaScriptCore/JavaScriptCore.h>
 #import <UIKit/UIKit.h>
@@ -361,10 +362,14 @@ static NSDictionary *MCPToolJinsbStatus(NSDictionary *arguments, BOOL *isError) 
     d[@"tweaks"] = MCPTweaksPayload();
     d[@"engine"] = jinsb_engine_status();
     if (g_rl_ready) {
-        NSDictionary *overlay = MCPOnTweakQueue(^NSDictionary *{ return overlay_hud_status(); }, 2.0);
-        d[@"overlay"] = overlay ?: @{@"ok": @NO, @"error": @"overlay status unavailable"};
+        NSDictionary *combined = MCPOnTweakQueue(^NSDictionary *{
+            return @{@"overlay": overlay_hud_status() ?: @{}, @"esp_demo": esp_demo_status() ?: @{}};
+        }, 2.0);
+        d[@"overlay"] = combined[@"overlay"] ?: @{@"ok": @NO, @"error": @"overlay status unavailable"};
+        d[@"esp_demo"] = combined[@"esp_demo"] ?: @{@"ok": @NO, @"error": @"esp_demo status unavailable"};
     } else {
         d[@"overlay"] = @{@"ok": @YES, @"injected": @NO, @"shown": @NO, @"note": @"not injected"};
+        d[@"esp_demo"] = @{@"ok": @YES, @"injected": @NO, @"running": @NO, @"note": @"not injected"};
     }
     JinsbMCP *server = [JinsbMCP shared];
     d[@"mcp"] = @{
@@ -475,6 +480,8 @@ static NSDictionary *MCPViewsAction(NSDictionary *arguments, BOOL *isError) {
     return r;
 }
 
+static NSDictionary *MCPToolEspDemo(NSDictionary *arguments, BOOL *isError);
+
 static NSDictionary *MCPToolRunAction(NSDictionary *arguments, BOOL *isError) {
     NSString *action = [[MCPStringArg(arguments, @"action") ?: @"" lowercaseString] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     NSDictionary *args = [arguments[@"args"] isKindOfClass:NSDictionary.class] ? arguments[@"args"] : @{};
@@ -530,8 +537,19 @@ static NSDictionary *MCPToolRunAction(NSDictionary *arguments, BOOL *isError) {
         if (!png) { *isError = YES; return MCPErrorDict(error ?: @"screenshot failed"); }
         return @{@"ok": @YES, @"action": @"screenshot", @"bytes": @(png.length), @"url": [JinsbMCP shared].screenshotURL ?: @""};
     }
+    if ([action isEqualToString:@"esp_demo"] || [action isEqualToString:@"espdemo"]) {
+        NSMutableDictionary *merged = [args mutableCopy] ?: [NSMutableDictionary dictionary];
+        // allow `run_action {"action":"esp_demo","enabled":true,"mode":"canvas"}` as well as args:{...}
+        for (NSString *key in @[@"enabled", @"mode", @"entities", @"fps", @"stats"]) {
+            if (arguments[key] != nil && ![arguments[key] isKindOfClass:NSNull.class] && merged[key] == nil) merged[key] = arguments[key];
+        }
+        NSDictionary *r = MCPToolEspDemo(merged, isError);
+        NSMutableDictionary *out = [r mutableCopy] ?: [NSMutableDictionary dictionary];
+        out[@"action"] = @"esp_demo";
+        return out;
+    }
     *isError = YES;
-    return MCPErrorDict([NSString stringWithFormat:@"unknown action: %@ (supported: inject, respring, keepalive, stop_engine, run_exploit, views, screenshot)", action]);
+    return MCPErrorDict([NSString stringWithFormat:@"unknown action: %@ (supported: inject, respring, keepalive, stop_engine, run_exploit, views, screenshot, esp_demo)", action]);
 }
 
 static NSDictionary *MCPToolEvalJS(NSDictionary *arguments, BOOL *isError) {
@@ -957,6 +975,7 @@ static NSDictionary *MCPToolHudStatus(NSDictionary *arguments, BOOL *isError) {
     NSDictionary *r = MCPOnTweakQueue(^NSDictionary *{
         NSMutableDictionary *d = [overlay_hud_status() mutableCopy];
         d[@"ok"] = @YES;
+        d[@"esp_demo"] = esp_demo_status() ?: @{};
         return d;
     }, 5.0);
     if (![r[@"ok"] boolValue]) *isError = YES;
@@ -999,6 +1018,36 @@ static NSDictionary *MCPToolScreenshot(NSDictionary *arguments, BOOL *isError) {
         else d[@"base64Omitted"] = @"PNG is larger than 8 MiB; fetch the url or set inline=false";
     }
     return d;
+}
+
+// ---- EspDemo (dummy-data ESP overlay: modes canvas / layers / image / scene, FPS measurement) ----
+static NSDictionary *MCPToolEspDemo(NSDictionary *arguments, BOOL *isError) {
+    if (!g_rl_ready) {
+        BOOL enabled = MCPBoolArg(arguments, @"enabled", NO);
+        if (!enabled) return @{@"ok": @YES, @"running": @NO, @"injected": @NO, @"note": @"not injected; nothing to stop"};
+        *isError = YES;
+        return MCPErrorDict(@"not injected: tap Inject on the Log tab first (or run_action {\"action\":\"inject\"})");
+    }
+    NSDictionary *r = MCPOnTweakQueue(^NSDictionary *{
+        return esp_demo_handle(arguments ?: @{}) ?: MCPErrorDict(@"esp_demo returned no result");
+    }, 15.0);
+    if (![r[@"ok"] boolValue]) *isError = YES;
+    return r;
+}
+
+static NSDictionary *MCPToolEspDemoStatus(NSDictionary *arguments, BOOL *isError) {
+    (void)arguments;
+    if (!g_rl_ready) {
+        return @{@"ok": @YES, @"injected": @NO, @"running": @NO, @"mode": @"",
+                 @"modes": @[@"canvas", @"layers", @"image", @"scene"], @"note": @"not injected"};
+    }
+    NSDictionary *r = MCPOnTweakQueue(^NSDictionary *{
+        NSMutableDictionary *d = [esp_demo_status() mutableCopy];
+        d[@"ok"] = @YES;
+        return d;
+    }, 5.0);
+    if (![r[@"ok"] boolValue]) *isError = YES;
+    return r;
 }
 
 #pragma mark - Tool registry
@@ -1055,7 +1104,9 @@ static void MCPRegisterTools(void) {
             @[@"bundle"], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolInjectApp(a, e); });
         MCPRegisterTool(@"run_action",
             @"Run a jinsb action: inject (bootstrap + bridge + tweaks; stops an open KRW memory session first), respring, keepalive, stop_engine (alias stop_exploit), run_exploit, views {class}, screenshot.",
-            @{@"action": @{@"type": @"string", @"enum": @[@"inject", @"respring", @"keepalive", @"stop_engine", @"stop_exploit", @"stop_krw", @"stop", @"run_exploit", @"start_engine", @"views", @"screenshot"]},
+            @{@"action": @{@"type": @"string", @"enum": @[@"inject", @"respring", @"keepalive", @"stop_engine", @"stop_exploit", @"stop_krw", @"stop", @"run_exploit", @"start_engine", @"views", @"screenshot", @"esp_demo"]},
+              @"enabled": @{@"type": @"boolean"}, @"mode": @{@"type": @"string"}, @"entities": @{@"type": @"integer"},
+              @"fps": @{@"type": @"integer"}, @"stats": @{@"type": @"boolean"},
               @"args": @{@"type": @"object", @"description": @"Action arguments (e.g. {class:\"SBFooView\"} for views)"}},
             @[@"action"], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolRunAction(a, e); });
         MCPRegisterTool(@"eval_js",
@@ -1176,6 +1227,19 @@ static void MCPRegisterTools(void) {
               @"display": @{@"type": @"string", @"description": @"CADisplay name for rl_screenshot_display (optional)"},
               @"width": @{@"type": @"integer"}, @"height": @{@"type": @"integer"}},
             @[], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolScreenshot(a, e); });
+
+        // ---- EspDemo (dummy-data ESP overlay, rendering-mode FPS comparison) ----
+        MCPRegisterTool(@"esp_demo",
+            @"Start/stop/configure the dummy-data ESP overlay demo and switch its rendering mode for on-device FPS comparison. modes: canvas (SpringBoard WKWebView + HTML canvas; data pushed per frame with evaluateJavaScript; falls back to layers if WebKit cannot be loaded in SpringBoard), layers (one SpringBoard UIView/UILabel/CAShapeLayer set per entity updated through the RLTweak/Bridge pump every frame; remote-call baseline), image (app-side CoreGraphics bitmap -> PNG -> one CALayer.contents update per frame; Bridge NSData limit 256 KiB, auto-downscales), scene (investigation only). All modes are full-screen transparent and touch-through, draw moving dummy entities (box, snap line, name/distance, HP bar) plus an FPS/draw-ms/entity-count readout and log [espdemo] mode=.. fps=.. frame_ms=.. draw_ms=.. entities=.. every second. Requires Inject (bridge ready).",
+            @{@"enabled": @{@"type": @"boolean", @"description": @"true = start/keep running, false = stop. Omitted: keep current state (cmds with only mode/entities start when stopped)."},
+              @"mode": @{@"type": @"string", @"enum": @[@"canvas", @"layers", @"image", @"scene"], @"description": @"Rendering mode (default canvas; scene is investigation-only)"},
+              @"entities": @{@"type": @"integer", @"description": @"Dummy entity count 1..200 (default 50)"},
+              @"fps": @{@"type": @"integer", @"description": @"App-side target frame rate 5..120 (default 60)"},
+              @"stats": @{@"type": @"boolean", @"description": @"Draw the small FPS/draw-ms/entity-count readout in the overlay corner (default true)"}},
+            @[], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolEspDemo(a, e); });
+        MCPRegisterTool(@"esp_demo_status",
+            @"EspDemo status: running, mode/requestedMode, entities, targetFps, fps, frame_ms, draw_ms, loop_fps, render_ms/encode_ms/xfer_ms/send_ms, js_fps/js_draw_ms, png_bytes/image_scale, canvas_ready/canvas_error/fallback, lastError, frames, overlay window info and mode availability.",
+            @{}, @[], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolEspDemoStatus(a, e); });
     });
 }
 
