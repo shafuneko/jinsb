@@ -708,9 +708,11 @@ static BOOL esp_canvas_setup(void) {
             gCanvasError = @"WKWebView is not available in SpringBoard (WebKit could not be loaded)";
             return NO;
         }
-        WKWebViewConfiguration *cfg = [[(WKWebViewConfiguration *)(id)cfgCls alloc] init];
+        id cfgAlloc = [(id)cfgCls alloc];
+        WKWebViewConfiguration *cfg = [(WKWebViewConfiguration *)cfgAlloc init];
         if (!cfg) { gCanvasError = @"WKWebViewConfiguration could not be created"; return NO; }
-        WKWebView *wv = [[(WKWebView *)(id)wk alloc] initWithFrame:gBounds configuration:cfg];
+        id wvAlloc = [(id)wk alloc];
+        WKWebView *wv = [(WKWebView *)wvAlloc initWithFrame:gBounds configuration:cfg];
         if (!wv) { gCanvasError = @"WKWebView -initWithFrame:configuration: returned nil"; return NO; }
         if (!gClearColor) gClearColor = [UIColor clearColor];
         wv.frame = gBounds;
