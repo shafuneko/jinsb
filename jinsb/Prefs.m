@@ -51,6 +51,11 @@ static NSDictionary<NSString *, NSArray<NSDictionary *> *> *Schema(void) {
             row(@"effect", @"Effect", PrefChoice, @"Cube", @{ @"options": jinsb_cylinder_options() }),
             NOTE(@"Swipe between home screen pages. The effect is recorded for your icon layout and recorded again when the layout changes; it stays until a respring. Effects by the authors of Cylinder and Cylinder Reborn."),
         ],
+        @"Feasibility": @[
+            SW(@"autoStart", @"Start square + HUD at Inject", NO),
+            CH(@"hudEngine", @"HUD engine", @"Auto", @"Auto", @"WKWebView", @"Shapes"),
+            NOTE(@"Feasibility tests: a small draggable square in SpringBoard, and a full-screen transparent HUD (canvas circles) whose touches pass through to the app below. Auto uses WKWebView when SpringBoard already has WebKit loaded, otherwise CAShapeLayer circles. WKWebView first tries to load WebKit in SpringBoard. The LAN HTTP server (URL and token on the Log tab) can start and stop the tests with POST /action without injecting again."),
+        ],
     }; });
     return schema;
 }

@@ -7264,6 +7264,7 @@ lCPI33_2:
 	.long	0                               ; 0x0
 	.section	__TEXT,__text,regular,pure_instructions
 	.p2align	2
+	.globl	_mw_openInWindow
 _mw_openInWindow:                       ; @mw_openInWindow
 Lfunc_begin5:
 	.cfi_startproc

@@ -14,6 +14,8 @@ extern uint64_t g_inj_excname;              // name, inside SpringBoard, of its 
 extern uint64_t g_inj_main_thread_port;     // name of the main thread's port inside SpringBoard
 extern uint64_t g_inj_sbpid; extern int g_inj_ready;
 uint32_t inj_state_flags(uint32_t flags);   // flags of a thread state that goes back to the target
+// What the last bootstrap did and the offsets found on the device (the LAN HTTP server's GET /status).
+NSDictionary *inj_status(void);
 
 // An ordinary app as the target (AppEngine/): called before inject_bootstrap(). `executable` is the name of its process.
 void inject_set_target(NSString *executable, NSString *bundle, NSString *container, int arm64e);

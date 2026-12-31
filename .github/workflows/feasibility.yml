@@ -40,7 +40,7 @@ jobs:
           set -e
           python3 tools/make_source.py source --inline jinsb/default_source.json
           if [ -d tweak_sources/Feasibility ]; then tools/add_tweak.sh tweak_sources/Feasibility Feasibility; fi
-          if [ -d tweak_sources/MilkyWay ]; then tools/add_tweak.sh tweak_sources/MilkyWay MilkyWay; fi
+          if [ -d tweak_sources/MilkyWay ]; then TWEAK_EXPORT=mw_createWindowForApp tools/add_tweak.sh tweak_sources/MilkyWay MilkyWay; fi
           mkdir -p build-artifacts
           tar -czf build-artifacts/generated-tweaks.tar.gz jinsb/Tweaks/Feasibility jinsb/Tweaks/MilkyWay 2>/dev/null || true
           git status --short jinsb/Tweaks || true

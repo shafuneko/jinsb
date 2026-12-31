@@ -3,6 +3,7 @@
 #include <stdatomic.h>
 #import "ViewController.h"
 #import "Prefs.h"
+#import "HTTP.h"
 
 #import "Kernel.h"
 extern int inject_bootstrap(void);  // Inject.m
@@ -43,9 +44,13 @@ NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { ret
 @implementation ViewController
 @end
 
-@implementation MainViewController { UITextView *_tv; BOOL _busy; }
+@implementation MainViewController { UITextView *_tv, *_httpView; BOOL _busy; }
 - (void)viewDidLoad {
     [super viewDidLoad]; self.title = @"jinsb"; self.view.backgroundColor = UIColor.systemBackgroundColor;
+    _httpView = [[UITextView alloc] initWithFrame:CGRectZero]; _httpView.editable = NO; _httpView.selectable = YES; _httpView.scrollEnabled = NO;
+    _httpView.font = [UIFont monospacedSystemFontOfSize:10 weight:UIFontWeightMedium]; _httpView.backgroundColor = UIColor.secondarySystemBackgroundColor;
+    _httpView.layer.cornerRadius = 8; _httpView.textContainerInset = UIEdgeInsetsMake(5, 7, 5, 7); _httpView.text = http_ui_text();
+    [self.view addSubview:_httpView];
     _tv = [[UITextView alloc] initWithFrame:self.view.bounds]; _tv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _tv.editable = NO; _tv.font = [UIFont monospacedSystemFontOfSize:10 weight:UIFontWeightRegular]; [self.view addSubview:_tv];
     self.navigationItem.rightBarButtonItems = @[
@@ -73,7 +78,13 @@ NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { ret
     if ([args containsObject:@"ktest"]) dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ kernel_selftest(); app_log("=== done ==="); });
     if ([args containsObject:@"respring"]) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self respring]; });
 }
-- (void)refresh { NSString *t = app_log_text(); if (t.length > 60000) t = [t substringFromIndex:t.length - 60000]; _tv.text = t; [_tv scrollRangeToVisible:NSMakeRange(_tv.text.length, 0)]; }
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    UIEdgeInsets in = self.view.safeAreaInsets; CGFloat w = self.view.bounds.size.width, h = 52, top = in.top + 6, pad = 8;
+    _httpView.frame = CGRectMake(pad, top, w - 2 * pad, h);
+    _tv.frame = CGRectMake(0, top + h + 4, w, self.view.bounds.size.height - top - h - 4 - in.bottom);
+}
+- (void)refresh { _httpView.text = http_ui_text(); NSString *t = app_log_text(); if (t.length > 60000) t = [t substringFromIndex:t.length - 60000]; _tv.text = t; [_tv scrollRangeToVisible:NSMakeRange(_tv.text.length, 0)]; }
 // (the respring can take the app down before the system has written a setting changed a moment ago)
 - (void)respring { CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication); respring_present(self); }
 // The log file holds the earlier runs too: after a freeze or a restart it is the only record of the run that failed.

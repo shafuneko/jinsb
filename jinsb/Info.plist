@@ -8,7 +8,7 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Reads a source of tweaks from a computer on your network.</string>
+	<string>Reads a source of tweaks from a computer on your network, and runs the small LAN test HTTP server (port 8765).</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

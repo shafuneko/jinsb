@@ -12,6 +12,7 @@
 #define g_inj_armed ae1_g_inj_armed
 #define g_inj_excname ae1_g_inj_excname
 #define g_inj_excport ae1_g_inj_excport
+#define g_inj_fail ae1_g_inj_fail
 #define g_inj_local ae1_g_inj_local
 #define g_inj_main_thread_port ae1_g_inj_main_thread_port
 #define g_inj_ready ae1_g_inj_ready
@@ -32,6 +33,7 @@
 #define inj_sign ae1_inj_sign
 #define inj_signer_selftest ae1_inj_signer_selftest
 #define inj_state_flags ae1_inj_state_flags
+#define inj_status ae1_inj_status
 #define inj_target_alive ae1_inj_target_alive
 #define inj_target_bundle ae1_inj_target_bundle
 #define inject_app_channel ae1_inject_app_channel

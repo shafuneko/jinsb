@@ -651,7 +651,8 @@ static void mw_createWindowForApp(NSString *bundleID, NSString *sceneID) {
 static NSString *const kMWOpenWindowType = @"com.milkyway.reborn.openwindow";
 
 // starts the app in the background and puts its scene into a window as soon as there is one
-static void mw_openInWindow(NSString *bundleID) {
+// (not static: the Feasibility tweak's open_float action calls it; tools/add_tweak.sh emits it as a global symbol)
+void mw_openInWindow(NSString *bundleID) {
     if (!bundleID.length) return;
     MW_LOG(@"Open in Window shortcut for %@", bundleID);
 
