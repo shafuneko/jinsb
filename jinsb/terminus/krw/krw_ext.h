@@ -24,6 +24,12 @@ typedef struct {
 FOUNDATION_EXPORT BOOL krw_process_layout(KRWProcessLayout *layout);
 FOUNDATION_EXPORT NSString *krw_ext_last_error(void);
 
+/// Runtime kernel addresses of the two globals that describe the 42-bit physical aperture: the first points to
+/// a word holding the live range count, the second to the range table. The MCP memory engine uses the aperture
+/// to read/write target-process pages resolved through that process's page tables. Same helper as the
+/// krw-engine-v2 v3-clean fork's krw_private (added here as an [ext] addition).
+FOUNDATION_EXPORT int krw_physical_aperture_globals(uint64_t *countPointerAddress, uint64_t *tablePointerAddress);
+
 /// Sets exactly eight bytes to zero. On the ANE carrier this is the zero
 /// model alone, which touches nothing but the target (the unsigned-max model
 /// also reads 0x40 past its target).

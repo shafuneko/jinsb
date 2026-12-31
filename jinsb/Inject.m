@@ -69,8 +69,9 @@ typedef struct {
     uint32_t i_proc_name;           // proc: p_name
 } inj_offsets_t;
 static inj_offsets_t g_off; static const inj_offsets_t *const O = &g_off; static int g_kerr, g_writes; static double g_t0;
+static NSString *g_inj_fail;      // the message of the last failed check of a bootstrap (nil: none yet)
 #define STEP(fmt, ...) L(@"[INJ] %4.1f s, %2d writes: " fmt, CFAbsoluteTimeGetCurrent() - g_t0, g_writes, ##__VA_ARGS__)
-#define CHECK(c, fmt, ...) do { if (!(c)) { L(@"[INJ] FAILED: " fmt, ##__VA_ARGS__); return -1; } } while (0)
+#define CHECK(c, fmt, ...) do { if (!(c)) { g_inj_fail = [NSString stringWithFormat:fmt, ##__VA_ARGS__]; L(@"[INJ] FAILED: %@", g_inj_fail); return -1; } } while (0)
 
 // ---------------- kernel helpers ----------------
 // Reads are copied out 16 bytes at a time (about 10 ms each); no read may cross the end of a zone element.
@@ -401,6 +402,34 @@ static void *bootstrap_thread(void *p) { *(int *)p = bootstrap_main(); return NU
 // its kernel thread is found without walking past other threads.
 int inject_bootstrap(void) { int r = -1; pthread_t t; if (pthread_create(&t, NULL, bootstrap_thread, &r)) return -1; pthread_join(t, NULL); return r; }
 
+// State of the bootstrap for the MCP server: what worked, the offsets found on this device, the last failure.
+NSDictionary *inj_status(void) {
+    inj_offsets_t o = g_off; BOOL found = o.i_th_mutex && o.i_th_tro && o.i_th_ctid;
+    NSDictionary *offsets = @{
+        @"o_task_proc": [NSString stringWithFormat:@"0x%x", o.o_task_proc],
+        @"i_task_threads": [NSString stringWithFormat:@"0x%x", o.i_task_threads],
+        @"i_task_space": [NSString stringWithFormat:@"0x%x", o.i_task_space],
+        @"i_space_table": [NSString stringWithFormat:@"0x%x", o.i_space_table],
+        @"i_port_receiver": [NSString stringWithFormat:@"0x%x", o.i_port_receiver],
+        @"i_th_options": [NSString stringWithFormat:@"0x%x", o.i_th_options],
+        @"i_th_kstack": [NSString stringWithFormat:@"0x%x", o.i_th_kstack],
+        @"i_th_jop": [NSString stringWithFormat:@"0x%x", o.i_th_jop],
+        @"i_th_excinfo": [NSString stringWithFormat:@"0x%x", o.i_th_excinfo],
+        @"i_th_tro": [NSString stringWithFormat:@"0x%x", o.i_th_tro],
+        @"i_th_mutex": [NSString stringWithFormat:@"0x%x", o.i_th_mutex],
+        @"i_th_ctid": [NSString stringWithFormat:@"0x%x", o.i_th_ctid],
+        @"i_tro_actions": [NSString stringWithFormat:@"0x%x", o.i_tro_actions],
+        @"i_proc_name": [NSString stringWithFormat:@"0x%x", o.i_proc_name],
+    };
+    return @{
+        @"ready": @(g_inj_ready != 0), @"local": @(g_inj_local != 0), @"armed": @(g_inj_armed), @"sbpid": @(g_inj_sbpid),
+        @"kernel_writes": @(g_writes), @"kernel_read_errors": @(g_kerr),
+        @"offsets_found": @(found), @"offsets": offsets,
+        @"last_failure": g_inj_fail ?: [NSNull null],
+        @"elapsed_s": @(g_t0 > 0 ? CFAbsoluteTimeGetCurrent() - g_t0 : 0),
+    };
+}
+
 // ---------------- injection offsets, found on the device ----------------
 // Nine fields have had the same value on every 27.0 kernel looked at (7 kernels, A13 ... M5) and are checked by the
 // reads of the bootstrap before anything is written (see INJECT_OFFSETS.md): they are defaults here. The fields of
@@ -539,7 +568,7 @@ static int slice_ok(void) {
     L(@"[INJ] this app runs as arm64e subtype %u, the system as %u", mine, sys); return !sys || sys == mine;
 }
 static int bootstrap_main(void) {
-    g_t0 = CFAbsoluteTimeGetCurrent(); g_writes = 0; g_kerr = 0;
+    g_t0 = CFAbsoluteTimeGetCurrent(); g_writes = 0; g_kerr = 0; g_inj_fail = nil;
 #if !__has_feature(ptrauth_calls)
     CHECK(0, "the app must be built for arm64e");
 #endif

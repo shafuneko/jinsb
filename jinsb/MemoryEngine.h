@@ -1,0 +1,57 @@
+// MemoryEngine.h - persistent Terminus KRW session + process-memory reference engine for the LAN MCP server.
+//
+// jinsb's original kernel session (Kernel.m: kernel_run) is opened for the bootstrap only and closed at the end.
+// This engine keeps one KRW session open for MCP (run_exploit / stop_exploit), so agents can list processes,
+// attach, walk vm_map regions, read/write target memory, and scan values. The memory/process/scan mechanics are
+// ported from krw-engine-v2 (branch v3-clean: engine_mem.m, engine_process.m, pm_walk.c, h5gg_engine.m; GPL-3.0),
+// adapted to jinsb's terminus/krw API and krw_ext process layout.
+//
+// SAFETY: while this session is open the socket carrier (when used) keeps kernel receive-queue state rewritten.
+// A crash or force-quit of the app can leave it behind and panic the kernel (sbflush). Always close it with
+// jinsb_engine_stop() (UI "Stop KRW", MCP stop_exploit / run_action stop_engine) before closing the app.
+#import <Foundation/Foundation.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+// ---- persistent KRW session (serialized with Kernel.m's kernel_run via kernel_session_lock) ----
+int  jinsb_engine_start(NSString * _Nullable * _Nullable error);   // blocking; 0 = session ready
+int  jinsb_engine_stop(void);                                      // blocking; 0 = closed (or was not open)
+int  jinsb_engine_stop_if_running(void);                           // called before Inject's kernel_run
+BOOL jinsb_engine_running(void);                                   // 1 while the KRW session is open
+NSDictionary *jinsb_engine_status(void);                           // snapshot; does not wait for a scan
+BOOL jinsb_engine_is_busy(void);                                   // start/stop in progress
+
+// ---- write gate (default OFF; enabling runs a pm write/readback self-test on our own marker) ----
+BOOL jinsb_engine_write_gate_enabled(void);
+NSDictionary *jinsb_engine_set_write_gate(BOOL enabled, NSString * _Nullable * _Nullable error);
+
+// ---- processes ----
+NSArray<NSDictionary *> * _Nullable jinsb_engine_process_list(NSString * _Nullable search,
+                                                              NSString * _Nullable * _Nullable error);
+NSDictionary * _Nullable jinsb_engine_attach(NSDictionary *arguments, NSString * _Nullable * _Nullable error);
+NSDictionary *jinsb_engine_target_status(void);
+
+// ---- memory of the attached / given process (pid <= 0 uses the attached target) ----
+NSDictionary * _Nullable jinsb_engine_regions(pid_t pid, NSString * _Nullable * _Nullable error);
+NSDictionary * _Nullable jinsb_engine_read_memory(uint64_t address, uint64_t length, pid_t pid,
+                                                  NSString * _Nullable * _Nullable error);
+NSDictionary * _Nullable jinsb_engine_get_value(uint64_t address, NSString *type, pid_t pid,
+                                                NSString * _Nullable * _Nullable error);
+NSDictionary * _Nullable jinsb_engine_set_value(uint64_t address, NSString *value, NSString *type, pid_t pid,
+                                                NSString * _Nullable * _Nullable error);
+NSDictionary * _Nullable jinsb_engine_write_memory(uint64_t address, NSData *data, pid_t pid,
+                                                   NSString * _Nullable * _Nullable error);
+
+// ---- scanner (H5GG searchNumber semantics: first scan / next scan, I8..F64, exact or lo~hi range) ----
+NSDictionary * _Nullable jinsb_engine_scan_number(NSString *value, NSString *type, NSString * _Nullable start,
+                                                  NSString * _Nullable end, uint64_t maxBytes,
+                                                  NSString * _Nullable mode,
+                                                  NSString * _Nullable * _Nullable error);
+NSDictionary *jinsb_engine_get_results(NSInteger count, NSInteger offset);
+NSDictionary *jinsb_engine_clear_results(void);
+
+// ---- helpers shared with the MCP layer ----
+BOOL jinsb_parse_address(NSString * _Nullable text, uint64_t *address);
+NSDictionary *jinsb_engine_last_error_dict(NSString *message);
+
+NS_ASSUME_NONNULL_END

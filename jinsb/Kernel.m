@@ -4,12 +4,16 @@
 #import "sandbox_token.h"
 #import <UIKit/UIKit.h>
 #include <unistd.h>
+#include <pthread.h>
 
 extern void app_log(const char *line);
 extern int64_t sandbox_extension_consume(const char *token);
 static void L(NSString *f, ...) { va_list ap; va_start(ap, f); NSString *s = [[NSString alloc] initWithFormat:f arguments:ap]; va_end(ap); app_log(s.UTF8String); }
 
 static KRWProcessLayout gLayout; static KRWInfo gInfo; static uint64_t gProc, gTask; static int gBulk, gSocket; static double gT0;
+static pthread_mutex_t gKrwLock = PTHREAD_MUTEX_INITIALIZER;
+void kernel_session_lock(void) { pthread_mutex_lock(&gKrwLock); }
+void kernel_session_unlock(void) { pthread_mutex_unlock(&gKrwLock); }
 
 uint64_t fc_strip(uint64_t pointer) {
     register uint64_t x0 __asm__("x0") = pointer; __asm__(".long 0xdac147e0" : "+r"(x0));      // xpacd x0
@@ -71,6 +75,7 @@ uint64_t fc_proc(void) { return gProc; }
 uint64_t fc_task(void) { return gTask; }
 
 int kernel_run(void (*hook)(void)) {
+    kernel_session_lock();
     // The engine's own log: shown as it comes with the launch argument "klog"; else its last lines are kept and
     // shown when the session fails, so that a report of a failure carries them.
     static NSMutableArray<NSString *> *tail; static dispatch_once_t once; dispatch_once(&once, ^{ tail = [NSMutableArray array]; });
@@ -99,6 +104,7 @@ int kernel_run(void (*hook)(void)) {
         NSArray *lines; @synchronized (tail) { lines = [tail copy]; } for (NSString *line in lines) app_log(line.UTF8String);
         L(@"[K] RESULT: kernel read/write not available (%d): %@", s, krw_last_error());
         if (task != UIBackgroundTaskInvalid) [app endBackgroundTask:task];
+        kernel_session_unlock();
         return -1; }
     gInfo = krw_info(); gSocket = krw_ext_socket_carrier();
     L(@"[K] %.1f s: kernel read/write ready (slide 0x%llx, %s carrier)", CFAbsoluteTimeGetCurrent() - t0, gInfo.kernelSlide, gSocket ? "socket" : "ANE");
@@ -121,6 +127,7 @@ int kernel_run(void (*hook)(void)) {
     int closed = krw_deinit();
     L(@"[K] %.1f s: kernel session closed (%d)", CFAbsoluteTimeGetCurrent() - t0, closed);
     if (task != UIBackgroundTaskInvalid) [app endBackgroundTask:task];
+    kernel_session_unlock();
     return rc;
 }
 

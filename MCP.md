@@ -1,0 +1,265 @@
+# jinsb MCP overlay (`mcp-overlay` ブランチ) — MCP サーバ・メモリ参照・描画 API・スクリーンショット
+
+`shafuneko/jinsb` の `main`（upstream 2.0 / `83559cc1`）から新しく切った **`mcp-overlay`** ブランチです。
+既存の jinsb の UI・tweak（MilkyWay / NetHUD / 2nd / Atria / Dock5 / DuoMirror / Cylinder / アプリ内 tweak）は
+そのまま維持し、次の 4 つを jinsb fork 内に追加しました。
+
+1. **LAN MCP サーバ**（`POST /mcp`, Streamable HTTP / JSON-RPC 2.0, 起動ごとランダム Bearer トークン）
+2. **メモリ参照エンジン**（Terminus KRW セッションを保持するモード。allproc / attach / vm_map regions /
+   pm_read / pm_write / スキャン / get_value / set_value / write_gate）
+3. **描画 API / 汎用オーバーレイ**（SpringBoard 上の全画面透過・タッチ貫通 HUD。`hud_*` ツールと
+   `jinsb/OverlayHUD.h` の C API。新規自作 tweak ソースからも同じ API を呼べる）
+4. **スクリーンショット**（SpringBoard の `_UICreateScreenUIImage` + `UIImagePNGRepresentation` を
+   jinsb の `rl_screenshot` で呼び、MCP `screenshot` と `GET /screenshot.png` で PNG を取得）
+
+> **実機検証の状態**: この環境には Xcode / iOS 実機がないため、ビルドは GitHub Actions、実機での動作
+> （bootstrap、MCP 接続、HUD 描画、KRW メモリ参照、スクリーンショット）は **オーナーの実機確認待ち**です。
+> 以下では実機で未確認であることを明記しています。
+
+## 成果物
+
+| 項目 | 値 |
+|---|---|
+| fork | https://github.com/shafuneko/jinsb |
+| ブランチ | `mcp-overlay`（`main` = `83559cc1` から分岐） |
+| CI | `.github/workflows/mcp-overlay.yml`（ホストランナー `macos-26-intel` 既定。`xcode-27` / `macos-26` / `macos-15-intel` を `workflow_dispatch` で選択可） |
+| Release | https://github.com/shafuneko/jinsb/releases/tag/mcp-overlay-latest |
+| IPA | `jinsb-mcp-overlay-unsigned.ipa`（**unsigned**、fat `arm64e` + `arm64e.x1`） |
+| Bundle ID | `com.shafuneko.jinsb.mcp`（workflow_dispatch の `bundle_id` で変更可） |
+| 署名・インストール | **arm64e / arm64e.x1 を保持する署名ツールで直接インストール**。LiveContainer 不可 |
+
+CI の最新実行 URL・IPA SHA256・`lipo -archs` は Release ノート / ジョブサマリに毎回出力されます
+（このファイル末尾の「実機確認チェックリスト」にも転記しています）。
+
+### arm64e / arm64e.x1
+
+- `jinsb/terminus/krw` は Xcode 27 / iOS 27 SDK の `HOST_VM_INFO64_COUNT = 0x68` を前提にしていますが、
+  ホストランナー `macos-26-intel` は Xcode 26.6 / iOS 26.5 SDK（`HOST_VM_INFO64_COUNT = 62`）です。
+  v3-clean と同じ回避策（`KRWHostVMInfo64Count = 0x68` / `KRWHostVMInfo64Bytes = 0x1a0` の固定長バッファ）を
+  `krw_internal.h` / `krw_bulk.m` / `krw_ane_read.m` / `krw_ext.m` に入れて、iOS 26.5 SDK でも iOS 27 カーネル用に
+  コンパイルできるようにしました（iOS 27 SDK でもそのまま通ります）。
+- `make_unsigned_ipa.sh` が arm64e スライスから cpusubtype 12（arm64e.x1）スライスを作って `lipo -create` し、
+  fat ヘッダと `lipo -archs` を検証します。
+- 署名ツールが x1 スライスを落とした場合、Inject 時の `slice_ok()` が書き込み前に停止し、
+  `[INJ] FAILED: this copy of jinsb lacks the arm64e.x1 part this iPhone needs...` を残します。
+
+## MCP サーバ
+
+- 起動: `AppDelegate application:didFinishLaunchingWithOptions:` で `[[JinsbMCP shared] startIfNeeded]`。
+  既定 `0.0.0.0:8765`。使用中なら ephemeral port にフォールバック。
+  launch argument: `nomcp` / `nohttp` / `mcp=off` で無効化、`mcpport=NNNN` で優先ポート変更。
+- 認証: 起動ごとに `arc4random_buf` で生成する 32 hex 文字のトークン。
+  `Authorization: Bearer <token>` または `X-API-Key: <token>`。`GET` ヘルパー（`/`, `/screenshot.png`）は
+  `?token=<token>` も可。トークン不一致は 401。
+- 表示場所:
+  - **Log タブ上部の最小ヘッダ**（既存 UI はそれ以外変更なし）:
+    `MCP http://<lan-ip>:8765/mcp (POST, Bearer / X-API-Key)` / `Token <token>   Shot http://<lan-ip>:8765/screenshot.png`
+    と **Stop KRW** ボタン
+  - **ログ**（`Documents/jinsb_log.txt`、fsync 付き）:
+    `[mcp] server listening on http://<lan-ip>:8765/mcp (0.0.0.0:8765) token=<token>`
+  - すべての `tools/call` は `[mcp] tools/call <name> -> ok|error (<ms> ms)` をログに残します（fsync）。
+- HTTP:
+  - `POST /mcp`: JSON-RPC 2.0（`initialize`, `ping`, `tools/list`, `tools/call`, notifications）。
+    `initialize` はクライアントの `protocolVersion` を返し、`capabilities.tools` と `serverInfo` を返します。
+    通知（`notifications/*` または id なし）は 204。
+  - レスポンスは `application/json; charset=utf-8`。クライアントが `Accept: text/event-stream` のみを
+    指定した場合は単発 SSE（`event: message\ndata: {...}\n\n`）。両方指定なら JSON。
+  - `GET /` 使用法、`GET /mcp` 405、`GET /screenshot.png` PNG、`OPTIONS` 204。
+  - 1 接続 1 リクエスト、detached pthread。最大 body 8 MiB、最大 header 64 KiB、read_memory 最大 64 KiB。
+    長時間ツール（`run_exploit` / `scan_number` / `inject_app` / `screenshot`）中も他接続は並行に処理。
+  - ツール結果は `content:[{type:"text",text:<JSON>}]` + `structuredContent:<object>` + `isError`。
+    ツール内エラーは `{ok:false,error:"..."}` + `isError:true`、未知ツールは `isError:true` の
+    `unknown tool: <name>`。プロトコルエラーは `-32700/-32600/-32601/-32602`。
+
+### ツール一覧（32 個）
+
+#### 基本
+
+| tool | 引数 | 説明 |
+|---|---|---|
+| `get_logs` | `{tail?, file?}`（`count`/`limit`/`lines` も可） | 直近ログ（memory）。`file` は Documents 内のファイル名（`jinsb_log.txt`, `jinsb_log_old.txt` など）。tail 既定 200 / 最大 2000 |
+| `jinsb_status` | `{}` | app 情報、`bootstrap`（`inj_status`: `ready`/`offsets_found`/`offsets`/`last_failure` 等）、`bridge`（injected/ready/keepalive/hooks）、`tweaks`、`engine`、`overlay`、`mcp`（url/port） |
+| `list_tweaks` | `{}` | コンパイル済み tweak（`rl_tweak_names`）と installed script/source tweak の enabled/fits/running |
+| `set_tweak` | `{name, enabled}` | コンパイル済み tweak は NSUserDefaults に保存（次回 Inject で反映）。script tweak は即時反映 |
+| `list_apps` | `{}` | SpringBoard が知るユーザーアプリ（bundle/name/executable）。Inject 必須 |
+| `inject_app` | `{bundle}` | Apps タブの Inject 相当（`app_inject`）。最大 100 秒待機。Inject 必須 |
+| `run_action` | `{action, args?}` | `inject`（bootstrap + bridge + tweaks、開始前に KRW セッションを閉じる）、`respring`、`keepalive`、`stop_engine`/`stop_exploit`/`stop_krw`、`run_exploit`/`start_engine`、`views {class}`、`screenshot` |
+| `eval_js` | `{code, timeout_ms?}` | アプリ内に毎回新規作成する JavaScriptCore コンテキストで簡易評価。`log()`/`console.log()`/`print()` はログへ。結果は文字列/JSON、例外は `exception`/`stack`、timeout は `timedOut:true`（既定 5000 ms、50..60000 ms） |
+
+#### メモリ参照（KRW セッション保持）
+
+| tool | 引数 | 説明 |
+|---|---|---|
+| `run_exploit` | `{}` | 永続 Terminus KRW セッションを開始して保持（`krw_init` → layout → bulk read → aperture globals）。blocking。初回は kernelcache ダウンロードあり。write gate は OFF に戻る |
+| `stop_exploit` | `{}` | bulk read 終了 → `krw_deinit` → カーネル状態復元、結果/attach/write gate クリア |
+| `engine_status` | `{}` | `ready`/`krwReady`/`kernel_ready`, `kernelBase`, `kernelSlide`, `vaBits`, `carrier`, `socketCarrier`, `bulkRead`, `layoutReady`, `apertureReady`, `selfProc`/`selfTask`, `attachedPid`/`attachedName`/`attachedUid`/`attachedGid`/`attachedKaddr`, `target`, `writeGate`, `readOnly`, `scan:{firstDone,type,count,budget}`, `resultCount`, `busy`, `lastError` |
+| `list_processes` | `{search?}` | allproc 走査。`[{pid,name,uid,gid,kaddr,nameSource}]` を pid 昇順。`search` は name/pid/uid/gid/kaddr の部分一致 |
+| `attach` | `{pid?|name?}` | pid または名前（完全一致→大文字小文字無視。重複名は pid 必須）。スキャン結果クリア |
+| `list_regions` | `{pid?}` | 対象プロセスの vm_map regions（`start/end/size/prot/protString/isSubMap`）と Mach-O modules（`name/start/end/isMain`） |
+| `read_memory` | `{addr, length, pid?}` | ユーザー VA（attached/pid）または検証済みカーネル VA を 1..65536 バイト読み、`hex` / `ascii` / `base64` を返す |
+| `get_value` | `{addr, type, pid?}` | 型付き読み（I8/U8/I16/U16/I32/U32/I64/U64/F32/F64）。`value`/`formatted` は文字列、`number` は 32bit 以下/浮動小数のみ |
+| `write_gate` | `{enabled}` | write gate の開閉（既定 OFF）。開くときに自分のマーカーで pm_write/readback セルフテスト。失敗したら閉じたまま |
+| `set_value` | `{addr, value, type, pid?}` | 型付き書き込み（readback 検証付き）。gate 必須。ユーザー VA のみ |
+| `write_memory` | `{addr, hexdata, pid?}` | hex バイト書き込み（readback 検証付き）。gate 必須（追加ツール） |
+| `scan_number` | `{value, type, start?, end?, maxBytes?, mode?}` | H5GG `searchNumber` 互換。`value` は完全値または範囲 `a~b`/`a～b`。`mode=auto`（既定: 初回スキャン→以降 refine）/`new`（クリアして初回）/`next`（refine 強制）。書込み可能リージョンのみ、既定予算 16 MiB・最大 256 MiB、90 秒上限、結果上限 200,000 |
+| `get_results` | `{count?, offset?}` | 候補 `[{address,value,type}]`（count 既定 100・最大 10000） |
+| `clear_results` | `{}` | 候補クリア |
+
+`read_memory`/`get_value` で `0xffff...` のカーネル VA を指定した場合は、カーネル VA 空間の妥当性を検査した
+うえで `krw_kreadbuf` で直接読みます。ユーザー VA の pm_read / pm_write / regions / scan は **42-bit カーネル
+VA の機種のみ**対応（iPhone18,3 / 24B156 は v3-clean で検証済みの 42-bit プロファイル）。39-bit / 47-bit の
+カーネルでは `list_processes` 等は動きますが、pm 系は明確なエラーを返します。
+
+#### 描画 / オーバーレイ
+
+| tool | 引数 | 説明 |
+|---|---|---|
+| `overlay_show` | `{}` | SpringBoard に全画面透過・タッチ貫通の `OverlayHUDWindow`（level `UIWindowLevelAlert + 5`）と `OverlayHUDView` を作成・表示。Inject 必須 |
+| `overlay_hide` | `{}` | オーバーレイウィンドウとレイヤーを非表示・解放 |
+| `hud_clear` | `{}` | ステージ済みプリミティブをクリアし、描画済みレイヤーを非表示化 |
+| `hud_rect` / `hud_box` | `{x,y,w,h,color?,thickness?,fill?}` | 矩形（既定は枠線、`fill:true` で塗り）。`hud_box` は別名 |
+| `hud_line` | `{x1,y1,x2,y2,color?,thickness?}` | 直線 |
+| `hud_text` | `{x,y,text,color?,size?}` | テキスト（`CATextLayer`、既定 12 pt） |
+| `hud_circle` | `{cx,cy,r,color?,thickness?,fill?}` | 円（枠線/塗り） |
+| `hud_commit` | `{}` | ステージを SpringBoard に一括描画（`CAShapeLayer`/`CATextLayer` プール再利用、暗黙アニメーション無効）。`drawn`, `elapsed_ms` を返す |
+| `hud_status` | `{}` | `shown`, `staged`, `rendered`, `layers`, `window`（id/frame/level/hidden/userInteractionEnabled/root*）、`hitTestNil`/`rootHitTestNil`, `passthrough`, `lastError` |
+
+座標は画面ポイント（UIKit point、左上原点）。色は `#RRGGBB` / `#RRGGBBAA`（`0xRRGGBB[AA]` と整数も MCP 層で正規化）。
+ステージ容量は boxes 192 / texts 128 / lines 128 / circles 128 / 合計 512。
+
+#### スクリーンショット
+
+| tool | 引数 | 説明 |
+|---|---|---|
+| `screenshot` | `{inline?, base64?, screen?, display?, width?, height?}` | 画面全体 PNG。`width/height/bytes/mime/path/url` と既定で `base64` を返す。`inline:false` で base64 省略（PNG > 8 MiB は自動省略し `base64Omitted`）。`screen=<index>` で `rl_screenshot_screen`、`display=<name> width=<px> height=<px>` で `rl_screenshot_display` |
+
+`GET /screenshot.png`（Bearer / X-API-Key / `?token=`）でも最新のメイン画面 PNG を取得できます。
+
+## 起動フローと安全上の注意（重要）
+
+1. jinsb を起動 → Log タブ上部に MCP URL とトークンが表示される（ログにも `[mcp] server listening ...`）。
+   PC からは `POST http://<iphone-ip>:8765/mcp` に `Authorization: Bearer <token>`。
+2. **Inject**（UI ボタン、または MCP `run_action {"action":"inject"}`）:
+   jinsb の bootstrap（`inj_discover` → pumps → hooks）と bridge が起動。
+   `jinsb_status` の `bootstrap.ready` / `offsets_found` / `offsets` / `last_failure` で結果を確認できます。
+   iPhone18,3 / iOS 27.2.1 (24B156) での `inj_discover` の成否は **未検証**（この環境に実機なし）。
+   失敗した場合は `[INJ] FAILED: ...` がログと `bootstrap.last_failure` に残ります。
+3. メモリ参照は MCP `run_exploit`（または `run_action run_exploit`）で永続 KRW セッションを開始。
+   write gate は **既定 OFF**。書き込む前に `write_gate {"enabled":true}`（自分のマーカーで pm_write の
+   readback セルフテストを実施。失敗時は閉じたまま）。
+4. **Stop/Cleanup**: Log タブの **Stop KRW** ボタン、または MCP `stop_exploit` / `run_action stop_engine`。
+   `krw_kread_bulk_session_end()` → `krw_deinit()` を実行し、カーネル状態（socket carrier の受信キュー等）を
+   復元して write gate を閉じます。アプリの SIGTERM ハンドラと `applicationWillTerminate` でも `jinsb_engine_stop()`
+   を呼びます。
+5. **強制終了/クラッシュの危険**: KRW セッション保持中（特に socket carrier）にアプリをクラッシュ・強制終了・
+   タスクキルすると、カーネルの受信キュー状態が残り、**カーネルパニック（sbflush）**を起こす可能性があります
+   （Cyanide PoC と同種の注意）。必ず Stop KRW / `stop_exploit` で閉じてからアプリを閉じてください。
+   UI の Stop ボタンは確認アラート付きで、実行中は赤枠、非実行時はグレー表示になります。
+6. Inject 中に永続 KRW セッションが開いている場合は、Inject の前に自動で永続セッションを閉じます
+   （1 プロセス 1 Terminus セッション）。MCP の `run_exploit` と UI Inject は `kernel_session_lock` で直列化。
+7. 既存の注意（README 準拠）: 注入中はアプリを閉じない（閉じる/リスプリングでフックと tweak が外れる）。
+   アプリをバックグラウンドで動かすため `rl_keepalive()` の RunningBoard アサーションを使用（既存 jinsb と同じ）。
+
+## 描画 API / オーバーレイの実装
+
+- 新規自作 tweak ソース: `tweak_sources/OverlayHUD/OverlayHUD.m`（プレーン Objective-C。Logos 不使用）。
+  `tools/add_tweak.sh tweak_sources/OverlayHUD OverlayHUD` で arm64e アセンブリ
+  `jinsb/Tweaks/OverlayHUD/OverlayHUD_OverlayHUD.s` を生成し、アプリにリンクします。
+  `add_tweak.sh` は `.m` のみの tweak では Theos（`logos.pl`）を要求しないよう修正済み。
+- C API: `jinsb/OverlayHUD.h`
+  - `overlay_hud_show/hide/is_shown/clear`
+  - `overlay_hud_rect/line/circle/text/commit/status/stage_counts/last_error`
+  - MCP サーバは `rl_tweak_queue()` 上でこれらを呼びます（`MCPOnTweakQueue`）。
+  - 将来の ESP tweak ソースは `#include "OverlayHUD.h"` して同じ関数を呼べます（例:
+    `overlay_hud_show(); overlay_hud_clear(); ... overlay_hud_rect(...); overlay_hud_commit();`）。
+- 仕組み: jinsb の RLTweak/Bridge により tweak コードはアプリ内で動き、`OverlayHUDWindow`（`UIWindow` の
+  twin クラス）/`OverlayHUDView`（`UIView` の twin）/`CAShapeLayer`/`CATextLayer`/`UIBezierPath`/`UIColor` は
+  SpringBoard 側に作られます。
+- タッチ貫通: `OverlayHUDWindow` と `OverlayHUDView` は `-hitTest:withEvent:` が `nil`、`-pointInside:withEvent:` が
+  `NO` を返し、`userInteractionEnabled = NO` を設定（MilkyWay の `MWPassthroughWindow` と同方式）。
+  `hud_status` の `passthrough` / `hitTestNil` / `rootHitTestNil` で確認可能。
+- 描画: `hud_commit` で staged プリミティブをループし、プールされた `CAShapeLayer`（rect/line/circle）と
+  `CATextLayer`（text）の `path`/`fillColor`/`strokeColor`/`lineWidth`/`string`/`fontSize`/`frame` を更新。
+  未使用レイヤーは `hidden = YES`。`[CATransaction begin]` + `setDisableActions:YES` で暗黙アニメーションを抑制。
+- 性能: 1 プリミティブあたり複数のリモート呼び出し（SpringBoard のポンプ経由）が発生します。「まず動くこと」
+  を優先した実装で、フレームレート計測・バッチ化は未実施です（`hud_commit.elapsed_ms` で計測可能）。
+
+## スクリーンショットの実装と制約
+
+- 既存の jinsb `Bridge.m` の `rl_screenshot(path)` をそのまま使用:
+  SpringBoard 内で `_UICreateScreenUIImage()` → `UIImagePNGRepresentation()` → `writeToFile:atomically:` で
+  jinsb の `Documents/mcp_screenshot.png` に書き出し、アプリ側で読み出して base64 / HTTP PNG で返します。
+- `rl_screenshot` は **メイン画面**（`_UICreateScreenUIImage`）です。2 画面機（iPhone Duo）では
+  `rl_screenshot_screen(index)` / `rl_screenshot_display(name,w,h)` を `screen` / `display` 引数で選べます
+  （Bridge.m のコメント参照）。
+- `screenshot` は Inject 後（bridge 有効）にのみ動作。取得結果は `hud_status` と合わせて目視確認に使えます。
+- 応答サイズ: PNG が 8 MiB を超える場合は base64 を省略し URL を返します。`inline:false` で常に省略可能。
+
+## オーナー確認手順（PC 側）
+
+1. Release `mcp-overlay-latest` から `jinsb-mcp-overlay-unsigned.ipa` と `.sha256` を取得し、
+   `shasum -a 256` / `certutil -hashfile ... SHA256` で照合。
+2. arm64e / arm64e.x1 を保持する署名ツールで署名し、**LiveContainer を使わず直接インストール**。
+3. jinsb を起動し Log タブを開く。ヘッダに MCP URL とトークン、下部ログに
+   `[mcp] server listening on http://<ip>:8765/mcp (0.0.0.0:8765) token=<token>` が出ることを確認。
+4. PC から（例: curl / `mcp_engine_driver.py`）:
+
+```sh
+URL="http://<iphone-ip>:8765/mcp"
+TOKEN="<Log タブの Token>"
+curl -sS -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}' "$URL"
+curl -sS -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"jinsb_status","arguments":{}}}' "$URL"
+```
+
+5. Inject 前後で `jinsb_status` を確認: `bootstrap.ready`, `bootstrap.offsets_found`, `bootstrap.offsets`,
+   `bootstrap.last_failure`, `bridge.ready`。失敗時は `get_logs {"tail":400}` または Log タブのログを保存。
+6. `run_action {"action":"inject"}`（または UI の Inject）後、`overlay_show` → `hud_clear` →
+   `hud_rect {"x":40,"y":160,"w":160,"h":80,"color":"#FF3B30","thickness":3}` →
+   `hud_line {"x1":40,"y1":260,"x2":300,"y2":360,"color":"#30D158"}` →
+   `hud_text {"x":40,"y":130,"text":"HELLO MCP","color":"#FFFFFF","size":18}` →
+   `hud_circle {"cx":220,"cy":420,"r":30,"color":"#0A84FF","fill":true}` → `hud_commit` →
+   `hud_status` / `screenshot {"inline":false}` で描画とタッチ貫通を確認。
+   下のアプリ/ゲームにタッチが通ることも確認（HUD 上をタップしても反応しない＝透過）。
+7. `run_exploit` → `engine_status` で `krwReady`, `carrier`, `kernelSlide`, `apertureReady` を確認。
+   `list_processes` → `attach {"name":"SpringBoard"}` → `list_regions` → `read_memory` / `get_value`。
+   `scan_number {"value":"1","type":"I32","maxBytes":262144}` → `get_results {"count":5}` → `clear_results`。
+   `write_gate {"enabled":true}` のセルフテスト結果を確認し、必要なら `set_value`。
+8. 最後に必ず **Stop KRW**（または MCP `stop_exploit`）を実行し、ログに
+   `[K] persistent KRW session closed (krw_deinit=0)` と `[mng] stop_exploit: ...` が出ることを確認してから
+   アプリを閉じる。クラッシュ/強制終了は避ける。
+
+## 未検証・制約
+
+- 実機（iPhone18,3 / iOS 27.2.1 24B156）での bootstrap（`inj_discover`）成否・offset 検出結果は未確認。
+  失敗時はログの `[INJ] FAILED: ...` を保存して報告してください（上流 issues #9/#36/#50 等に他機種の失敗報告あり）。
+- 永続 KRW セッション、pm_read/pm_write/scan、write gate セルフテスト、`krw_physical_aperture_globals` の
+  実機動作は未確認（v3-clean の 42-bit プロファイルを移植）。39-bit / 47-bit カーネルでは pm 系は非対応。
+- HUD 描画（twin クラス、`CAShapeLayer`/`CATextLayer` のリモート生成、ポンプ経由のプロパティ設定）と
+  タッチ貫通、スクリーンショットの実機動作は未確認。SpringBoard のメインスレッド負荷や描画性能は未計測。
+- WKWebView ベースの HUD は使っていません（WKWebView canvas は feasibility の試作のみで
+  未検証だったため、UIKit/QuartzCore のレイヤー描画を採用）。
+- `eval_js` はアプリ内 JSC の簡易評価（SpringBoard オブジェクトへのアクセスや `h5gg.*` 互換 API はなし）。
+  timeout した評価スレッドは停止できないためバックグラウンドで残ることがあります（テスト用途向け）。
+- macos-15-intel（Xcode 16.4 / 26.3、SDK 26.2）は deployment target を SDK に合わせて下げるワークフロー
+  設定にしていますが、コードが iOS 26.2 SDK で通るかは未確認。`xcode-27` ランナーは旧 feasibility 時に
+  15 分取得できなかったため、既定は `macos-26-intel` にしています（`workflow_dispatch` で切替可）。
+- GPL-3.0: 新規ファイル（MCP.m / MemoryEngine.m / pm_walk.c / hud_stage.c / OverlayHUD.m）は
+  krw-engine-v2 v3-clean（GPL-3.0、Terminus / KRW Engine 由来）からの移植を含みます。jinsb 本体の
+  GPL-3.0 と各 tweak のライセンスを維持しています。
+
+## 実機確認チェックリスト（オーナー記入用）
+
+- [ ] CI run URL: （Release ノート参照）
+- [ ] IPA SHA256 / `lipo -archs`: （Release ノート参照）
+- [ ] 署名・直接インストール成功（arm64e / arm64e.x1 保持、LiveContainer 不使用）
+- [ ] 起動時の `[mcp] server listening ...` と Log タブの URL/token 表示
+- [ ] `initialize` / `ping` / `tools/list`（32 tools）/ `jinsb_status` / `get_logs`
+- [ ] Inject（UI または `run_action inject`）と `bootstrap.ready` / `offsets_found` / `last_failure` の記録
+- [ ] `eval_js`（結果・例外・timeout）
+- [ ] `overlay_show` / `hud_*` / `hud_commit` / `hud_status` / `screenshot` の目視確認とタッチ貫通
+- [ ] `run_exploit` / `engine_status` / `list_processes` / `attach` / `list_regions` / `read_memory` / `get_value` / `scan_number` / `get_results`
+- [ ] `write_gate {enabled:true}` セルフテストと `set_value`
+- [ ] **Stop KRW** / `stop_exploit` 後に `krw_deinit=0` を確認（パニックなし）

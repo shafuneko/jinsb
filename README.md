@@ -50,6 +50,128 @@ A source of your own: `source_template/`.
     TEAM=<team id> BID=<bundle id> ./build.sh
     tools/make_fat.sh build/Build/Products/Debug-iphoneos/jinsb.app out     # one app for every device
 
+## MCP server, memory reference, overlay HUD and screenshots (`mcp-overlay` branch)
+
+The `mcp-overlay` branch adds a LAN **MCP server**, a persistent **Terminus KRW memory-reference engine**, a
+**SpringBoard overlay HUD** (with the existing jinsb RLTweak/Bridge runtime) and **screen capture** on top of
+upstream jinsb 2.0 (`83559cc1`). The existing tweaks (MilkyWay, NetHUD, 2nd, Atria, Dock5, DuoMirror, Cylinder,
+and the app tweaks) and the UI are kept as they are; the Log tab only gains a small header with the MCP URL/token
+and a **Stop KRW** button. See [MCP.md](MCP.md) for the detailed Japanese report, tool arguments and owner checklist.
+
+### Unsigned IPA, signing and direct install
+
+- CI: `.github/workflows/mcp-overlay.yml` builds the **unsigned fat IPA** (`jinsb-mcp-overlay-unsigned.ipa`)
+  and publishes it with its SHA256 to Release **`mcp-overlay-latest`**
+  (<https://github.com/shafuneko/jinsb/releases/tag/mcp-overlay-latest>). Every push to `mcp-overlay` rebuilds it;
+  `workflow_dispatch` lets you pick another hosted runner (`macos-26-intel` default, `macos-26`, `xcode-27`,
+  `macos-15-intel`) and bundle id (`com.shafuneko.jinsb.mcp` default). The old `xcode-27`-only workflow was never
+  acquired by a hosted runner; `macos-26-intel` (Xcode 26.6, iOS 26.5 SDK) cross-compiles arm64e fine after the
+  `KRWHostVMInfo64Count` SDK workaround in `jinsb/terminus/krw` (same workaround as krw-engine-v2 v3-clean).
+- The executable is **fat arm64e + arm64e.x1** (Mach-O cpusubtypes 2 and 12), made by `tools/make_unsigned_ipa.sh`
+  exactly like `tools/make_fat.sh`; CI checks both slices (`lipo -archs` and the fat header).
+- **Sign with a signing tool that keeps arm64e / arm64e.x1 and install the IPA directly.** Do **not** use
+  LiveContainer (it converts the app to arm64). If a signing tool strips the `arm64e.x1` slice, the bootstrap stops
+  before any kernel write with `slice_ok()` / `[INJ] FAILED: this copy of jinsb lacks the arm64e.x1 part this iPhone
+  needs`.
+- Keep the jinsb README caution: while injected, keep the app open (or backgrounded with its keep-alive assertion);
+  closing it or respringing removes the hooks and tweaks until the next Inject.
+
+### MCP endpoint and token
+
+- Started at app launch on `0.0.0.0:8765` (`POST /mcp`, Streamable HTTP JSON-RPC 2.0); if 8765 is busy it falls
+  back to an ephemeral port. Launch arguments: `nomcp` / `nohttp` / `mcp=off` disable it; `mcpport=NNNN` changes
+  the preferred port.
+- A random 32-hex-character token is generated each launch. Auth: `Authorization: Bearer <token>` or
+  `X-API-Key: <token>`. The URL and token are shown:
+  - on the **Log tab** header (`MCP http://<lan-ip>:<port>/mcp ... Token ...`), and
+  - in the log line **`[mcp] server listening on http://<lan-ip>:<port>/mcp (0.0.0.0:<port>) token=<token>`**
+    (also in `Documents/jinsb_log.txt`, fsynced; every `tools/call` is logged as `[mcp] tools/call <name> -> ok|error`).
+- `GET /screenshot.png` (token via header or `?token=...`) returns a fresh full-screen PNG. `GET /` prints usage,
+  `GET /mcp` is 405, `OPTIONS` is 204. Notifications get 204; JSON responses are used unless the client asks only
+  for `text/event-stream` (then a single SSE `event: message` is returned).
+
+### Tools
+
+Basic: `get_logs`, `jinsb_status`, `list_tweaks`, `set_tweak`, `list_apps`, `inject_app`, `run_action`, `eval_js`.
+
+Memory reference: `run_exploit`, `stop_exploit`, `engine_status`, `list_processes`, `attach`, `list_regions`,
+`read_memory`, `get_value`, `write_gate`, `set_value`, `write_memory`, `scan_number`, `get_results`, `clear_results`.
+
+Overlay / HUD: `overlay_show`, `overlay_hide`, `hud_clear`, `hud_rect`, `hud_box` (alias of `hud_rect`), `hud_line`,
+`hud_text`, `hud_circle`, `hud_commit`, `hud_status`.
+
+Screenshot: `screenshot`.
+
+### Startup flow and safety (important)
+
+1. Launch jinsb; open the Log tab. The MCP URL and token are in the header (or `get_logs` from a PC once you have
+   the token).
+2. Tap **Inject** (or call MCP `run_action {"action":"inject"}`): jinsb bootstrap (`inj_discover` + pumps + hooks)
+   and bridge start. `jinsb_status` shows `bootstrap.ready`, `bootstrap.offsets_found`, `bootstrap.offsets`,
+   `bootstrap.last_failure`, bridge/tweaks state. If `inj_discover` fails on your device, the log keeps
+   `[INJ] FAILED: ...` and `last_failure` reports it.
+3. For memory reference call MCP `run_exploit` (or `run_action {"action":"run_exploit"}`): opens and **keeps**
+   a Terminus KRW session (`krw_init`, process layout, bulk reads, physical aperture); `engine_status` reports
+   `kernel_ready`, `kernelBase`, `kernelSlide`, `carrier`, `apertureReady`, attached target and scan state.
+   The write gate is OFF by default; `write_gate {"enabled":true}` runs a pm write/readback self-test on jinsb's
+   own marker before opening it.
+4. **Stop/Cleanup**: tap **Stop KRW** on the Log tab or call MCP `stop_exploit` (also `run_action stop_engine`).
+   This ends the bulk session and calls `krw_deinit`, restoring the kernel state, and closes the write gate.
+   **Warning (same class of hazard as Cyanide PoC):** while the persistent KRW session is open, the socket
+   carrier / app-backed kernel state stays rewritten. A crash, force-quit or killing the app without
+   `stop_exploit` / `Stop KRW` can leave the carrier behind and panic the kernel (`sbflush`). The app also calls
+   `krw_deinit` in its SIGTERM handler and `applicationWillTerminate`, but a force-kill or panic gives no such
+   chance: always stop the session first.
+5. Tapping Inject while a KRW memory session is open closes the memory session first (only one Terminus session
+   can exist in the process). Overlay/screenshot/eval/tweak tools need the bridge (Inject); memory tools need
+   `run_exploit`.
+
+### Overlay HUD and screenshots
+
+- `overlay_show` creates a full-screen, transparent, passive `OverlayHUDWindow : UIWindow` (level Alert+5) with an
+  `OverlayHUDView` root in SpringBoard; both override `-hitTest:withEvent:` to return `nil` and have
+  `userInteractionEnabled = NO`, so touches pass through to the app/game below (and to MilkyWay windows).
+- `hud_rect`/`hud_line`/`hud_circle`/`hud_text` stage primitives (screen points, `#RRGGBB[AA]` colors);
+  `hud_commit` renders them in one batch with pooled `CAShapeLayer`/`CATextLayer` objects (implicit animations
+  disabled). `hud_clear` clears the stage and hides rendered layers. `hud_status` reports window id/frame/level,
+  staged/rendered/layer counts, `passthrough` and the last error. Verify visually with `screenshot` or
+  `GET /screenshot.png`.
+- The drawing API is declared in `jinsb/OverlayHUD.h` and implemented by the self-authored tweak source
+  `tweak_sources/OverlayHUD/OverlayHUD.m` (plain ObjC; compiled with
+  `tools/add_tweak.sh tweak_sources/OverlayHUD OverlayHUD`, which needs no Theos for `.m` sources). Future ESP tweak
+  sources can include `OverlayHUD.h` and call `overlay_hud_*` directly on the tweak queue.
+- `screenshot` uses SpringBoard's `_UICreateScreenUIImage` + `UIImagePNGRepresentation` through jinsb's
+  `rl_screenshot`; it returns width/height/bytes, a LAN URL (`GET /screenshot.png`) and base64 by default
+  (`inline:false` omits base64; PNGs over 8 MiB omit base64 with a note). Optional `screen=<index>` and
+  `display=<name> width=<px> height=<px>` select `rl_screenshot_screen` / `rl_screenshot_display` for a second
+  display; the main screen is the default.
+
+### What was added / changed
+
+| file | purpose |
+|---|---|
+| `jinsb/MCP.h`, `jinsb/MCP.m` | LAN MCP server, JSON-RPC, tool registry and all tool handlers |
+| `jinsb/MemoryEngine.h`, `jinsb/MemoryEngine.m` | persistent KRW session, allproc list/attach, vm_map regions, page-table pm_read/pm_write, scanner, values, write gate |
+| `jinsb/pm_walk.h`, `jinsb/pm_walk.c` | 42-bit page-table walk (ported from krw-engine-v2 v3-clean) |
+| `jinsb/hud_stage.h`, `jinsb/hud_stage.c` | HUD primitive validation/staging (ported from v3-clean, + circles/fill) |
+| `jinsb/OverlayHUD.h`, `tweak_sources/OverlayHUD/OverlayHUD.m` | overlay window + HUD renderer tweak source & API |
+| `jinsb/Inject.h`, `jinsb/Inject.m` | `inj_status()` (bootstrap offsets/last failure) and `g_inj_fail` |
+| `jinsb/Kernel.h`, `jinsb/Kernel.m` | kernel session lock shared by bootstrap `kernel_run` and the persistent MCP session |
+| `jinsb/terminus/krw/krw_ext.*` | `krw_physical_aperture_globals` (runtime addresses of the 42-bit aperture globals) |
+| `jinsb/AppDelegate.m`, `jinsb/ViewController.m` | start MCP; close KRW on terminate/SIGTERM; MCP header + Stop KRW; `jinsb_inject_now` shared by UI/MCP |
+| `jinsb/Info.plist` | local network usage description for the MCP server |
+| `jinsb/terminus/krw/{krw_internal.h,krw_bulk.m,krw_ane_read.m,krw_ext.m}` | `KRWHostVMInfo64Count=0x68` SDK workaround so Xcode 26.6/iOS 26.5 SDK builds the iOS 27 engine |
+| `tools/add_tweak.sh` | require `logos.pl` only when a `.x`/`.xm` source is present (plain ObjC tweaks need no Theos) |
+| `.github/workflows/mcp-overlay.yml` | unsigned arm64e + arm64e.x1 IPA CI, verification, Release `mcp-overlay-latest` |
+| `MCP.md` | detailed report, tool reference, owner verification checklist, limitations |
+
+### Credits / licences
+
+The MCP server shell/tool conventions, memory engine (page-table walk, allproc walk, scanner, values, write gate)
+and HUD staging are ported from `shafuneko/krw-engine-v2` branch `v3-clean` (GPL-3.0, itself derived from Terminus
+and KRW Engine). jinsb is GPL-3.0 (terminus) with its third-party/tweak licences as listed below. The new
+`OverlayHUD`, `MCP` and `MemoryEngine` files are GPL-3.0-compatible additions to this repository.
+
 ## Licence
 
 terminus is GPL-3.0. Its third-party parts and the tweak sources keep their own licences. `jinsb/Cylinder` is from [ios-cylinder](https://github.com/vishalvinjapuri/ios-cylinder) (AGPL-3.0), with Lua (MIT) and the effect scripts of Cylinder and Cylinder Reborn (MIT); the licence texts are in that folder.

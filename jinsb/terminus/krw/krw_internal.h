@@ -6,6 +6,19 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+// The iOS 27 (24B156) kernel's HOST_VM_INFO64 copyout is 0x68 32-bit words
+// (0x1a0 bytes). Xcode 26.6's iOS 26.5 SDK still defines
+// HOST_VM_INFO64_COUNT as 62 words, so the engine uses this explicit word
+// count and fixed-size buffers instead of the SDK constant (the same
+// workaround as krw-engine-v2 v3-clean). Compiles and runs correctly with
+// both the iOS 26.5 SDK and the iOS 27 SDK.
+enum {
+    KRWHostVMInfo64Count = 0x68,
+    KRWHostVMInfo64Bytes = 0x1a0,
+};
+_Static_assert(KRWHostVMInfo64Count * (int)sizeof(uint32_t) == KRWHostVMInfo64Bytes,
+               "HOST_VM_INFO64 word count must cover 0x1a0 bytes");
+
 @class KRWContext;
 
 // The selected pair implements the complete public byte-range primitive. The

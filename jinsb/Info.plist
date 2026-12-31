@@ -8,7 +8,7 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Reads a source of tweaks from a computer on your network.</string>
+	<string>Reads a source of tweaks from a computer on your network and runs the LAN MCP server (port 8765) that lets a computer on the same network inspect the log, use the memory engine, draw the overlay HUD and take screenshots.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

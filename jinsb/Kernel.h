@@ -6,6 +6,11 @@
 // /private/var/tmp), runs `hook` with fast kernel I/O open, then closes everything again. 0 = the hook ran.
 int kernel_run(void (*hook)(void));
 
+// Serializes kernel sessions: only one Terminus session can be open in this app at a time (the bootstrap in
+// kernel_run, and the persistent session of the MCP memory engine in MemoryEngine.m).
+void kernel_session_lock(void);
+void kernel_session_unlock(void);
+
 int fc_kread(uint64_t address, void *out, uint32_t size);       // 0 = read
 int fc_kernel_39bit(void);                                      // 1 = kernel addresses have 39 bits (A13 ... A17), 0 = 47 (M-series, iPhone 19)
 uint64_t fc_strip(uint64_t pointer);                            // removes a pointer signature

@@ -6,6 +6,8 @@
 int inject_bootstrap(void);                 // run inside kernel_run (kernel read/write alive); 0 = pumps ready, 2 = target threads armed
 int inject_local(void);                     // loopback: the same channel inside this app (no kernel), for self tests
 extern int g_inj_local;
+// State of the last bootstrap for the MCP server: ready/local/armed, offsets found on this device, last failure.
+NSDictionary *inj_status(void);
 uint64_t inj_sign(int op, uint64_t value, uint64_t modifier);   // 1 = pacia, 2 = pacib, 3 = pacda with SpringBoard's keys
 
 extern Pump g_pumpA, g_pumpB;               // calls on SpringBoard's main thread / on a background queue

@@ -6,7 +6,7 @@
 set -e
 SRC=${1:?usage: add_tweak.sh <tweak folder> [name]}; SRC=$(cd "$SRC" && pwd); NAME=${2:-$(basename "$SRC")}
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; APP="$ROOT/jinsb"; DST="$APP/Tweaks/$NAME"
-LOGOS=${THEOS:-$HOME/theos}/bin/logos.pl; [ -f "$LOGOS" ] || { echo "logos.pl not found (set THEOS)"; exit 1; }
+LOGOS=${THEOS:-$HOME/theos}/bin/logos.pl        # only needed for Logos .x/.xm sources (plain .m/.mm/.c tweaks do not need Theos)
 SDK=$(xcrun --sdk iphoneos --show-sdk-path); TMP=$(mktemp -d); rm -rf "$DST"; mkdir -p "$DST"
 ARC=-fobjc-arc; [ -f "$SRC/Makefile" ] && ! grep -q -- "-fobjc-arc" "$SRC/Makefile" && ARC=""
 CF=(-arch arm64e -miphoneos-version-min=15.0 -isysroot "$SDK" -S -Os -g0 -fmodules -fno-objc-msgsend-selector-stubs $ARC -I"$SRC" -I"$APP" -include "$APP/RLTweak.h"
@@ -22,8 +22,8 @@ dup=$(for f in $files; do b=$(basename "$f"); echo ${b%.*}; done | sort | uniq -
 for f in $files; do
   base=$(basename "$f"); stem=${base%.*}; in="$f"; CFF=("${CF[@]}" -iquote "$(dirname "$f")")     # "../Manager/X.h" of a preprocessed Logos file
   case "$f" in
-    *.x)  in="$TMP/$stem.m";  perl "$LOGOS" "$f" | sed -e 's|[<"]substrate.h[>"]|"substrate.h"|' > "$in" ;;
-    *.xm) in="$TMP/$stem.mm"; perl "$LOGOS" "$f" | sed -e 's|[<"]substrate.h[>"]|"substrate.h"|' > "$in" ;;
+    *.x)  [ -f "$LOGOS" ] || { echo "logos.pl not found (set THEOS)"; exit 1; }; in="$TMP/$stem.m";  perl "$LOGOS" "$f" | sed -e 's|[<"]substrate.h[>"]|"substrate.h"|' > "$in" ;;
+    *.xm) [ -f "$LOGOS" ] || { echo "logos.pl not found (set THEOS)"; exit 1; }; in="$TMP/$stem.mm"; perl "$LOGOS" "$f" | sed -e 's|[<"]substrate.h[>"]|"substrate.h"|' > "$in" ;;
   esac
   out="$DST/${NAME}_${stem}.s"
   xcrun --sdk iphoneos clang "${CFF[@]}" "$in" -o "$out" 2>&1 | grep -E "error|warning: .*(incompatible|undeclared)" || true

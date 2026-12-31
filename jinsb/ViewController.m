@@ -3,6 +3,8 @@
 #include <stdatomic.h>
 #import "ViewController.h"
 #import "Prefs.h"
+#import "MCP.h"
+#import "MemoryEngine.h"
 
 #import "Kernel.h"
 extern int inject_bootstrap(void);  // Inject.m
@@ -31,7 +33,7 @@ void app_log(const char *line) {
     if (gLogFile) {         // the time, once a minute, on a line of its own
         time_t now = time(NULL); static _Atomic long last; long m = now / 60;
         if (atomic_exchange(&last, m) != m) { struct tm tm; localtime_r(&now, &tm); char t[48]; strftime(t, sizeof t, "[TIME] %Y-%m-%d %H:%M", &tm); fprintf(gLogFile, "%s\n", t); } }
-    if (gLogFile) { fprintf(gLogFile, "%s\n", line); fflush(gLogFile); if (!strncmp(line, "[INJ]", 5) || !strncmp(line, "[HOOK]", 6) || !strncmp(line, "[K]", 3) || !strncmp(line, "===", 3)) fcntl(fileno(gLogFile), F_FULLFSYNC); }
+    if (gLogFile) { fprintf(gLogFile, "%s\n", line); fflush(gLogFile); if (!strncmp(line, "[INJ]", 5) || !strncmp(line, "[HOOK]", 6) || !strncmp(line, "[K]", 3) || !strncmp(line, "===", 3) || !strncmp(line, "[mcp]", 5) || !strncmp(line, "[mng]", 5)) fcntl(fileno(gLogFile), F_FULLFSYNC); }
     pthread_mutex_unlock(&fl);
     NSLog(@"[jinsb] %s", line);
     NSString *s = [NSString stringWithUTF8String:line] ?: @"(non-utf8 line)";
@@ -40,12 +42,40 @@ void app_log(const char *line) {
 }
 NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { return [gLog copy]; } }
 
+// Bootstrap + bridge (same steps as the Inject button), callable from the UI and from MCP run_action inject.
+// Serialized; stops an open persistent KRW memory session first (only one Terminus session per process).
+// 0 = injected and bridge ready, 1 = already injected, -2 = another injection is in progress, -1 = failed.
+int jinsb_inject_now(void) {
+    static _Atomic int busy;
+    if (g_rl_ready) return 1;
+    if (atomic_exchange(&busy, 1)) return -2;
+    int rc = -1;
+    jinsb_engine_stop_if_running();
+    kernel_run(inject_hook);
+    { extern int g_inj_armed, inject_target_phase2(void); if (g_inj_armed) inject_target_phase2(); }       // target mode (an ordinary app), see Inject.m
+    // hooks go in only after the kernel session has been closed
+    if (g_inj_ready && !rl_start()) { rl_keepalive(); rc = 0; }
+    atomic_store(&busy, 0);
+    return rc;
+}
+
 @implementation ViewController
 @end
 
-@implementation MainViewController { UITextView *_tv; BOOL _busy; }
+@implementation MainViewController { UITextView *_tv, *_mcpView; UIButton *_stopButton; BOOL _busy; }
 - (void)viewDidLoad {
     [super viewDidLoad]; self.title = @"jinsb"; self.view.backgroundColor = UIColor.systemBackgroundColor;
+    // Minimal MCP info header (URL + per-launch token + Stop KRW). The rest of the UI is unchanged.
+    _mcpView = [[UITextView alloc] initWithFrame:CGRectZero]; _mcpView.editable = NO; _mcpView.selectable = YES; _mcpView.scrollEnabled = NO;
+    _mcpView.font = [UIFont monospacedSystemFontOfSize:10 weight:UIFontWeightMedium]; _mcpView.backgroundColor = UIColor.secondarySystemBackgroundColor;
+    _mcpView.layer.cornerRadius = 8; _mcpView.textContainerInset = UIEdgeInsetsMake(5, 7, 5, 7); _mcpView.text = [[JinsbMCP shared] uiText];
+    [self.view addSubview:_mcpView];
+    _stopButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_stopButton setTitle:@"Stop KRW" forState:UIControlStateNormal];
+    _stopButton.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+    _stopButton.backgroundColor = UIColor.secondarySystemBackgroundColor; _stopButton.layer.cornerRadius = 8;
+    [_stopButton addTarget:self action:@selector(stopEngine) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:_stopButton];
     _tv = [[UITextView alloc] initWithFrame:self.view.bounds]; _tv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _tv.editable = NO; _tv.font = [UIFont monospacedSystemFontOfSize:10 weight:UIFontWeightRegular]; [self.view addSubview:_tv];
     self.navigationItem.rightBarButtonItems = @[
@@ -73,7 +103,38 @@ NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { ret
     if ([args containsObject:@"ktest"]) dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ kernel_selftest(); app_log("=== done ==="); });
     if ([args containsObject:@"respring"]) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self respring]; });
 }
-- (void)refresh { NSString *t = app_log_text(); if (t.length > 60000) t = [t substringFromIndex:t.length - 60000]; _tv.text = t; [_tv scrollRangeToVisible:NSMakeRange(_tv.text.length, 0)]; }
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    UIEdgeInsets in = self.view.safeAreaInsets; CGFloat w = self.view.bounds.size.width, h = 50, top = in.top + 6, pad = 8, bw = 78;
+    _mcpView.frame = CGRectMake(pad, top, w - 2 * pad - bw - 6, h);
+    _stopButton.frame = CGRectMake(w - pad - bw, top, bw, h);
+    _tv.frame = CGRectMake(0, top + h + 4, w, self.view.bounds.size.height - top - h - 4 - in.bottom);
+}
+- (void)refresh {
+    _mcpView.text = [[JinsbMCP shared] uiText];
+    BOOL running = jinsb_engine_running() ? YES : NO;
+    UIColor *tint = running ? UIColor.systemRedColor : UIColor.secondaryLabelColor;
+    _stopButton.layer.borderWidth = 1.0; _stopButton.layer.borderColor = tint.CGColor;
+    [_stopButton setTitleColor:tint forState:UIControlStateNormal];
+    NSString *t = app_log_text(); if (t.length > 60000) t = [t substringFromIndex:t.length - 60000]; _tv.text = t; [_tv scrollRangeToVisible:NSMakeRange(_tv.text.length, 0)];
+}
+- (void)stopEngine {
+    if (!jinsb_engine_running()) {
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:T(@"KRW session is not running") message:T(@"Start it from MCP run_exploit (or run_action run_exploit).") preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:T(@"OK") style:UIAlertActionStyleCancel handler:nil]]; [self presentViewController:a animated:YES completion:nil]; return;
+    }
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:T(@"Stop KRW session?") message:T(@"krw_deinit restores the kernel state. Always stop the session before closing jinsb: a crash or force-quit with the session open can leave the carrier behind and panic the kernel.") preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:T(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    __weak typeof(self) ws = self;
+    [a addAction:[UIAlertAction actionWithTitle:T(@"Stop KRW") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *act) {
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            int r = jinsb_engine_stop();
+            app_log(r == 0 ? "[mng] Stop KRW (Log tab): persistent KRW session closed" : "[mng] Stop KRW (Log tab): krw_deinit reported failure, see log");
+            dispatch_async(dispatch_get_main_queue(), ^{ [ws refresh]; });
+        });
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
 // (the respring can take the app down before the system has written a setting changed a moment ago)
 - (void)respring { CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication); respring_present(self); }
 // The log file holds the earlier runs too: after a freeze or a restart it is the only record of the run that failed.
@@ -91,12 +152,10 @@ NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { ret
     }
     if (_busy) return; _busy = YES;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        kernel_run(inject_hook);
-        { extern int g_inj_armed, inject_target_phase2(void); if (g_inj_armed) inject_target_phase2(); }       // target mode (an ordinary app), see Inject.m
-        // hooks go in only after the kernel session has been closed
+        int injected = jinsb_inject_now();       // kernel_run + target phase2 + rl_start + keepalive (also used by MCP run_action inject)
         NSArray *args = NSProcessInfo.processInfo.arguments;
-        if (g_inj_ready && !rl_start()) {
-            rl_keepalive(); if ([args containsObject:@"selftest"]) rl_selftest(); app_log("=== ready ===");
+        if (injected == 0) {
+            if ([args containsObject:@"selftest"]) rl_selftest(); app_log("=== ready ===");
             rl_log(@"%@", T(@"Keep this app open in the background: closing it or a respring removes the tweaks."));
             if ([args containsObject:@"home"]) dispatch_async(dispatch_get_main_queue(), ^{ [UIApplication.sharedApplication performSelector:NSSelectorFromString(@"suspend")]; });
             if ([args containsObject:@"cmd"]) { extern void rl_cmd_loop(void); static dispatch_once_t once; dispatch_once(&once, ^{ dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ rl_cmd_loop(); }); }); }      // development: commands from the Mac (Cmd.m)
@@ -131,7 +190,8 @@ NSString *app_log_text(void) { if (!gLog) return @""; @synchronized (gLog) { ret
                 if (i == 1) rl_poke_views("STUIStatusBarStringView");
                 if (i == 2 || i == 8) { rl_dump_views("STUIStatusBarStringView"); rl_screenshot([Docs() stringByAppendingPathComponent:[NSString stringWithFormat:@"shot%d.png", i]]); }
             }
-        } else app_log("=== done ===");
+        } else if (injected == -2) app_log("[INJ] another injection is already in progress");
+        else app_log("=== done ===");
         dispatch_async(dispatch_get_main_queue(), ^{ self->_busy = NO; });
     });
 }

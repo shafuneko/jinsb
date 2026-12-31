@@ -54,7 +54,7 @@ void KRWExtCalibrateStores(KRWContext *context, int flavor, unsigned count,
             containsObject:@"--no-store-calibration"]) return;
     const size_t window = (size_t)count * sizeof(uint32_t);
     if ((dataAddress & 7) != 0 || window < 24 || frozen.length != window ||
-        count > HOST_VM_INFO64_COUNT) return;
+        count > KRWHostVMInfo64Count) return;
     const unsigned trials = 3;
     uint64_t worstMicroseconds = 0;
     unsigned worstPolls = 0, completed = 0;
@@ -72,7 +72,7 @@ void KRWExtCalibrateStores(KRWContext *context, int flavor, unsigned count,
         const uint64_t start = mach_absolute_time();
         unsigned polls = 0;
         BOOL visible = NO;
-        uint32_t words[HOST_VM_INFO64_COUNT];
+        uint32_t words[KRWHostVMInfo64Count];
         while (!visible) {
             mach_msg_type_number_t got = count;
             ++polls;
@@ -244,6 +244,34 @@ BOOL krw_process_layout(KRWProcessLayout *layout) {
         layout->labelSandboxOffset = result.labelSandboxOffset;
         gExtError = @"";
         return YES;
+    } @finally {
+        [lock unlock];
+    }
+}
+
+// Runtime addresses of the physical-aperture globals (unslid layout values + kernel slide), resolved by the
+// kernel patchfinder for the running build. Mirrors krw-engine-v2 v3-clean's krw_physical_aperture_globals.
+int krw_physical_aperture_globals(uint64_t *countPointerAddress, uint64_t *tablePointerAddress) {
+    NSRecursiveLock *lock = KRWAPILock();
+    [lock lock];
+    @try {
+        KRWContext *context = KRWAPIContext();
+        uint64_t countRuntime = 0, tableRuntime = 0;
+        if (!countPointerAddress || !tablePointerAddress) {
+            return KRWAPISetError(KRWStatusInvalidArgument, @"missing physical-aperture outputs");
+        }
+        if (!context.primitiveActive ||
+            context->_target.socketApertureCountPointer == 0 ||
+            context->_target.socketApertureTablePointer == 0 ||
+            __builtin_add_overflow(context->_target.socketApertureCountPointer, context.slide, &countRuntime) ||
+            __builtin_add_overflow(context->_target.socketApertureTablePointer, context.slide, &tableRuntime)) {
+            return KRWAPISetError(KRWStatusNotReady,
+                @"resolved physical-aperture globals are unavailable");
+        }
+        *countPointerAddress = countRuntime;
+        *tablePointerAddress = tableRuntime;
+        KRWAPIClearError();
+        return KRWStatusOK;
     } @finally {
         [lock unlock];
     }
