@@ -1,0 +1,203 @@
+name: mcp-overlay-build
+
+# Builds the unsigned, fat (arm64e + arm64e.x1) jinsb IPA with the MCP server, the persistent KRW memory
+# session and the SpringBoard HUD overlay (branch mcp-overlay). The owner signs and installs it directly
+# with a signing tool that keeps arm64e / arm64e.x1 (no LiveContainer). Published as Release
+# `mcp-overlay-latest` (IPA + SHA256 + generated tweak assembly).
+on:
+  push:
+    branches: [mcp-overlay]
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: 'Runner label (macos-26-intel is the fast hosted fallback; xcode-27 uses Xcode 27)'
+        required: true
+        default: 'macos-26-intel'
+        type: choice
+        options:
+          - macos-26-intel
+          - macos-26
+          - xcode-27
+          - macos-15-intel
+      bundle_id:
+        description: 'Bundle identifier of the built app'
+        required: false
+        default: 'com.shafuneko.jinsb.mcp'
+      publish:
+        description: 'Publish/update the mcp-overlay-latest Release'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mcp-overlay-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # The old feasibility workflow asked for the self-hosted-looking label `xcode-27`, which was not acquired by
+    # any hosted runner for 15 minutes. GitHub's hosted macOS runners (macos-26 / macos-26-intel, Xcode 26.6,
+    # iOS 26.5 SDK) cross-compile arm64e fine and match the project's IPHONEOS_DEPLOYMENT_TARGET=26.5; use
+    # workflow_dispatch inputs.runner to try xcode-27 or macos-15-intel.
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        id: xcode
+        run: |
+          set -e
+          for candidate in /Applications/Xcode_27.3_Release_Candidate.app /Applications/Xcode_27.3.app \
+                           /Applications/Xcode_27.2.app /Applications/Xcode_26.6.app \
+                           /Applications/Xcode_26.3.app; do
+            if [ -d "$candidate" ]; then
+              sudo xcode-select -s "$candidate"
+              break
+            fi
+          done
+          xcodebuild -version
+          xcodebuild -showsdks | grep -E 'iphoneos|iOS' || true
+          SDKVER=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "sdk=$SDKVER" >> "$GITHUB_OUTPUT"
+          # The project targets 26.5. On a runner whose SDK is older, lower the deployment target to the SDK
+          # version so cross-compiling still works (used by the macos-15-intel fallback).
+          DEPLOY=""
+          python3 - "$SDKVER" <<'PY' || DEPLOY="IPHONEOS_DEPLOYMENT_TARGET=$SDKVER"
+          import sys
+          sdk = tuple(int(x) for x in sys.argv[1].split('.')[:2])
+          sys.exit(0 if sdk >= (26, 5) else 1)
+          PY
+          echo "deploy=$DEPLOY" >> "$GITHUB_OUTPUT"
+          echo "runner=${RUNNER_NAME:-unknown}"
+
+      - name: Generate built-in source and OverlayHUD tweak assembly
+        run: |
+          set -e
+          python3 tools/make_source.py source --inline jinsb/default_source.json
+          git status --short jinsb/default_source.json jinsb/Sources.m || true
+          if [ -d tweak_sources/OverlayHUD ]; then
+            chmod +x tools/add_tweak.sh
+            tools/add_tweak.sh tweak_sources/OverlayHUD OverlayHUD
+          else
+            echo "tweak_sources/OverlayHUD not present yet"
+          fi
+          mkdir -p build-artifacts
+          tar -czf build-artifacts/generated-tweaks.tar.gz jinsb/Tweaks/OverlayHUD 2>/dev/null || true
+
+      - name: Build app (unsigned, arm64e)
+        env:
+          DEPLOY_OVERRIDE: ${{ steps.xcode.outputs.deploy }}
+          BUNDLE_ID: ${{ inputs.bundle_id || 'com.shafuneko.jinsb.mcp' }}
+        run: |
+          set -o pipefail
+          mkdir -p build
+          set +e
+          xcodebuild -project jinsb.xcodeproj -scheme jinsb -configuration Release -sdk iphoneos -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" ARCHS=arm64e ONLY_ACTIVE_ARCH=NO $DEPLOY_OVERRIDE \
+            build > build/xcodebuild.log 2>&1
+          rc=$?
+          set -e
+          grep -E " error:|warning: .*(incompatible|undeclared)|BUILD (SUCCEEDED|FAILED)" build/xcodebuild.log | head -100 || true
+          if [ $rc -ne 0 ] || ! grep -q "BUILD SUCCEEDED" build/xcodebuild.log; then
+            echo "---- last 200 lines of xcodebuild.log ----"
+            tail -n 200 build/xcodebuild.log
+            exit 1
+          fi
+
+      - name: Package and verify unsigned fat IPA
+        run: |
+          set -e
+          chmod +x tools/make_unsigned_ipa.sh
+          tools/make_unsigned_ipa.sh build/Build/Products/Release-iphoneos/jinsb.app build-artifacts jinsb-mcp-overlay-unsigned.ipa | tee build-artifacts/package.log
+          EXE=build/Build/Products/Release-iphoneos/jinsb.app/jinsb
+          lipo -archs "$EXE" | tee build-artifacts/lipo-archs.txt
+          (lipo -detailed_info "$EXE" 2>&1 || xcrun lipo -detailed_info "$EXE" 2>&1) > build-artifacts/lipo-detailed.txt || true
+          python3 - "$EXE" <<'PY' | tee build-artifacts/fat-check.txt
+          import struct, sys
+          d = open(sys.argv[1], 'rb').read()
+          magic, nfat = struct.unpack_from('>II', d, 0)
+          assert magic in (0xcafebabe, 0xcafebabf), 'not a fat Mach-O'
+          subs = []
+          for i in range(nfat):
+              cputype, cpusubtype = struct.unpack_from('>II', d, 8 + 20 * i)
+              if cputype == 0x0100000c:
+                  subs.append(cpusubtype & 0xffffff)
+          print('fat arm64 slices, cpusubtypes:', subs)
+          assert 2 in subs, 'missing arm64e (subtype 2) slice'
+          assert 12 in subs, 'missing arm64e.x1 (subtype 12) slice'
+          print('FAT CHECK OK: arm64e + arm64e.x1')
+          PY
+          if [ -d jinsb/Tweaks/OverlayHUD ]; then
+            if nm -arch arm64e "$EXE" 2>/dev/null | grep -Eq ' [Tt] _overlay_hud_(show|hide|commit|status)'; then
+              echo "overlay tweak symbols linked" | tee build-artifacts/symbols-check.txt
+              nm -arch arm64e "$EXE" 2>/dev/null | grep -E ' _overlay_hud_' | head -20 || true
+            else
+              echo "overlay symbols not found in executable (check tweak assembly)" | tee build-artifacts/symbols-check.txt
+            fi
+          fi
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/Build/Products/Release-iphoneos/jinsb.app/Info.plist | tee build-artifacts/bundle-id.txt
+          cat build-artifacts/jinsb-mcp-overlay-unsigned.ipa.sha256
+
+      - name: Write job summary
+        if: always()
+        run: |
+          {
+            echo "## jinsb MCP overlay build"
+            echo "- commit: \`${GITHUB_SHA}\`"
+            echo "- runner: \`${{ inputs.runner || 'macos-26-intel' }}\`"
+            echo "- SDK: \`${{ steps.xcode.outputs.sdk }}\`"
+            echo "- lipo -archs: \`$(cat build-artifacts/lipo-archs.txt 2>/dev/null || echo n/a)\`"
+            echo "- fat check: $(cat build-artifacts/fat-check.txt 2>/dev/null | tr '\n' ' ' || echo n/a)"
+            echo "- SHA256: \`$(cat build-artifacts/jinsb-mcp-overlay-unsigned.ipa.sha256 2>/dev/null || echo n/a)\`"
+            echo "- symbols: $(cat build-artifacts/symbols-check.txt 2>/dev/null || echo n/a)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload workflow artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jinsb-mcp-overlay-build
+          path: |
+            build-artifacts/*
+            build/xcodebuild.log
+            jinsb/Tweaks/OverlayHUD/*
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Publish release (mcp-overlay-latest)
+        if: success() && (github.ref == 'refs/heads/mcp-overlay' || inputs.publish)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          TAG=mcp-overlay-latest
+          IPA=jinsb-mcp-overlay-unsigned.ipa
+          SHA=$(awk '{print $1}' build-artifacts/$IPA.sha256)
+          ARCHS=$(cat build-artifacts/lipo-archs.txt)
+          BUNDLE=$(cat build-artifacts/bundle-id.txt)
+          FAT=$(tr '\n' ' ' < build-artifacts/fat-check.txt)
+          NOTE=$(cat <<EOF
+          Automated unsigned build of ${GITHUB_SHA} (branch ${GITHUB_REF_NAME}), $(date -u +%FT%TZ).
+
+          - Bundle id: ${BUNDLE}
+          - Runner: ${{ inputs.runner || 'macos-26-intel' }} (Xcode SDK ${{ steps.xcode.outputs.sdk }})
+          - IPA executable: fat arm64e + arm64e.x1 (arm64e cpusubtypes 2 and 12); lipo -archs: ${ARCHS}; ${FAT}
+          - SHA256 of ${IPA}: ${SHA}
+          - Sign with a signing tool that keeps arm64e / arm64e.x1 and install directly. Do NOT use LiveContainer.
+          - MCP endpoint: http://<LAN-IP>:8765/mcp (POST, JSON-RPC 2.0, Authorization: Bearer <token> or X-API-Key).
+            The URL and the per-launch token are shown on the app's Log tab and in the log line "[mcp] server listening ...".
+          - WARNING: while the persistent KRW session is open, a crash or force-quit can leave the carrier behind and
+            panic the kernel (sbflush). Stop the session first: "Stop KRW" on the Log tab, or MCP run_action/stop_exploit.
+          - See README.md and MCP.md in the repository for the tool list, owner steps and limitations.
+          EOF
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes "$NOTE" --title "jinsb MCP overlay (unsigned)" --latest=false
+          else
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "jinsb MCP overlay (unsigned)" --notes "$NOTE" --latest=false
+          fi
+          gh release upload "$TAG" build-artifacts/$IPA build-artifacts/$IPA.sha256 build-artifacts/generated-tweaks.tar.gz --clobber
