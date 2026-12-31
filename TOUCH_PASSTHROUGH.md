@@ -56,7 +56,19 @@
 
 ## 4. ビルド / 検証
 
-（最終ビルド後に追記）
+- ブランチ: `mcp-overlay`
+- コード commit: `296ac49c2c497ca8b6c503cd079b61f50b3f95e4`
+- CI run: https://github.com/shafuneko/jinsb/actions/runs/52952182615 （success、macos-26-intel / Xcode 26.6 / iOS 26.5 SDK）
+- Release: https://github.com/shafuneko/jinsb/releases/tag/mcp-overlay-latest
+- IPA: `jinsb-mcp-overlay-unsigned.ipa`（bundle id `com.shafuneko.jinsb.mcp`）
+- IPA SHA256: `a2aed0f07a9e28bd4f5b7e499cfeab2da426b5bdea1db14509ca7c488c0c9bca`
+- `lipo -archs`: `arm64e unknown(16777228,12)`（fat cpusubtypes `[2, 12]` = `arm64e` + `arm64e.x1`）
+- シンボル確認: `tools/check_symbols.py` で `_overlay_hud_show` / `_overlay_hud_commit` / `_esp_demo_handle` /
+  `_esp_demo_status` を 2 スライスで確認（`SYMBOL CHECK OK`）。Release の IPA を再ダウンロードして SHA256・
+  シンボルをローカルでも再確認済み。
+- `jinsb/Tweaks/EspDemo/EspDemo_EspDemo.s` は上記 CI の `generated-tweaks.tar.gz` から取り込んで更新
+  （`_rl_plain_proxy` 呼び出し・`AXUIPassiveWindow`・`sched_yield`・`[espdemo] passthrough verify:` 文字列を含む）。
+- 実機での再テスト（タップ貫通・`passthrough verify` ログ確認）はオーナー待ち。この環境には iOS 実機が無い。
 
 ## 5. オーナー再テスト手順
 
