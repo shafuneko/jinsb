@@ -653,45 +653,53 @@ MCP の `script_load` / `script_eval` / `script_status` / `script_stop` / `esp_d
 
 - ブランチ: `shafuneko/touchguard`
 - `esp` 合流状況:
-  - 1 回目（native TouchGuard 本体）: `esp` へ fast-forward merge 済み（`5bfcec4`、CI 53143216641 success、
-    2027-01-01T13:11Z）。このときの IPA は 4,181,679 bytes / SHA256
-    `4e31bfdebb462203d10969be909ece21786e99f9af5ecd62366ca0aad2cf42a6`。
-  - cormorant の fixes18 Canvas 変更（`7341139`）が `5bfcec4` の上に載った後、本タスクの追加要件
-    （最小 JS プリミティブ API + Sources JS パッケージ `com.shafuneko.touchguard` + esp-repo エントリ）を
-    `origin/esp` `284417a` に rebase して合流。
-  - **最終 `esp` commit**: `7fe135036e654131c4d42a6c0b4deb54a3e4a4b2`（CI 実行 head、fast-forward push）
-- 最終 CI run: https://github.com/shafuneko/jinsb/actions/runs/53144522469 （success、macos-26-intel /
-  Xcode 26.6 / iOS 26.5 SDK、job build 2m56s）。Host tests・Generate assembly・Build・Package・
+  - 初回 native TouchGuard 本体（`5bfcec4`、CI 53143216641）→ fixes18 Canvas（`7341139`）→ 最小 JS
+    プリミティブ API + Sources JS パッケージ（`7fe1350`、CI 53144522469）は従来どおり `esp` に合流済み。
+  - cormorant の fixes19（`5d5881f`）+ ScriptCanvas assembly 同期（`094eeb9`）の上に、今回の
+    レコーディング修正を rebase して `esp` に fast-forward push:
+    - `3a53d4b`: 3 経路 capture（hitTest / touchesBegan / SpringBoard `UIApplication -sendEvent:` 観測）、
+      重複排除、診断カウンタ、JS パッケージ 1.0.1、`PrefsUI` ライブ更新、esp-repo 1.0.1
+    - `d04b955`: 本文書の途中版（`[skip ci]` 対象）
+    - `da2d94e`: `sendEvent` フック設置時にメソッド IMP が実際に置き換わったことを検証してから有効化
+  - **最終 CI head**: `da2d94e65648f9938566ece2ffecd9578b61e2c3`（この後に本文書 + 最新 assembly の
+    `[skip ci]` 同期コミットを重ねる）
+- 最終 CI run: https://github.com/shafuneko/jinsb/actions/runs/53148485172 （success、macos-26-intel /
+  Xcode 26.6 / iOS 26.5 SDK、build job 3m43s）。Host tests・Generate assembly・Build・Package・
   Publish release すべて green。
 - Release（最終）: https://github.com/shafuneko/jinsb/releases/tag/mcp-overlay-latest
   （asset `jinsb-mcp-overlay-unsigned.ipa`、
   URL: https://github.com/shafuneko/jinsb/releases/download/mcp-overlay-latest/jinsb-mcp-overlay-unsigned.ipa）
-- 最終 IPA: `jinsb-mcp-overlay-unsigned.ipa`、**4,228,229 bytes**、SHA256
-  **`d37ce7d0445ed8b77a29afd71b78bbb4a83eae60607fc6cf6c4a1b02aadccb2d`**
+- 最終 IPA: `jinsb-mcp-overlay-unsigned.ipa`、**4,242,520 bytes**、SHA256
+  **`7b581c2260c84078a0e2fb28f2aac283146f8e8bece13336864a30a1a52dfe57`**
   （`.sha256` asset / Release digest 一致。fat `arm64e + arm64e.x1` = cpusubtypes 2 and 12、
-  bundle id `com.shafuneko.jinsb.mcp`、`FAT CHECK OK`。ESP Canvas + fixes18 + TouchGuard native + JS プリミティブ
-  同梱の 1 本）
+  bundle id `com.shafuneko.jinsb.mcp`、`FAT CHECK OK`。ESP Canvas fixes19 + TouchGuard native
+  recording fix + JS プリミティブ + JS 1.0.1 同梱の 1 本）
 - シンボル確認: `SYMBOL CHECK OK`（2 slices、`_touchguard_status` / `_touchguard_start_recording` /
   `_touchguard_stop_recording` / `_touchguard_add_circle` / `_tg_cluster_points` / `_tg_hit_any` /
   `_touchguard_primitive_configure` / `_touchguard_primitive_take_points` を含む。既存の `_overlay_hud_*` /
   `_esp_demo_*` / `_script_canvas_*` / `_script_control_*` もすべて present）
-- ホストテスト: `node tools/test_knivesesp.js` **434 PASS / 0 FAIL**（TouchGuard C コア 40 + JS パッケージテスト
-  + 静的検査、既存 KnivesESP/fixes17/fixes18/Canvas テストを含む。CI の Host tests ステップも green）
+- ホストテスト: `node tools/test_knivesesp.js` **454 PASS / 0 FAIL**（TouchGuard C コア 50 + JS パッケージ
+  テスト 39 + tweak/UI/静的検査 17 + 既存 KnivesESP/fixes19/Canvas テスト。CI の Host tests ステップも green）
 - アセンブリ同期: 最終 CI artifact `generated-tweaks.tar.gz` の
-  `jinsb/Tweaks/TouchGuard/TouchGuard_TouchGuard.s`（**722,521 bytes**、SHA256
-  **`05357a115f130040dc56da1b0aa0888d95b22ac1ca8fd9ae21a02472186ae67b`**）をコミット済み。
-  `ScriptCanvas` の assembly は fixes18 Canvas 側（`284417a`）のまま上書きしていない。
-- 配布 repo: `esp-repo/repo.json` に `com.shafuneko.touchguard` 1.0.0 を追加済み（`esp` ブランチにコミット済み）。
+  `jinsb/Tweaks/TouchGuard/TouchGuard_TouchGuard.s`（**824,226 bytes**、SHA256
+  **`872f3cc56ae7e92fb503a298a4cd9c073dd824fa0b391d4d2c7efa3befe9f963`**）をコミット済み。
+  `MSHookMessageEx` / `_tg_send_event_hook` / `_tg_is_duplicate_point` を含む。
+  `ScriptCanvas` の assembly は fixes19 側のまま上書きしていない。
+- 配布 repo: `esp-repo/repo.json` に `com.shafuneko.touchguard` **1.0.1** を追加済み（旧 1.0.0 ファイルは
+  削除、KnivesESP 1.1.17 と併記。`esp` ブランチにコミット済み）。
   raw URL: `https://raw.githubusercontent.com/shafuneko/jinsb/esp/esp-repo`
   （CDN キャッシュの注意は §0 参照）。
-- 未実施: 実機インストール・実機検証（§8 チェックリスト。JS 版の実機確認は §8 の JS 版項目も参照）。
+- 未実施: 実機インストール・実機検証（§8 チェックリスト。特にレコーディングの 3 経路捕捉内訳
+  （`hitRecorded` / `touchRecorded` / `sendEventRecorded`）と、録画停止後に `sendEvent` フックが元 IMP に
+  戻り通常タッチが壊れないことの確認。JS 版の実機確認は §8 の JS 版項目も参照）。
 
 ---
 
 ## 10. `esp` へのマージ手順と今回の結果（今回 `esp` へ合流済み）
 
-今回の TouchGuard は 2027-01-01 に `esp` へ合流済み（最終 `7fe1350`、CI 53144522469 green）。以下は今後
-追加変更を `esp` に取り込む場合の手順。
+今回の TouchGuard 本体は 2027-01-01 に `esp` へ合流済み。最新のレコーディング修正は fixes19 の上に
+rebase して `esp` へ push 済み（CI head `da2d94e`、CI 53148485172 green）。以下は今後追加変更を
+`esp` に取り込む場合の手順。
 
 1. `git fetch origin esp` し、`origin/esp` に fixes17（cormorant）以降が入っていれば
    `git rebase origin/esp` または `git merge origin/esp` で取り込む。
