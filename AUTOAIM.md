@@ -293,7 +293,7 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
 
 ## 13. ホストテスト・変更ファイル・CI
 
-- host tests（local **823 PASS**）: PD 収束シミュレーション（1tick 遅延・response 1.0/0.7）、角度上限/デッドゾーン/符号反転、
+- host tests（v1.1.21 実装時 local **824 PASS**、上流合流後 CI **827 PASS**）: PD 収束シミュレーション（1tick 遅延・response 1.0/0.7）、角度上限/デッドゾーン/符号反転、
   **絶対上限テスト**（大誤差 40° + 積分 + zeroBoost=2 でも hypot ≤ 8px・角度 ≤ 1.5°）、リード式（停止0・等速 v*d/vB・
   距離/弾速/上限/重力/テレポート/速度 clamp/二重加算なし/武器フック）、sticky 0 即切替・sticky>0 境界・
   死亡/ダウン/不可視/円外/manual 理由、安全ドラッグ base 中央/旧既定のX/Y個別移行+setPref保存/クランプ/recenter、
@@ -304,7 +304,9 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
 - 変更: `source/tweaks/KnivesESP/tweak.js`, `package.json`（1.1.21・prefs 55）, `jinsb/default_source.json`, `esp-repo`,
   `tools/test_knivesesp.js`, `tools/test_knivesesp_mem.js`, `AUTOAIM.md`, `AUTOAIM_RESEARCH.md`, `.github/workflows/mcp-overlay.yml`。
   native 変更なし（v1.1.18+ の touch JS API、cuttlefish input fixes の physical API を利用）。
-- **CI / Release（v1.1.21）**: 最終 push 後追記。
+- **CI**: GitHub Actions run `53184037879`（https://github.com/shafuneko/jinsb/actions/runs/53184037879, `mcp-overlay-build`, commit `e542703` = AutoAim v1.1.21 `50a58af` + origin/esp `cf4d6db`〔BULLETSPEED investigation / native physical touch detection fix `e967d9a` 含む〕）**success**。Generate / Host tests / Build / Package / Publish release すべて成功。
+- **host tests**: **827 PASS / 0 FAIL**（`ALL KNIVESESP HOST TESTS PASSED`。v1.1.21 の絶対上限・人間 march・物理診断・既定 OFF override テスト、既存 AutoAim/TouchInject/TapSpam/ESP テストを含む）。
+- **Release**: `mcp-overlay-latest` 更新（2027-01-01T19:00:15Z）。IPA **4,527,478 bytes** / SHA256 **`4b87d0e9d508ad7246338a3147b19bb01289dc344868fe3b652e10d50f5464d2`**、generated-tweaks **728,031 bytes**。native には e967d9a（iPhone17/iOS27.2.1 向け物理タッチ検知修正: local IOHID monitor SetMatching/CreateSimpleClient + SpringBoard `IOHIDServiceClientCopyEvent` polling fallback + diagnostics）と cf4d6db（BULLETSPEED 調査ツール/弾速テーブル、JS 未接続）を含む。
   前版 v1.1.20: CI run 53182200600, host 819 PASS, IPA 4,511,588 bytes, SHA256 `51d8d3abc7f7995184eb272fce1ab3a788e1118183230fe730fab73e53403f74`。
   前版 v1.1.19 + native input fixes: CI run 53179250057, host 816 PASS, IPA 4,510,131 bytes, SHA256 `198f66c91e90f55331fdd9a4a9af3c9bae36085727ef23fc68fb5b1e6e07ae12`。
 
@@ -312,10 +314,15 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
 
 - **物理 + 合成 HID マルチタッチ**: 合成 2 本（id0+id6）は実機で正常確認済み。物理指 + 合成指の同時配送は cuttlefish が
   修正・検証中。native 物理検知（`physicalActive`）は実機 v1.1.19 で events=0 のため、v1.1.21 は停止判断に使わず
-  status 診断のみ。HID 修正後も AutoAim は物理操作中に停止しない方針（人間優先は 8px/1.5° の上限で確保）。
+  status 診断のみ。今回の IPA には e967d9a の物理検知修正（SetMatching/CreateSimpleClient + servicePoll + diagnostics）が
+  入っているため、実機で `physicalDetect` の `servicePoll/sources/matchingSet/callbackCount/events` と
+  `physicalActive/physicalTouchCount/physicalFingerIds` を確認し、まだ 0 なら cuttlefish へ報告する。HID 修正後も
+  AutoAim は物理操作中に停止しない方針（人間優先は 8px/1.5° の上限で確保）。
 - **UI 状態**: 単一の確定フィールドなし。フック + 候補属性のみ。実機で `uiKnown/uiFields` を確認し、確定フィールドが
   見つかれば `autoAimUiProbe` へ追加する。
-- **武器弾速**: メモリ読み未実装（フック `autoAimWeaponBulletSpeedProvider` + pref フォールバック 800m/s）。
+- **武器弾速**: JS への取り込みは未実装（フック `autoAimWeaponBulletSpeedProvider` + pref フォールバック 800m/s）。
+  上流 cf4d6db で `BULLETSPEED.md` / `tools/weapon_bullet_speed_table.json` / `tools/bulletspeed_probe.js` /
+  `tools/bulletspeed_helper.js` が追加済み（daggertooth 調査中）。取り込み時は `autoAimWeaponBulletSpeedProvider` へ接続する。
 - **ADS 時 FOV マップ**: 実機 FOV を測って `autoAimSetFovMap` に設定するまで hip キー＋online 校正フォールバック。
 - **射撃状態の autoAimSetInputState 接続**は未接続（既定 firing=false）。
 - **is_dying の意味**, **VisibleCheck 実体** は未確認/未接続。`autoAimUserOverrideMs` は既定 OFF の任意機能（旧挙動）。

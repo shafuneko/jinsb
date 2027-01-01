@@ -1107,8 +1107,7 @@ v1.1.18 実機でロック・追従自体は動作したが、ドラッグ開始
   即 up・move 停止・cooldown→再ロック（無ければカメラ差分 user override がフォールバック）。no-progress ガードと併用。
 - **回帰テスト**: `tools/test_knivesesp.js` / `tools/test_knivesesp_mem.js` を更新・追加（PD シミュレーション、リード式、
   sticky/switch reason、安全ドラッグ/recenter、UI pause、ADS 継続/停止、物理タッチ、user override、無進捗ガード、
-  cycle/clear、既存の可視/死亡/ダウン/校正/残留0）。CI/Release は最終 push 後に AUTOAIM.md へ追記。
-
+  cycle/clear、既存の可視/死亡/ダウン/校正/残留0）。
 ### v1.1.19 CI / Release
 
 - CI run `53178670619`（mcp-overlay-build, esp, commit `64c3b6f`）: **success**、host tests **790 PASS**。
@@ -1185,6 +1184,12 @@ v1.1.18 実機でロック・追従自体は動作したが、ドラッグ開始
   `autoAimUserOverrideMs`「任意: … 0=OFF 既定」。prefs 55 キー維持。
 - **回帰テスト**: pure 絶対上限（40°誤差 + 積分 + zeroBoost=2 で hypot≤8px・角度≤1.5°）、既定 OFF の人間カメラドラッグ/
   連続12tick march で停止せず追従継続、外部カメラ回転で bot へ自然切替、physicalActive=true でも pause せず診断のみ、
-  任意 override (>0) の診断・解放・再ロック、既存の安全解放/UI/ADS/リード/制振/校正/遷移テスト維持。local **823 PASS**。
+  任意 override (>0) の診断・解放・再ロック、既存の安全解放/UI/ADS/リード/制振/校正/遷移テスト維持。local **824 PASS**。
 - **残課題**: 物理+合成の HID マルチタッチ配送（cuttlefish 修正中）、native physicalDetect の実機 events=0 報告、
-  武器弾速フック（daggertooth）、ADS FOV マップ実測、UI 状態確定フィールド。CI/Release は最終 push 後に AUTOAIM.md へ追記。
+  武器弾速フック（daggertooth）、ADS FOV マップ実測、UI 状態確定フィールド。
+
+### v1.1.21 CI / Release
+
+- CI run `53184037879`（mcp-overlay-build, esp, commit `e542703` = v1.1.21 `50a58af` + origin/esp `cf4d6db`〔e967d9a 物理検知修正・BULLETSPEED 調査含む〕）: **success**、host tests **827 PASS**。
+- `mcp-overlay-latest` 更新（2027-01-01T19:00:15Z）: IPA **4,527,478 bytes** / SHA256 `4b87d0e9d508ad7246338a3147b19bb01289dc344868fe3b652e10d50f5464d2`、generated-tweaks 728,031 bytes。native e967d9a（SetMatching/CreateSimpleClient + SpringBoard IOHIDServiceClientCopyEvent polling）と cf4d6db（BULLETSPEED 調査ツール/テーブル）を同梱。
+- 実機確認: 新 IPA でエイム/物理操作中も AutoAim が停止せず 8px/1.5° 以内で追従、物理カメラドラッグで人間が上回って最寄り候補へ自然切替、物理検知 `physicalDetect` の servicePoll/events を確認。
