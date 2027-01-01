@@ -1,13 +1,16 @@
-# AutoAim（KnivesESP v1.1.19）— 実測値・設計・設定・実機検証手順
+# AutoAim（KnivesESP v1.1.20）— 実測値・設計・設定・実機検証手順
 
-対象: KnivesESP 1.1.19（JS 更新、esp-repo / default_source / MCP script_load で反映可能。native 変更なし）。
+対象: KnivesESP 1.1.20（JS 更新、esp-repo / default_source / MCP script_load で反映可能。native 変更なし）。
 native `touch` JS API は v1.1.18 IPA から利用可能。本版は AutoAim の使い勝手・安定性・偏差補正を追加した。
 射撃は自動化しない（エイムのみ）。実機 MCP は本実装では操作していない。
 
 > 実測値は 2027-01-02 に Breaker/オーナーが iPad13,4 / iOS 27.2.1 / 荒野行動・射撃場で取得したもの。
 > v1.1.18 実機で「ロック・追従は動くが、小さな誤差で maxStep 飽和・down/up チャタリング・校正 rejects 多発・
 > ドラッグ位置が移動パッド/終了ボタンに当たる」ことが確認されたため、v1.1.19 で制御系・安全ドラッグ・UI/ADS/
-切替/弾道リード/物理タッチ共存を作り直した。
+> 切替/弾道リード/物理タッチ共存を作り直した。
+> v1.1.19 実機（iPhone17 / IPA 198f66c9）の追加報告を受け、v1.1.20 で (1) drag Y 移行漏れ修正（X/Y 個別移行＋保存）、
+> (2) native 物理タッチ検知が不発の間のカメラ差分 user override 強化（期待回転との比較・overrideReason/期待角/実測角）、
+> (3) ADS 時のリード診断（`lead.appliedInAds` / `adsSightSource` / `bucket`）と gain 不一致時の誤 override 抑止を追加。
 
 ## 1. 実機で確認済みの前提
 
@@ -30,8 +33,10 @@ native `touch` JS API は v1.1.18 IPA から利用可能。本版は AutoAim の
 
 ## 2. 安全ドラッグ（中央 base + 移動制限 + recenter）
 
-- **既定開始位置**: `autoAimDragX=0.50`、`autoAimDragY=0.50`（画面中心）。旧既定 `0.62/0.42` が保存されている場合は
-  読み込み時に `0.50/0.50` へ移行する。それ以外の値も **中央安全域** `x∈[0.35,0.65]`、`y∈[0.30,0.70]` へクランプする。
+- **既定開始位置**: `autoAimDragX=0.50`、`autoAimDragY=0.50`（画面中心）。旧既定は **X/Y 個別に**移行する
+  （`X=0.62→0.50`、`Y=0.42→0.50`。ペア一致を要求しないため、`X=0.50,Y=0.42` の環境でも Y が 0.50 になる）。
+  移行した軸は `setPref` で新既定 0.50 を保存する（保存できない環境では loadConfig の移行/クランプが毎回効く）。
+  それ以外の値も **中央安全域** `x∈[0.35,0.65]`、`y∈[0.30,0.70]` へクランプする。
   手動で安全域内の値に変更可能（slider も 0.35–0.65 / 0.30–0.70）。
 - **移動制限**: `autoAimMaxDragPt`（20–160pt、既定 80）。指の位置は開始点から ±`autoAimMaxDragPt`（矩形）かつ
   中央安全域内のみ。デバッグ用 `autoAimDragBase/DragPos/Offset`、`safeRect`、`dragLimit` を status に出す。
@@ -76,6 +81,15 @@ native `touch` JS API は v1.1.18 IPA から利用可能。本版は AutoAim の
 - 感度キー選択: 射撃中 (`autoAimSetInputState({firing:true})`) は `fire_sensitivity_<sight>`、左射撃は
   `left_fire_sensitivity_<sight>`、通常 ADS は `sight_sensitivity_<sight>`。サイトは `reddot/2x/4x/8x/12x`。
   射撃状態の自動検出フックは未接続（既定 firing=false）。
+- **ADS 中の gain/サイトキー**: FOV マップ未設定時は `sightSource:"ads-fov-unmapped"`、`sensitivityKey` は
+  `sight_sensitivity`（hip）フォールバックになる。ADS 実感度との差は状態別バケット
+  （`ads:ads:sight_sensitivity:f...`）の online EMA 校正で補正し、校正受理までは user override のオーバーシュート許容を
+  広げて誤休止を防ぐ。`autoAimSetFovMap([{key:'2x',fov:20,tolerance:2}, ...])` を設定すると `sightSource:"fov-map"`・
+  `sensitivityKey:"sight_sensitivity_2x"` 等が即選択される（実機で ADS FOV を測って設定。§12 step 7）。
+- **ADS リード**: ADS 中も `lead` は毎 tick 計算され、`lead.aimWorld` が照準点・誤差計算に使われる
+  （`lead.appliedInAds = ads && enabled && !autoAimPauseOnAds`、`lead.adsSight/adsSightSource/bucket` を status に表示）。
+  `autoAimPauseOnAds=true` の間は停止するため `appliedInAds:false`。弾速は 800m/s pref フォールバック
+  （daggertooth 調査中の武器弾速フックが入るまでは pref を実武器に合わせて調整する）。
 
 ## 5. 弾道偏差リード（移動先読み）
 
@@ -96,6 +110,8 @@ native `touch` JS API は v1.1.18 IPA から利用可能。本版は AutoAim の
   - **円内判定は latency 込みの予測ターゲット位置**（リード前）で行い、照準点・エラー計算は `aimWorldLead` を使う。
     リードで円外になっても、予測位置が円内なら候補としてリードを乗せて吸い付く。
 - 実測ゲインと符号に基づく誤差計算（yaw/pitch とも raw カメラから算出）。
+- status 診断: `lead {..., inAds, ads, adsSight, adsSightSource, bucket, adsSettling, appliedInAds, latencyPredicted}`、
+  top-level `adsSightSource/adsSight`。
 
 ## 6. 制御系の作り直し（オーバーシュート/振動対策）
 
@@ -134,10 +150,20 @@ native `touch` JS API は v1.1.18 IPA から利用可能。本版は AutoAim の
   `switchReason`: `initial` / `closer_center` / `sticky_hold` / `current_nearest` / `out_of_circle` / `dead` / `downed` /
   `invisible` / `lost` / `manual` / `user_override` / `physical_touch` / `no_target` 等。`targetSwitchCount` を加算。
 - **ユーザー視点操作の尊重（autoAimUserOverrideMs、既定 300ms、0=OFF）**:
-  - native/global hook が無い間のフォールバックとして、生カメラの回転差分（`autoAim.camStep`）が AutoAim の直前指令で
-    説明できない大きさ（`max(1.4°*dtScale, 1.9*expected+0.6*dtScale)`）を超えたら、ユーザー操作と判定。
+  - native `physicalActive` が不発の間のフォールバックとして、生カメラ回転差分（`autoAim.camStep`）を直前の合成指令から
+    期待される回転（`lastMovePx * effectiveGain`、yaw/pitch 個別）と比較する（`autoAimOverrideAnomaly`）。
+    - 期待超過: `|measured| > |expected|*factor + 0.15°*dtScale`（校正済み＋サイトマップ済みは factor 1.25）。
+    - 逆方向: `measured*expected < 0` かつ `|measured| > 0.10°*dtScale + 0.08*|expected|`。
+    - 非指令軸: 期待≈0 の軸で `|measured| > 0.10°*dtScale`。
+    - 待機中（両軸期待なし・AutoAim 非ドラッグ中）: `|measured| > 0.20°*dtScale`（旧 1.4° から大幅引き下げ）。
+    - 遅れ（同方向で期待より小さい回転）は誤検出しない。
+    - gain 不一致グレース: バケット未校正なら factor 1.9（ADS 未マップ 2.8）、ADS 未マップ校正済み 1.6、
+      校正済み＋サイトマップ済み 1.25（ADS の感度差で AutoAim 自身の move を誤 override しないため）。
   - 即 `touch.up`、ターゲットクリア、`pausedReason:"user_override"`、`userOverrideActive/RemainingMs` を status に出し、
     `autoAimUserOverrideMs` 経過後に最寄り有効ターゲットへ再ロック（`switchReason:"user_override"`）。誤検出時も短時間で復帰。
+  - override 時は積分・微分・前回指令・lastMovePx/lastMoveAt・zeroResponseTicks・calAcc・noProgressSince をリセット。
+    status に `overrideReason`（例 `yaw_overshoot`, `pitch_wrong_direction`, `yaw_non_commanded`, `yaw_idle`）、
+    `overrideExpected` / `overrideMeasured` / `overrideCheck` を出す。
   - 再検出クールダウン 450ms。ADS settle 中は判定しない。
 - **物理タッチ最優先（native API 実装次第）**:
   - 毎 tick `touch.physicalActive()`（無ければ `touch.status().physicalActive`、100ms 間隔）または
@@ -204,6 +230,7 @@ NOTE【エイムアシスト】更新。設定合計 55、NOTE 10。`espStatus()
 
 `paused`, `pauseReason`, `autoAimPausedReason`, `uiOpen`, `uiKnown`, `uiSource`, `uiFields`, `pauseOnUi`, `pauseOnAds`,
 `physicalActive`, `physicalCooldownRemainingMs`, `userOverrideActive`, `userOverrideRemainingMs`, `userOverrideCount`, `lastOverrideAt`,
+`overrideReason`, `overrideExpected`, `overrideMeasured`, `overrideCheck`, `adsSightSource`, `adsSight`,
 `adsSettling`, `adsSettleRemainingMs`, `fovChangeCount`, `adsSince`,
 `stickyPx`, `stickyHeld`, `switchReason`, `targetSwitchCount`, `manualCycleCount`, `manualClearCount`, `manualExcludeId`, `manualExcludeRemainingMs`, `manualClearRemainingMs`,
 `touchFingerId`, `fingerId`, `touchDown`, `moves`, `downs`, `ups`, `failures`, `lastReleaseReason`,
@@ -219,12 +246,13 @@ NOTE【エイムアシスト】更新。設定合計 55、NOTE 10。`espStatus()
 
 ## 12. 実機検証手順（Breaker / オーナー）
 
-前提: v1.1.19 JS を `script_load` または Sources / esp-repo で更新（native は v1.1.18 IPA の touch bridge が必要）。
+前提: v1.1.20 JS を `script_load` または Sources / esp-repo で更新（native は v1.1.18 IPA の touch bridge が必要）。
 射撃場、AutoAim 初期 OFF、MCP は実機担当者のみ。
 
 1. `espStatus().config` の既定（autoAimDragX/Y=0.50, autoAimMaxDragPt=80, sticky=0, pauseOnUi=true, pauseOnAds=false,
    lead=true, bulletSpeed=800, maxAngularStepDeg=1.5, userOverrideMs=300）と `autoAim.touchFingerId===6` を確認。
-   旧 prefs の 0.62/0.42 が残っていれば 0.50/0.50 に移行していること。
+   **旧 prefs の X=0.62 / Y=0.42 は個別に 0.50 へ移行**（owner 環境の `X=0.5,Y=0.42` でも Y=0.50、`dragBase.y` が中央 0.50H になる）。
+   移行後は `setPref` で保存されていること（再ロードしても 0.50）。
 2. `touch.status().ok`、`physicalActive` フィールド有無、`espStatus().autoAim.touchBridgeAvailable===true` を確認。
 3. 射撃場で `autoAim:true, autoAimRadius:140, visibleCheck:false`:
    - 円が画面中央に出る。円中心付近をドラッグ開始点として合成タッチが動き、**移動パッド/終了ボタン/画面端に一切触れない**。
@@ -242,12 +270,19 @@ NOTE【エイムアシスト】更新。設定合計 55、NOTE 10。`espStatus()
    UI フィールドが読めない場合でも `uiKnown:false` 表示を確認し、フック接続は別途。
 7. ADS: ADS/スコープ切替で finger を解放せず 150ms 後に追従継続（`adsSettling` 一時 true → false、`sensitivityKey` が
    `sight_sensitivity_2x` 等に変化）。`autoAimPauseOnAds:true` では従来通り解放→再ロック。
+   **ADS リード確認**: スコープ中の `espStatus().autoAim` で `lead.appliedInAds:true`、`lead.adsSight`/`lead.adsSightSource`/
+   `lead.bucket`（例 `ads:2x:sight_sensitivity_2x:f20:...`）を確認する。FOV マップ未設定で `adsSightSource:"ads-fov-unmapped"` の
+   場合は、射撃場で各サイトの FOV を `__aaRawSnap().fov` で測り `autoAimSetFovMap([{key:'2x',fov:<fov>}, ...])` を設定して
+   サイト別感度キー＋バケットへ切り替える（`bucketScale`/`calibAccepted` も確認）。弾速は `autoAimBulletSpeed` を実武器に合わせ、
+   移動ボットで `leadM` が距離・速度・弾速に応じて変わることを確認する。
 8. ユーザー上書き: AutoAim ON で物理的に視点を大きく動かすと `pausedReason:"user_override"`、finger 解放、300ms 後に
-   最寄りへ再ロック。誤検出で停止し続けない。
+   最寄りへ再ロック。`overrideReason`（`yaw_overshoot` / `yaw_wrong_direction` / `pitch_non_commanded` / `yaw_idle` 等）、
+   `overrideExpected` / `overrideMeasured` を確認。誤検出で停止し続けない。
 9. **同時操作（重要）**: AutoAim ON のまま物理移動パッド・射撃・視点スワイプ・ADS を操作する。
    - native の `physicalActive` が使える場合: 物理タッチ中は `physicalActive:true, pausedReason:"physical_touch"`、合成 move 停止、
      離すと再ロック。物理操作が通る。
-   - native 未提供の場合: 物理視点操作で user override が働き、AutoAim が暴れず解放される。
+  - native 未提供の場合: 物理視点操作で user override が働き（期待回転超え/逆方向/非指令軸/待機中回転を 0.1–0.25° 閾値で検知）、
+    AutoAim が暴れず解放される。`overrideReason`/`overrideExpected`/`overrideMeasured` を確認。
    - 無進捗: 合成 move が効かない状況（UI に吸われる等）で 160ms 後に `noProgressCount++`、`pausedReason:"no_progress"`、
      `touch.up`、500ms バックオフ（maxStep 飽和で暴走しない）。
    - 常に `touch.status().downFingers` に AutoAim の finger 6 が残留しない（AutoAim OFF/停止/UI/エラー後 residualDown:false）。
@@ -257,10 +292,11 @@ NOTE【エイムアシスト】更新。設定合計 55、NOTE 10。`espStatus()
 
 - host tests: PD 収束シミュレーション（1tick 遅延・response 1.0/0.7 で ±0.5° 以下、飽和なし）、角度上限/デッドゾーン/符号反転、
   校正受理/棄却、リード式（停止 0、等速 `v*d/vB`、距離/弾速/上限/重力/テレポート/速度 clamp/二重加算なし、武器フック）、
-  sticky 0 即切替・sticky>0 境界・死亡/ダウン/不可視/円外/manual 理由、安全ドラッグ base 中央/旧既定移行/クランプ/recenter、
+  sticky 0 即切替・sticky>0 境界・死亡/ダウン/不可視/円外/manual 理由、安全ドラッグ base 中央/旧既定のX/Y個別移行+setPref保存/クランプ/recenter、
   UI pause（hook・pref OFF）、ADS 継続/停止オプション、物理タッチ即解放/再ロック、user override 解放→再ロック、
-  無進捗ガード/バックオフ/復帰、cycle/clear、touch.move 失敗復帰、可視/死亡/ダウン/触覚残留0、既存 TouchGuard/TouchInject/TapSpam。
-- 変更: `source/tweaks/KnivesESP/tweak.js`, `package.json`（1.1.19・prefs 55）, `jinsb/default_source.json`, `esp-repo`,
+  強化 override anomaly（overshoot/逆方向/非指令軸/idle/grace）、ADS lead 診断、無進捗ガード/バックオフ/復帰、cycle/clear、
+  touch.move 失敗復帰、可視/死亡/ダウン/触覚残留0、既存 TouchGuard/TouchInject/TapSpam。
+- 変更: `source/tweaks/KnivesESP/tweak.js`, `package.json`（1.1.20・prefs 55）, `jinsb/default_source.json`, `esp-repo`,
   `tools/test_knivesesp.js`, `tools/test_knivesesp_mem.js`, `AUTOAIM.md`, `AUTOAIM_RESEARCH.md`, `TAPSPAM.md`,
   `.github/workflows/mcp-overlay.yml`。native 変更なし（v1.1.18 IPA の touch JS API を利用）。
 - **CI**: GitHub Actions run `53178670619`（mcp-overlay-build, branch esp, commit `64c3b6f`）が **success**。
@@ -277,7 +313,14 @@ NOTE【エイムアシスト】更新。設定合計 55、NOTE 10。`espStatus()
 - **CI**: run `53179250057`（https://github.com/shafuneko/jinsb/actions/runs/53179250057, `mcp-overlay-build`, commit `cb31ee6` = AutoAim v1.1.19 `64c3b6f` + native input fixes `f7c81d0`）**success**。Generate / Host tests / Build / Package / Publish release すべて成功。
 - **host tests**: **816 PASS / 0 FAIL**（local Windows 814 PASS + 生成 assembly 2 チェック）。AutoAim v1.1.19 mem fixture（`physicalActive:true` で即 up・`pauseReason:"physical_touch"`・move 停止・クールダウン後再ロック、reserved finger 6、中央ドラッグ ±80pt、lead/PD/override 等）を含む。
 - **Release**: `mcp-overlay-latest` 更新。IPA **4,510,131 bytes** / SHA256 **`198f66c91e90f55331fdd9a4a9af3c9bae36085727ef23fc68fb5b1e6e07ae12`**、generated-tweaks 709,196 bytes。native 側に TouchInject 予約 finger id（5 TapSpam / 6 AutoAim / 7 extra）・物理タッチ検知 API（`touch.physicalActive()` / `touch.physicalStatus()` / `status` physical フィールド）・TapSpam 物理長押し off-screen 退避（layer3）を同梱。
-- **実機検証（Breaker）**: 新 IPA で §14 の物理同時操作テスト（物理指で移動/射撃/視点/ADS 操作中に AutoAim が `pausedReason:"physical_touch"` で即 release、物理操作が通り、離すと 120ms クールダウン後に再ロック、`touch.physicalStatus()` の `physicalActive/physicalDetect` を確認）と TAPSPAM.md §2.9 の物理長押し回帰を実施する。
+- **実機検証結果（v1.1.19, iPhone17 / IPA 198f66c9, owner/Breaker）**: (a) `autoAimDragX=0.5` の環境で `autoAimDragY=0.42` が残り `dragBase=(437,168.84)` になる移行漏れ、(b) native 物理タッチ検知が完全不発（`hidMonitor.events=0` / `enqueueHook.events=0`、物理指押下中も `physicalActive=false`）、(c) ADS/スコープ時に偏差リードが視認しにくい（FOV マップ未設定で gain が hip のままになりやすい）、を確認。v1.1.20 で (a) X/Y 個別移行+保存、(b) camera 差分 user override 強化＋`overrideReason/overrideExpected/overrideMeasured`、(c) ADS lead 診断＋gain 不一致グレース＋FOV マップ/弾速 pref 手順を追加した。native 物理検知の修正（cuttlefish）後は物理同時操作（移動/射撃/視点/ADS 中に `pausedReason:"physical_touch"` で即 release、離すと再ロック、`touch.physicalStatus()` の `physicalActive/physicalDetect` 確認）と TAPSPAM.md §2.9 の物理長押し回帰を実施する。
+
+### v1.1.20（実機 v1.1.19 フィードバック修正 + native input fixes 合流, 2027-01-01）
+
+- **CI**: run `53182200600`（https://github.com/shafuneko/jinsb/actions/runs/53182200600, `mcp-overlay-build`, commit `5e9856e` = AutoAim v1.1.20 `7c588ab` + origin/esp `8ea46a1`〔cuttlefish input fixes〕）**success**。Generate / Host tests / Build / Package / Publish release すべて成功。
+- **host tests**: **819 PASS / 0 FAIL**（`ALL KNIVESESP HOST TESTS PASSED`。X/Y 個別移行・setPref 保存・override anomaly の overshoot/逆方向/非指令軸/idle/grace・ADS lead 診断・既存 native input fixes/TouchInject/TapSpam を含む）。
+- **Release**: `mcp-overlay-latest` 更新（2027-01-01T18:46:11Z）。IPA **4,511,588 bytes** / SHA256 **`51d8d3abc7f7995184eb272fce1ab3a788e1118183230fe730fab73e53403f74`**、generated-tweaks **709,191 bytes**。native input fixes（予約 finger id 5/6/7、`touch.physicalActive()/physicalStatus()` API、TapSpam off-screen）を同梱。
+- **実機確認（Breaker / owner）**: 新 IPA で (1) owner 環境の保存 prefs `X=0.5,Y=0.42` が `Y=0.50` に移行・保存され `dragBase.y` が 0.50H になること、(2) 物理指でエイム中に AutoAim が `overrideReason`（`yaw_overshoot`/`yaw_wrong_direction`/`pitch_non_commanded`/`yaw_idle`）で即休止し吹っ飛ばないこと、(3) ADS スコープ中の `lead.appliedInAds:true` / `adsSightSource` / `bucket` / `leadM` と FOV マップ設定（`autoAimSetFovMap`）によるサイト別 gain、を確認する。`touch.physicalStatus()` の `physicalDetect.hidMonitor/enqueueHook` が 0 の場合は native 側の修正状況を報告する。
 
 
 ## 14. 未検証・留意点
@@ -285,7 +328,10 @@ NOTE【エイムアシスト】更新。設定合計 55、NOTE 10。`espStatus()
 - **UI 状態**: 単一の確定フィールドなし。フック + 候補属性のみ。実機で `uiKnown/uiFields` を確認し、確定フィールドが
   見つかれば `autoAimUiProbe` へ追加する。
 - **武器弾速**: メモリ読み未実装（フック `autoAimWeaponBulletSpeedProvider` + pref フォールバック）。
-- **物理タッチ API**: native `touch.physicalActive()` / `touch.physicalStatus()` / `touch.status().physicalActive` は cuttlefish の TouchInject に実装済み（予約 finger id 5=TapSpam / 6=AutoAim / 7=extra、合成ペア除外、ローカル IOHIDEventSystemClient monitor + SpringBoard `_enqueueHIDEvent:` hook。詳細と実機確認手順は TOUCHINJECT.md §2.3）。JS は `touch.physicalActive()` を優先し、無ければ `touch.status().physicalActive`、さらに `globalThis.autoAimPhysicalActive` を見る。native 検知が 0 の場合（権限/配送経路）は status の `physicalDetect.hidMonitor/enqueueHook` を確認し、camera 差分 user override がフォールバック。
+- **物理タッチ API**: native `touch.physicalActive()` / `touch.physicalStatus()` / `touch.status().physicalActive` は cuttlefish の TouchInject に実装済み（予約 finger id 5=TapSpam / 6=AutoAim / 7=extra、合成ペア除外、ローカル IOHIDEventSystemClient monitor + SpringBoard `_enqueueHIDEvent:` hook。詳細と実機確認手順は TOUCHINJECT.md §2.3）。JS は `touch.physicalActive()` を優先し、無ければ `touch.status().physicalActive`、さらに `globalThis.autoAimPhysicalActive` を見る。ただし実機 v1.1.19（iPhone17 / IPA 198f66c9）では `hidMonitor.events=0` / `enqueueHook.events=0`、物理指押下中も `physicalActive=false` で完全不発だったため、v1.1.20 はカメラ差分 user override を強化（期待回転比 1.25+0.15°、逆方向 0.10°、非指令軸 0.10°、待機中 0.20°、未校正/ADS未マップはグレース付き）。native 検知が 0 の場合は status の `physicalDetect.hidMonitor/enqueueHook` を確認し、physicalActive が復旧するまで camera 差分 override がフォールバックする。
 - **符号**: v1.1.19 でカメラ回転差分の符号を実測 drag に合わせて反転。実機で左右/上下の追従方向と校正受理を確認。
+- **drag 移行**: v1.1.20 で X/Y 個別移行＋`setPref` 保存。既 stored `X=0.5,Y=0.42` は Y=0.50 になり dragBase は中央。
 - **is_dying の意味**, **ADS 時 FOV マップ**, **VisibleCheck 実体**, **射撃状態の autoAimSetInputState 接続**は未確認/未接続。
-- **物理タッチと合成タッチの同時進行**: native 検知が有効なら物理タッチ中は AutoAim の合成 finger 6 を即 release し、物理操作（移動/射撃/視点/ADS）を優先する。物理指と合成指は予約 ID で分離済み。完全な同時操作の検証は Breaker が実機で行う（TOUCHINJECT.md §2.3.6）。検知が 0 の場合は `physicalDetect` の events/error を報告。
+  ADS のリードが見えない場合は `lead.appliedInAds` / `lead.adsSightSource` / `lead.bucket` / `bucketScale` / `calibAccepted` を確認し、
+  ADS FOV マップと弾速 pref を実機に合わせる（native 武器弾速フックは daggertooth 調査待ち）。
+- **物理タッチと合成タッチの同時進行**: native 検知が有効なら物理タッチ中は AutoAim の合成 finger 6 を即 release し、物理操作（移動/射撃/視点/ADS）を優先する。物理指と合成指は予約 ID で分離済み。実機 v1.1.19 では物理検知が完全不発（`physicalDetect` events=0）のため、v1.1.20 は camera 差分 user override を強化して当面の競合を抑える。完全な同時操作の検証は Breaker が実機で行う（TOUCHINJECT.md §2.3.6）。検知が 0 の場合は `physicalDetect` の events/error を報告。

@@ -1029,8 +1029,8 @@ const updPref = pkg.prefs.find((x) => x.key === 'updateHz');
 const predPref = pkg.prefs.find((x) => x.key === 'predictionMs');
 const lwPref = pkg.prefs.find((x) => x.key === 'lineWidth');
 const capPref = pkg.prefs.find((x) => x.key === 'captureProtection');
-check('package v1.1.19 prefs defaults: botColor #FF2D95, palette without green, updateHz 60 (slider 5-120), predictionMs 35 (slider 0-80, 0=OFF), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動, AutoAim defaults OFF/140/頭/bots true/downed false/visibleCheck true, drag center 0.50/0.50 + maxDragPt 80',
-    pkg.version === '1.1.19' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 60 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
+check('package v1.1.20 prefs defaults: botColor #FF2D95, palette without green, updateHz 60 (slider 5-120), predictionMs 35 (slider 0-80, 0=OFF), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動, AutoAim defaults OFF/140/頭/bots true/downed false/visibleCheck true, drag center 0.50/0.50 + maxDragPt 80',
+    pkg.version === '1.1.20' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 60 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
     !!predPref && predPref.kind === 'slider' && predPref.default === 35 && predPref.min === 0 && predPref.max === 80 && predPref.step === 1 &&
     prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' && prefDef('renderFps') === '60' &&
     !!lwPref && lwPref.min === 0.5 && lwPref.max === 3 && lwPref.step === 0.25 && lwPref.default === 1 &&
@@ -1834,11 +1834,11 @@ check('upstream 2.6.0 AppEngine regenerated with new symbols; workflow regenerat
     /python3 tools\/make_stay\.py/.test(workflowM) && /git diff --exit-code -- jinsb\/default_source\.json esp-repo jinsb\/stay\.json/.test(workflowM) &&
     /Version: jinsb 2\.6\.0 base \(upstream 34306\/jinsb 2\.6\.0, 388ee8c\) \+ fork fixes17/.test(workflowM) &&
     /KnivesESP and source\/MCP scripts/.test(workflowM));
-check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.19 auto:true kept, LabelFade updated, 9 built-ins (incl. TouchGuard JS)',
-    builtin.packages.length === 9 && builtinPkg.version === '1.1.19' && builtinPkg.auto === true &&
+check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.20 auto:true kept, LabelFade updated, 9 built-ins (incl. TouchGuard JS)',
+    builtin.packages.length === 9 && builtinPkg.version === '1.1.20' && builtinPkg.auto === true &&
     builtin.packages.some(p => p.id === 'com.shafuneko.touchguard') &&
     /function targetScale/.test(builtin.packages.find(p => p.id === 'com.34306.labelfade').script) &&
-    repoPkgFile && repoPkgFile.version === '1.1.19' && repoPkg && repoPkg.version === '1.1.19');
+    repoPkgFile && repoPkgFile.version === '1.1.20' && repoPkg && repoPkg.version === '1.1.20');
 
 // 6. Synthetic memory-image fixture test of the KnivesESP Python-heap / camera / IEntity / skeleton chains.
 require('./test_knivesesp_mem.js').runMemoryTests(tweakCode, check);
@@ -2139,6 +2139,21 @@ const mkAim = (id, px, py, rec, extra) => Object.assign({
     check('autoAim legacy stored drag defaults 0.62/0.42 migrate to centre 0.50/0.50 at load (not used as base)',
         dd.config.autoAimDragX === 0.5 && dd.config.autoAimDragY === 0.5 && Math.abs(dd.autoAim.dragBase.x - 437) < 0.05 && Math.abs(dd.autoAim.dragBase.y - 201) < 0.05,
         JSON.stringify({ c: [dd.config.autoAimDragX, dd.config.autoAimDragY], base: dd.autoAim.dragBase }));
+    const aaLegacyY = makeSandbox({ demo: true, autoAimDragX: 0.5, autoAimDragY: 0.42 }); aaLegacyY.tick();
+    let ddLY = aaLegacyY.sandbox.espStatus();
+    const aaLegacyX = makeSandbox({ demo: true, autoAimDragX: 0.62, autoAimDragY: 0.5 }); aaLegacyX.tick();
+    let ddLX = aaLegacyX.sandbox.espStatus();
+    check('autoAim legacy drag migration is per-axis: Y=0.42 alone -> 0.50 (owner case X=0.5,Y=0.42), X=0.62 alone -> 0.50',
+        ddLY.config.autoAimDragX === 0.5 && ddLY.config.autoAimDragY === 0.5 && Math.abs(ddLY.autoAim.dragBase.y - 201) < 0.05 &&
+        ddLX.config.autoAimDragX === 0.5 && ddLX.config.autoAimDragY === 0.5 && Math.abs(ddLX.autoAim.dragBase.x - 437) < 0.05,
+        JSON.stringify({ y: [ddLY.config.autoAimDragX, ddLY.config.autoAimDragY, ddLY.autoAim.dragBase], x: [ddLX.config.autoAimDragX, ddLX.config.autoAimDragY, ddLX.autoAim.dragBase] }));
+    const spCalls = [];
+    const aaPersist = makeSandbox({ demo: true, autoAimDragX: 0.5, autoAimDragY: 0.42 }, { setPref: (k, v) => spCalls.push([k, v]) });
+    aaPersist.tick();
+    check('autoAim legacy drag migration persists the new default via setPref (Y=0.50 saved; custom X not overwritten)',
+        spCalls.some((c) => c[0] === 'autoAimDragY' && c[1] === 0.5) && !spCalls.some((c) => c[0] === 'autoAimDragX') &&
+        aaPersist.sandbox.espStatus().config.autoAimDragY === 0.5,
+        JSON.stringify(spCalls));
     const aaClamp = makeSandbox({ demo: true, autoAimDragX: 0.95, autoAimDragY: 0.05, autoAimMaxDragPt: 999 }); aaClamp.tick();
     dd = aaClamp.sandbox.espStatus();
     check('autoAim unsafe stored drag prefs clamp into the central safe rect (0.65/0.30) and maxDragPt to 160',
@@ -2154,6 +2169,21 @@ const mkAim = (id, px, py, rec, extra) => Object.assign({
         Math.abs(dd.autoAim.dragBase.x - 0.45 * 874) < 0.05 && Math.abs(dd.autoAim.dragBase.y - 0.55 * 402) < 0.05 &&
         dd.autoAim.dragLimit && Math.abs(dd.autoAim.dragLimit.maxDragPt - 40) < 1e-9,
         JSON.stringify({ c: [dd.config.autoAimDragX, dd.config.autoAimDragY, dd.config.autoAimMaxDragPt], base: dd.autoAim.dragBase }));
+
+    // Stronger camera-delta user override anomaly math (v1.1.20)
+    const ovOver = aaSB.autoAimOverrideAnomaly(2.0, 0, 1.0, 0, 16.7, { overshootFactor: 1.25, overshootAddDeg: 0.15 });
+    const ovLag = aaSB.autoAimOverrideAnomaly(0.8, 0, 1.0, 0, 16.7, { overshootFactor: 1.25, overshootAddDeg: 0.15 });
+    const ovWrong = aaSB.autoAimOverrideAnomaly(-0.4, 0, 1.0, 0, 16.7, {});
+    const ovNonCmd = aaSB.autoAimOverrideAnomaly(1.0, 0.2, 1.0, 0, 16.7, {});
+    const ovIdle = aaSB.autoAimOverrideAnomaly(0.25, 0, 0, 0, 16.7, {});
+    const ovJitter = aaSB.autoAimOverrideAnomaly(0.05, 0, 0, 0, 16.7, {});
+    const ovGrace = aaSB.autoAimOverrideAnomaly(1.7, 0, 1.0, 0, 16.7, { overshootFactor: 2.8, overshootAddDeg: 0.15 });
+    check('autoAim override anomaly: detects unexpected overshoot (>exp*1.25+0.15), wrong direction, non-commanded axis (>0.1deg) and idle camera rotation; ignores lag/small jitter/gain-mismatch grace',
+        ovOver.trigger && ovOver.reason === 'yaw_overshoot' && !ovLag.trigger &&
+        ovWrong.trigger && ovWrong.reason === 'yaw_wrong_direction' &&
+        ovNonCmd.trigger && ovNonCmd.reason === 'pitch_non_commanded' &&
+        ovIdle.trigger && ovIdle.reason === 'yaw_idle' && !ovJitter.trigger && !ovGrace.trigger,
+        JSON.stringify({ over: ovOver.reason, lag: ovLag.trigger, wrong: ovWrong.reason, non: ovNonCmd.reason, idle: ovIdle.reason, jit: ovJitter.trigger, grace: ovGrace.trigger }));
 })();
 
 // 8b. Native touch JS bridge (Script.m / Script.h / AppDelegate.m)

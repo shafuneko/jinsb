@@ -1115,3 +1115,39 @@ v1.1.18 実機でロック・追従自体は動作したが、ドラッグ開始
 - `mcp-overlay-latest` 更新: IPA **4,490,516 bytes**、SHA256
   `3bc869b15d143fcc62e9c477ed6a908f11f7daac55b773be6c52b2c44f3bdd62`（generated-tweaks 688,734 bytes）。
   native 変更なしの JS 更新だが push により CI が IPA を再ビルド・Release 更新。JS は esp-repo/default_source/MCP script_load でも反映可能。
+
+## 14. v1.1.20 実機フィードバック修正（iPhone17 / IPA 198f66c9）
+
+1. **autoAimDragY 移行漏れ**: v1.1.19 の移行条件が `X=0.62 かつ Y=0.42` のペア一致だったため、owner 環境の
+   `X=0.5, Y=0.42` で Y が移行されず `dragBase=(437,168.84)` のままだった。v1.1.20 で X/Y を**個別に**移行
+   （`0.62→0.50`, `0.42→0.50`）し、移行した軸を `setPref` で保存する。カスタム値（安全域内）は上書きしない。
+2. **native 物理タッチ検知が完全不発**: cuttlefish の hidMonitor/enqueueHook が実機で events=0、物理指押下中も
+   `physicalActive=false`。修正 IPA まで競合が続くため、カメラ差分 user override を強化。
+   - `autoAimOverrideAnomaly(meas, exp, dtMs, opts)` を分離: 期待回転（`lastMovePx * effectiveGain`、yaw/pitch 個別）と
+     実測 raw カメラ回転を比較し、`|meas| > |exp|*factor + 0.15*dtScale`（既定 factor 1.25）、逆方向
+     `meas*exp<0 && |meas|>0.10*dtScale+0.08|exp|`、非指令軸 `|meas|>0.10*dtScale`、待機中 `|meas|>0.20*dtScale`
+     を anomaly とする。同方向で小さい遅れは誤検出しない。
+   - gain 不一致グレース: バケット未校正 factor 1.9（ADS 未マップ 2.8）、ADS 未マップ校正済み 1.6、校正済み＋サイトマップ済み 1.25。
+     ADS の感度キー未設定による gain 差で AutoAim 自身の move を誤 override しないため。override 時は積分/微分/前回指令/
+     lastMovePx/lastMoveAt/calAcc をリセットし、status に `overrideReason`（yaw_overshoot / yaw_wrong_direction /
+     pitch_non_commanded / yaw_idle 等）、`overrideExpected`、`overrideMeasured`、`overrideCheck` を出す。
+   - 物理指ドラッグで期待外の回転（過大・逆方向・非指令軸）が出た瞬間に finger を離して 300ms 休止 → 再ロックするため、
+     「物理指でエイム中に合成ドラッグ先が指から吹っ飛ぶ」症状を native 検知なしでも抑える。
+3. **ADS/スコープ時のリードが見えない件**: コード上の ADS リードは `aimWorld=predWorld+vel*tFlight` を常に使い、
+   `adsSettling` 中は move のみ停止、settle 後は新バケットで継続していた。ただし FOV マップ未設定時は
+   `sightSource:"ads-fov-unmapped"` / `sensitivityKey:"sight_sensitivity"`（hip）フォールバックのため ADS 実感度と gain がずれ、
+   追従・校正が不安定になりリードが見えにくい。v1.1.20 で診断を追加:
+   `lead.appliedInAds = ads && enabled && !autoAimPauseOnAds`、`lead.inAds/ads/adsSight/adsSightSource/bucket/adsSettling`、
+   top-level `adsSightSource/adsSight`。`autoAimSetFovMap` で実測 FOV→サイトキーを設定すると
+   `adsSightSource:"fov-map"`・`sight_sensitivity_2x` 等が即選択される。ADS 未マップ中の誤 override は上記グレースで抑止し、
+   状態別バケットの online EMA 校正を進める。弾速は 800m/s pref フォールバック（daggertooth 調査待ち）で、
+   実武器に合わせた `autoAimBulletSpeed` 調整と ADS FOV マップ設定を AUTOAIM.md §12 の実機手順に明記。
+- ホストテスト追加: X/Y 個別移行（owner の X=0.5,Y=0.42 含む）・setPref 保存・カスタム X 非上書き、
+  override anomaly の overshoot/逆方向/非指令軸/idle/遅れ/グレース、ADS lead 診断（appliedInAds/adsSightSource/bucket）、
+  既存テストすべて維持（local **819 PASS**、native input fixes 合流後）。
+
+### v1.1.20 CI / Release
+
+- CI run 53182200600（mcp-overlay-build, esp, commit 5e9856e = v1.1.20 7c588ab + origin/esp 8ea46a1 input fixes）: **success**、host tests **819 PASS**。
+- mcp-overlay-latest 更新（2027-01-01T18:46:11Z）: IPA **4,511,588 bytes** / SHA256 51d8d3abc7f7995184eb272fce1ab3a788e1118183230fe730fab73e53403f74、generated-tweaks 709,191 bytes。native input fixes（予約 finger 5/6/7、physicalActive/physicalStatus API、TapSpam off-screen）を同梱。
+- 実機 v1.1.19 で physicalActive が完全不発でも、v1.1.20 の camera 差分 override がフォールバック。Breaker が新 IPA で AUTOAIM.md §12 の (1) drag Y 移行保存 (2) 物理指ドラッグ時の overrideReason/期待角/実測角 (3) ADS の appliedInAds/adsSightSource/bucket を確認する。

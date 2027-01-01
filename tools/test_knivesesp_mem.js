@@ -1693,8 +1693,10 @@ function runMemoryTests(tweakCode, check) {
     aa = status().autoAim;
     check('mem autoAim ADS continue: after settle it resumes tracking under 2x bucket without releasing the finger',
         aa.ads === true && aa.sensitivityKey === 'sight_sensitivity_2x' && aa.adsSettling === false && aa.target && aa.target.id === 'enemy1' &&
-        touchMock.ups === upsBeforeAds && (aa.touchDown === downBeforeAds || aa.touchDown === true),
-        JSON.stringify({ settling: aa.adsSettling, k: aa.sensitivityKey, ups: touchMock.ups - upsBeforeAds, down: aa.touchDown }));
+        touchMock.ups === upsBeforeAds && (aa.touchDown === downBeforeAds || aa.touchDown === true) &&
+        aa.lead && aa.lead.appliedInAds === true && aa.lead.adsSight === '2x' && aa.lead.adsSightSource === 'fov-map' &&
+        aa.lead.bucket === aa.bucket && aa.adsSightSource === 'fov-map' && aa.bucket.indexOf('ads:2x:') === 0,
+        JSON.stringify({ settling: aa.adsSettling, k: aa.sensitivityKey, ups: touchMock.ups - upsBeforeAds, down: aa.touchDown, lead: aa.lead && { applied: aa.lead.appliedInAds, adsSight: aa.lead.adsSight, src: aa.lead.adsSightSource, bucket: aa.bucket } }));
     // Legacy pause-on-ADS option releases on FOV change and resumes after settle.
     sandbox.espSetConfig({ autoAimPauseOnAds: true });
     tick(300); tick(100);
@@ -1781,8 +1783,8 @@ function runMemoryTests(tweakCode, check) {
     check('mem autoAim user override: unexplained camera rotation releases finger, pauses with user_override, clears target',
         aa.userOverrideActive === true && aa.paused === true && aa.pauseReason === 'user_override' && aa.autoAimPausedReason === 'user_override' &&
         aa.userOverrideRemainingMs > 0 && aa.touchDown === false && touchMock.down === false && touchMock.ups > upsBeforeUO && aa.target === null &&
-        aa.userOverrideCount >= 1,
-        JSON.stringify({ uo: aa.userOverrideActive, p: aa.pauseReason, rem: aa.userOverrideRemainingMs, t: aa.target, ups: touchMock.ups - upsBeforeUO }));
+        aa.userOverrideCount >= 1 && !!aa.overrideReason && !!aa.overrideExpected && !!aa.overrideMeasured && !!aa.overrideCheck,
+        JSON.stringify({ uo: aa.userOverrideActive, p: aa.pauseReason, rem: aa.userOverrideRemainingMs, t: aa.target, ups: touchMock.ups - upsBeforeUO, reason: aa.overrideReason, exp: aa.overrideExpected, meas: aa.overrideMeasured }));
     tick(150);
     aa = status().autoAim;
     const uoStill = aa.userOverrideActive === true && aa.pauseReason === 'user_override' && touchMock.down === false;
