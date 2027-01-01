@@ -189,6 +189,7 @@ function runTouchGuardTests(check, root) {
         /static void tg_send_event_set_active\(BOOL active\)/.test(tweak) &&
         /rl_c\("class_replaceMethod", 4, gSendEventAppClass, gSendEventSelRemote, target, rl_cstr\("v24@0:8@16"\)\)/.test(tweak) &&
         /rl_c\("class_replaceMethod", 4, gSendEventAppClass, gSendEventSelRemote, gSendEventOrigIMP, rl_cstr\("v24@0:8@16"\)\)/.test(tweak) &&
+        /gSendEventHookIMP == gSendEventOrigIMP/.test(tweak) && /method IMP unchanged/.test(tweak) &&
         /gSendEventConfirmed = \(cur == target\) \? YES : NO;/.test(tweak) &&
         /tg_send_event_set_active\(YES\);/.test(tweak) && /tg_send_event_set_active\(NO\);/.test(tweak) &&
         /static void tg_send_event_reset\(void\)/.test(tweak) &&

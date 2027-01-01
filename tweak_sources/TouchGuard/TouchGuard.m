@@ -527,8 +527,14 @@ static void tg_send_event_set_active(BOOL active) {
                 gSendEventOrigFn = (void (*)(id, SEL, UIEvent *))origStub;
                 uint64_t m2 = rl_c("class_getInstanceMethod", 2, appCls, sel);
                 gSendEventHookIMP = m2 ? rl_c("method_getImplementation", 1, m2) : 0;
-                if (!gSendEventHookIMP) {
-                    rl_log(@"[touchguard] sendEvent hook install produced no gate IMP");
+                if (!gSendEventHookIMP || gSendEventHookIMP == gSendEventOrigIMP) {
+                    // MSHookMessageEx gives an original trampoline even when install() skipped the hook (bad type
+                    // layout, dead-man setup failure, ...): the method IMP is unchanged in that case. Do not claim
+                    // the hook is active; hitTest / touchesBegan capture still works as the fallback.
+                    gLastError = @"sendEvent hook install did not replace the method IMP (see [HOOK] log)";
+                    rl_log(@"[touchguard] sendEvent hook install failed: method IMP unchanged (orig=0x%llx cur=0x%llx) - see [HOOK] log",
+                          (unsigned long long)gSendEventOrigIMP, (unsigned long long)gSendEventHookIMP);
+                    gSendEventHookIMP = 0;
                     return;
                 }
                 gSendEventInstalled = YES;
