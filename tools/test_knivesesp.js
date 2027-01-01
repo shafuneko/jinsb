@@ -93,7 +93,11 @@ function makeSandbox(prefs, extra) {
             status() {
                 const prot = this._captureMode.indexOf('保護') === 0;
                 return { shown: this._shown, recording: false, captureProtection: this._captureMode || '通常（スクショ・録画に映る）',
-                    captureProtected: prot, captureMethod: prot ? 'mock' : '', visible: true, renderScale: 1,
+                    captureProtected: false, captureSupported: false, captureDisabled: true,
+                    captureMethod: prot ? 'none (auto fallback: normal rendering; choose experimental captureProtectionMethod)' : '',
+                    captureCandidates: '', captureFirstResponder: false, captureFieldAlpha: 0, captureHierarchy: '',
+                    captureFieldInfo: '', captureFieldMode: '', captureWindowLayerReparented: false,
+                    visible: true, renderScale: 1,
                     native: { renderScale: 1, drawMs: 1.23, clearMs: 0.1, renderMs: 0.9, presentMs: 0.2, presentMode: 'mock', remoteCallsPerFrame: 1 } };
             },
         },
@@ -133,12 +137,14 @@ check('captureProtection defaults to visible (通常) and is sent to the native 
 const capS = makeSandbox({ demo: true });
 capS.tick(); capS.tick();
 const drawsBeforeCap = capS.draws.length;
-capS.sandbox.espSetConfig({ captureProtection: '保護（スクショ・画面録画に映らない）' });
+capS.sandbox.espSetConfig({ captureProtection: '保護（実験的・要実機確認）' });
 capS.tick(); capS.tick();
 const capSt = capS.sandbox.espStatus();
-check('captureProtection=保護 is forwarded to overlay and reported in diagnostics while drawing continues (visible on device)',
-    capS.sandbox.overlay._captureMode === '保護（スクショ・画面録画に映らない）' &&
-    capSt.capture && capSt.capture.protected === true && capSt.capture.method === 'mock' &&
+check('captureProtection=保護（実験的・要実機確認） auto method falls back to normal rendering (physical display priority) while forwarding diagnostics',
+    capS.sandbox.overlay._captureMode === '保護（実験的・要実機確認）' &&
+    capSt.capture && capSt.capture.protected === false && capSt.capture.supported === false && capSt.capture.disabled === true &&
+    /auto fallback: normal rendering/.test(capSt.capture.method) &&
+    capSt.capture.methodHint === '自動' && capSt.capture.firstResponder === false && capSt.capture.fieldAlpha === 0 &&
     capSt.capture.recording === false && capS.draws.length > drawsBeforeCap,
     JSON.stringify({ overlay: capS.sandbox.overlay._captureMode, capture: capSt.capture, draws: capS.draws.length }));
 capS.sandbox.espSetConfig({ captureProtectionMethod: 'filters' });
@@ -274,11 +280,17 @@ function memStub(over) {
 const noAttach = makeSandbox({}, { mem: memStub({}) });
 noAttach.tick(); noAttach.tick();
 const noAttachTexts = noAttach.draws[noAttach.draws.length - 1].ops.filter(o => o.t === 'text').map(o => o.s);
-check('script reports no attached target when the KRW engine has no attached pid', noAttachTexts.some(s => s.indexOf('ESP: engine NO') === 0 && s.indexOf('[no attached target (MCP attach Game)]') > 0), noAttachTexts.filter(s => s.indexOf('ESP:') === 0)[0]);
+check('script reports stale/no attached Game target with clear message when engine has no attached pid', noAttachTexts.some(s => s.indexOf('ESP: engine NO') === 0 && s.indexOf('Game process not running or no attached target') > 0), noAttachTexts.filter(s => s.indexOf('ESP:') === 0)[0]);
 const wrongAttach = makeSandbox({}, { mem: memStub({ attachedPid() { return 7; }, attachedName() { return 'Foo'; } }) });
 wrongAttach.tick(); wrongAttach.tick();
 const wrongTexts = wrongAttach.draws[wrongAttach.draws.length - 1].ops.filter(o => o.t === 'text').map(o => o.s);
 check('script refuses to read when the attached target is not Game', wrongTexts.some(s => s.indexOf('[attached target is Foo, not Game]') > 0), wrongTexts.filter(s => s.indexOf('ESP:') === 0)[0]);
+check('KnivesESP fixes14: ensureTarget reads attachedName (native stale validation) before attachedPid, retries faster without a target, and distinguishes stale/not-running vs /Game module not found',
+    /var name = mem\.attachedName\(\);[\s\S]{0,120}var att = mem\.attachedPid\(\);/.test(tweakCode) &&
+    /now - lastPidCheck > \(PID \? 2000 : 500\)/.test(tweakCode) &&
+    /Game process not running or no attached target \(stale attach cleared; auto re-attaching Game\)/.test(tweakCode) &&
+    /Game process not running \(stale attach cleared; auto re-attaching Game\)/.test(tweakCode) &&
+    /\/Game module not found \(pid ' \+ PID \+ ', Game is running\)/.test(tweakCode));
 
 // 2b. Stats layout: one small line at the top, position configurable (topLeft default / topRight / topCenter),
 //     breakdown/showStats toggles; updateHz slider 5-60 keeps 30 default; boneHz default 20.
@@ -513,6 +525,32 @@ check('MemoryEngine exposes bounded jinsb_engine_attach_game (8 s deadline, stop
     /\[n isEqualToString:@"Game"\]/.test(meM) && /jinsb_engine_attach\(@\{@"pid": match\[@"pid"\]\}, error\)/.test(meM) &&
     /jinsb_engine_carrier_name/.test(meM) && /ANE slow/.test(meM) &&
     meM.indexOf('MEProcessListInternal(@"Game", kMEAttachGameTimeoutS, &listError)') < meM.indexOf('jinsb_engine_attach(@{@"pid": match[@"pid"]}, error)'));
+check('MemoryEngine fixes14: attached pid is verified against allproc, stale attach is cleared, Game is auto re-attached and status/target report clear stale reasons',
+    /static BOOL MEValidateAttachedTarget/.test(meM) && /static void MEClearStaleAttach/.test(meM) &&
+    /static void MEMaybeScheduleAutoReattach/.test(meM) && /was not found in allproc/.test(meM) &&
+    /Game process not running \(stale attach: PID %d %@ was not found in allproc\)/.test(meM) &&
+    /stale attach cleared/.test(meM) && /auto re-attach Game triggered/.test(meM) &&
+    /auto re-attach Game succeeded/.test(meM) && /com\.shafuneko\.jinsb\.engine\.reattach/.test(meM) &&
+    /jinsb_engine_target_status\(void\) \{[\s\S]{0,240}MEValidateAttachedTarget\(&verified, &staleReason\)/.test(meM) &&
+    /if \(MESnapshotReady\(\) && jinsb_engine_attached_pid\(\) > 0\) MEValidateAttachedTarget\(NULL, &staleReason\);/.test(meM) &&
+    /@"attachedVerified"/.test(meM) && /@"staleAttachCleared"/.test(meM) && /@"staleReason"/.test(meM) &&
+    /@"autoAttachDesired"/.test(meM) && /jinsb_engine_attach_game\(&err\)/.test(meM) &&
+    /Game process not running/.test(meM) && /atomic_store\(&gAutoAttachDesired, YES\)/.test(meM));
+const reattachFn = sliceBetween(vcM, '- (void)reattachGame {', '- (void)startEngine {');
+check('Start KRW fixes14: running session with stale/missing target auto re-attaches Game; live target offers Re-attach Game; bounded background attach',
+    /if \(!jinsb_engine_running\(\)\)/.test(startFn) || /if \(jinsb_engine_running\(\)\)/.test(startFn) &&
+    /jinsb_engine_target_status\(\)/.test(startFn) && /targetIsGame/.test(startFn) &&
+    /Re-attach Game/.test(startFn) && /\[self reattachGame\]/.test(startFn) &&
+    /session already running, target missing\/stale -> re-attaching Game/.test(startFn) &&
+    /jinsb_engine_attach_game\(&attachError\)/.test(reattachFn) && /\[mng\] Re-attach Game: searching/.test(reattachFn) &&
+    /Game process not found/.test(reattachFn) && /dispatch_async\(dispatch_get_global_queue/.test(reattachFn) &&
+    /Game process not running/.test(startFn));
+check('MCP fixes14: attach name=Game uses attach_game (newest pid), run_exploit/run_action auto-attach stale Game, reattach_game action',
+    /static void MCPAutoAttachGameIfStale/.test(mcpM) && /jinsb_engine_target_status\(\)/.test(mcpM) &&
+    /MCPAutoAttachGameIfStale\(out\)/.test(mcpM) && /MCPAutoAttachGameIfStale\(d\)/.test(mcpM) &&
+    /\[name caseInsensitiveCompare:@"Game"\] == NSOrderedSame/.test(mcpM) && /jinsb_engine_attach_game\(&error\)/.test(mcpM) &&
+    /attach_game.*reattach_game|reattach_game/.test(mcpM) && /autoAttached/.test(mcpM) &&
+    /autoAttachError/.test(mcpM));
 check('MCP descriptions mention the Log tab Start KRW button (and auto-attach of Game)',
     (mcpM.match(/Start KRW button/g) || []).length >= 2 && /Log tab's Start KRW button/.test(mcpM));
 
@@ -534,13 +572,14 @@ const prefDef = (k) => { const r = pkg.prefs.find((x) => x.key === k); return r 
 const updPref = pkg.prefs.find((x) => x.key === 'updateHz');
 const lwPref = pkg.prefs.find((x) => x.key === 'lineWidth');
 const capPref = pkg.prefs.find((x) => x.key === 'captureProtection');
-check('package v1.1.10 prefs defaults: botColor #FF2D95, palette without green, updateHz 30 (slider 5-120), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30',
-    pkg.version === '1.1.10' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
+check('package v1.1.12 prefs defaults: botColor #FF2D95, palette without green, updateHz 30 (slider 5-120), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動',
+    pkg.version === '1.1.12' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
     prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' && prefDef('renderFps') === '60' &&
     !!lwPref && lwPref.min === 0.5 && lwPref.max === 3 && lwPref.step === 0.25 && lwPref.default === 1 &&
     prefDef('showHeadMarker') === true && prefDef('headFill') === false && prefDef('headColor') === '#FF3B30' && prefDef('showBones') === false &&
     !!capPref && capPref.options.length === 2 && capPref.options[0] === '通常（スクショ・録画に映る）' &&
-    capPref.options[1] === '保護（スクショ・画面録画に映らない）' && prefDef('captureProtection') === capPref.options[0] &&
+    capPref.options[1] === '保護（実験的・要実機確認）' && prefDef('captureProtection') === capPref.options[0] &&
+    prefDef('captureProtectionMethod') === '自動' &&
     prefDef('palette') === '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA',
     JSON.stringify({ v: pkg.version, bot: prefDef('botColor'), hz: prefDef('updateHz'), min: updPref.min, max: updPref.max, render: prefDef('renderFps'), stats: prefDef('statsPosition') }));
 // v1.0.7: every pref title is Japanese, choice options are Japanese labels (default is one of them), and the package
@@ -552,14 +591,15 @@ check('all setting titles are Japanese and non-empty', settingRows.length >= 20 
     settingRows.filter((r) => !(typeof r.title === 'string' && jpRe.test(r.title))).map((r) => r.key + ':' + r.title).join(' | '));
 const choiceRows = settingRows.filter((r) => r.kind === 'choice');
 check('choice options are Japanese labels and every default is one of its options',
-    choiceRows.length === 5 && choiceRows.every((r) => Array.isArray(r.options) && r.options.length >= 2 && r.options.every((o) => typeof o === 'string' && o.length > 0) && r.options.includes(r.default)),
+    choiceRows.length === 6 && choiceRows.every((r) => Array.isArray(r.options) && r.options.length >= 2 && r.options.every((o) => typeof o === 'string' && o.length > 0) && r.options.includes(r.default)),
     JSON.stringify(choiceRows.map((r) => ({ k: r.key, o: r.options, d: r.default }))));
 check('choice labels: rotation 自動/0/90/180/270, boxStyle コーナー枠/四角枠, statsPosition 左上/中央上/右上, renderFps 自動/60/90/120',
     JSON.stringify(prefDef('rotation') && pkg.prefs.find((r) => r.key === 'rotation').options) === JSON.stringify(['自動', '0', '90', '180', '270']) &&
     JSON.stringify(pkg.prefs.find((r) => r.key === 'boxStyle').options) === JSON.stringify(['コーナー枠', '四角枠']) &&
     JSON.stringify(pkg.prefs.find((r) => r.key === 'statsPosition').options) === JSON.stringify(['左上', '中央上', '右上']) &&
     JSON.stringify(pkg.prefs.find((r) => r.key === 'renderFps').options) === JSON.stringify(['自動', '60', '90', '120']) &&
-    JSON.stringify(pkg.prefs.find((r) => r.key === 'captureProtection').options) === JSON.stringify(['通常（スクショ・録画に映る）', '保護（スクショ・画面録画に映らない）']));
+    JSON.stringify(pkg.prefs.find((r) => r.key === 'captureProtection').options) === JSON.stringify(['通常（スクショ・録画に映る）', '保護（実験的・要実機確認）']) &&
+    JSON.stringify(pkg.prefs.find((r) => r.key === 'captureProtectionMethod').options) === JSON.stringify(['自動', 'textfield', 'textfield_fr', 'textfield_reparent', 'filters', 'all']));
 const notesAll = noteRows.map((r) => r.title || '');
 const noteWith = (needle) => notesAll.filter((t) => t.indexOf(needle) >= 0);
 check('NOTE rows exist: overview names 荒野行動用ESP, Start KRW and デモ表示',
@@ -570,9 +610,11 @@ check('NOTE rows cover bone lines / head marker (頭を丸で強調, 頭を塗�
     noteWith('頭を塗りつぶす').length >= 1 && noteWith('頭の色').length >= 1 && noteWith('線の太さ').length >= 1 &&
     noteWith('人数・車両').length >= 1 && noteWith('OFF（既定）は全骨・boneMap・骨キャッシュを読まず').length >= 1 &&
     noteWith('ONは全骨格を読んで').length >= 1 && noteWith('showBones OFFでは軽量head-onlyの実頭座標').length >= 1);
-check('NOTE explains captureProtection (画面キャプチャ保護: 通常=映る / 保護=映らない)',
+check('NOTE explains captureProtection variants (通常=映る / 保護=実験的secure UITextField方式, auto安全フォールバック, 物理表示優先)',
     noteWith('画面キャプチャ保護').length >= 1 && noteWith('通常（既定）=スクショ・画面録画に映る').length >= 1 &&
-    noteWith('保護=スクショ・画面録画に映らない描画経路').length >= 1 && noteWith('secure UITextField').length >= 1);
+    noteWith('保護（実験的・要実機確認）').length >= 1 && noteWith('captureProtectionMethod').length >= 1 &&
+    noteWith('textfield_reparent').length >= 1 && noteWith('自動（既定）は安全フォールバック').length >= 1 &&
+    noteWith('secure UITextField').length >= 1);
 check('NOTE rows cover 枠 / 色 / スナップライン / HP・名前・距離 / 統計・進捗 / 更新レート / デモ',
     noteWith('コーナー枠＝四隅だけの細い枠').length >= 1 && noteWith('四角枠＝通常の枠').length >= 1 && noteWith('味方は常に緑').length >= 1 &&
     noteWith('ピンクの破線＋半透明').length >= 1 && noteWith('画面上端の中央から各対象へ細い線').length >= 1 &&
@@ -592,7 +634,7 @@ const expectedKeyOrder = ['demo','rotation','boxStyle','showBox','showSnapline',
     'showTeam','hideBots','maxEntities','maxDistance',
     'useTeamPalette','enemyColor','teammateColor','botColor','palette',
     'showStats','showBreakdown','statsPosition','showProgress',
-    'renderFps','updateHz','captureProtection'];
+    'renderFps','updateHz','captureProtection','captureProtectionMethod'];
 check('prefs organized into logical sections with NOTE headers and all 30 setting keys kept once in order',
     prefKeys.length === expectedKeyOrder.length && JSON.stringify(prefKeys) === JSON.stringify(expectedKeyOrder) &&
     ['【概要】','【基本表示】','【頭・ボーン】','【HP・名前・距離】','【対象】','【色】','【統計・進捗】','【性能】','【キャプチャ】'].every(h => notesAll.some(t => t.indexOf(h) === 0)) &&
@@ -670,10 +712,14 @@ check('ScriptCanvas native renderer redraws only on new scene and throttles to s
     /sc_num\(pend\[@"targetFps"\], 0\.0\)/.test(canvasM) && /sc_num\(pend\[@"rotation"\], 0\)/.test(canvasM) &&
     /gActiveScene = pend;/.test(canvasM) && /sc_num\(scene\[@"rotation"\], 0\)/.test(canvasM));
 check('ScriptCanvas native renderer keeps the measured rotation transforms (90/270/180/0) and canvas y-down coordinates',
-    /CGContextTranslateCTM\(ctx, 0, \(CGFloat\)H\);\s*CGContextScaleCTM\(ctx, \(CGFloat\)gRenderScale, \(CGFloat\)-gRenderScale\);/.test(canvasM) &&
+    /CGContextTranslateCTM\(ctx, 0, \(CGFloat\)gBufH\);\s*CGContextScaleCTM\(ctx, \(CGFloat\)gRenderScale, \(CGFloat\)-gRenderScale\);/.test(canvasM) &&
     /if \(rot == 90\) \{ CGContextTranslateCTM\(ctx, \(CGFloat\)W, 0\); CGContextRotateCTM\(ctx, \(CGFloat\)M_PI_2\); \}/.test(canvasM) &&
     /if \(rot == 270\) \{ CGContextTranslateCTM\(ctx, 0, \(CGFloat\)H\); CGContextRotateCTM\(ctx, \(CGFloat\)-M_PI_2\); \}/.test(canvasM) &&
     /if \(rot == 180\) \{ CGContextTranslateCTM\(ctx, \(CGFloat\)W, \(CGFloat\)H\); CGContextRotateCTM\(ctx, \(CGFloat\)M_PI\); \}/.test(canvasM));
+check('ScriptCanvas fixes14 transform fix: y-flip translation is in device pixels (gBufH) so logical coords at dpr2/3 map to the same position as WebView/dpr1',
+    /CGContextTranslateCTM\(ctx, 0, \(CGFloat\)gBufH\);/.test(canvasM) && /CGContextScaleCTM\(ctx, \(CGFloat\)gRenderScale, \(CGFloat\)-gRenderScale\)/.test(canvasM) &&
+    /scale=1 so H == gBufH accidentally; dpr2 shifted every logical coordinate/.test(canvasM) &&
+    !/CGContextTranslateCTM\(ctx, 0, \(CGFloat\)H\);\s*\n\s*CGContextScaleCTM/.test(canvasM));
 check('ScriptCanvas fixes12 Retina scale: device UIScreen scale drives gRenderScale/buffer/CTM/contentsScale/viewport dpr (no fixed 1.0)',
     /UIScreen \*screen = \[UIScreen mainScreen\]/.test(canvasM) && /double sc = \(double\)screen\.scale/.test(canvasM) &&
     /gRenderScale = rs;/.test(canvasM) && /gBufW = \(int\)lround\(w \* gRenderScale\)/.test(canvasM) &&
@@ -733,31 +779,50 @@ check('ScriptCanvas status exposes native mode/driver, preferredFrameRateRange o
 check('ScriptCanvas native title string matches KnivesESP parser (rdy/fps/dfps/tfps/draw/ops/rot/vw/vh/dpr + mode=native)',
     /@"rdy=1;fps=%\.1f;dfps=%\.1f;tfps=%\.0f;draw=%\.2f;ops=%d;rot=%d;vw=%\.0f;vh=%\.0f;dpr=%\.2f;vvo=%\.0f,%\.0f;vvh=%\.0f;mode=native;driver=%@"/
         .test(canvasM) && /sc_build_title_locked/.test(canvasM) && /NSString \*script_canvas_title\(void\)/.test(canvasM));
-check('ScriptCanvas has a safe fallback timer driver if CADisplayLink cannot be created or yields no ticks',
+check('ScriptCanvas fixes13/14 driver: CADisplayLink is never permanently replaced by timer on transient stalls; recovery/recreate on render queue, diagnostics, dedicated timer queue at device max Hz',
     /dispatch_source_t gFallbackTimer/.test(canvasM) && /sc_use_timer_driver/.test(canvasM) &&
-    /CADisplayLink produced no ticks within 1\.2 s/.test(canvasM) && /sc_start_fallback_timer/.test(canvasM) &&
-    /dispatch_source_set_event_handler\(gFallbackTimer, \^\{ sc_display_tick\(\); \}\)/.test(canvasM));
+    /sc_start_fallback_timer/.test(canvasM) && /sc_check_driver_health/.test(canvasM) &&
+    /sc_render_queue/.test(canvasM) && /dispatch_queue_create\("com\.shafuneko\.jinsb\.scriptcanvas\.render"/.test(canvasM) &&
+    /NEVER permanently switch to the/.test(canvasM) &&
+    /CADisplayLink %@ -> recreating|recreating \(tickAge=/.test(canvasM) && /sc_try_create_display_link/.test(canvasM) &&
+    /display driver recovered: CADisplayLink re-enabled after timer fallback/.test(canvasM) &&
+    /dispatch_source_set_event_handler\(gFallbackTimer, \^\{ sc_display_tick\(\); \}\)/.test(canvasM) &&
+    /Dedicated high-priority queue|dedicated render queue/.test(canvasM) && /NSEC_PER_SEC \/ \(uint64_t\)hz/.test(canvasM) &&
+    /@"driverReason":/.test(canvasM) && /@"displayLinkValid":/.test(canvasM) && /@"displayLinkRecreates":/.test(canvasM) &&
+    /@"displayLinkFailures":/.test(canvasM) && /@"lastTickAgeMs":/.test(canvasM) && /@"fallbackTimer":/.test(canvasM) &&
+    /@"overheadMs": @\(overheadMsSnap\)/.test(canvasM));
 const scriptCanvasH = fs.readFileSync(path.join(root, 'jinsb/ScriptCanvas.h'), 'utf8');
 const scriptMBind = fs.readFileSync(path.join(root, 'jinsb/Script.m'), 'utf8');
-check('ScriptCanvas capture protection: overlay.setCaptureProtection API + runtime candidate probe/log + secure window/layer/UITextField fallback',
+const capApplyFn = sliceBetween(canvasM, 'static BOOL sc_apply_capture_protection(BOOL enable)', 'void script_canvas_set_capture_protection');
+const capAddFn = sliceBetween(canvasM, 'static void sc_add_secure_field(BOOL add)', 'static void sc_capture_protection_undo');
+check('ScriptCanvas fixes14 capture protection secure UITextField variants: auto safe fallback, textfield/textfield_fr/textfield_reparent (alpha=1 transparent full-frame, window.layer under secure canvas, restore), filters/all, diagnostics',
     /script_canvas_set_capture_protection/.test(scriptCanvasH) && /script_canvas_capture_protection/.test(scriptCanvasH) &&
     /script_canvas_set_capture_protection_method/.test(scriptCanvasH) &&
     /overlay\[@"setCaptureProtection"\]/.test(scriptMBind) && /script_canvas_set_capture_protection\(mode\)/.test(scriptMBind) &&
     /overlay\[@"captureProtection"\]/.test(scriptMBind) && /overlay\[@"setCaptureProtectionMethod"\]/.test(scriptMBind) &&
     /script_canvas_set_capture_protection\(NSString \*mode\)/.test(canvasM) &&
-    /_UISecureWindow/.test(canvasM) && /_setSecure:/.test(canvasM) && /setCaptureProtected:/.test(canvasM) &&
-    /capture protection candidates:/.test(canvasM) && /sc_probe_capture_candidates/.test(canvasM) &&
-    /sc_find_bool_setter/.test(canvasM) && /respondsToSelector:@selector|respondsToSelector:/.test(canvasM) &&
-    /UIWindow\.%s\(verified=%d\)/.test(canvasM) && /secureUITextField/.test(canvasM) && /secureTextEntry = YES/.test(canvasM) &&
-    /becomeFirstResponder/.test(canvasM) && /layerReparent/.test(canvasM) && /inputView = emptyInput/.test(canvasM) &&
-    /CALayer\.filters=\[secure\]/.test(canvasM) && /gLayer\.filters = @\[@"secure"\]/.test(canvasM) &&
-    /sc_probe_class_methods/.test(canvasM) && /FBScene/.test(canvasM) && /UIApplication/.test(canvasM) &&
-    /disableUpdateMask/.test(canvasM) && /snapshotViewAfterScreenUpdates:/.test(canvasM) &&
-    /sc_capture_protection_undo/.test(canvasM) && /gCaptureReparented/.test(canvasM) &&
-    /capture step:/.test(canvasM) && /layerReparent restored/.test(canvasM) &&
-    /fallback: normal rendering/.test(canvasM) && /captureProtected/.test(canvasM) && /captureMethod/.test(canvasM) &&
-    /captureCandidates/.test(canvasM) && /captureProtection/.test(canvasM) &&
-    /@"通常（スクショ・録画に映る）"/.test(canvasM) && /@"保護（スクショ・画面録画に映らない）"/.test(canvasM) &&
+    /auto fallback: normal rendering; choose experimental captureProtectionMethod/.test(capApplyFn) &&
+    /capture protection requested with method=auto -> normal rendering fallback/.test(capApplyFn) &&
+    /method=auto/.test(capApplyFn) && /sc_capture_protection_undo\(\);/.test(capApplyFn) &&
+    /textfield_fr/.test(canvasM) && /textfield_reparent/.test(canvasM) &&
+    /f\.secureTextEntry = YES;/.test(capAddFn) && /f\.alpha = 1\.0;/.test(capAddFn) &&
+    /initWithFrame:gBounds/.test(capAddFn) && /f\.backgroundColor = \[UIColor clearColor\]/.test(capAddFn) &&
+    /f\.textColor = \[UIColor clearColor\]/.test(capAddFn) && /f\.clipsToBounds = YES;/.test(capAddFn) &&
+    /f\.inputView = emptyInput;/.test(capAddFn) && /f\.userInteractionEnabled = NO;/.test(capAddFn) &&
+    /becomeFirstResponder/.test(capAddFn) && /alpha=1\.00 firstResponder=%d/.test(capAddFn) &&
+    /rl_m\(wsuper, "addSublayer:", 1, fl\);/.test(capAddFn) && /rl_m\(canvas, "addSublayer:", 1, wl\);/.test(capAddFn) &&
+    /window\.layer->canvas/.test(capAddFn) && /sc_find_secure_canvas/.test(capAddFn) &&
+    !/f\.alpha = 0\.01/.test(capAddFn) &&
+    /sc_capture_hierarchy_restore/.test(canvasM) && /rl_m\(gOrigRootLayerSuper, "addSublayer:", 1, wl\);/.test(canvasM) &&
+    /rl_m\(gFieldLayerRemote, "removeFromSuperlayer", 0\);/.test(canvasM) &&
+    /gLayer\.filters = @\[@"secure"\]/.test(canvasM) && /gLayer\.filters = nil/.test(canvasM) &&
+    /sc_probe_capture_candidates/.test(canvasM) && /script_canvas_set_capture_protection_method/.test(canvasM) &&
+    /@"captureFirstResponder":/.test(canvasM) && /@"captureFieldAlpha":/.test(canvasM) &&
+    /@"captureHierarchy":/.test(canvasM) && /@"captureFieldInfo":/.test(canvasM) &&
+    /@"captureWindowLayerReparented":/.test(canvasM) && /@"captureFieldMode":/.test(canvasM) &&
+    /@"captureSupported":/.test(canvasM) && /@"captureDisabled":/.test(canvasM) &&
+    /@"captureProtected":/.test(canvasM) && /captureMethod/.test(canvasM) && /captureCandidates/.test(canvasM) &&
+    /@"通常（スクショ・録画に映る）"/.test(canvasM) && /@"保護（実験的・要実機確認）"/.test(canvasM) &&
     !/setValue:.*forKey:@"secure"/.test(canvasM));
 check('ScriptCanvas native renderer uses no WebKit bindings and keeps AXUIPassiveWindow / pass-through', !/WKWebView/.test(canvasM) && !/dlopen/.test(canvasM) &&
     /AXUIPassiveWindow/.test(canvasM) && /sc_ensure_window/.test(canvasM) && /sc_force_remote_hit_test_nil/.test(canvasM) &&

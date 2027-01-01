@@ -334,13 +334,55 @@ static void set_pref(NSString *key, BOOL on) { [NSUserDefaults.standardUserDefau
     [_startButton setTitleColor:UIColor.systemGrayColor forState:UIControlStateDisabled];
     NSString *t = app_log_text(); if (t.length > 60000) t = [t substringFromIndex:t.length - 60000]; _tv.text = t; [_tv scrollRangeToVisible:NSMakeRange(_tv.text.length, 0)];
 }
+// Re-attach the current Game process without closing the KRW session (Start KRW on a stale target, or the alert's
+// Re-attach Game button). Uses the bounded jinsb_engine_attach_game (8 s deadline on ANE, stop-request interruptible).
+- (void)reattachGame {
+    if (_krwStarting) return;
+    _krwStarting = YES;
+    [self refresh];
+    app_log("[mng] Re-attach Game: searching the current Game process (KRW session stays open) ...");
+    __weak typeof(self) ws = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSString *attachError = nil;
+        NSDictionary *attached = jinsb_engine_attach_game(&attachError);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            MainViewController *ss = ws;
+            if (!ss) return;
+            ss->_krwStarting = NO;
+            if (attached) {
+                app_log([[NSString stringWithFormat:@"[mng] Re-attach Game: attached %@ pid=%@ (carrier: %@)", attached[@"name"] ?: @"Game", attached[@"pid"] ?: @0, jinsb_engine_carrier_name()] UTF8String]);
+            } else {
+                app_log([[NSString stringWithFormat:@"[mng] Re-attach Game failed: %@", attachError ?: @"Game process not running"] UTF8String]);
+            }
+            [ss refresh];
+            if (!attached) {
+                UIAlertController *a = [UIAlertController alertControllerWithTitle:T(@"Game process not found") message:(attachError.length ? attachError : T(@"Game process is not running. Start Game, then tap Re-attach Game or Start KRW again.")) preferredStyle:UIAlertControllerStyleAlert];
+                [a addAction:[UIAlertAction actionWithTitle:T(@"OK") style:UIAlertActionStyleCancel handler:nil]];
+                [ss presentViewController:a animated:YES completion:nil];
+            }
+        });
+    });
+}
 // Manual Start KRW: runs jinsb_engine_start() in the background (same persistent session as MCP run_exploit, so
 // kernel_session_lock / the single-session engine keep them serialized), then auto-attaches "Game" when present.
+// If the session is already running, a live Game target offers Re-attach Game; a stale/missing target automatically
+// attaches the current Game process without closing the session (fixes14: Game restart recovery without Stop/Start).
 - (void)startEngine {
     if (_krwStarting) return;                       // multi-launch guard: one krw_init at a time
     if (jinsb_engine_running()) {
-        UIAlertController *a = [UIAlertController alertControllerWithTitle:T(@"KRW session is already running") message:T(@"Only one persistent KRW session can be open. Tap Stop KRW first to close it and start again.") preferredStyle:UIAlertControllerStyleAlert];
-        [a addAction:[UIAlertAction actionWithTitle:T(@"OK") style:UIAlertActionStyleCancel handler:nil]]; [self presentViewController:a animated:YES completion:nil]; return;
+        NSDictionary *target = jinsb_engine_target_status();    // validates attached pid against allproc (clears stale)
+        BOOL targetIsGame = [target[@"attached"] boolValue] && [target[@"name"] isEqualToString:@"Game"];
+        if (targetIsGame) {
+            UIAlertController *a = [UIAlertController alertControllerWithTitle:T(@"KRW session is already running") message:[NSString stringWithFormat:T(@"Target %@ pid %@ is attached. Re-attach the current Game process, or tap Stop KRW first to close and restart a stale session."), target[@"name"] ?: @"?", target[@"pid"] ?: @0] preferredStyle:UIAlertControllerStyleAlert];
+            [a addAction:[UIAlertAction actionWithTitle:T(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+            __weak typeof(self) ws = self;
+            [a addAction:[UIAlertAction actionWithTitle:T(@"Re-attach Game") style:UIAlertActionStyleDefault handler:^(UIAlertAction *act) { [ws reattachGame]; }]];
+            [self presentViewController:a animated:YES completion:nil];
+            return;
+        }
+        app_log("[mng] Start KRW (Log tab): session already running, target missing/stale -> re-attaching Game ...");
+        [self reattachGame];
+        return;
     }
     if (jinsb_engine_is_busy()) {
         UIAlertController *a = [UIAlertController alertControllerWithTitle:T(@"KRW session is busy") message:T(@"Another exploit operation is already in progress. Wait for it to finish.") preferredStyle:UIAlertControllerStyleAlert];
@@ -378,12 +420,24 @@ static void set_pref(NSString *key, BOOL on) { [NSUserDefaults.standardUserDefau
         // After a successful start, attach the game process "Game" when it exists (bounded search -> attach API).
         NSString *attachError = nil;
         NSDictionary *attached = jinsb_engine_attach_game(&attachError);
-        dispatch_async(dispatch_get_main_queue(), ^{
-            MainViewController *ss = ws;
-            if (attached) app_log([[NSString stringWithFormat:@"[mng] Start KRW (Log tab): attached %@ pid=%@ (carrier: %@)", attached[@"name"] ?: @"?", attached[@"pid"] ?: @0, jinsb_engine_carrier_name()] UTF8String]);
-            else app_log([[NSString stringWithFormat:@"[mng] Start KRW (Log tab): auto-attach skipped (%@)", attachError ?: @"process Game is not running"] UTF8String]);
-            [ss refresh];
-        });
+        if (attached) {
+            // Already logged by attach_game; keep the explicit Start KRW line for the owner.
+            dispatch_async(dispatch_get_main_queue(), ^{
+                MainViewController *ss = ws;
+                if (!ss) return;
+                app_log([[NSString stringWithFormat:@"[mng] Start KRW (Log tab): attached %@ pid=%@ (carrier: %@)", attached[@"name"] ?: @"?", attached[@"pid"] ?: @0, jinsb_engine_carrier_name()] UTF8String]);
+                [ss refresh];
+            });
+        } else {
+            NSString *msg = attachError.length ? attachError : @"Game process not running";
+            dispatch_async(dispatch_get_main_queue(), ^{
+                MainViewController *ss = ws;
+                if (ss) {
+                    app_log([[NSString stringWithFormat:@"[mng] Start KRW (Log tab): auto-attach skipped (%@)", msg] UTF8String]);
+                    [ss refresh];
+                }
+            });
+        }
     });
 }
 - (void)stopEngine {

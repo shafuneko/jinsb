@@ -1,7 +1,7 @@
 {
  "id": "com.34306.knivesesp",
  "name": "Knives Out ESP",
- "version": "1.1.10",
+ "version": "1.1.12",
  "author": "jinsb",
  "description": "荒野行動用ESP（Canvasオーバーレイ）。jinsbのKRWエンジンで外部メモリを読み取り専用で参照し、ゲームへの注入は行いません。Sources または MCP script_load でIPAを再インストールせずに更新できます。",
  "section": "Tweaks",
@@ -252,7 +252,7 @@
   },
   {
    "kind": "note",
-   "title": "【キャプチャ】画面キャプチャ保護: 通常（既定）=スクショ・画面録画に映る / 保護=スクショ・画面録画に映らない描画経路を使用（ゲーム画面上には通常通り表示）。保護モードはsecure UITextField＋secureレイヤー再構成を自動適用し、_setSecure:等の候補は補助としてログします。方式はログ/statusのcaptureMethod/captureCandidatesで確認でき、失敗時は通常描画にフォールバックします。\n"
+   "title": "【キャプチャ】画面キャプチャ保護: 通常（既定）=スクショ・画面録画に映る / 保護（実験的・要実機確認）=secure UITextField方式をcaptureProtectionMethodで選んで実機検証（録画とスクショの両方）。自動（既定）は安全フォールバックとして通常描画のみ。textfield=secure field追加、textfield_fr=+firstResponder、textfield_reparent=+window.layerをsecure canvas配下へ再構成（alpha1透過で物理表示を維持する構成）、filters=CALayer.filters=[secure]、all=全部。physical display rendering を最優先し、失敗・未対応時は通常描画にフォールバックします。\n"
   },
   {
    "key": "captureProtection",
@@ -260,9 +260,23 @@
    "title": "画面キャプチャ保護",
    "options": [
     "通常（スクショ・録画に映る）",
-    "保護（スクショ・画面録画に映らない）"
+    "保護（実験的・要実機確認）"
    ],
    "default": "通常（スクショ・録画に映る）"
+  },
+  {
+   "key": "captureProtectionMethod",
+   "kind": "choice",
+   "title": "キャプチャ保護方式（検証用）",
+   "options": [
+    "自動",
+    "textfield",
+    "textfield_fr",
+    "textfield_reparent",
+    "filters",
+    "all"
+   ],
+   "default": "自動"
   }
  ]
 }

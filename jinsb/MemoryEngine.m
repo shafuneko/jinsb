@@ -108,6 +108,13 @@ static pid_t gAttachedPid;
 static NSString *gAttachedName;
 static uint32_t gAttachedUid, gAttachedGid;
 static uint64_t gAttachedKaddr;
+static double gAttachVerifyAt;
+static pid_t gAttachVerifyPid;
+static BOOL gAttachVerifyOk;
+static _Atomic BOOL gAutoAttachDesired, gAutoReattachRunning;
+static double gLastAutoReattachAt;
+static dispatch_queue_t gReattachQueue;
+static NSString *gLastStaleAttachReason;
 static NSString *gLastError;
 static NSString *gCarrierText;
 static volatile double gStartTime;
@@ -215,6 +222,9 @@ static BOOL MEFail(NSString **error, NSString *message) {
 }
 
 static BOOL MEAllProcFind(pid_t wanted, uint64_t *procOut, NSDictionary **entryOut);
+static BOOL MEValidateAttachedTarget(pid_t *pidOut, NSString **reasonOut);
+static void MEClearStaleAttach(pid_t stalePid, NSString *reason);
+static void MEMaybeScheduleAutoReattach(NSString *reason);
 static BOOL MEMapPhysicalAny(MEContext *context, uint64_t physical, uint64_t *alias, NSString **error);
 static BOOL MEMapPhysical(MEContext *context, uint64_t physical, uint64_t *alias, NSString **error);
 
@@ -388,6 +398,16 @@ static BOOL MEResolveContext(pid_t pid, MEContext *context, uint64_t *taskOut, u
     context->vaBits = bits;
     uint64_t proc = 0;
     if (!MEAllProcFind(pid, &proc, NULL)) {
+        pthread_mutex_lock(&gStateLock);
+        BOOL wasAttached = (gAttachedPid == pid);
+        NSString *attachedName = [gAttachedName copy];
+        pthread_mutex_unlock(&gStateLock);
+        if (wasAttached) {
+            NSString *why = [NSString stringWithFormat:@"Game process not running (stale attach: PID %d %@ was not found in allproc)",
+                             pid, attachedName ?: @"Game"];
+            MEClearStaleAttach(pid, why);
+            return MEFail(error, why);
+        }
         return MEFail(error, [NSString stringWithFormat:@"PID %d was not found in allproc", pid]);
     }
     uint64_t procRO = 0, task = 0, map = 0;
@@ -853,6 +873,116 @@ static BOOL MEAllProcFind(pid_t wanted, uint64_t *procOut, NSDictionary **entryO
     return NO;
 }
 
+// ---- stale attach detection + automatic Game re-attach (fixes14) ----
+// An attached pid can disappear when Game restarts (e.g. old pid 1552 -> new pid 2187). The engine must never keep
+// returning a stale target: verify against allproc, clear the attached state, and auto-attach the current "Game".
+static void MEMaybeScheduleAutoReattach(NSString *reason) {
+    if (!MESnapshotReady() || !atomic_load(&gAutoAttachDesired)) return;
+    if (jinsb_engine_attached_pid() > 0) return;
+    if (atomic_load(&gAutoReattachRunning) || jinsb_engine_is_busy()) return;
+    double now = MEDoubleMs();
+    if (now - gLastAutoReattachAt < 2000.0) return;
+    gLastAutoReattachAt = now;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        gReattachQueue = dispatch_queue_create("com.shafuneko.jinsb.engine.reattach", DISPATCH_QUEUE_SERIAL);
+    });
+    if (atomic_exchange(&gAutoReattachRunning, YES)) return;
+    NSString *why = [reason copy] ?: @"";
+    dispatch_async(gReattachQueue, ^{
+        @autoreleasepool {
+            if (MESnapshotReady() && jinsb_engine_attached_pid() <= 0 && !jinsb_engine_is_busy()) {
+                NSString *err = nil;
+                MELog(@"[mng] auto re-attach Game triggered (%@) ...", why);
+                NSDictionary *att = jinsb_engine_attach_game(&err);
+                if (att) MELog(@"[mng] auto re-attach Game succeeded: %@ pid=%@", att[@"name"] ?: @"Game", att[@"pid"] ?: @0);
+                else MELog(@"[mng] auto re-attach Game failed: %@ (will retry when Game is running)", err ?: @"Game process not running");
+            }
+            atomic_store(&gAutoReattachRunning, NO);
+        }
+    });
+}
+
+static void MEClearStaleAttach(pid_t stalePid, NSString *reason) {
+    if (stalePid <= 0) return;
+    NSString *oldName = nil;
+    BOOL cleared = NO;
+    pthread_mutex_lock(&gStateLock);
+    if (gAttachedPid == stalePid) {
+        oldName = [gAttachedName copy];
+        gAttachedPid = 0; gAttachedName = nil; gAttachedUid = 0; gAttachedGid = 0; gAttachedKaddr = 0;
+        gFastContextValid = NO;
+        gLastError = [reason copy];
+        gAttachVerifyPid = 0; gAttachVerifyOk = NO;
+        gLastStaleAttachReason = [reason copy];
+        cleared = YES;
+    }
+    pthread_mutex_unlock(&gStateLock);
+    if (!cleared) return;
+    MELog(@"[mng] stale attach cleared: pid %d (%@): %@; auto-attach Game will run", stalePid, oldName ?: @"?", reason ?: @"gone");
+    if (!oldName.length || [oldName caseInsensitiveCompare:@"Game"] == NSOrderedSame) {
+        atomic_store(&gAutoAttachDesired, YES);
+        MEMaybeScheduleAutoReattach(reason ?: @"stale Game attach");
+    }
+}
+
+static BOOL MEValidateAttachedTarget(pid_t *pidOut, NSString **reasonOut) {
+    if (reasonOut) *reasonOut = nil;
+    if (pidOut) *pidOut = 0;
+    if (!MESnapshotReady()) return NO;
+    pthread_mutex_lock(&gStateLock);
+    pid_t pid = gAttachedPid;
+    NSString *name = [gAttachedName copy];
+    double now = MEDoubleMs();
+    if (pid <= 0) { pthread_mutex_unlock(&gStateLock); return NO; }
+    if (gAttachVerifyPid == pid && now - gAttachVerifyAt < 1000.0) {
+        BOOL ok = gAttachVerifyOk;
+        pthread_mutex_unlock(&gStateLock);
+        if (ok && pidOut) *pidOut = pid;
+        return ok;
+    }
+    pthread_mutex_unlock(&gStateLock);
+    BOOL alive = NO;
+    NSString *why = nil;
+    NSDictionary *entry = nil;
+    [gOpLock lock];
+    @try {
+        if (!MESnapshotReady()) {
+            why = @"KRW session is not running";
+        } else {
+            uint64_t proc = 0;
+            if (MEAllProcFind(pid, &proc, &entry)) {
+                NSString *cur = entry[@"name"] ?: @"";
+                if (name.length && cur.length && [cur caseInsensitiveCompare:name] != NSOrderedSame) {
+                    why = [NSString stringWithFormat:@"attached pid %d is now %@ (expected %@); stale attach cleared", pid, cur, name];
+                } else {
+                    alive = YES;
+                }
+            } else {
+                why = [NSString stringWithFormat:@"Game process not running (stale attach: PID %d %@ was not found in allproc)", pid, name ?: @"?"];
+            }
+        }
+    } @finally { [gOpLock unlock]; }
+    if (alive && entry) {
+        pthread_mutex_lock(&gStateLock);
+        if (gAttachedPid == pid) {
+            gAttachedUid = [entry[@"uid"] unsignedIntValue];
+            gAttachedGid = [entry[@"gid"] unsignedIntValue];
+            gAttachedKaddr = strtoull([entry[@"kaddr"] UTF8String], NULL, 0);
+        }
+        gAttachVerifyAt = MEDoubleMs(); gAttachVerifyPid = pid; gAttachVerifyOk = YES;
+        pthread_mutex_unlock(&gStateLock);
+        if (pidOut) *pidOut = pid;
+        return YES;
+    }
+    pthread_mutex_lock(&gStateLock);
+    gAttachVerifyAt = MEDoubleMs(); gAttachVerifyPid = pid; gAttachVerifyOk = NO;
+    pthread_mutex_unlock(&gStateLock);
+    if (reasonOut) *reasonOut = why;
+    MEClearStaleAttach(pid, why ?: @"attached process is gone");
+    return NO;
+}
+
 static NSArray<NSDictionary *> *MEProcessListInternal(NSString *search, double timeoutSeconds, NSString **error) {
     MEInit();
     if (error) *error = nil;
@@ -991,7 +1121,20 @@ NSDictionary *jinsb_engine_attach(NSDictionary *arguments, NSString **error) {
         if (!list) { if (error) *error = listError ?: @"process listing failed"; return nil; }
         if (havePid) {
             for (NSDictionary *e in list) if ([e[@"pid"] intValue] == (int)wantedPid) { match = e; break; }
-            if (!match) { MEFail(error, [NSString stringWithFormat:@"pid %d was not found", wantedPid]); return nil; }
+            if (!match) {
+                pthread_mutex_lock(&gStateLock);
+                BOOL wasAttached = (gAttachedPid == wantedPid);
+                NSString *oldName = [gAttachedName copy];
+                pthread_mutex_unlock(&gStateLock);
+                if (wasAttached) {
+                    NSString *why = [NSString stringWithFormat:@"Game process not running (stale attach: PID %d %@ was not found in allproc)", wantedPid, oldName ?: @"Game"];
+                    MEClearStaleAttach(wantedPid, why);
+                    MEFail(error, why);
+                    return nil;
+                }
+                MEFail(error, [NSString stringWithFormat:@"pid %d was not found in allproc (process may have exited; use name Game for newest pid)", wantedPid]);
+                return nil;
+            }
         } else {
         NSString *trimmed = [name stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         NSMutableArray<NSDictionary *> *exact = [NSMutableArray array], *folded = [NSMutableArray array];
@@ -1011,13 +1154,19 @@ NSDictionary *jinsb_engine_attach(NSDictionary *arguments, NSString **error) {
         match = hits.firstObject;
         }
     }
+    BOOL matchedIsGame = [match[@"name"] caseInsensitiveCompare:@"Game"] == NSOrderedSame;
     pthread_mutex_lock(&gStateLock);
     gAttachedPid = (pid_t)[match[@"pid"] intValue];
     gAttachedName = [match[@"name"] copy];
     gAttachedUid = [match[@"uid"] unsignedIntValue];
     gAttachedGid = [match[@"gid"] unsignedIntValue];
     gAttachedKaddr = strtoull([match[@"kaddr"] UTF8String], NULL, 0);
+    gAttachVerifyAt = MEDoubleMs();
+    gAttachVerifyPid = gAttachedPid;
+    gAttachVerifyOk = YES;
+    gLastStaleAttachReason = nil;
     pthread_mutex_unlock(&gStateLock);
+    atomic_store(&gAutoAttachDesired, matchedIsGame ? YES : NO);
     jinsb_engine_clear_results();
     double attachMs = MEDoubleMs() - attachStart;
     uint64_t attachCalls = atomic_load_explicit(&gKreadCalls, memory_order_relaxed) - attachCalls0;
@@ -1064,6 +1213,7 @@ NSDictionary *jinsb_engine_attach_game(NSString **error) {
     NSString *carrier = jinsb_engine_carrier_name();
     MELog(@"[mng] attach_game: searching Game (timeout %.1f s, carrier=%@%@)", kMEAttachGameTimeoutS, carrier,
           [carrier hasPrefix:@"ane"] ? @", ANE slow" : @"");
+    atomic_store(&gAutoAttachDesired, YES);
     NSString *listError = nil;
     NSArray<NSDictionary *> *list = MEProcessListInternal(@"Game", kMEAttachGameTimeoutS, &listError);
     if (!list) {
@@ -1086,7 +1236,14 @@ NSDictionary *jinsb_engine_attach_game(NSString **error) {
         }
     }
     NSDictionary *match = exact ?: folded;
-    if (!match) { MEFail(error, @"process Game is not running"); return nil; }
+    if (!match) {
+        NSMutableArray<NSString *> *names = [NSMutableArray array];
+        for (NSDictionary *e in list) { NSString *n = e[@"name"] ?: @""; if (n.length && [names indexOfObject:n] == NSNotFound) [names addObject:n]; }
+        MELog(@"[mng] attach_game: Game process not running (processes seen: %lu, sample: %@)", (unsigned long)list.count,
+              [[names subarrayWithRange:NSMakeRange(0, MIN((NSUInteger)10, names.count))] componentsJoinedByString:@","]);
+        MEFail(error, @"Game process not running");
+        return nil;
+    }
     if (exactPids.count > 1) {
         MELog(@"[mng] attach_game: several processes named Game (pids %@); using pid %@", [exactPids componentsJoinedByString:@", "], match[@"pid"]);
     }
@@ -1100,6 +1257,15 @@ NSDictionary *jinsb_engine_attach_game(NSString **error) {
 
 NSDictionary *jinsb_engine_target_status(void) {
     MEInit();
+    NSString *staleReason = nil;
+    pid_t verified = 0;
+    BOOL alive = MEValidateAttachedTarget(&verified, &staleReason);
+    if (!alive) {
+        if (MESnapshotReady()) MEMaybeScheduleAutoReattach(staleReason ?: @"no attached target");
+        return @{ @"attached": @NO, @"staleCleared": @(staleReason != nil ? YES : NO),
+                  @"staleReason": staleReason ?: @"", @"verified": @NO,
+                  @"autoAttachDesired": @(atomic_load(&gAutoAttachDesired) ? YES : NO) };
+    }
     pthread_mutex_lock(&gStateLock);
     pid_t pid = gAttachedPid;
     NSString *name = gAttachedName;
@@ -1107,7 +1273,7 @@ NSDictionary *jinsb_engine_target_status(void) {
     uint64_t kaddr = gAttachedKaddr;
     pthread_mutex_unlock(&gStateLock);
     if (pid <= 0) return @{ @"attached": @NO };
-    return @{ @"attached": @YES, @"pid": @(pid), @"name": name ?: @"", @"uid": @(uid), @"gid": @(gid), @"kaddr": MEHex(kaddr) };
+    return @{ @"attached": @YES, @"verified": @YES, @"pid": @(pid), @"name": name ?: @"", @"uid": @(uid), @"gid": @(gid), @"kaddr": MEHex(kaddr) };
 }
 
 pid_t jinsb_engine_attached_pid(void) {
@@ -2438,6 +2604,9 @@ int jinsb_engine_start(NSString **error) {
                     gAttachedUid = 0;
                     gAttachedGid = 0;
                     gAttachedKaddr = 0;
+                    gAttachVerifyPid = 0; gAttachVerifyOk = NO; gLastStaleAttachReason = nil;
+                    atomic_store(&gAutoAttachDesired, NO);
+                    atomic_store(&gAutoReattachRunning, NO);
                     gLastError = @"";
                     gCarrierText = socket ? @"socket" : (bulkOpen ? @"ane+bulk" : @"ane");
                     pthread_mutex_unlock(&gStateLock);
@@ -2564,6 +2733,9 @@ int jinsb_engine_stop(void) {
             gAttachedUid = 0;
             gAttachedGid = 0;
             gAttachedKaddr = 0;
+            gAttachVerifyPid = 0; gAttachVerifyOk = NO; gLastStaleAttachReason = nil;
+            atomic_store(&gAutoAttachDesired, NO);
+            atomic_store(&gAutoReattachRunning, NO);
             gCarrierText = @"none";
             gLastError = @"";
             pthread_mutex_unlock(&gStateLock);
@@ -2654,6 +2826,9 @@ NSDictionary *jinsb_engine_set_write_gate(BOOL enabled, NSString **error) {
 
 NSDictionary *jinsb_engine_status(void) {
     MEInit();
+    NSString *staleReason = nil;
+    if (MESnapshotReady() && jinsb_engine_attached_pid() > 0) MEValidateAttachedTarget(NULL, &staleReason);
+    if (MESnapshotReady() && jinsb_engine_attached_pid() <= 0) MEMaybeScheduleAutoReattach(staleReason ?: @"engine status");
     KRWInfo info;
     uint32_t bits;
     BOOL bulk, socket, gate, aperture, layoutOK;
@@ -2714,6 +2889,10 @@ NSDictionary *jinsb_engine_status(void) {
     d[@"attachedUid"] = @(auid);
     d[@"attachedGid"] = @(agid);
     d[@"attachedKaddr"] = MEHex(attachedKaddr);
+    d[@"attachedVerified"] = @(attachedPid > 0 ? YES : NO);
+    d[@"staleAttachCleared"] = @(staleReason != nil ? YES : NO);
+    d[@"staleReason"] = staleReason ?: (gLastStaleAttachReason ?: @"");
+    d[@"autoAttachDesired"] = @(atomic_load(&gAutoAttachDesired) ? YES : NO);
     d[@"target"] = attachedPid > 0 ? @{@"pid": @(attachedPid), @"name": attachedName ?: @"", @"uid": @(auid), @"gid": @(agid), @"kaddr": MEHex(attachedKaddr)} : @{};
     d[@"writeGate"] = @(gate);
     d[@"writeEnabled"] = @(gate);

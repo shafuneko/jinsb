@@ -491,8 +491,9 @@ function normStatsPosition(v) {
     return 'topLeft';
 }
 function normCaptureProtection(v) {
-    if (v === '保護（スクショ・画面録画に映らない）' || v === '保護' || v === 'protect' || v === 'protected' || v === true) {
-        return '保護（スクショ・画面録画に映らない）';
+    if (v === '保護（実験的・要実機確認）' || v === '保護（未対応・通常描画）' || v === '保護（スクショ・画面録画に映らない）' ||
+        v === '保護' || v === 'protect' || v === 'protected' || v === true) {
+        return '保護（実験的・要実機確認）';
     }
     return '通常（スクショ・録画に映る）';
 }
@@ -620,7 +621,7 @@ var entityStats = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0
 var detectStats = { resolvedCount: 0, delaySum: 0, delayMaxMs: 0, lastDelayMs: -1 };
 var renderInfo = { fps: 0, draw: 0, ops: 0, title: '', lastTitleAt: 0, drawFps: 0, targetFps: 0,
     native: null, renderScale: 0, jsBuildMs: 0, jsDrawMs: 0 };
-var recordInfo = { recording: false, captureProtection: '通常（スクショ・録画に映る）', captureProtected: false, visible: true, renderer: '', driver: '', method: '' };
+var recordInfo = { recording: false, captureProtection: '通常（スクショ・録画に映る）', captureProtected: false, captureSupported: false, captureDisabled: true, visible: true, renderer: '', driver: '', driverReason: '', displayLinkValid: false, lastTickAgeMs: -1, method: '', firstResponder: false, fieldAlpha: 0, hierarchy: '', fieldInfo: '', fieldMode: '', windowLayerReparented: false, candidates: '' };
 var lastLogAt = 0, tickCount = 0, loopMsAvg = 0, loopFps = 0, progressText = '';
 var lastTickTime = 0, timerStop = null, started = false, lastTickError = '';
 var readStats = { lastReads: 0, lastSkelReads: 0, readsAvg: 0, readsMax: 0, skelReadsAvg: 0, skelReadsMax: 0,
@@ -655,17 +656,19 @@ function toHex(n) { return '0x' + Math.floor(n).toString(16); }
 function ensureTarget(now) {
     lastErrors.engine = '';
     if (!mem.engineReady()) { PID = 0; BASE = 0; lastErrors.engine = 'KRW session not running (MCP run_exploit)'; return false; }
-    if (!PID || now - lastPidCheck > 2000) {
+    if (!PID || now - lastPidCheck > (PID ? 2000 : 500)) {
         lastPidCheck = now;
-        var att = mem.attachedPid();
+        // attachedName() triggers the native allproc liveness check (stale attached pids are cleared and Game is
+        // auto-reattached by the engine); read it BEFORE attachedPid() so a stale pid cannot be reused.
         var name = mem.attachedName();
+        var att = mem.attachedPid();
         var p = 0;
         if (att > 0 && name === 'Game') p = att;
         else if (att > 0) lastErrors.engine = 'attached target is ' + (name || '?') + ', not Game';
-        else lastErrors.engine = 'no attached target (MCP attach Game)';
+        else lastErrors.engine = 'Game process not running or no attached target (stale attach cleared; auto re-attaching Game)';
         if (p !== PID) { PID = p; BASE = 0; resetAllCaches(); }
     }
-    if (!PID) { if (!lastErrors.engine) lastErrors.engine = 'Game process not found'; return false; }
+    if (!PID) { if (!lastErrors.engine) lastErrors.engine = 'Game process not running or no attached target'; return false; }
     if (!BASE || now - lastBaseCheck > 2000) {
         lastBaseCheck = now;
         if (BASE) {
@@ -675,7 +678,18 @@ function ensureTarget(now) {
         if (!BASE) {
             var m = mem.module(PID, '/Game');
             if (m && m.start) { BASE = m.start; resetAllCaches(); }
-            else { lastErrors.engine = '/Game module not found'; return false; }
+            else {
+                // Distinguish a dead/stale Game target from a live Game whose /Game module is missing.
+                var nNow = mem.attachedName();
+                var pNow = mem.attachedPid();
+                if (nNow !== 'Game' || pNow !== PID) {
+                    PID = 0; BASE = 0; resetAllCaches();
+                    lastErrors.engine = 'Game process not running (stale attach cleared; auto re-attaching Game)';
+                } else {
+                    lastErrors.engine = '/Game module not found (pid ' + PID + ', Game is running)';
+                }
+                return false;
+            }
         }
     }
     return BASE > 0;
@@ -2520,6 +2534,18 @@ function pollRenderTitle(now) {
             recordInfo.recording = !!os.recording;
             recordInfo.captureProtection = (typeof os.captureProtection === 'string' && os.captureProtection) ? os.captureProtection : cfg.captureProtection;
             recordInfo.captureProtected = !!os.captureProtected;
+            recordInfo.captureSupported = !!os.captureSupported;
+            recordInfo.captureDisabled = os.captureDisabled !== false;
+            recordInfo.firstResponder = !!os.captureFirstResponder;
+            recordInfo.fieldAlpha = (typeof os.captureFieldAlpha === 'number') ? os.captureFieldAlpha : 0;
+            recordInfo.hierarchy = os.captureHierarchy || '';
+            recordInfo.fieldInfo = os.captureFieldInfo || '';
+            recordInfo.fieldMode = os.captureFieldMode || '';
+            recordInfo.windowLayerReparented = !!os.captureWindowLayerReparented;
+            recordInfo.candidates = os.captureCandidates || '';
+            recordInfo.driverReason = os.driverReason || '';
+            recordInfo.displayLinkValid = !!os.displayLinkValid;
+            recordInfo.lastTickAgeMs = (typeof os.lastTickAgeMs === 'number') ? os.lastTickAgeMs : -1;
             recordInfo.visible = (typeof os.visible === 'boolean') ? os.visible : true;
             recordInfo.renderer = os.renderer || os.mode || '';
             recordInfo.driver = os.driver || '';
@@ -2884,6 +2910,8 @@ function tick() {
                 + ' loop=' + loopFps.toFixed(1) + ' reqHz=' + cfg.updateHz + ' reads=' + readStats.lastReads + ' skel=' + readStats.lastSkelReads
                 + ' headAvg=' + (Math.round(readStats.headOnlyReadsAvg * 10) / 10) + ' headOnly=' + (cfg.showBones ? 0 : 1)
                 + (renderInfo.native ? (' drawMs=' + (Math.round((renderInfo.native.drawMs || 0) * 100) / 100) + ' drawRender=' + (Math.round((renderInfo.native.renderMs || 0) * 100) / 100) + ' drawClear=' + (Math.round((renderInfo.native.clearMs || 0) * 100) / 100) + ' drawPresent=' + (Math.round((renderInfo.native.presentMs || 0) * 100) / 100)) : '')
+                + ' drv=' + (recordInfo.driver || '?') + ' dl=' + (recordInfo.displayLinkValid ? 1 : 0)
+                + (recordInfo.driverReason ? (' drvWhy=' + recordInfo.driverReason) : '')
                 + ' draws=' + drawCount + ' skipped=' + drawSkipped + ' carrier=' + (engineInfo.carrier || '?')
                 + ' rot=' + rotationState.rot + ' demo=' + (cfg.demo ? 1 : 0)
                 + ' recovers=' + recoverCount + (lastRecoverWhy ? ' [' + lastRecoverWhy + ']' : '')
@@ -3011,17 +3039,29 @@ function buildStatus() {
             drawFps: renderInfo.drawFps, rendererTargetFps: renderInfo.targetFps,
             targetFps: resolveRenderFps(), requestedFps: cfg.renderFps, maximumFramesPerSecond: rotationState.deviceMaxFps,
             renderScale: renderInfo.renderScale || 0, jsBuildMs: Math.round(renderInfo.jsBuildMs * 100) / 100,
-            jsDrawMs: Math.round(renderInfo.jsDrawMs * 100) / 100, native: renderInfo.native || null
+            jsDrawMs: Math.round(renderInfo.jsDrawMs * 100) / 100, native: renderInfo.native || null,
+            driver: recordInfo.driver || '', driverReason: recordInfo.driverReason || '',
+            displayLinkValid: !!recordInfo.displayLinkValid, lastTickAgeMs: recordInfo.lastTickAgeMs
         },
         capture: {
             mode: cfg.captureProtection,
             protected: !!recordInfo.captureProtected,
+            supported: !!recordInfo.captureSupported,
+            disabled: recordInfo.captureDisabled !== false,
             nativeMode: recordInfo.captureProtection || '',
             recording: !!recordInfo.recording,
             visible: recordInfo.visible !== false,
             renderer: recordInfo.renderer || '',
             driver: recordInfo.driver || '',
-            method: recordInfo.method || ''
+            method: recordInfo.method || '',
+            methodHint: cfg.captureProtectionMethod || '自動',
+            firstResponder: !!recordInfo.firstResponder,
+            fieldAlpha: recordInfo.fieldAlpha || 0,
+            hierarchy: recordInfo.hierarchy || '',
+            fieldInfo: recordInfo.fieldInfo || '',
+            fieldMode: recordInfo.fieldMode || '',
+            windowLayerReparented: !!recordInfo.windowLayerReparented,
+            candidates: recordInfo.candidates || ''
         },
         loop: { fps: Math.round(loopFps * 10) / 10, ms: Math.round(loopMsAvg * 100) / 100, ticks: tickCount, requestedHz: cfg.updateHz, actualHz: Math.round(loopFps * 10) / 10 },
         engine: {

@@ -20,6 +20,7 @@
 #import <stdlib.h>
 #import <string.h>
 #import <stdatomic.h>
+#include <stdarg.h>
 #import <pthread.h>
 #import <fcntl.h>
 #import <unistd.h>
@@ -89,6 +90,11 @@ static CALayer *gLayer;
 static uint64_t gLayerRemote;
 static CADisplayLink *gDisplayLink;
 static dispatch_source_t gFallbackTimer;
+static dispatch_queue_t gRenderQueue;
+static BOOL gDisplayLinkValid, gDisplayLinkPaused;
+static int gDisplayLinkCreates, gDisplayLinkRecreates, gDisplayLinkFailures;
+static double gLastDisplayLinkTry, gLastRecoverAt;
+static char gDriverReason[160];
 static CGRect gBounds;
 static BOOL gWinIsPassive, gWinForcedHitTestNil;
 static NSString *gWinRemoteClass;
@@ -117,7 +123,7 @@ static int gSlotIndex;
 static double gRenderScale = 1.0;
 static uint64_t gSlotProvider[SC_SLOTS], gSlotImage[SC_SLOTS];
 static BOOL gSlotHasImages;
-static double gDrawClearMs, gDrawRenderMs, gDrawPresentMs;
+static double gDrawClearMs, gDrawRenderMs, gDrawPresentMs, gDrawOverheadMs;
 static double gLastClearMs, gLastRenderMs, gLastPresentMs;
 static uint64_t gPresentCalls, gLegacyPresentCalls;
 static _Atomic unsigned gCanvasSeq;
@@ -130,7 +136,10 @@ static uint64_t gScreenRemote;
 static double gLastCapturePoll;
 static NSString *gCaptureProtection, *gCaptureProbeSummary;
 static BOOL gCaptureProtectedActive, gCaptureProbeDone, gCaptureUsedFilters, gCaptureUsedField;
-static char gCaptureMethod[256], gCaptureWinSetter[72], gCaptureLayerSetter[72], gCaptureFieldInfo[160];
+static char gCaptureMethod[256], gCaptureWinSetter[72], gCaptureLayerSetter[72], gCaptureFieldInfo[200];
+static BOOL gCaptureFieldFirstResponder;
+static float gCaptureFieldAlpha;
+static char gCaptureFieldMode[32], gCaptureHierarchy[256];
 static NSString *gCaptureMethodHint;
 static BOOL gCaptureReparented;
 static uint64_t gWinLayerRemote, gRootLayerRemote, gFieldLayerRemote, gOrigRootLayerSuper;
@@ -540,7 +549,9 @@ static BOOL sc_render_scene(NSDictionary *scene) {
     CGContextSetLineCap(ctx, kCGLineCapButt);
     CGContextSetLineJoin(ctx, kCGLineJoinMiter);
     // canvas-like y-down coordinates in logical points, scaled to device pixels (Retina 2x/3x)
-    CGContextTranslateCTM(ctx, 0, (CGFloat)H);
+    // fixes13/14: the y-flip translation must be in DEVICE PIXELS (gBufH = H * gRenderScale), not points!
+    // Fixes11 had scale=1 so H == gBufH accidentally; dpr2 shifted every logical coordinate by H/2 and mirrored it.
+    CGContextTranslateCTM(ctx, 0, (CGFloat)gBufH);
     CGContextScaleCTM(ctx, (CGFloat)gRenderScale, (CGFloat)-gRenderScale);
     if (rot == 90) { CGContextTranslateCTM(ctx, (CGFloat)W, 0); CGContextRotateCTM(ctx, (CGFloat)M_PI_2); }
     else if (rot == 270) { CGContextTranslateCTM(ctx, 0, (CGFloat)H); CGContextRotateCTM(ctx, (CGFloat)-M_PI_2); }
@@ -820,15 +831,31 @@ static void sc_window_size(double *w, double *h) {
 }
 
 // ---------------- native renderer lifecycle / frame loop ----------------
+static dispatch_queue_t sc_render_queue(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        dispatch_queue_attr_t attr = dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0);
+        gRenderQueue = dispatch_queue_create("com.shafuneko.jinsb.scriptcanvas.render", attr);
+    });
+    return gRenderQueue;
+}
+
+static void sc_set_driver_reason(const char *fmt, ...) {
+    va_list ap; va_start(ap, fmt);
+    vsnprintf(gDriverReason, sizeof gDriverReason, fmt, ap);
+    va_end(ap);
+}
+
 static void sc_stop_driver(void) {
     if (gFallbackTimer) {
         dispatch_source_cancel(gFallbackTimer);
         gFallbackTimer = nil;
     }
     if (gDisplayLink) {
-        @try { [gDisplayLink invalidate]; } @catch (id e) {}
+        @try { gDisplayLink.paused = YES; [gDisplayLink invalidate]; } @catch (id e) {}
         gDisplayLink = nil;
     }
+    gDisplayLinkValid = NO; gDisplayLinkPaused = NO;
     gUseTimerDriver = NO;
 }
 
@@ -837,35 +864,118 @@ static void sc_start_fallback_timer(void) {
     gUseTimerDriver = YES;
     gPrefFpsApplied = NO;
     gPrefFpsSelector[0] = 0;
-    dispatch_queue_t q = rl_tweak_queue();
+    int hz = gDeviceMaxFps > 0 ? gDeviceMaxFps : 60;
+    if (hz < 60) hz = 60;
+    if (hz > 120) hz = 120;
+    // Dedicated high-priority queue: NEVER the script engine's rl_tweak_queue, so a slow present/remote call
+    // cannot stall KnivesESP's 120 Hz JS loop.
+    dispatch_queue_t q = sc_render_queue();
     gFallbackTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, q);
-    if (!gFallbackTimer) return;
-    uint64_t interval = NSEC_PER_SEC / 60;
-    dispatch_source_set_timer(gFallbackTimer, dispatch_time(DISPATCH_TIME_NOW, interval), interval, NSEC_PER_MSEC * 3);
+    if (!gFallbackTimer) { gUseTimerDriver = NO; return; }
+    uint64_t interval = NSEC_PER_SEC / (uint64_t)hz;
+    dispatch_source_set_timer(gFallbackTimer, dispatch_time(DISPATCH_TIME_NOW, interval), interval, NSEC_PER_MSEC / 2);
     dispatch_source_set_event_handler(gFallbackTimer, ^{ sc_display_tick(); });
     dispatch_resume(gFallbackTimer);
+    sc_set_driver_reason("timer %d Hz (dedicated render queue; CADisplayLink retried)", hz);
+    rl_log(@"[scriptcanvas] display driver: fallback %d Hz timer on dedicated render queue (CADisplayLink retried every 2 s; NOT rl_tweak_queue)", hz);
+}
+
+static BOOL sc_try_create_display_link(NSString *why) {
+    if (!gRoot) return NO;
+    gLastDisplayLinkTry = CACurrentMediaTime();
+    if (gDisplayLink) {
+        @try { gDisplayLink.paused = YES; [gDisplayLink invalidate]; } @catch (id e) {}
+        gDisplayLink = nil;
+    }
+    gDisplayLinkValid = NO; gDisplayLinkPaused = NO;
+    @try {
+        CADisplayLink *link = [CADisplayLink displayLinkWithTarget:gRoot selector:@selector(sc_displayTick:)];
+        if (!link) {
+            gDisplayLinkFailures++;
+            rl_log(@"[scriptcanvas] CADisplayLink create returned nil (%@)", why ?: @"?");
+            return NO;
+        }
+        [link addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+        gDisplayLink = link;
+        gDisplayLinkValid = YES;
+        gDisplayLinkCreates++;
+        double now = CACurrentMediaTime();
+        gSetupTime = now;
+        gLastRecoverAt = now;
+        gLastTickTime = 0;
+        gTotalTicks = 0;
+        gFpsWindowStart = now;
+        if (!gShown) {
+            @try { gDisplayLink.paused = YES; gDisplayLinkPaused = YES; } @catch (id e) {}
+        } else {
+            gDisplayLinkPaused = NO;
+        }
+        if (gFallbackTimer) {
+            dispatch_source_cancel(gFallbackTimer);
+            gFallbackTimer = nil;
+        }
+        gUseTimerDriver = NO;
+        sc_set_driver_reason("CADisplayLink");
+        sc_update_display_link_rate(gTargetFps, NO);
+        rl_log(@"[scriptcanvas] CADisplayLink active (#%d, recreates=%d, failures=%d): target=ScriptCanvasRootView.sc_displayTick: runloop=SpringBoard main reason=%@ deviceMax=%d",
+              gDisplayLinkCreates, gDisplayLinkRecreates, gDisplayLinkFailures, why ?: @"?", gDeviceMaxFps);
+        return YES;
+    } @catch (id e) {
+        gDisplayLinkFailures++;
+        gDisplayLink = nil; gDisplayLinkValid = NO;
+        rl_log(@"[scriptcanvas] CADisplayLink setup failed (%@): %@", why ?: @"?", e);
+        return NO;
+    }
 }
 
 static void sc_use_timer_driver(NSString *why) {
-    if (gFallbackTimer) return;
+    rl_log(@"[scriptcanvas] display driver fallback: timer (%@)", why ?: @"CADisplayLink unavailable");
     if (gDisplayLink) {
-        @try { [gDisplayLink invalidate]; } @catch (id e) {}
+        @try { gDisplayLink.paused = YES; [gDisplayLink invalidate]; } @catch (id e) {}
         gDisplayLink = nil;
     }
+    gDisplayLinkValid = NO; gDisplayLinkPaused = NO;
     sc_start_fallback_timer();
-    rl_log(@"[scriptcanvas] display driver: fallback 60 Hz timer (%@)", why ?: @"CADisplayLink unavailable");
 }
 
+// Driver health check. Runs on the script queue (title/status poll) and MUST NOT block on SpringBoard remote calls:
+// it only inspects timestamps and dispatches recovery to the dedicated render queue. A transient stall while Game is
+// launching/foregrounded (SpringBoard main thread busy or app briefly throttled) must NEVER permanently switch to the
+// fallback timer: we recreate the CADisplayLink and keep it as the primary driver.
 static void sc_check_driver_health(void) {
-    if (!gShown || !gNativeReady || gUseTimerDriver) return;
+    if (!gShown || !gNativeReady) return;
     double now = CACurrentMediaTime();
-    if (!gDisplayLink) { sc_use_timer_driver(@"no display link"); return; }
-    if (gTotalTicks == 0 && now - gSetupTime > 1.2) {
-        sc_use_timer_driver(@"CADisplayLink produced no ticks within 1.2 s");
+    if (gUseTimerDriver) {
+        if (now - gLastDisplayLinkTry >= 2.0 && now - gLastRecoverAt >= 1.5) {
+            gLastDisplayLinkTry = now; gLastRecoverAt = now;
+            dispatch_async(sc_render_queue(), ^{
+                if (!gShown || !gNativeReady) return;
+                if (sc_try_create_display_link(@"retry from timer")) {
+                    rl_log(@"[scriptcanvas] display driver recovered: CADisplayLink re-enabled after timer fallback");
+                }
+            });
+        }
         return;
     }
-    if (gLastTickTime > 0 && now - gLastTickTime > 1.5) {
-        sc_use_timer_driver(@"CADisplayLink stopped ticking");
+    BOOL staleTicks = (gLastTickTime > 0 && now - gLastTickTime > 1.5);
+    BOOL noTicks = (gTotalTicks == 0 && gSetupTime > 0 && now - gSetupTime > 1.2);
+    if (!gDisplayLink || staleTicks || noTicks) {
+        if (now - gLastRecoverAt >= 2.0) {
+            gLastRecoverAt = now;
+            BOOL missing = (gDisplayLink == nil);
+            double age = gLastTickTime > 0 ? now - gLastTickTime : -1.0;
+            dispatch_async(sc_render_queue(), ^{
+                if (!gShown || !gNativeReady) return;
+                double n2 = CACurrentMediaTime();
+                if (!missing && gLastTickTime > 0 && n2 - gLastTickTime <= 1.0) return;   // recovered by itself
+                gDisplayLinkRecreates++;
+                rl_log(@"[scriptcanvas] display driver: CADisplayLink %@ -> recreating (tickAge=%.2fs creates=%d failures=%d; timer only if creation fails 3x)",
+                      missing ? @"missing" : @"silent", age, gDisplayLinkCreates, gDisplayLinkFailures);
+                if (!sc_try_create_display_link(@"recreate")) {
+                    if (gDisplayLinkFailures >= 3 && !gUseTimerDriver) sc_use_timer_driver(@"CADisplayLink recreate failed 3x");
+                }
+            });
+        }
     }
 }
 
@@ -1049,61 +1159,117 @@ static void sc_append_capture_method(const char *part) {
     if (n + 1 < sizeof gCaptureMethod) strlcpy(gCaptureMethod + n, part, sizeof gCaptureMethod - n);
 }
 
+static void sc_capture_hierarchy_restore(void) {
+    if (!gCaptureReparented) return;
+    RLProxy *wlp = rl_as_proxy(gWin.layer);
+    uint64_t wl = wlp ? wlp.remote : 0;
+    if (wl) {
+        if (gOrigRootLayerSuper) { @try { rl_m(gOrigRootLayerSuper, "addSublayer:", 1, wl); } @catch (id e) {} }
+    }
+    if (gFieldLayerRemote) { @try { rl_m(gFieldLayerRemote, "removeFromSuperlayer", 0); } @catch (id e) {} }
+    gCaptureReparented = NO;
+    gWinLayerRemote = 0; gRootLayerRemote = 0; gFieldLayerRemote = 0; gOrigRootLayerSuper = 0;
+    gCaptureHierarchy[0] = 0;
+    rl_log(@"[scriptcanvas] capture step: hierarchy restored (window.layer back to its superlayer; secure field layer removed)");
+}
+
+static uint64_t sc_find_secure_canvas(uint64_t fieldLayer, char *outClass, size_t outsz, uint64_t *outCount) {
+    if (outClass) outClass[0] = 0;
+    if (outCount) *outCount = 0;
+    if (!fieldLayer) return 0;
+    uint64_t subs = rl_m(fieldLayer, "sublayers", 0);
+    uint64_t n = subs ? rl_m(subs, "count", 0) : 0;
+    if (outCount) *outCount = n;
+    uint64_t first = 0;
+    for (uint64_t i = 0; i < n && i < 8; i++) {
+        uint64_t sub = rl_m(subs, "objectAtIndex:", 1, i);
+        if (!sub) continue;
+        if (!first) first = sub;
+        uint64_t cn = rl_c("object_getClassName", 1, sub);
+        NSString *cls = cn ? rl_string(cn) : nil;
+        const char *c = cls.UTF8String ?: "";
+        if (strstr(c, "Canvas") || strstr(c, "Secure") || strstr(c, "canvas")) {
+            if (outClass) strlcpy(outClass, c, outsz);
+            return sub;
+        }
+    }
+    if (first && outClass) {
+        uint64_t cn = rl_c("object_getClassName", 1, first);
+        NSString *cls = cn ? rl_string(cn) : nil;
+        strlcpy(outClass, cls.UTF8String ?: "?", outsz);
+    }
+    return first;
+}
+
 static void sc_add_secure_field(BOOL add) {
     if (add) {
         if (gCaptureUsedField && gSecureField) return;
         @try {
+            // Full-screen TRANSPARENT secure field. alpha stays 1.0: an alpha 0.01 field made the reparented whole
+            // window nearly invisible on the physical display (fixes14 owner report). The secure flag comes from
+            // isSecureTextEntry=YES on the text field's canvas layer; the field content itself is clear/empty.
             UITextField *f = [[UITextField alloc] initWithFrame:gBounds];
             if (!f) return;
             f.secureTextEntry = YES;
             f.userInteractionEnabled = NO;
-            f.alpha = 0.01;
+            f.alpha = 1.0;
             f.backgroundColor = [UIColor clearColor];
             f.textColor = [UIColor clearColor];
             f.tintColor = [UIColor clearColor];
             f.text = @" ";
+            f.clipsToBounds = YES;
             UIView *emptyInput = [[UIView alloc] initWithFrame:CGRectZero];
             f.inputView = emptyInput;
             f.inputAccessoryView = nil;
             [gWin addSubview:f];
+            [f setNeedsLayout];
             [f layoutIfNeeded];
-            BOOL fr = [f becomeFirstResponder] ? YES : NO;
+            const char *mode = gCaptureFieldMode[0] ? gCaptureFieldMode : "textfield";
+            BOOL wantFR = (strstr(mode, "_fr") != NULL) || (strstr(mode, "reparent") != NULL) || !strcmp(mode, "all");
+            BOOL fr = NO;
+            if (wantFR) { @try { fr = [f becomeFirstResponder] ? YES : NO; } @catch (id e) { fr = NO; } }
             gSecureField = f;
             gCaptureUsedField = YES;
-            snprintf(gCaptureFieldInfo, sizeof gCaptureFieldInfo, "secureUITextField(frame=%.0fx%.0f,firstResponder=%d,inputView=empty)",
-                     gBounds.size.width, gBounds.size.height, fr ? 1 : 0);
+            gCaptureFieldFirstResponder = fr;
+            gCaptureFieldAlpha = 1.0f;
+            snprintf(gCaptureFieldInfo, sizeof gCaptureFieldInfo,
+                     "secureUITextField(mode=%s frame=%.0fx%.0f alpha=1.00 firstResponder=%d inputView=empty clearContent=yes)",
+                     mode, gBounds.size.width, gBounds.size.height, fr ? 1 : 0);
             rl_log(@"[scriptcanvas] capture step: %s", gCaptureFieldInfo);
-            // Secure-layer hierarchy trick: move the secure field layer above the window layer and put the overlay
-            // root layer under the secure field's canvas layer (known screenshot/recording exclusion technique).
-            RLProxy *flp = rl_as_proxy(f.layer), *wlp = rl_as_proxy(gWin.layer), *rlp = rl_as_proxy(gRoot.layer);
-            uint64_t fl = flp ? flp.remote : 0, wl = wlp ? wlp.remote : 0, rl = rlp ? rlp.remote : 0;
-            uint64_t wsuper = wl ? rl_m(wl, "superlayer", 0) : 0;
-            uint64_t subs = fl ? rl_m(fl, "sublayers", 0) : 0;
-            uint64_t canvas = subs ? rl_m(subs, "firstObject", 0) : 0;
-            if (fl && wl && rl && wsuper && canvas) {
-                rl_m(wsuper, "addSublayer:", 1, fl);
-                rl_m(canvas, "addSublayer:", 1, rl);
-                gCaptureReparented = YES;
-                gWinLayerRemote = wl; gRootLayerRemote = rl; gFieldLayerRemote = fl; gOrigRootLayerSuper = wl;
-                rl_log(@"[scriptcanvas] capture step: layerReparent ok (winSuper=0x%llx fieldLayer=0x%llx canvas=0x%llx rootLayer=0x%llx)",
-                      (unsigned long long)wsuper, (unsigned long long)fl, (unsigned long long)canvas, (unsigned long long)rl);
+            if (strstr(mode, "reparent") || !strcmp(mode, "all")) {
+                // Known secure UITextField hierarchy: move field.layer above window.layer and move window.layer into
+                // the secure field's canvas sublayer. With alpha=1 full-screen field and clear content this renders
+                // normally on the physical display while the secure canvas is excluded from screenshots/recording.
+                RLProxy *flp = rl_as_proxy(f.layer), *wlp = rl_as_proxy(gWin.layer);
+                uint64_t fl = flp ? flp.remote : 0, wl = wlp ? wlp.remote : 0;
+                uint64_t wsuper = wl ? rl_m(wl, "superlayer", 0) : 0;
+                char canvasClass[64]; uint64_t subCount = 0;
+                uint64_t canvas = sc_find_secure_canvas(fl, canvasClass, sizeof canvasClass, &subCount);
+                if (fl && wl && wsuper && canvas) {
+                    rl_m(wsuper, "addSublayer:", 1, fl);
+                    rl_m(canvas, "addSublayer:", 1, wl);
+                    gCaptureReparented = YES;
+                    gWinLayerRemote = wl; gFieldLayerRemote = fl; gOrigRootLayerSuper = wsuper;
+                    snprintf(gCaptureHierarchy, sizeof gCaptureHierarchy,
+                             "window.layer(0x%llx)->constraints; field.layer(0x%llx)->window.superlayer(0x%llx); window.layer->canvas(0x%llx class=%s sublayers=%llu)",
+                             (unsigned long long)wl, (unsigned long long)fl, (unsigned long long)wsuper,
+                             (unsigned long long)canvas, canvasClass[0] ? canvasClass : "?", (unsigned long long)subCount);
+                    rl_log(@"[scriptcanvas] capture step: layerReparent ok: %s", gCaptureHierarchy);
+                } else {
+                    snprintf(gCaptureHierarchy, sizeof gCaptureHierarchy,
+                             "layerReparent skipped (winLayer=0x%llx winSuper=0x%llx fieldLayer=0x%llx canvas=0x%llx class=%s sublayers=%llu)",
+                             (unsigned long long)wl, (unsigned long long)wsuper, (unsigned long long)fl,
+                             (unsigned long long)canvas, canvasClass[0] ? canvasClass : "?", (unsigned long long)subCount);
+                    rl_log(@"[scriptcanvas] capture step: %s", gCaptureHierarchy);
+                }
             } else {
-                rl_log(@"[scriptcanvas] capture step: layerReparent skipped (winLayer=0x%llx winSuper=0x%llx fieldLayer=0x%llx canvas=0x%llx rootLayer=0x%llx)",
-                      (unsigned long long)wl, (unsigned long long)wsuper, (unsigned long long)fl, (unsigned long long)canvas, (unsigned long long)rl);
+                snprintf(gCaptureHierarchy, sizeof gCaptureHierarchy, "normal UIView hierarchy (secure field added to window, no layer reparent)");
             }
         } @catch (id e) {
             rl_log(@"[scriptcanvas] capture step: secure UITextField failed: %@", e);
         }
     } else {
-        if (gCaptureReparented) {
-            RLProxy *wlp = rl_as_proxy(gWin.layer);
-            uint64_t wl = wlp ? wlp.remote : 0;
-            if (wl && gRootLayerRemote) { @try { rl_m(wl, "addSublayer:", 1, gRootLayerRemote); } @catch (id e) {} }
-            if (wl && gFieldLayerRemote) { @try { rl_m(wl, "addSublayer:", 1, gFieldLayerRemote); } @catch (id e) {} }
-            gCaptureReparented = NO;
-            rl_log(@"[scriptcanvas] capture step: layerReparent restored");
-        }
-        gWinLayerRemote = 0; gRootLayerRemote = 0; gFieldLayerRemote = 0; gOrigRootLayerSuper = 0;
+        sc_capture_hierarchy_restore();
         if (gSecureField) {
             @try {
                 [gSecureField resignFirstResponder];
@@ -1112,7 +1278,11 @@ static void sc_add_secure_field(BOOL add) {
             gSecureField = nil;
         }
         gCaptureUsedField = NO;
+        gCaptureFieldFirstResponder = NO;
+        gCaptureFieldAlpha = 0.0f;
         gCaptureFieldInfo[0] = 0;
+        gCaptureHierarchy[0] = 0;
+        gCaptureFieldMode[0] = 0;
     }
 }
 
@@ -1137,73 +1307,82 @@ static void sc_capture_protection_undo(void) {
 
 static NSString *sc_capture_method_norm(void) {
     NSString *m = gCaptureMethodHint ?: @"auto";
-    NSString *l = [m lowercaseString];
-    if ([l isEqualToString:@"window"] || [l isEqualToString:@"secure"] || [l isEqualToString:@"_setsecure:"] ||
-        [l isEqualToString:@"layersecure"] || [l isEqualToString:@"layer"] || [l isEqualToString:@"textfield"] ||
-        [l isEqualToString:@"securetextfield"] || [l isEqualToString:@"filters"] || [l isEqualToString:@"all"] ||
-        [l isEqualToString:@"auto"]) return l;
+    NSString *l = [[m lowercaseString] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if ([l isEqualToString:@"normal"] || [l isEqualToString:@"none"] || [l isEqualToString:@"auto"] || [l isEqualToString:@"自動"] || !l.length) return @"auto";
+    if ([l isEqualToString:@"textfield_fr"] || [l isEqualToString:@"textfieldfr"] || [l isEqualToString:@"securetextfield_fr"]) return @"textfield_fr";
+    if ([l isEqualToString:@"textfield_reparent"] || [l isEqualToString:@"textfieldreparent"] || [l isEqualToString:@"securetextfield_reparent"]) return @"textfield_reparent";
+    if ([l isEqualToString:@"textfield"] || [l isEqualToString:@"securetextfield"]) return @"textfield";
+    if ([l isEqualToString:@"filters"] || [l isEqualToString:@"filter"]) return @"filters";
+    if ([l isEqualToString:@"layersecure"] || [l isEqualToString:@"layer"]) return @"layersecure";
+    if ([l isEqualToString:@"window"] || [l isEqualToString:@"secure"] || [l isEqualToString:@"_setsecure:"]) return @"window";
+    if ([l isEqualToString:@"all"]) return @"all";
     return @"auto";
 }
 
 static BOOL sc_apply_capture_protection(BOOL enable) {
     if (!enable) {
-        BOOL was = gCaptureProtectedActive || gCaptureUsedField || gCaptureWinSetter[0] || gCaptureLayerSetter[0] || gCaptureUsedFilters;
         sc_capture_protection_undo();
-        if (was) rl_log(@"[scriptcanvas] capture protection disabled -> normal rendering (method=none)");
+        strlcpy(gCaptureMethod, "off (normal rendering)", sizeof gCaptureMethod);
+        rl_log(@"[scriptcanvas] capture protection off: normal rendering");
         return YES;
     }
-    if (gCaptureProtectedActive) return YES;
     if (!gNativeReady || !gWin || !gRoot) return NO;
-    sc_probe_capture_candidates();
     NSString *hint = sc_capture_method_norm();
-    BOOL autoMode = [hint isEqualToString:@"auto"];
-    BOOL doWin = autoMode || [hint isEqualToString:@"window"] || [hint isEqualToString:@"secure"] ||
-                 [hint isEqualToString:@"_setsecure:"] || [hint isEqualToString:@"all"];
-    BOOL doLayer = [hint isEqualToString:@"layersecure"] || [hint isEqualToString:@"layer"] || [hint isEqualToString:@"all"];
-    BOOL doField = autoMode || [hint isEqualToString:@"textfield"] || [hint isEqualToString:@"securetextfield"] ||
-                   [hint isEqualToString:@"all"];
-    BOOL doFilters = [hint isEqualToString:@"filters"] || [hint isEqualToString:@"all"];
+    if ([hint isEqualToString:@"auto"]) {
+        // Safe default: never risk hiding the physical display automatically. Experimental variants must be chosen
+        // explicitly via captureProtectionMethod (textfield / textfield_fr / textfield_reparent / filters / all).
+        sc_capture_protection_undo();
+        strlcpy(gCaptureMethod, "none (auto fallback: normal rendering; choose experimental captureProtectionMethod)", sizeof gCaptureMethod);
+        gCaptureHierarchy[0] = 0;
+        gCaptureFieldFirstResponder = NO; gCaptureFieldAlpha = 0;
+        rl_log(@"[scriptcanvas] capture protection requested with method=auto -> normal rendering fallback (experimental methods: textfield|textfield_fr|textfield_reparent|filters|all)");
+        return NO;
+    }
+    sc_probe_capture_candidates();
+    gCaptureMethod[0] = 0;
+    gCaptureHierarchy[0] = 0;
+    gCaptureFieldFirstResponder = NO; gCaptureFieldAlpha = 0; gCaptureFieldMode[0] = 0;
     RLProxy *wp = rl_as_proxy(gWin), *lp = rl_as_proxy(gLayer);
     uint64_t w = wp ? wp.remote : 0, l = lp ? lp.remote : 0;
     int nb = (int)(sizeof(kCapBoolSetters) / sizeof(kCapBoolSetters[0]));
     BOOL applied = NO, verified = NO;
-    gCaptureMethod[0] = 0;
-    // 1) UIWindow secure/capture setters (probed, respondsToSelector-guarded, BOOL argument only).
-    if (doWin && sc_find_bool_setter(w, kCapBoolSetters, nb, gCaptureWinSetter, sizeof gCaptureWinSetter)) {
+    BOOL doWindow = [hint isEqualToString:@"window"] || [hint isEqualToString:@"all"];
+    BOOL doLayer = [hint isEqualToString:@"layersecure"] || [hint isEqualToString:@"all"];
+    BOOL doField = [hint isEqualToString:@"textfield"] || [hint isEqualToString:@"textfield_fr"] ||
+                   [hint isEqualToString:@"textfield_reparent"] || [hint isEqualToString:@"all"];
+    BOOL doFilters = [hint isEqualToString:@"filters"] || [hint isEqualToString:@"all"];
+    if (doWindow && sc_find_bool_setter(w, kCapBoolSetters, nb, gCaptureWinSetter, sizeof gCaptureWinSetter)) {
         @try { rl_m(w, gCaptureWinSetter, 1, 1ull); applied = YES; } @catch (id e) { gCaptureWinSetter[0] = 0; }
         @try {
             if (rl_m(w, "respondsToSelector:", 1, rl_sel("isSecure")) & 1) verified = (rl_m(w, "isSecure", 0) & 1) != 0;
             else if (rl_m(w, "respondsToSelector:", 1, rl_sel("_isSecure")) & 1) verified = (rl_m(w, "_isSecure", 0) & 1) != 0;
         } @catch (id e) {}
         if (gCaptureWinSetter[0]) {
-            char step[96];
-            snprintf(step, sizeof step, "UIWindow.%s(verified=%d)", gCaptureWinSetter, verified ? 1 : 0);
-            sc_append_capture_method(step);
-            rl_log(@"[scriptcanvas] capture step: %s (note: verified=getter value, NOT capture exclusion; testing textfield/reparent too)", step);
-        }
-    }
-    // 2) CALayer secure/capture setter.
-    if (doLayer && sc_find_bool_setter(l, kCapBoolSetters, nb, gCaptureLayerSetter, sizeof gCaptureLayerSetter)) {
-        @try { rl_m(l, gCaptureLayerSetter, 1, 1ull); applied = YES; } @catch (id e) { gCaptureLayerSetter[0] = 0; }
-        if (gCaptureLayerSetter[0]) {
-            char step[96];
-            snprintf(step, sizeof step, "CALayer.%s", gCaptureLayerSetter);
+            char step[96]; snprintf(step, sizeof step, "UIWindow.%s(verified=%d)", gCaptureWinSetter, verified ? 1 : 0);
             sc_append_capture_method(step);
             rl_log(@"[scriptcanvas] capture step: %s", step);
         }
     }
-    // 3) Secure UITextField + secure-layer hierarchy (root layer reparent), always in auto mode even when
-    //    _setSecure: returned verified=1 (real-device MCP screenshots showed _setSecure: alone does NOT exclude).
+    if (doLayer && sc_find_bool_setter(l, kCapBoolSetters, nb, gCaptureLayerSetter, sizeof gCaptureLayerSetter)) {
+        @try { rl_m(l, gCaptureLayerSetter, 1, 1ull); applied = YES; } @catch (id e) { gCaptureLayerSetter[0] = 0; }
+        if (gCaptureLayerSetter[0]) {
+            char step[96]; snprintf(step, sizeof step, "CALayer.%s", gCaptureLayerSetter);
+            sc_append_capture_method(step);
+            rl_log(@"[scriptcanvas] capture step: %s", step);
+        }
+    }
     if (doField) {
+        const char *fm = [hint isEqualToString:@"all"] ? "textfield_reparent" : hint.UTF8String;
+        strlcpy(gCaptureFieldMode, fm ?: "textfield", sizeof gCaptureFieldMode);
         sc_add_secure_field(YES);
         if (gCaptureUsedField) {
             applied = YES;
             sc_append_capture_method(gCaptureFieldInfo[0] ? gCaptureFieldInfo : "secureUITextField");
-            if (gCaptureReparented) sc_append_capture_method("layerReparent");
-            else sc_append_capture_method("layerReparentSKIPPED");
+            sc_append_capture_method(gCaptureReparented ? "layerReparent" : "layerReparentSKIPPED");
+        } else {
+            sc_append_capture_method("secureUITextFieldFAILED");
         }
     }
-    // 4) CALayer.filters = @[@"secure"] (only when requested via method override 'filters'/'all').
     if (doFilters && gLayer) {
         @try {
             gLayer.filters = @[@"secure"];
@@ -1219,39 +1398,46 @@ static BOOL sc_apply_capture_protection(BOOL enable) {
         gCaptureProtectedActive = YES;
     } else {
         strlcpy(gCaptureMethod, "none (fallback: normal rendering)", sizeof gCaptureMethod);
+        gCaptureProtectedActive = NO;
     }
-    rl_log(@"[scriptcanvas] capture protection %s: active=%d hint=%s method=%s verified=%d candidates=%@",
+    rl_log(@"[scriptcanvas] capture protection %s: active=%d method=%s hint=%s verified=%d firstResponder=%d fieldAlpha=%.2f hierarchy=%@ candidates=%@",
           gCaptureProtectedActive ? "applied" : "fallback-normal", gCaptureProtectedActive ? 1 : 0,
-          [hint UTF8String], gCaptureMethod, verified ? 1 : 0, gCaptureProbeSummary ?: @"");
+          gCaptureMethod, hint.UTF8String, verified ? 1 : 0, gCaptureFieldFirstResponder ? 1 : 0, (double)gCaptureFieldAlpha,
+          gCaptureHierarchy[0] ? [NSString stringWithUTF8String:gCaptureHierarchy] : @"-", gCaptureProbeSummary ?: @"-");
     return gCaptureProtectedActive;
 }
 
 void script_canvas_set_capture_protection(NSString *mode) {
     NSString *m = [mode isKindOfClass:NSString.class] && mode.length ? mode : @"通常（スクショ・録画に映る）";
-    if ([m isEqualToString:@"保護（スクショ・画面録画に映らない）"] || [m isEqualToString:@"保護"] ||
+    if ([m isEqualToString:@"保護（実験的・要実機確認）"] || [m isEqualToString:@"保護（未対応・通常描画）"] ||
+        [m isEqualToString:@"保護（スクショ・画面録画に映らない）"] || [m isEqualToString:@"保護"] ||
         [m isEqualToString:@"protect"] || [m isEqualToString:@"protected"]) {
-        m = @"保護（スクショ・画面録画に映らない）";
+        m = @"保護（実験的・要実機確認）";
     } else {
         m = @"通常（スクショ・録画に映る）";
     }
     if (gCaptureProtection && [gCaptureProtection isEqualToString:m]) return;
     gCaptureProtection = [m copy];
-    rl_log(@"[scriptcanvas] captureProtection=%@", gCaptureProtection);
+    BOOL want = ![m isEqualToString:@"通常（スクショ・録画に映る）"];
+    rl_log(@"[scriptcanvas] captureProtection=%@ (method=%@; normal rendering is always the safe fallback)", gCaptureProtection, sc_capture_method_norm());
     if (gNativeReady) {
-        BOOL want = [m isEqualToString:@"保護（スクショ・画面録画に映らない）"];
         sc_capture_protection_undo();
-        if (!sc_apply_capture_protection(want) && want) {
-            rl_log(@"[scriptcanvas] capture protection unavailable; keeping normal rendering (visible in capture)");
-        }
+        if (want) sc_apply_capture_protection(YES);
+        else sc_apply_capture_protection(NO);
     }
 }
 
 void script_canvas_set_capture_protection_method(NSString *method) {
     NSString *m = [method isKindOfClass:NSString.class] && method.length ? method : @"auto";
-    if (gCaptureMethodHint && [gCaptureMethodHint isEqualToString:m]) return;
+    NSString *norm = nil;
+    NSString *save = gCaptureMethodHint;
     gCaptureMethodHint = [m copy];
+    norm = sc_capture_method_norm();
+    gCaptureMethodHint = save;
+    if (gCaptureMethodHint && [gCaptureMethodHint isEqualToString:norm]) return;
+    gCaptureMethodHint = [norm copy];
     rl_log(@"[scriptcanvas] captureProtectionMethod=%@", gCaptureMethodHint);
-    if (gNativeReady && gCaptureProtection && [gCaptureProtection isEqualToString:@"保護（スクショ・画面録画に映らない）"]) {
+    if (gNativeReady && gCaptureProtection && ![gCaptureProtection isEqualToString:@"通常（スクショ・録画に映る）"]) {
         sc_capture_protection_undo();
         sc_apply_capture_protection(YES);
     }
@@ -1279,6 +1465,7 @@ static void sc_teardown_native(void) {
         if (gSlotProvider[i]) { @try { rl_c("CGDataProviderRelease", 1, gSlotProvider[i]); } @catch (id e) {} gSlotProvider[i] = 0; }
     }
     gSlotHasImages = NO;
+    gDisplayLinkValid = NO; gDisplayLinkPaused = NO; gDriverReason[0] = 0;
     sc_text_cache_clear();
     @try { if (gLayer) { [gLayer removeFromSuperlayer]; gLayer = nil; } } @catch (id e) {}
     gLayerRemote = 0;
@@ -1428,7 +1615,7 @@ static BOOL sc_setup_native(NSString **error) {
         gPushes = 0; gDropped = 0; gProbeSends = 0; gBackpressureDrops = 0; gBackpressured = NO;
         gLastDropReason = nil; gLastBytes = 0; gSendEwmaMs = 0; gLastSendMs = 0; gLastSendAt = 0; gLastDropAt = 0;
         gViewW = w; gViewH = h; gDpr = gRenderScale; gOffTop = 0; gOffLeft = 0; gVH = h;
-        gDrawClearMs = 0; gDrawRenderMs = 0; gDrawPresentMs = 0; gLastClearMs = 0; gLastRenderMs = 0; gLastPresentMs = 0;
+        gDrawClearMs = 0; gDrawRenderMs = 0; gDrawPresentMs = 0; gDrawOverheadMs = 0; gLastClearMs = 0; gLastRenderMs = 0; gLastPresentMs = 0;
         gPresentCalls = 0; gLegacyPresentCalls = 0;
         gLastTickTime = 0; gTickAcc = 0; gTickCnt = 0; gFpsWindowDraws = 0; gTotalTicks = 0; gLastDrawTime = 0;
         gFpsWindowStart = CACurrentMediaTime();
@@ -1438,21 +1625,15 @@ static BOOL sc_setup_native(NSString **error) {
         gPrefFpsMin = gPrefFpsMax = gPrefFpsPreferred = 0; gPrefFpsApplied = NO; gPrefFpsSelector[0] = 0;
         gDeviceMaxFps = sc_device_max_fps();
         // CADisplayLink hosted in SpringBoard, target = twin root view; ticks call back into this app.
-        BOOL linkReady = NO;
-        @try {
-            gDisplayLink = [CADisplayLink displayLinkWithTarget:gRoot selector:@selector(sc_displayTick:)];
-            if (gDisplayLink) {
-                [gDisplayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
-                linkReady = YES;
-            }
-        } @catch (id e) {
-            rl_log(@"[scriptcanvas] CADisplayLink setup failed: %@", e);
-            gDisplayLink = nil;
+        gDisplayLinkCreates = 0; gDisplayLinkRecreates = 0; gDisplayLinkFailures = 0;
+        gDisplayLinkValid = NO; gDisplayLinkPaused = NO; gUseTimerDriver = NO;
+        gLastDisplayLinkTry = 0; gLastRecoverAt = 0;
+        if (!sc_try_create_display_link(@"setup")) {
+            sc_use_timer_driver(@"CADisplayLink creation/add failed at setup");
         }
         sc_update_display_link_rate(0, YES);
-        if (!linkReady) sc_use_timer_driver(@"CADisplayLink creation/add failed");
         gNativeReady = YES;
-        if ([gCaptureProtection isEqualToString:@"保護（スクショ・画面録画に映らない）"]) {
+        if (gCaptureProtection && ![gCaptureProtection isEqualToString:@"通常（スクショ・録画に映る）"]) {
             sc_apply_capture_protection(YES);
         }
         rl_log(@"[scriptcanvas] native renderer ready: mode=native layer=0x%llx bounds=%.0fx%.0f scale=%.2f buffer=%dx%d slots=%d stride=%d present=%@ shared=%@ driver=%@ deviceMax=%d",
@@ -1540,6 +1721,9 @@ static void sc_display_tick(void) {
         gDrawClearMs = gDrawClearMs > 0 ? gDrawClearMs * 0.8 + gLastClearMs * 0.2 : gLastClearMs;
         gDrawRenderMs = gDrawRenderMs > 0 ? gDrawRenderMs * 0.8 + gLastRenderMs * 0.2 : gLastRenderMs;
         gDrawPresentMs = gDrawPresentMs > 0 ? gDrawPresentMs * 0.8 + gLastPresentMs * 0.2 : gLastPresentMs;
+        double oh = ms - gLastClearMs - gLastRenderMs - gLastPresentMs;
+        if (oh < 0) oh = 0;
+        gDrawOverheadMs = gDrawOverheadMs > 0 ? gDrawOverheadMs * 0.8 + oh * 0.2 : oh;
         pthread_mutex_unlock(&gRenderLock);
     }
 }
@@ -1567,8 +1751,14 @@ BOOL script_canvas_show(NSString **error) {
     BOOL wasShown = gShown;
     gWin.hidden = NO;
     gShown = YES;
+    double nowShow = CACurrentMediaTime();
+    gLastTickTime = nowShow; gLastRecoverAt = nowShow;
     if (gNativeReady) sc_refresh_capture_state(NO);
-    if (!gUseTimerDriver && gDisplayLink) { @try { gDisplayLink.paused = NO; } @catch (id e) {} }
+    if (gUseTimerDriver) {
+        if (!gFallbackTimer) sc_start_fallback_timer();
+    } else if (gDisplayLink) {
+        @try { gDisplayLink.paused = NO; gDisplayLinkPaused = NO; } @catch (id e) {}
+    }
     if (!wasShown) {
         pthread_mutex_lock(&gRenderLock);
         gPushes = 0; gDropped = 0; gProbeSends = 0; gBackpressureDrops = 0; gBackpressured = NO;
@@ -1582,7 +1772,11 @@ BOOL script_canvas_show(NSString **error) {
 void script_canvas_hide(void) {
     gShown = NO;
     @try { if (gWin) gWin.hidden = YES; } @catch (id e) {}
-    if (!gUseTimerDriver && gDisplayLink) { @try { gDisplayLink.paused = YES; } @catch (id e) {} }
+    if (gUseTimerDriver) {
+        if (gFallbackTimer) { dispatch_source_cancel(gFallbackTimer); gFallbackTimer = nil; }
+    } else if (gDisplayLink) {
+        @try { gDisplayLink.paused = YES; gDisplayLinkPaused = YES; } @catch (id e) {}
+    }
     pthread_mutex_lock(&gRenderLock);
     gPushes = 0; gDropped = 0; gProbeSends = 0; gBackpressureDrops = 0; gBackpressured = NO;
     gLastDropReason = nil; gLastBytes = 0; gSendEwmaMs = 0; gLastSendMs = 0; gLastSendAt = 0; gLastDropAt = 0;
@@ -1595,6 +1789,7 @@ void script_canvas_reset(void) {
     gRecordMode = @"見せる";
     gCaptureProtection = @"通常（スクショ・録画に映る）";
     gCaptureProtectedActive = NO; gCaptureProbeDone = NO; gCaptureProbeSummary = nil; gCaptureMethod[0] = 0; gCaptureMethodHint = nil;
+    gCaptureFieldFirstResponder = NO; gCaptureFieldAlpha = 0; gCaptureFieldMode[0] = 0; gCaptureFieldInfo[0] = 0; gCaptureHierarchy[0] = 0;
     gCaptured = NO; gHiddenForRecording = NO; gLastCapturePoll = 0;
     gCustomHTML = nil;
     gFps = 0; gDrawMs = 0; gOpsCount = 0; gRenderRot = 0; gTargetFps = 0; gDrawFps = 0;
@@ -1755,8 +1950,11 @@ NSDictionary *script_canvas_status(void) {
     BOOL titleSeen = gTitleSeen, titleReady = gTitleReady;
     BOOL recordingSnap = gCaptured, hiddenRecSnap = gHiddenForRecording;
     BOOL capProtectedSnap = gCaptureProtectedActive;
-    double clearMsSnap = gDrawClearMs, renderMsSnap = gDrawRenderMs, presentMsSnap = gDrawPresentMs;
+    double clearMsSnap = gDrawClearMs, renderMsSnap = gDrawRenderMs, presentMsSnap = gDrawPresentMs, overheadMsSnap = gDrawOverheadMs;
     BOOL slotImagesSnap = gSlotHasImages;
+    BOOL dlinkValidSnap = gDisplayLinkValid, dlinkPausedSnap = gDisplayLinkPaused;
+    int dlinkCreatesSnap = gDisplayLinkCreates, dlinkRecreatesSnap = gDisplayLinkRecreates, dlinkFailuresSnap = gDisplayLinkFailures;
+    double lastTickTimeSnap = gLastTickTime, lastDrawTimeSnap = gLastDrawTime;
     double scaleSnap = gRenderScale;
     int bufWSnap = gBufW, bufHSnap = gBufH;
     uint64_t presentCallsSnap = gPresentCalls, legacyCallsSnap = gLegacyPresentCalls;
@@ -1764,7 +1962,10 @@ NSDictionary *script_canvas_status(void) {
     NSString *recordModeSnap = sc_record_mode_name();
     NSString *capModeSnap = script_canvas_capture_protection();
     NSString *capMethodSnap = gCaptureMethod[0] ? [NSString stringWithUTF8String:gCaptureMethod] : @"";
-    NSString *capProbeSnap = gCaptureProbeSummary ?: @"";
+    NSString *capProbeSnap = gCaptureProbeSummary ?: @"none (auto method: no probing)";
+    NSString *capHierarchySnap = gCaptureHierarchy[0] ? [NSString stringWithUTF8String:gCaptureHierarchy] : @"";
+    NSString *capFieldModeSnap = gCaptureFieldMode[0] ? [NSString stringWithUTF8String:gCaptureFieldMode] : @"";
+    NSString *capFieldInfoSnap = gCaptureFieldInfo[0] ? [NSString stringWithUTF8String:gCaptureFieldInfo] : @"";
     return @{
         @"shown": @(gShown ? YES : NO),
         @"ready": @(titleReady ? YES : NO),
@@ -1773,6 +1974,15 @@ NSDictionary *script_canvas_status(void) {
         @"renderer": @"native",
         @"rendererMode": @"native",
         @"driver": gUseTimerDriver ? @"timer" : (gDisplayLink ? @"CADisplayLink" : @"none"),
+        @"driverReason": [NSString stringWithUTF8String:gDriverReason[0] ? gDriverReason : "unknown"],
+        @"displayLinkValid": @(dlinkValidSnap ? YES : NO),
+        @"displayLinkPaused": @(dlinkPausedSnap ? YES : NO),
+        @"displayLinkCreates": @(dlinkCreatesSnap), @"displayLinkRecreates": @(dlinkRecreatesSnap),
+        @"displayLinkFailures": @(dlinkFailuresSnap),
+        @"fallbackTimer": @(gFallbackTimer != nil ? YES : NO),
+        @"fallbackHz": @(gDeviceMaxFps),
+        @"lastTickAgeMs": lastTickTimeSnap > 0 ? @((now - lastTickTimeSnap) * 1000.0) : @(-1),
+        @"lastDrawAgeMs": lastDrawTimeSnap > 0 ? @((now - lastDrawTimeSnap) * 1000.0) : @(-1),
         @"htmlMode": gCustomHTML.length ? @"custom" : @"default",
         @"htmlIgnored": @(gCustomHTML.length ? YES : NO),
         @"recording": @(recordingSnap ? YES : NO),
@@ -1783,9 +1993,17 @@ NSDictionary *script_canvas_status(void) {
         @"captureObserver": @(gCaptureObserverRegistered ? YES : NO),
         @"captureProtection": capModeSnap,
         @"captureProtected": @(capProtectedSnap ? YES : NO),
+        @"captureSupported": @(capProtectedSnap ? YES : NO),
+        @"captureDisabled": @(capProtectedSnap ? NO : YES),
         @"captureMethod": capMethodSnap,
-        @"captureCandidates": capProbeSnap,
         @"captureMethodHint": script_canvas_capture_protection_method(),
+        @"captureCandidates": capProbeSnap,
+        @"captureFirstResponder": @(gCaptureFieldFirstResponder ? YES : NO),
+        @"captureFieldAlpha": @((double)gCaptureFieldAlpha),
+        @"captureFieldMode": capFieldModeSnap,
+        @"captureFieldInfo": capFieldInfoSnap,
+        @"captureHierarchy": capHierarchySnap,
+        @"captureWindowLayerReparented": @(gCaptureReparented ? YES : NO),
         @"captureReparented": @(gCaptureReparented ? YES : NO),
         @"captureTextField": @((gSecureField != nil) ? YES : NO),
         @"owner": gOwner ?: @"",
@@ -1813,7 +2031,12 @@ NSDictionary *script_canvas_status(void) {
             @"remoteCallsPerFrame": @(slotImagesSnap ? 1 : 5),
             @"presentCalls": @((double)presentCallsSnap), @"legacyPresentCalls": @((double)legacyCallsSnap),
             @"drawMs": @(drawMs), @"clearMs": @(clearMsSnap), @"renderMs": @(renderMsSnap),
-            @"presentMs": @(presentMsSnap), @"sceneParseMs": @(ewma), @"lastSceneParseMs": @(lastSendMs),
+            @"presentMs": @(presentMsSnap), @"overheadMs": @(overheadMsSnap),
+            @"driver": gUseTimerDriver ? @"timer" : (gDisplayLink ? @"CADisplayLink" : @"none"),
+            @"driverReason": [NSString stringWithUTF8String:gDriverReason[0] ? gDriverReason : "unknown"],
+            @"displayLinkValid": @(dlinkValidSnap ? YES : NO), @"displayLinkCreates": @(dlinkCreatesSnap),
+            @"displayLinkRecreates": @(dlinkRecreatesSnap), @"displayLinkFailures": @(dlinkFailuresSnap),
+            @"sceneParseMs": @(ewma), @"lastSceneParseMs": @(lastSendMs),
             @"fps": @(fps), @"drawFps": @(dfps), @"targetFps": @(target),
             @"textCache": @{ @"fonts": @(gFontCount), @"lines": @(gLineCount) },
         },

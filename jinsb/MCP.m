@@ -498,6 +498,19 @@ static NSDictionary *MCPViewsAction(NSDictionary *arguments, BOOL *isError) {
 static NSDictionary *MCPToolEspDemo(NSDictionary *arguments, BOOL *isError);
 static NSDictionary *MCPToolMemBench(NSDictionary *arguments, BOOL *isError);
 
+static void MCPAutoAttachGameIfStale(NSMutableDictionary *out) {
+    NSDictionary *target = jinsb_engine_target_status();     // validates attached pid; clears stale
+    if ([target[@"attached"] boolValue]) return;
+    NSString *attachError = nil;
+    NSDictionary *attached = jinsb_engine_attach_game(&attachError);
+    if (attached) {
+        out[@"attach"] = attached;
+        out[@"autoAttached"] = @YES;
+    } else {
+        out[@"autoAttachError"] = attachError ?: @"Game process not running";
+    }
+}
+
 static NSDictionary *MCPToolRunAction(NSDictionary *arguments, BOOL *isError) {
     NSString *action = [[MCPStringArg(arguments, @"action") ?: @"" lowercaseString] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     NSDictionary *args = [arguments[@"args"] isKindOfClass:NSDictionary.class] ? arguments[@"args"] : @{};
@@ -542,7 +555,19 @@ static NSDictionary *MCPToolRunAction(NSDictionary *arguments, BOOL *isError) {
             *isError = YES;
             return @{@"ok": @NO, @"action": action, @"error": error ?: @"run_exploit failed", @"engine": jinsb_engine_status()};
         }
-        return @{@"ok": @YES, @"action": action, @"engine": jinsb_engine_status()};
+        NSMutableDictionary *out = [@{@"ok": @YES, @"action": action} mutableCopy];
+        MCPAutoAttachGameIfStale(out);
+        out[@"engine"] = jinsb_engine_status();
+        return out;
+    }
+    if ([action isEqualToString:@"attach_game"] || [action isEqualToString:@"reattach_game"] || [action isEqualToString:@"reattach"]) {
+        NSString *attachError = nil;
+        NSDictionary *attached = jinsb_engine_attach_game(&attachError);
+        if (!attached) {
+            *isError = YES;
+            return @{@"ok": @NO, @"action": action, @"error": attachError ?: @"Game process not running", @"engine": jinsb_engine_status()};
+        }
+        return @{@"ok": @YES, @"action": action, @"attached": attached, @"engine": jinsb_engine_status()};
     }
     if ([action isEqualToString:@"views"] || [action isEqualToString:@"dump_views"]) {
         return MCPViewsAction(args, isError);
@@ -709,6 +734,12 @@ static NSDictionary *MCPToolRunExploit(NSDictionary *arguments, BOOL *isError) {
     if (rc != 0) {
         *isError = YES;
         d[@"error"] = error ?: @"run_exploit failed";
+    } else {
+        MCPAutoAttachGameIfStale(d);
+        NSDictionary *st = jinsb_engine_status();
+        for (NSString *k in @[@"attachedPid", @"attachedName", @"target", @"attachedVerified", @"staleAttachCleared", @"staleReason", @"autoAttachDesired", @"lastError"]) {
+            if (st[k] != nil) d[k] = st[k];
+        }
     }
     return d;
 }
@@ -740,7 +771,21 @@ static NSDictionary *MCPToolListProcesses(NSDictionary *arguments, BOOL *isError
 
 static NSDictionary *MCPToolAttach(NSDictionary *arguments, BOOL *isError) {
     NSString *error = nil;
-    NSDictionary *r = jinsb_engine_attach(arguments, &error);
+    id rawPid = arguments[@"pid"];
+    BOOL hasPid = rawPid != nil && ![rawPid isKindOfClass:NSNull.class] &&
+                  !([rawPid isKindOfClass:NSString.class] && ![(NSString *)rawPid length]);
+    NSString *name = nil;
+    for (NSString *key in @[@"name", @"process", @"app", @"bundle"]) {
+        id v = arguments[key];
+        if ([v isKindOfClass:NSString.class] && [(NSString *)v length]) { name = v; break; }
+    }
+    NSDictionary *r = nil;
+    if (!hasPid && name.length && [name caseInsensitiveCompare:@"Game"] == NSOrderedSame) {
+        // Always pick the current/newest Game process (case-insensitive, several pids -> newest), never a stale attach.
+        r = jinsb_engine_attach_game(&error);
+    } else {
+        r = jinsb_engine_attach(arguments, &error);
+    }
     if (!r) { *isError = YES; return MCPErrorDict(error ?: @"attach failed"); }
     return r;
 }
