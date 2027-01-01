@@ -1,7 +1,7 @@
 {
  "id": "com.34306.knivesesp",
  "name": "Knives Out ESP",
- "version": "1.1.18",
+ "version": "1.1.19",
  "author": "jinsb",
  "description": "荒野行動用ESP（Canvasオーバーレイ）。jinsbのKRWエンジンで外部メモリを読み取り専用で参照し、ゲームへの注入は行いません。Sources または MCP script_load でIPAを再インストールせずに更新できます。",
  "section": "Tweaks",
@@ -299,7 +299,7 @@
   },
   {
    "kind": "note",
-   "title": "【エイムアシスト】画面中心の円（半径変更可）内で最も中心に近い有効な敵/ボットへ吸い付きます（既定OFF）。円はシアン、ターゲットをロック中は黄色に変わります（色は変更可）。射撃は行わずエイムのみです。可視チェック（既定ON）は可視判定が利用可能な場合のみ不可視・不明の相手を候補から除外し、判定機構が利用不可の時は従来通り全有効対象を狙います。死亡済みは常に除外し、ダウン状態は「ダウン状態の相手も狙う」をONにした時だけ対象になります（判定不能時は通常扱い）。ドラッグは画面に対する割合で指定した安全な空白点（ドラッグ開始位置X/Y）から開始し、ターゲット消失・円外・OFF・ADS/FOV切替・エラー・スクリプト停止時は即up/cancelします。ドラッグ開始位置はゲームのボタン・TouchGuard遮断枠・TapSpamボタンに当たらない点に調整してください。"
+   "title": "【エイムアシスト】画面中心の円（半径変更可）内で最も中心に近い有効な敵/ボットへ吸い付くエイムアシストです（既定OFF）。射撃は行わず、可視チェック（既定ON・可視判定が利用可能な時のみ不可視/不明を除外）、死亡除外、ダウン設定、ボット設定に対応します。ドラッグは既定で画面中央(0.50,0.50)の安全域から開始し、指の移動は中央安全域かつ±ドラッグ最大移動量（既定80pt）以内。安全域を出る動きは自動でup→base再down（recenter）し、移動パッド・終了ボタン・画面端・TouchGuard枠・TapSpamボタンに届きません。ADS/スコープ切替は短い安定待ち(150ms)後に同じ安全域のまま追従を続けます（「ADS/スコープ中は停止」ONで従来の停止）。ゲームUI（インベントリ/マップ/設定/ポーズ/リザルト等）表示中は一時停止して円を隠しfingerを解放します（UI判定はフック/対応フィールドが読める場合）。ユーザーが自分で視点を動かすとカメラ差分から検知して一時休止し、経過後に最寄りへ再ロックします。切替は既定で中心に近い方を即選択（ヒステリシス0、必要ならptで粘りを追加）。誤差は生カメラでPD制御し、1tickの角度上限と角度/pxデッドゾーン、行き過ぎ時の減速、無進捗時の解放バックオフで行き過ぎを抑えます。予測ワールド（latency込み）を基準に弾速・距離・相手速度から移動先を先読みし、弾速はprefs値（フック未接続時）を使います。オンラインゲイン校正はrawカメラの実測で状態別バケットを更新します。物理タッチ中は合成ドラッグを止めてfingerを解放し、離れると再ロックします。円は通常シアン、ロック中は黄色（色変更可）。"
   },
   {
    "key": "autoAim",
@@ -365,20 +365,101 @@
   {
    "key": "autoAimDragX",
    "kind": "slider",
-   "title": "ドラッグ開始位置X (画面割合)",
-   "min": 0.02,
-   "max": 0.98,
+   "title": "ドラッグ開始位置X (画面割合・中央安全域)",
+   "min": 0.35,
+   "max": 0.65,
    "step": 0.01,
-   "default": 0.62
+   "default": 0.5
   },
   {
    "key": "autoAimDragY",
    "kind": "slider",
-   "title": "ドラッグ開始位置Y (画面割合)",
-   "min": 0.02,
-   "max": 0.98,
+   "title": "ドラッグ開始位置Y (画面割合・中央安全域)",
+   "min": 0.3,
+   "max": 0.7,
    "step": 0.01,
-   "default": 0.42
+   "default": 0.5
+  },
+  {
+   "key": "autoAimMaxDragPt",
+   "kind": "slider",
+   "title": "ドラッグ最大移動量 (pt)",
+   "min": 20,
+   "max": 160,
+   "step": 1,
+   "default": 80
+  },
+  {
+   "key": "autoAimStickyPx",
+   "kind": "slider",
+   "title": "切替ヒステリシス (pt, 0=即切替)",
+   "min": 0,
+   "max": 60,
+   "step": 1,
+   "default": 0
+  },
+  {
+   "key": "autoAimPauseOnUi",
+   "kind": "switch",
+   "title": "UI表示中はオートエイムを一時停止",
+   "default": true
+  },
+  {
+   "key": "autoAimPauseOnAds",
+   "kind": "switch",
+   "title": "ADS/スコープ中は停止（OFF=追従継続）",
+   "default": false
+  },
+  {
+   "key": "autoAimMaxAngularStepDeg",
+   "kind": "slider",
+   "title": "1tickの最大角度移動量 (度)",
+   "min": 0.2,
+   "max": 5,
+   "step": 0.1,
+   "default": 1.5
+  },
+  {
+   "key": "autoAimUserOverrideMs",
+   "kind": "slider",
+   "title": "ユーザー視点操作に任せる時間 (ms, 0=OFF)",
+   "min": 0,
+   "max": 2000,
+   "step": 50,
+   "default": 300
+  },
+  {
+   "key": "autoAimLead",
+   "kind": "switch",
+   "title": "弾道偏差（移動先読み）を有効にする",
+   "default": true
+  },
+  {
+   "key": "autoAimBulletSpeed",
+   "kind": "slider",
+   "title": "弾速 (m/s, 武器フック未接続時の値)",
+   "min": 100,
+   "max": 2000,
+   "step": 10,
+   "default": 800
+  },
+  {
+   "key": "autoAimLeadMaxMs",
+   "kind": "slider",
+   "title": "リード最大時間 (ms, 上限1500)",
+   "min": 100,
+   "max": 3000,
+   "step": 50,
+   "default": 1200
+  },
+  {
+   "key": "autoAimGravity",
+   "kind": "slider",
+   "title": "重力落下補正 (m/s², 0=OFF)",
+   "min": 0,
+   "max": 20,
+   "step": 0.1,
+   "default": 0
   },
   {
    "key": "autoAimColor",

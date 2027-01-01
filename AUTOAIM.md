@@ -1,306 +1,277 @@
-# AutoAim（KnivesESP v1.1.18）— 実測値・設計・設定・実機検証手順
+# AutoAim（KnivesESP v1.1.19）— 実測値・設計・設定・実機検証手順
 
-対象: KnivesESP 1.1.18（jinsb 同梱 IPA / esp-repo）。native `touch` JS API（persistent script engine）と、
-KnivesESP の画面中心円 AutoAim を追加した。射撃は自動化しない（エイムのみ）。実機 MCP は本実装では操作していない。
+対象: KnivesESP 1.1.19（JS 更新、esp-repo / default_source / MCP script_load で反映可能。native 変更なし）。
+native `touch` JS API は v1.1.18 IPA から利用可能。本版は AutoAim の使い勝手・安定性・偏差補正を追加した。
+射撃は自動化しない（エイムのみ）。実機 MCP は本実装では操作していない。
 
-> 実機の前提値は 2027-01-02 に Breaker/オーナーが iPad13,4 / iOS 27.2.1 / 荒野行動・射撃場で
-> `tools/autoaim_probes.js` と `touch_inject` により取得したもの。数値の根拠と未検証事項はこのファイルに明記する。
+> 実測値は 2027-01-02 に Breaker/オーナーが iPad13,4 / iOS 27.2.1 / 荒野行動・射撃場で取得したもの。
+> v1.1.18 実機で「ロック・追従は動くが、小さな誤差で maxStep 飽和・down/up チャタリング・校正 rejects 多発・
+> ドラッグ位置が移動パッド/終了ボタンに当たる」ことが確認されたため、v1.1.19 で制御系・安全ドラッグ・UI/ADS/
+切替/弾道リード/物理タッチ共存を作り直した。
 
-## 1. 実機で確認済みの前提（Confirmed）
+## 1. 実機で確認済みの前提
 
-- **感度の直接読み取り**: `sys.modules` → `gclient.config` モジュール dict → `LocalConfig`（`_LocalConfig`、managed-dict 96 entries）。
-  `tools/autoaim_probes.js` の `__aaSysLocalConfig()` で到達成功。
-  - `sight_sensitivity = 85`
-  - `new_lookaround_sensitivity = 100`
-  - `front_sight_* = 100`（クロスヘア系。AutoAim では未使用）
-  - `sensitivity_config_info` = dict（スキーム別デフォルト値）
-  - `local_myconfig_sensitivity` は数値ではなく str hash（`Config.LocalConfig` の比較キー。`CheckCloudConfig` 用で感度値ではない）
-- **Game の CPython 3.14 ヘッダ**（`/Game + 0x6CDB9C0`、cookie `xdebugpy`、version `0x030E00F0`）:
-  - `rt+0x28` = interp header オフセット（実機 `0x328`）
-  - `rt+0x60` = `imports.modules` オフセット（実機 `0x1df0`）
-  - `rt+0x68` = `sysdict` オフセット（実機 `0x1de0`）
-  - `rt+0x70` = `builtins` オフセット（実機 `0x1de8`）
-  - ローカル Windows CPython 3.14 実測より各 +8（本実装は実機値のヘッダを読んで動的に使用する）。
-- **カメラ**: `camPtr` の `fov = 39.4°`、`+0x464` f32 = `1.0`、`+0x468` u8 = `1`、`+0x430` flag = `0`、`w=1374, h=960`（probe 時）。
-  カメラ forward は `(-m[2], -m[5], -m[8])`、yaw = `atan2(fx, fz)`、pitch = `asin(fy)`。
-- **ドラッグ実測**（TapSpam 無効、`iohid_local`、down → move ×10 / 50ms → up、up 後 1.0s、rawSnap 差分）:
-  - `(500,250) → (740,250)` 240pt 水平 → `dYaw = -72.153°`、`dPitch = 0.0°`
-  - `(740,250) → (500,250)` 240pt 逆方向 → `dYaw = +67.996°`
-  - FOV は 39.4° のまま。
-  - 前方実測: `0.3006°/pt = 5.247e-3 rad/pt @ sight_sensitivity=85` → 100% 換算 `k_yaw100 = 6.173e-3 rad/pt`（`0.3536°/pt`）
-  - 逆方向実測: `0.2833°/pt = 4.945e-3 rad/pt @ 85` → `k_yaw100 = 5.817e-3 rad/pt`（`0.3333°/pt`）
-  - 双方向平均は `70.0745°/240pt = 0.2920°/pt @85` → `k_yaw100 ≈ 5.995e-3 rad/pt`（`0.3435°/pt`）。
-    前回の旧 240pt 実測（約 80–82°、感度不明）も `0.333–0.342°/pt @100%` 相当で、`k ≈ 6.0e-3〜6.17e-3` の範囲に収まる。
-    方向差（約 5.8%）は加速・平滑・UP 後の収束・丸めの影響を含むため、**単一定数ではなくオンライン EMA 校正で吸収する**。
-  - 縦ドラッグは過去に `(500,350)→(500,430)` 80pt → `dPitch = -8.756°`（1 サンプル、当時 sight_sensitivity=85 と仮定）。
-    85% 換算 `0.10945°/pt` → 100% 換算 `0.1288°/pt = 2.25e-3 rad/pt`。**縦はサンプル 1 件の暫定値**で、実機クローズドループで更新する。
-- **注意**: 以前の ±40/120pt 不発は steps=2・短時間・up 待ち不足が主因候補（steps=10/50ms/1s で再現）。グリッド全点が動く保証はないため、
-  実機では既知安全点と `touch_inject status` の residualDown=0 を確認する。
+- **感度の直接読み取り**: `sys.modules` → `gclient.config` → `LocalConfig`（`_LocalConfig`、managed-dict 96 entries）。
+  `sight_sensitivity = 85`、`new_lookaround_sensitivity = 100`、`front_sight_* = 100`、`sensitivity_config_info` dict。
+- **Game CPython 3.14 ヘッダ**: `rt+0x28` interp header（実機 `0x328`）、`rt+0x60` modules（`0x1df0`）、
+  `rt+0x68` sysdict（`0x1de0`）、`rt+0x70` builtins（`0x1de8`）。ローカル Windows CPython 3.14 実測より各 +8。
+- **カメラ**: `fov = 39.4°`、`+0x464=1`、`+0x468=1`、`flag430=0`。forward `(-m2,-m5,-m8)`、yaw `atan2(fx,fz)`、pitch `asin(fy)`。
+- **ドラッグ実測**（`iohid_local`、down → move ×10 / 50ms → up、up 後 1.0s、rawSnap）:
+  - `(500,250)→(740,250)` 240pt → `dYaw=-72.153°`（`0.3006°/pt = 5.247e-3 rad/pt @ sens85`）
+  - 逆方向 → `dYaw=+67.996°`（`0.2833°/pt @ 85`）
+  - 100% 換算 `k_yaw100 = 6.173e-3 rad/pt`（前方ベース。逆方向 5.817e-3、双方向平均 5.995e-3）。方向差は online EMA 校正で吸収。
+  - 縦は過去 80pt → `-8.756°`（1 サンプル）から `k_pitch100 ≈ 2.25e-3 rad/pt`（暫定、実測で更新）。
+  - **符号**: `signX=-1`（右ドラッグで yaw 減少）、`signY=-1`（下ドラッグで pitch 減少）。旧メモの +80° 記録とは逆のため要実機確認。
+    v1.1.18 実機では `gainYawDegPerPt ≈ -0.327`、`gainPitchDegPerPt ≈ -0.071` で動作した。
+- **カメラ回転差分の符号バグを修正（v1.1.19）**: w2s 行列（world→camera）から `A0^T A1` の回転ベクトルを取ると
+  実際のカメラ pitch/yaw 変化と**逆符号**になる（カメラが上を向くと回転ベクトル x が負）。v1.1.18 の校正 rejects 多発と
+  PD ダンピングの逆作用はこれが原因。v1.1.19 で `autoAimCamDelta` の符号を反転し、生カメラの pitch/yaw 変化と一致させた。
+  フィードバックは常に **raw カメラ行列**（予測カメラはターゲット方向・円判定にのみ使用）。
 
-## 2. 座標・符号の約束
+## 2. 安全ドラッグ（中央 base + 移動制限 + recenter）
 
-- 画面座標: **upright logical points**（ESP の Canvas scene 座標系と同じ）。`x` 右、`y` 下。
-  画面中心円の中心は `(logicalW/2, logicalH/2)`。Canvas renderer が画面 rotation を適用する。
-- カメラ行列 `m`（ICamera +0x434 f32[12]）は w2s と同じ列優先表現。
-  - `right_world = (m0, m3, m6)`, `up_world = (m1, m4, m7)`, `back_world = (m2, m5, m8)`, `forward = -back`。
-- **実測符号（2027-01-02、`yaw = atan2(fx, fz)` 定義）**:
-  - 指を右へドラッグ（`dx > 0`）→ yaw は減少（`dYaw < 0`）。したがって **`signX = -1`**。
-  - 指を下へドラッグ（`dy > 0`）→ pitch は減少（`dPitch < 0`、過去実測より）。**`signY = -1`**。
-  - `dYaw ≈ signX · g_yaw_mag · dx`、`dPitch ≈ signY · g_pitch_mag · dy`。
-  - 旧メモの `(500,250)→(740,250)` で yaw が +80° と記録されていた値は、今回の rawSnap 再測定（-72.15°）と符号が食い違う。
-    本実装は **2027-01-02 の再測定値**に合わせており、実機検証時に必ず左右方向の追従を確認する（逆なら `AUTO_AIM_SIGN_X` を反転）。
-- 誤差: カメラ原点 → 予測 aimpoint ワールドベクトルから desired yaw/pitch を出し、raw camera の yaw/pitch との差を
-  `errYawDeg = wrap(desiredYaw - currentYaw)`、`errPitchDeg = desiredPitch - currentPitch` とする。
-  **フィードバックは raw カメラ**、ターゲット位置の投影・予測は既存 `predictionMs`（`rec.predWorld` / `w2s`）を使う。
+- **既定開始位置**: `autoAimDragX=0.50`、`autoAimDragY=0.50`（画面中心）。旧既定 `0.62/0.42` が保存されている場合は
+  読み込み時に `0.50/0.50` へ移行する。それ以外の値も **中央安全域** `x∈[0.35,0.65]`、`y∈[0.30,0.70]` へクランプする。
+  手動で安全域内の値に変更可能（slider も 0.35–0.65 / 0.30–0.70）。
+- **移動制限**: `autoAimMaxDragPt`（20–160pt、既定 80）。指の位置は開始点から ±`autoAimMaxDragPt`（矩形）かつ
+  中央安全域内のみ。デバッグ用 `autoAimDragBase/DragPos/Offset`、`safeRect`、`dragLimit` を status に出す。
+- **recenter**: 次の move が ±maxDragPt/安全域を出る場合は、その tick で `touch.up`（通常 up）→ 中央 base で
+  `touch.down` し、オフセットを 0 に戻す（`recenters` に加算、`lastReleaseReason="drag-limit"`）。recenter 後も追従継続。
+  base 上で 1 指令が maxDragPt を超える場合（maxStep > maxDrag）は no-op recenter ループを避けるため clamp して move する。
+  up 失敗時は cancel 経路で残留下落を防ぎ、300ms バックオフ後に再試行する。
+- 開始点/指位置は移動パッド・終了ボタン・射撃/チャット・画面端/ホームバー・TouchGuard 遮断枠・TapSpam ボタンに届かない。
 
-## 3. ゲイン式
+## 3. ゲーム UI 表示中の停止（autoAimPauseOnUi、既定 ON）
 
-```
-g_yaw_mag(rad/pt)   = k_yaw100   * (sensitivity / 100) * bucket.scaleYaw
-g_pitch_mag(rad/pt) = k_pitch100 * (sensitivity / 100) * bucket.scalePitch
-g_yaw   = signX * g_yaw_mag        # 符号付き（rad/pt）
-g_pitch = signY * g_pitch_mag
-```
+- **調査結果（正直な記載）**: 復号 Python / 既存レポート / 実機データを探索したが、インベントリ・マップ・設定・ポーズ・
+  リザルトを横断して確実に読める**単一の UI-open フィールドは未確定**だった。
+  - 確認できた候補: `genv.player.is_watching` / `watch_type` / `watching_avatarid` 等（観戦・watch 系 UI で使用）、
+    `genv.player_input` / `genv.input` / `genv.continue_window_mgr` / `genv.IsLoading`（メソッドの可能性）、
+    `genv.player.backpack`（倉庫/データ系）。`genv_attrs` の解析では UI スタックを直接示す属性は見つからなかった。
+  - `gclient.ui.uimain.main_pickup_ui.MainPickupCtrl` / `combat_backpack_ui` 等の UI クラスは存在するが、`_instance` が
+    「開いている」を意味する保証や可視判定の単一属性は未確認のため、**確度の低いフィールド/オフセットは採用していない**。
+- **実装**: `autoAimUiProbe(now)` が毎 tick（メモリ探索は 300ms 間隔）で以下を確認する。
+  1. **グローバルフック（即時・最優先）**: `globalThis.autoAimUiOpen = true|false`、または
+     `globalThis.autoAimUiOpenProvider()` が `bool` / `{open, known?, source?}` を返す。
+     別調査/VisibleCheck 実装が UI 状態を確定したらここへ接続すれば即時反映される。
+  2. **メモリ候補**: `genv` / `player` / `combat_player` / `genv.input` / `genv.player_input` の instance dict から
+     `is_watching, is_ui_open, ui_open, inventory_open, is_inventory_open, show_inventory, is_show_ui, show_ui, in_map, is_map_open,
+     map_open, is_paused, in_pause, is_result_open, show_result, is_observe, is_observing` の数値属性のみを読み、
+     0 以外なら UI open（`is_watching` は観戦中として pause）。メソッド/非数値は無視。`ui_state` は診断 (`uiFields`) に出すだけで
+     自動採用しない。フィールドが存在しない場合は `uiKnown:false`（oracle なし）。
+  - `autoAimPauseOnUi=true` かつ `uiOpen=true`: 即 `touch.up`（`pausedReason:"ui_open"`）、ターゲットクリア、**円非表示**、
+    制御リセット。UI が閉じたら円を復帰し、最寄り有効ターゲットを再ロックする。
+  - `autoAimPauseOnUi=false`: `uiOpen` は status に出すが停止しない。
+  - カメラ/入力からの信頼できる UI フォールバックはないため、未確定環境では「関数フック + 上記候補属性」で運用する。
 
-- 初期値: `k_yaw100 = 6.173e-3 rad/pt`（前方実測 240pt@85% から）、`k_pitch100 = 2.25e-3 rad/pt`（暫定 1 サンプル）。
-- `sensitivity` は `LocalConfig` から読んだアクティブキーの値（%）。
-  - hip: `sight_sensitivity`（実機 85）
-  - 自由視点: `new_lookaround_sensitivity`（100）
-  - ADS: fov マップでサイトが分かれば `sight_sensitivity_<sight>`。射撃中は `fire_sensitivity_<sight>`、左射撃は `left_fire_sensitivity_<sight>`。
-    `<sight>` は `reddot` / `2x` / `4x` / `8x` / `12x`。キー未取得・未マップ時は `sight_sensitivity` にフォールバックし、
-    状態別バケットの `scale` とオンライン校正で補正する（`sensitivitySource` にフォールバック理由を出す）。
-  - `sensitivity_config_info` のスキーム別デフォルトも `espStatus().autoAim.schemes` に出す（現在の適用値は `LocalConfig` のトップレベル属性）。
-  - `sight_sensitivity_mode` / `sight_sensitivity_house_mode` は設定値として読み、バケットキーに含める（効果の意味は未検証）。
-- 角度誤差 → 必要指移動量:
-  ```
-  errPxYaw   = (errYawDeg   * π/180) / g_yaw       # 符号付き（この分だけ指を動かしたい px）
-  errPxPitch = (errPitchDeg * π/180) / g_pitch
-  ```
-- 初期 1° あたりの指移動量（sens85, scale=1）: yaw `3.326 pt/°`、pitch `9.126 pt/°`。
+## 4. ADS / スコープ追従（autoAimPauseOnAds、既定 OFF = 継続）
 
-## 4. ターゲット選択（円・優先順位・フィルタ）
+- FOV 変化（`|fov-lastFov| > 0.75°`）または ADS state 変化を検知したら:
+  - **既定 (`autoAimPauseOnAds=false`)**: finger を解放せず保持したまま **150ms の安定待ち**（`adsSettling=true`,
+    `pausedReason:"ads_settling"`）を行い、その間は move を送らない。待機後、新しい FOV/サイト用のバケット・感度キー
+    （`sight_sensitivity_2x` 等、`autoAimSetFovMap` で fov→sight を設定可能。未設定は `sight_sensitivity` フォールバック）で
+    PI/積分・微分・calAcc をリセットして追従を継続する。円・ターゲットは表示継続。
+  - **`autoAimPauseOnAds=true`**: 従来通り FOV/ADS 切替時に即 `touch.up` し、安定待ち後に再ロックする。
+  - カメラ無効/flag430/UI pause/ターゲット消失/物理タッチ時のみ解放する。
+- 感度キー選択: 射撃中 (`autoAimSetInputState({firing:true})`) は `fire_sensitivity_<sight>`、左射撃は
+  `left_fire_sensitivity_<sight>`、通常 ADS は `sight_sensitivity_<sight>`。サイトは `reddot/2x/4x/8x/12x`。
+  射撃状態の自動検出フックは未接続（既定 firing=false）。
 
-- **円**: AutoAim 有効時のみ描画。中心 = 画面 logical center、半径 = `autoAimRadius`（30–400pt、既定 140）。
-  `autoAimShowCircle`（既定 ON）、通常色 `autoAimColor`（既定 `#00E5FF`）、ロック中色 `autoAimLockColor`（既定 `#FFD60A`）。
-  `t === 'circle'` op（stroke、lw 1.25 / ロック時 1.6）。AutoAim OFF では円もタッチも完全停止。
-- **候補**: 非チーム（`isSelf` / `isTeammate` を除外）の、解決済みで world を持つ生存エンティティ。
-  - ボットは `autoAimIncludeBots`（既定 true）で含む/除外。
-  - **死亡は常に除外**（`alive === false`、または将来の確定 death フラグ）。`aimEntityDead(rec)`。
-  - **ダウン**: `autoAimIncludeDowned`（既定 **false** = 狙わない）。`isDying`（prop `is_dying`）等が true の時、
-    false なら除外、true なら他条件と同じく候補に含める。判定不能（未取得）は「ダウンではない」として通常扱い。
-    `aimEntityDowned(rec)`。`is_dying` の実際の意味・取得条件は要実機検証（後述）。
-  - **可視/有効フィルタ**: `visibleCheck`（既定 ON）。ただし可視判定機構が利用可能な場合のみ有効。
-    - `aimEntityVisible(rec)` が共通ヘルパー。対応する入力（将来の VisibleCheck 実装が設定する）:
-      - `rec.visible`（true/false/0/1）、`rec.vis`（bool/0/1 または `{visible, available/known}`）、`rec.visState`（`'visible'`/`'hidden'`）
-      - `rec.visibleKnown === false` / `rec.visKnown === false` は「判定不能（oracle なし）」
-      - グローバルフック: `globalThis.visibleCheckEntity(rec)` が `true|false|null|{visible,available}` を返す、および
-        `globalThis.visibleCheckAvailable()` / `visibleCheckAvailable` boolean / `globalThis.visibleCheck.available`。
-      - **未確認のメモリアドレス/ビットは推測していない**。別調査で IEntity +0x130/+0x132 等の実体が確定したら、
-        上記フック（または `rec.visible`/`rec.vis` の設定）に差し込むだけで AutoAim と将来の ESP 色分けが同じ判定を共有できる。
-    - `visibleCheck` ON かつ oracle が利用可能（候補のいずれかが available、またはグローバルが available）:
-      - `visible === true` の候補だけを採用。`false`（hidden）と未知（unknown）は**円内でも除外**し、不可視へのフォールバックはしない。
-      - 可視候補が 0 ならターゲットなし → 即タッチ解放。
-    - oracle が利用不可（全候補 available=false、グローバルも false）なら、従来通り全有効対象から選ぶ。
-    - `visibleCheck` OFF なら可視データを無視。
-- **円判定**: 狙う部位の投影点（予測カメラ・予測ワールド反映）と画面中心のユークリッド距離 `<= autoAimRadius`（境界を含む）。
-- **狙う部位**: `autoAimTargetPoint`（`頭`/`胴体`、既定 頭）。
-  - 頭: `rec.headLocal` + `rec.rot` の実頭ボーン（`boneWorld`）。未取得時は `baseW + 上方向 * 1.65m`。
-  - 胴体: 頭 local があればその 62% 高さ、なければ `baseW + 上方向 * 1.05m`（胸/胴中心の近似）。
-- **優先順位**: **画面中心に最も近い候補**。同距離（±0.01pt）はカメラ深度が近い方 → エンティティ距離 → ID の辞書順。
-  毎 tick 再評価し、現在ターゲットが円外/死亡/ダウン除外/非可視/非表示になれば、次に中心に近い候補へ切り替え、
-  いなければ解放する。
-- status の candidates は円内の有効候補（dead/downed/team/bot 除外後）を `candidatesValid`、うち可視を `candidatesVisible`、
-  除外を `candidatesExcludedHidden` / `candidatesExcludedUnknown` / `candidatesExcludedDead` /
-  `candidatesExcludedDowned` / `candidatesExcludedTeam` / `candidatesExcludedBot`、円外を `candidatesOutside` に出す。
+## 5. 弾道偏差リード（移動先読み）
 
-## 5. クローズドループ制御（連続ドラッグ）
+- **基準は ESP の遅延予測込みワールド**: キャンディデート生成は `rec.predWorld`（predictionMs による latency 予測）を
+  base にし、画面投影・円判定は予測カメラ `w2s`（prediction 有効時）を使う。`espStatus().autoAim` に
+  `usesPredictedWorld`、`baseWorldSource`（`predWorld`/`world`）を出す。latency 分は base に含まれるので**二重加算しない**。
+- **リード計算**（`autoAimComputeLead`、1tick ごと）:
+  - 距離 `d = |baseAimWorld - cameraOrigin|`（3D）。弾速 `vBullet` は `autoAimWeaponBulletSpeed()` から取得
+    （`autoAimWeaponBulletSpeedProvider` フックが `speed`/`weapon`/`weaponId` を返せば `source:"memory"`、無ければ
+    pref `autoAimBulletSpeed` 既定 800m/s にフォールバック）。**武器弾速のメモリアドレスは未調査/未接続**のため
+    確度のないオフセットは使っていない。フックは後から差し込める。
+  - `flightMs = d/vBullet*1000`。`leadMs = min(flightMs, autoAimLeadMaxMs, 1500)`（上限 `autoAimLeadMaxMs` 既定 1200ms、
+    ハード上限 1500ms）。`autoAimLead=false` ならリード/重力補正なし。
+  - ターゲット速度は既存 ESP の `rec.vel`（EMA、`velValid` のみ使用、`PRED_MAX_ENTITY_SPEED=30m/s` で clamp）。
+    停止目標（速度<0.05m/s）・`velValid=false`・異常速度（>45m/s テレポート）はリード 0。
+  - `leadVec = clamp(vel, 30m/s) * leadMs/1000`、`leadM = |leadVec|` は最大 50m で clamp。
+  - `aimWorldLead = baseAimWorld + leadVec`（+ 任意で重力補正 `+0.5*g*t^2`、`autoAimGravity` 既定 0=OFF）。
+  - **円内判定は latency 込みの予測ターゲット位置**（リード前）で行い、照準点・エラー計算は `aimWorldLead` を使う。
+    リードで円外になっても、予測位置が円内なら候補としてリードを乗せて吸い付く。
+- 実測ゲインと符号に基づく誤差計算（yaw/pitch とも raw カメラから算出）。
 
-- 開始点: `autoAimDragX` / `autoAimDragY`（画面に対する割合、既定 `0.62` / `0.42`）。upright logical 座標へ変換して
-  `touch.down(x, y, {id: 6})`。既定は iPad13,4 横画面で概ね `(740, 350)` 付近の空白域（スクリーンショット確認済みの
-  HUD 非配置域）だが、**実機で TouchGuard 遮断枠・TapSpam ボタン・カスタム HUD に当たらないことを確認**し、必要なら prefs で調整する。
-- 指 ID は **6**（TouchInject の予約 ID: id5=TapSpam, id6=AutoAim, id7=extra, id0=通常タップ。IOHID index=7, identity=9）。物理指は低い index/identity を使うため予約 ID と分離され、物理操作と衝突しにくい。`iohid_local`/`iohid_sb` は TouchInject の auto 既定に従う（`opts.api` で指定可）。
-- 毎 tick:
-  1. `errPx = angleError / gain`（符号付き）。
-  2. |errPx| < `autoAimDeadzonePt`（既定 6）の軸は指令 0。デッドゾーン内で down 中なら 250ms 動きがなければ up（長押し回避）。
-  3. PI 制御（画素領域）: `Kp = 0.55`, `Ki = 0.06`, 積分 `dt` 比例・`±400px` クランプ、符号反転/デッドゾーンで積分リセット、
-     飽和時は積分半減（アンチワインドアップ）。指令は `autoAimMaxStepPx`（既定 24pt）で clamp。
-     Kp を 1 未満に抑えてカメラ feedback の 1–2 フレーム遅延でもオーバーシュートしにくくしている。
-  4. down 保持のまま `touch.move(curX + dx, curY + dy, {id:6})`。位置は開始点から `±90pt`（`AUTO_AIM_MAX_TRAVEL_PT`）かつ
-     画面端 8pt 内に clamp。端に達したら `up` → 次 tick で base から再 down（travel-edge rebase）。
-  5. 連続保持は最大 2000ms。超えたら `up` し、次 tick で再 down（安全 rebase）。
-  6. ADS/スコープ/FOV 変化（`|fov - lastFov| > 0.75°`）、`adsState` 変化、アクティブ感度キー/値の変化を検知したら
-     **即 up/cancel** し、その tick は制御をスキップ、PI 積分・キャリブレーション窓をリセットして新状態のキー/バケットで再開する。
-  7. ターゲットなし/円外/死亡/ダウン除外/非可視/エンジン停止/カメラ無効/autoAim OFF/スクリプト停止/エラー時は即 `up`。
-     **物理タッチ検知**: 各 tick で `touch.physicalActive()`（native TouchInject の物理指検知、合成 finger 0..7 は除外）を確認し、true なら保持中の合成 finger id6 を即 `up`/`cancel`（release reason `physical-active`）し、物理指が離れるまで down/move を送らない（`autoAim.physicalActive` を status に出す）。物理操作（移動/射撃/視点/ADS）はそのまま通る。
-     `up` 失敗時は同じ finger の `cancel`、それも失敗なら `cancel()`（全 finger 解放）。finger 残留 0 を保証する。
-  8. `touch.down`/`move` 失敗時は failures/lastError を記録し、300ms バックオフ後に再試行。move 失敗時は即 up/cancel。
-- 既存のカメラ/速度予測はターゲット位置の先取りに使うが、フィードバックは raw カメラ。射撃・タップは行わない。
-- **online gain update**: 移動指令を累積（`calAcc.dx/dy`）し、生カメラ行列の変化（周到りベクトル: `dPitch = rv[0]`, `dYaw = rv[1]`）から
-  `g_meas = dAngle / movedPx` を計算。`>=4pt` または 140ms 窓で確定。
-  - 支配軸（|dx| >= 2|dy| なら yaw、逆なら pitch）のみ採用。クロス軸 35%+0.15°、符号不一致、0°（no-response）、
-    レンジ外（yaw ratio 0.35–2.5 / pitch 0.2–5）、既存 scale と 50% 以上乖離（outlier）は棄却。
-  - 受理時 `scale = scale*(1-0.35) + ratio*0.35` を状態別バケットに EMA 更新。
-  - バケットキー: `hip|ads : sight : activeKey : fov(0.5°丸め) : sight_sensitivity_mode : sight_sensitivity_house_mode`。
-    FOV/ADS/キー切替で別バケットになり、自動的に再キャリブレーションする。
-- **ADS/site FOV マップ**: `autoAimSetFovMap([{key:'2x', fov:20, tolerance:2}, ...])` を Breaker/将来の設定から呼ぶと、
-  fov からサイトキーを選択する。**現時点で ADS 時の FOV は未実測**のため既定マップは空で、
-  ADS 中は `sight='ads'` + `sight_sensitivity` フォールバック + バケット適応校正になる。
-- **感度キー選択**: ADS かつマップ済みなら `fire_sensitivity_<sight>`（`autoAimSetInputState({firing:true})`）または
-  `left_fire_sensitivity_<sight>`（`leftFire:true`）→ `sight_sensitivity_<sight>` → `sight_sensitivity` の順。
-  射撃入力の検出は今後の Touch/UI ブリッジまたは外部 hook から `autoAimSetInputState` を呼ぶ想定（現時点未接続。既定 firing/leftFire=false）。
+## 6. 制御系の作り直し（オーバーシュート/振動対策）
 
-## 6. 死亡・ダウンと ESP の速攻除外（Confirmed + 設計）
+- **PD + 微小 I（角度ドメイン）**:
+  - `uYawDeg = (Kp * errYawDeg - Kd * camStepYawDeg + Ki * intYawDeg) * ctrlScale`
+  - `uPitchDeg = (Kp * errPitchDeg - Kd * camStepPitchDeg + Ki * intPitchDeg) * ctrlScale`
+  - `Kp=0.42`、`Kd=0.60`（生カメラの角速度/回転差分でダンピング）、`Ki=0.02`（積分上限 ±0.5°、飽和/符号反転/デッドゾーンでリセット、
+    飽和時は半減）。Kp/Kd/Ki は内部定数（prefs は角度上限など調整可能項目のみ）。
+  - カメラの回転差分は生カメラ行列（`autoAimCamDelta`、符号反転修正済み）から取得。予測カメラは使わない。
+- **1tick 角度上限**: `autoAimMaxAngularStepDeg`（0.2–5.0、既定 **1.5°/tick**）。yaw/pitch それぞれに適用し、
+  px は従来の `autoAimMaxStepPx`（既定 24pt）を安全上限として残す。飽和しにくく、大誤差でも途中まで寄せて減速する。
+- **デッドゾーン**: 画面 pt の `autoAimDeadzonePt`（既定 6）**かつ** 角度 `0.5°` の両方を満たした軸だけ停止
+  （角度だけで止まったり px だけで止まったりしない）。
+- **オーバーシュート検出**: 誤差の符号反転（>0.5°）で `overshootCount`/`signFlips` を加算し、`ctrlScale *= 0.8`
+  （下限 0.35）で即量を減らす。小誤差（<1.2°）では `ctrlScale` を徐々に 1 へ戻す。
+- **加速域の 0° 応答**: 直前 move があるのに raw カメラが期待方向へ回らない場合 `zeroResponseTicks` を加算し、
+  `zeroBoost = 1 + min(0.5, ticks*0.08)` で角度上限を最大 1.5 倍まで一時的に増やす。応答が戻れば減算/リセット。
+- **無進捗ガード（暴走防止）**: move を送ってもカメラが応答しない状態が **160ms** 続いたら（`AUTO_AIM_NO_PROGRESS_MS`）、
+  即 `touch.up`・制御/積分/微分/前回指令/calAcc リセット・ターゲットクリア・500ms バックオフ（`pausedReason:"no_progress"`）。
+  `noProgressCount`/`noProgressBackoffRemainingMs` を status に出す。カメラ/タッチが戻れば再ロックする。
+- **down/up チャタリング削減**: ターゲット有効中は down を保持し、デッドゾーン内では move を送らず静止。
+  短時間のデッドゾーンで up しない（アイドル解放は 2000ms、最大保持 3000ms の安全 rebase のみ）。
+  ターゲット消失/死亡/ダウン除外/UI pause/ADS pause/物理タッチ/ユーザー上書き/エラー/無進捗/安全域 recenter でのみ up。
+- **オンラインゲイン校正**: 生カメラ行列の変化と実際の move 量から `g_meas = Δangle / dx` を測定。
+  110ms 以上の窓で、yaw/pitch それぞれ |dx|>=3pt かつ |Δangle|>=0.08° を受理。斜め移動も `allowCrossAxis` で両軸を個別評価。
+  外れ値（既存 scale と 50% 以上乖離、ratio が yaw 0.35–2.5 / pitch 0.2–5 外、符号不一致）だけ棄却。
+  状態別バケット（hip/ads : sight : activeKey : fov : mode : house）に EMA α=0.35 で更新。
+  物理タッチ/ADS settle/ターゲット切替/無進捗/no-progress/行き過ぎ時は積分・微分・前回指令・校正窓をリセット。
+- フィードバックは **raw カメラ**。`rawVsPredCam` 診断を status に出す。
 
-- `entityPropsUpdate` / `PROP_WANT` は **`health`, `max_health`, `is_dying` を常に読む**（`showHpBar`/`showNames` に依存しない）。
-  `showNames` は name/ai_config_name/role_id/head_url のみ、`useTeamPalette` は faction のみ追加。
-- HP=0 は 300ms 安定 + record age 300ms で `alive=false`（スポーン直後の一時 HP0 ガード維持）。
-  一度 HP=0 を観測したら health ポーリングを 100ms に短縮し、確定次第
-  **ESP 描画・drawn 統計・AutoAim 候補から即除外**（旧 1s record-age + 描画側 1s スキップ遅延を撤去）。
-  `entityStats.excludedDead` と `autoAim.candidatesExcludedDead` を status に出す。
-- `is_dying` は health ポーリング/静的更新の両方で読み、`rec.isDying` / `rec.downed` / `rec.downedKnown` に保持。
-  `espStatus().entities[].downed/isDying/dead` で確認可能。`is_dying` の実際の意味（ダウン状態か別フラグか）は未検証。
-- 将来 death 専用フラグが確定した場合は `aimEntityDead(rec)`（`rec.dead/isDead/deadConfirmed` 対応済み）に追加する。
-- AutoAim の `aimEntityDead` / `aimEntityDowned` / `aimEntityVisible` は globalThis にも公開し、将来の ESP 色分け・
-  VisibleCheck 実装と共有できる。
-- ESP の status 統計は `excludedDead` を追加。上位の avatars/team/enemy/bot は space 内の検出数（従来通り）で、
-  描画・drawnItems は死亡除外済み。
+## 7. ターゲット切替・ユーザー上書き・物理タッチ共存
 
-## 7. native `touch` JS API（persistent script engine）
+- **切替**: 基本は画面中心に最も近い有効候補。`autoAimStickyPx` は既定 **0**（即切替）。>0 の時だけ、現在ターゲットが有効
+  （円内・可視・生存・ダウン条件OK）なら、新候補が `stickyPx` 以上近くならない限り粘る。
+  現在が円外/死亡/ダウン除外/不可視/消滅/manual除外なら即次へ（候補が無ければ解放）。
+  `switchReason`: `initial` / `closer_center` / `sticky_hold` / `current_nearest` / `out_of_circle` / `dead` / `downed` /
+  `invisible` / `lost` / `manual` / `user_override` / `physical_touch` / `no_target` 等。`targetSwitchCount` を加算。
+- **ユーザー視点操作の尊重（autoAimUserOverrideMs、既定 300ms、0=OFF）**:
+  - native/global hook が無い間のフォールバックとして、生カメラの回転差分（`autoAim.camStep`）が AutoAim の直前指令で
+    説明できない大きさ（`max(1.4°*dtScale, 1.9*expected+0.6*dtScale)`）を超えたら、ユーザー操作と判定。
+  - 即 `touch.up`、ターゲットクリア、`pausedReason:"user_override"`、`userOverrideActive/RemainingMs` を status に出し、
+    `autoAimUserOverrideMs` 経過後に最寄り有効ターゲットへ再ロック（`switchReason:"user_override"`）。誤検出時も短時間で復帰。
+  - 再検出クールダウン 450ms。ADS settle 中は判定しない。
+- **物理タッチ最優先（native API 実装次第）**:
+  - 毎 tick `touch.physicalActive()`（無ければ `touch.status().physicalActive`、100ms 間隔）または
+    `globalThis.autoAimPhysicalActive` を確認。物理タッチ中は **即 `touch.up`、move を一切送らない**、ターゲットクリア、
+    `pausedReason:"physical_touch"`、`physicalActive:true`。離したら 120ms クールダウン後、最寄り有効ターゲットへ再ロック
+    （`switchReason:"physical_touch"`）。
+  - native API が無い環境では上記カメラ差分の user override がフォールバックになる。
+  - 合成 finger ID は予約された **6**（TapSpam/通常タップは 0）。status に `touchFingerId` / `fingerId`。native の
+    `touch.*` は id 引数対応のため JS 変更のみで切替可能。
+- **手動切替ヘルパー**:
+  - `autoAimCycleTarget()`（MCP `script_eval` から呼べる）: 現在ターゲットを 2 秒除外し、即解放、次の円内有効候補へ
+    （`switchReason:"manual"`、`manualCycleCount++`）。候補が無ければ解放のまま。2 秒後に再評価。
+  - `autoAimClearTarget()`: ターゲットを即クリアし 500ms 抑制後、最寄りへ再ロック（`manualClearCount++`）。
+  - `manualExcludeId/manualExcludeRemainingMs/manualClearRemainingMs` を status に出す。将来ボタン割当可能。
 
-`jinsb/Script.h` / `Script.m` に追加。既存 `mem.*` / `overlay.*` と同じ JS グローバル。実体は同梱の compiled TouchInject tweak を
-呼ぶ（MCP `touch_inject` と同じ `touchinject_phase` / `touchinject_tap_ex` / `touchinject_status` 経路。bks_send は事前拒否）。
+## 8. 感度・ゲイン式
 
 ```
-touch.available() -> bool
-touch.down(x, y, opts?)   -> {ok, api, error, x, y, action, fingerId, counts?...}
-touch.move(x, y, opts?)   -> 同上
-touch.up(x, y, opts?)     -> 同上
-touch.cancel(opts?)       -> opts.id 指定でその finger、無指定/all:true で cancel_all
-touch.tap(x, y, durationMs?) -> TouchInject の完全タップ（down→wait→up、常に緊急解放付き）
-touch.status()            -> touchinject_status() 全体（physicalActive/physicalTouchCount/physicalFingerIds/physicalFingers/physicalDetect/reservedIds/fingerMap を含む）
-touch.physicalActive()    -> bool（物理指が 1 本以上ダウン中か。合成 finger は除外。1 tick 以内に反映。AutoAim が毎 tick 使用）
-touch.physicalStatus()    -> {ok, tweak, physicalActive, physicalTouchCount, physicalFingerIds, physicalFingers, physicalDetect {source, hidMonitor, enqueueHook, tracker, ...}, reservedIds}
+g_yaw_mag(rad/pt)   = k_yaw100   * (sensitivity/100) * bucket.scaleYaw
+g_pitch_mag(rad/pt) = k_pitch100 * (sensitivity/100) * bucket.scalePitch
+g_yaw = signX*g_yaw_mag, g_pitch = signY*g_pitch_mag   # signX=-1, signY=-1
 ```
+- ie: `k_yaw100=6.173e-3 rad/pt`（100% 換算 0.3536°/pt）、`k_pitch100=2.25e-3 rad/pt`（暫定）。
+  縦は実機の online 校正で更新。角度誤差→指令角度→px 変換は現在の signed gain で行う。
+- 実機 v1.1.18 観測の gainYawDegPerPt -0.327 / gainPitchDegPerPt -0.071 は、校正受理が進めば状態別バケットで補正される。
+  校正受理のため 110ms 窓・斜め move 対応・符号反転修正を v1.1.19 で実施。
 
-- 座標既定は **upright logical points**。`opts = {id: 0..7, api: 'auto'|'iohid_local'|'iohid_sb', space: 'upright'|'natural'|'normalized', all: true}`。予約 ID: **5=TapSpam, 6=AutoAim, 7=extra, 0=通常タップ**（`touch.status().reservedIds` / `fingerMap` で確認）。`touch.physicalActive()` は native TouchInject の物理タッチ検知（TOUCHINJECT.md §2.3）を呼ぶ。
-- 返り値は compact 化した `{ok, api, error, x, y, action, ...}`。例外を投げず、エラーは `{ok:false, error}`。
-- 呼び出しはスクリプトの queue（`rl_tweak_queue`）上。60Hz の move 呼び出しを想定した軽量 conversion。
-- **残留防止**: 各 script の finger 所有権を記録し、`script_stop_on_queue`（停止/リロード）、`script_set_active(NO)`（スイッチ OFF）、
-  `script_touch_release_all()`（AppDelegate の applicationWillTerminate / SIGTERM）で未解放 finger を cancel（失敗時 cancel_all）。
-  TouchInject 自体の initCleanup・残留下落検知（residualDown）・常時 up/cancel も維持。
-- KRW Stop 等でエンジンが止まった場合は JS 側 AutoAim が即 up/cancel（tick の KRW waiting 分岐と `engine-not-ready` 検出）。
+## 9. native `touch` JS API（v1.1.18 IPA から）
 
-## 8. prefs（Tweaks UI / package.json）
+`touch.available/down/move/up/cancel/tap/status`。座標は upright logical points。`opts {id:0..7, api, space, all}`。
+TouchInject 安全経路（iohid_local/iohid_sb、bks 拒否）、エラーは `{ok:false,error}`、finger 所有権を停止/リロード/OFF/終了で解放。
+AutoAim は finger 6、移動/tap は TouchInject の安全解放を使用。
 
-| key | 型 / 範囲 | 既定 | 日本語 UI |
+## 10. prefs（Tweaks UI / package.json）
+
+| key | 型 / 範囲 | 既定 | 説明 |
 |---|---|---|---|
-| `autoAim` | switch | **false** | オートエイム（円内の有効な相手へ吸い付く・既定OFF） |
-| `autoAimRadius` | slider 30–400 step 1 | 140 | オートエイム円の半径 (pt) |
-| `autoAimShowCircle` | switch | true | オートエイムの円を表示 |
-| `autoAimTargetPoint` | choice `頭`/`胴体` | 頭（内部 `head`） | オートエイムで狙う部位 |
-| `autoAimIncludeBots` | switch | true | ボットもオートエイム対象に含める |
-| `autoAimIncludeDowned` | switch | **false** | ダウン状態の相手も狙う |
-| `autoAimMaxStepPx` | slider 4–80 step 1 | 24 | 1tickの最大移動量 (pt) |
-| `autoAimDeadzonePt` | slider 1–30 step 1 | 6 | デッドゾーン (pt) |
-| `autoAimDragX` | slider 0.02–0.98 step 0.01 | 0.62 | ドラッグ開始位置X (画面割合) |
-| `autoAimDragY` | slider 0.02–0.98 step 0.01 | 0.42 | ドラッグ開始位置Y (画面割合) |
-| `autoAimColor` | text | `#00E5FF` | 円の色（通常） |
-| `autoAimLockColor` | text | `#FFD60A` | 円の色（ロック中） |
-| `visibleCheck` | switch | true | 可視チェック（壁裏・不可視を除外） |
+| `autoAim` | switch | false | オートエイム既定 OFF |
+| `autoAimRadius` | slider 30–400 | 140 | 中心円の半径 (pt) |
+| `autoAimShowCircle` | switch | true | 円表示 |
+| `autoAimTargetPoint` | choice 頭/胴体 | 頭 | 狙う部位 |
+| `autoAimIncludeBots` | switch | true | ボットを含む |
+| `autoAimIncludeDowned` | switch | false | ダウンも狙う |
+| `autoAimMaxStepPx` | slider 4–80 | 24 | 1tick の px 安全上限 |
+| `autoAimDeadzonePt` | slider 1–30 | 6 | px デッドゾーン（角度 0.5° と AND） |
+| `autoAimMaxAngularStepDeg` | slider 0.2–5.0 | 1.5 | 1tick の最大角度移動量（°） |
+| `autoAimDragX` | slider 0.35–0.65 | 0.50 | 開始位置X（中央安全域） |
+| `autoAimDragY` | slider 0.30–0.70 | 0.50 | 開始位置Y（中央安全域） |
+| `autoAimMaxDragPt` | slider 20–160 | 80 | base からの最大移動量 (pt)・recenter 境界 |
+| `autoAimStickyPx` | slider 0–60 | 0 | 切替ヒステリシス（0=中心近い方へ即切替） |
+| `autoAimPauseOnUi` | switch | true | UI 表示中は停止・円非表示 |
+| `autoAimPauseOnAds` | switch | false | ON で ADS/FOV 切替時に停止（OFF=150ms 後に継続） |
+| `autoAimUserOverrideMs` | slider 0–2000 | 300 | ユーザー視点操作を優先する休止時間 (ms, 0=OFF) |
+| `autoAimLead` | switch | true | 弾道リード有効 |
+| `autoAimBulletSpeed` | slider 100–2000 | 800 | 弾速 (m/s)・フック未接続時の値 |
+| `autoAimLeadMaxMs` | slider 100–3000 | 1200 | リード最大時間（実効上限 1500ms） |
+| `autoAimGravity` | slider 0–20 | 0 | 重力落下補正 m/s²（0=OFF） |
+| `autoAimColor` / `autoAimLockColor` | text | #00E5FF / #FFD60A | 円の通常/ロック色 |
+| `visibleCheck` | switch | true | 可視チェック（oracle 利用可能時のみ hidden/unknown 除外） |
 
-NOTE【エイムアシスト】を追加（NOTE 合計 10、setting 合計 45）。`espSetConfig` / prefs 変更で drag 中に AutoAim が
-OFF になった場合は即解放。`espStatus().config` に全項目を出す。
+NOTE【エイムアシスト】更新。設定合計 55、NOTE 10。`espStatus().config` に全項目を出す。
 
-## 9. `espStatus().autoAim` 診断
+## 11. `espStatus().autoAim` 診断（主な追加）
 
-`enabled`, `radius`, `showCircle`, `circle {centerX, centerY, x, y, r, shown, color, lockedColor}`,
-`target {id, type, kind, part, distCenter, screen, world, depth, dist, visible, alive, downed, isDying, onScreen, visSource}`,
-`targetId`, `targetVisible`, `locked`, `targetAlive`, `targetDowned`,
-`errorYawDeg`, `errorPitchDeg`, `errorPxYaw`, `errorPxPitch`, `inDeadzone`, `deadzonePt`, `maxStepPx`, `lastCmdPx`,
-`ctl {intYawPx, intPitchPx, steps, lastAt}`,
-`sensitivity`, `sensitivityKey`, `sensitivitySource`, `settings`, `settingTypes`, `schemes`（`sensitivity_config_info` のスキーム別値）,
-`schemesError`, `fov`, `hipFov`, `ads`, `adsState`, `sight`, `sightSource`, `camF464`, `camF468`,
-`gainYaw`, `gainPitch`, `gainYawDegPerPt`, `gainPitchDegPerPt`, `kYaw100`, `kPitch100`, `signX`, `signY`,
-`bucket`, `bucketScale`, `buckets`, `calibration {state, samples, rejects, zeros, lastAcceptedAt, lastRejectAt, lastRejectReason, lastMeasuredYawDegPerPt, lastMeasuredPitchDegPerPt, gainUpdateCount, lastGainUpdateAt}`,
-`touchDown`, `touchBridgeAvailable`, `touchApi`, `fingerId`, `physicalActive`, `lastReleaseReason`, `dragPointBase`, `dragPoint`,
-`moves`, `downs`, `ups`, `failures`, `visibleCheckEnabled`, `visibleCheckActive`, `visibleSystemAvailable`,
-`includeBots`, `includeDowned`, `candidatesValid`, `candidatesVisible`, `candidatesExcludedHidden`, `candidatesExcludedUnknown`,
-`candidatesExcludedDead`, `candidatesExcludedDowned`, `candidatesExcludedTeam`, `candidatesExcludedBot`, `candidatesOutside`, `candidatesEntities`,
-`readOk`, `readAgeMs`, `readCount`, `localConfig`, `modules`, `resolveError`, `lastError`。
+`paused`, `pauseReason`, `autoAimPausedReason`, `uiOpen`, `uiKnown`, `uiSource`, `uiFields`, `pauseOnUi`, `pauseOnAds`,
+`physicalActive`, `physicalCooldownRemainingMs`, `userOverrideActive`, `userOverrideRemainingMs`, `userOverrideCount`, `lastOverrideAt`,
+`adsSettling`, `adsSettleRemainingMs`, `fovChangeCount`, `adsSince`,
+`stickyPx`, `stickyHeld`, `switchReason`, `targetSwitchCount`, `manualCycleCount`, `manualClearCount`, `manualExcludeId`, `manualExcludeRemainingMs`, `manualClearRemainingMs`,
+`touchFingerId`, `fingerId`, `touchDown`, `moves`, `downs`, `ups`, `failures`, `lastReleaseReason`,
+`dragBase`, `dragPos`, `dragOffset`, `dragPointBase`, `dragPoint`, `maxDragPt`, `recenters`, `lastRecenterAt`, `safeRect`, `dragLimit`,
+`usesPredictedWorld`, `baseWorldSource`, `lead {enabled, bulletSpeed, bulletSpeedSource, weapon, weaponId, distance, flightMs, leadMs, flightClamped, targetVelSpeed, velValid, leadM, leadVec, leadClamped, gravityDropM, baseAimWorld, aimWorld, latencyPredicted}`,
+`overshootCount`, `signFlips`, `settleMs`, `lastAngularCmdDeg`, `maxAngularStepDeg`, `rawVsPredCam`, `calibAccepted`, `calibRejected`, `errEmaYawDeg`, `errEmaPitchDeg`, `zeroResponseTicks`, `zeroBoost`, `ctrlScale`, `noProgressCount`, `noProgressBackoffRemainingMs`, `lastCamStepDeg`,
+`target {id,type,kind,part,distCenter,screen,world,baseWorld,depth,dist,visible,alive,downed,isDying,onScreen,worldSource,predActive,predWorldUsed}`,
+`candidatesValid/Visible/ExcludedHidden/ExcludedUnknown/ExcludedDead/ExcludedDowned/ExcludedTeam/ExcludedBot/ExcludedManual`, 既存の感度/校正/FOV/タッチ系。
 
-補助グローバル（`script_eval` / テスト用）: `autoAimStatus()`, `autoAimPickTarget()`, `autoAimPlanDrag()`, `autoAimControlPlan()`,
-`autoAimCalSample()`, `autoAimResetCalibration()`, `autoAimResetPI()`, `autoAimSetFovMap()`, `autoAimSetInputState()`,
-`aimEntityVisible()`, `aimEntityDead()`, `aimEntityDowned()`, `touch.*`。
+補助グローバル: `autoAimStatus`, `autoAimPickTarget`, `autoAimPlanDrag`, `autoAimControlStep`, `autoAimControlPlan`, `autoAimComputeLead`,
+`autoAimWeaponBulletSpeed`, `autoAimCalSample`, `autoAimResetCalibration`, `autoAimResetPI`, `autoAimSetFovMap`, `autoAimSetInputState`,
+`autoAimCycleTarget`, `autoAimClearTarget`, `aimEntityVisible/Dead/Downed`, `touch.*`。
 
-## 10. 実機検証手順（Breaker / オーナー）
+## 12. 実機検証手順（Breaker / オーナー）
 
-前提: 新 IPA（v1.1.18、touch bridge + TapSpam passThrough + TouchGuard/TouchInject 込み）を Inject、jinsb を前面にしない
-（ゲーム前面・射撃場）。AutoAim は既定 OFF。MCP は実機担当者のみ操作。
+前提: v1.1.19 JS を `script_load` または Sources / esp-repo で更新（native は v1.1.18 IPA の touch bridge が必要）。
+射撃場、AutoAim 初期 OFF、MCP は実機担当者のみ。
 
-1. `script_load` で KnivesESP 1.1.18 をロード（または Sources 更新）。`espStatus().config.autoAim === false`、円 op なしを確認。
-2. `espStatus().autoAim` を確認: `readOk:true`, `settings.sight_sensitivity:85`, `localConfig` 非空, `touchBridgeAvailable:true`
-   （script engine 側に `touch` が生えていること）。`touch.status().ok` と `residualDown:0` も確認。
-3. `espSetConfig({autoAim:true, autoAimRadius:140, visibleCheck:false})`（まず可視フィルタ OFF）:
-   - 画面中心に半径 140pt の円（通常 `#00E5FF`）が出る。
-   - `espStatus().autoAim.circle.r === 140`、`radius` 変更（例 200/60）で円と判定が追従する。
-4. 射撃場のボット/敵を円内に入れる:
-   - `target.id` が入り、円が `#FFD60A` に変化。`touchDown:true`, `moves` 増加、`touch.status().downFingerCount===1`（finger id 6）。
-   - カメラがターゲットへ回転し、`errorYawDeg/errorPitchDeg` が減少。**左右が逆なら即 OFF にして報告**（signX 反転要）。
-   - 中央に近い方の候補が選ばれること（2 体を円内に置き、近い方を確認。遠い方を隠す/外すと切替）。
-   - failure 時は `lastError` と `touch_inject status` の residualDown/initCleanup を確認。
-5. 円外/ターゲット消失/死亡/ダウン:
-   - ターゲットを円外へ → `target:null`, `touchDown:false`, `lastReleaseReason` 記録、`touch.status().downFingerCount===0`。
-   - `autoAim` OFF → 円消滅・即 up/cancel・残留 0。スクリプト停止/リロード → native cleanup で残留 0。
-   - ダウン: `is_dying` が読める状況で `includeDowned:false` では対象外、`true` では対象（`targetDowned:true`）。
-     実際のダウン状態で `is_dying` が 1 になるか、`espStatus().entities[].isDying/downed` で確認（要検証）。
-   - 死亡: HP=0 後に `alive:false`, `dead:true` となり、AutoAim 対象外・ESP 描画から消える（`showHpBar:false, showNames:false` でも）。
-6. 可視チェック:
-   - VisibleCheck 実装前は `visibleSystemAvailable:false`, `visibleCheckActive:false` で従来通り。
-   - 実装後（`rec.visible`/`rec.vis` または `visibleCheckEntity` フックが有効）: `visibleCheckActive:true` になり、
-     壁裏 hidden/unknown は円内でも `target:null`、可視候補だけが選ばれる。`candidatesExcludedHidden/Unknown` を確認。
-7. ADS/FOV:
-   - ADS に入ると fov 変化で即 touch up（`lastReleaseReason`）。`autoAimSetFovMap` 未設定時は `sight:'ads'` フォールバックと
-     バケット校正になる。ADS 時の FOV を測り、`autoAimSetFovMap([{key:'2x',fov:...}])` を設定後に
-     `sensitivityKey:'sight_sensitivity_2x'` 等へ切り替わることを確認（`sensitivity_config_info` の値も status で確認可能）。
-8. ドラッグ開始点: 既定 (0.62,0.42) が HUD/TouchGuard/TapSpam に当たらないことを確認。当たる場合は `autoAimDragX/Y` を変更。
-9. 物理同時操作: AutoAim ON（finger id 6）でカメラが動いている間、物理指で移動パッド/射撃/視点/ADS を操作する。`touch.physicalStatus()` で `physicalActive:true`、AutoAim が `lastReleaseReason:'physical-active'` で即 release し、物理操作が通ること。物理指を離すと AutoAim が再開すること。物理指を画面に置いた状態で AutoAim が暴走しないこと（`touch.physicalActive()` / `physicalDetect.hidMonitor/enqueueHook` の events を status で確認）。
-10. 終了時: AutoAim OFF、`touch_inject status` の `downFingerCount:0` / `residualDown:false` / `initCleanup.ok:true` を確認。
+1. `espStatus().config` の既定（autoAimDragX/Y=0.50, autoAimMaxDragPt=80, sticky=0, pauseOnUi=true, pauseOnAds=false,
+   lead=true, bulletSpeed=800, maxAngularStepDeg=1.5, userOverrideMs=300）と `autoAim.touchFingerId===6` を確認。
+   旧 prefs の 0.62/0.42 が残っていれば 0.50/0.50 に移行していること。
+2. `touch.status().ok`、`physicalActive` フィールド有無、`espStatus().autoAim.touchBridgeAvailable===true` を確認。
+3. 射撃場で `autoAim:true, autoAimRadius:140, visibleCheck:false`:
+   - 円が画面中央に出る。円中心付近をドラッグ開始点として合成タッチが動き、**移動パッド/終了ボタン/画面端に一切触れない**。
+   - `espStatus().autoAim`: `dragBase` 中央、`dragPos` が `dragLimit` 内、`moves` 増加、`ups` が不必要に増えない（デッドゾーンで hold）。
+   - 静止ボット: `errorYawDeg/PitchDeg` が ±1° 以内に収束し、`lastAngularCmdDeg` が 1.5°/tick を超えない、`lastCmdPx` が
+     24pt を常時飽和しない、`calibAccepted` が増加し `calibRejected` が過半数を占めない、`overshootCount` が増え続けない。
+   - 移動ボット: `lead {flightMs, leadMs, leadM, targetVelSpeed, bulletSpeedSource}` が距離・速度に応じて変化し、
+     `usesPredictedWorld:true`（predictionMs>0 時）で先行して追従する。`autoAimLead:false` でリード 0。
+   - 武器フック未接続時は `bulletSpeedSource:"pref"`、`autoAimBulletSpeed` 変更で `leadM` が変わる。
+4. 複数ボット: 中心に近い方へ即切替（sticky 0）。`switchReason` が `closer_center`/`out_of_circle`/`dead`/`downed`/`invisible`/
+   `manual`/`user_override` 等、`targetSwitchCount` 増加。sticky=12 で近い差なら `sticky_hold`。
+5. 手動: `autoAimCycleTarget()` で別候補へ（`manualCycleCount`・`switchReason:"manual"`）、`autoAimClearTarget()` で一旦解除後に再ロック。
+6. UI pause: UI 判定フックが使える環境（`autoAimUiOpenProvider` 等）または読める候補属性で、インベントリ/マップ/設定/ポーズ
+   表示中に `uiOpen:true, pausedReason:"ui_open"`、円非表示、finger 解放、UI 操作が通ることを確認。閉じると円・追従が戻る。
+   UI フィールドが読めない場合でも `uiKnown:false` 表示を確認し、フック接続は別途。
+7. ADS: ADS/スコープ切替で finger を解放せず 150ms 後に追従継続（`adsSettling` 一時 true → false、`sensitivityKey` が
+   `sight_sensitivity_2x` 等に変化）。`autoAimPauseOnAds:true` では従来通り解放→再ロック。
+8. ユーザー上書き: AutoAim ON で物理的に視点を大きく動かすと `pausedReason:"user_override"`、finger 解放、300ms 後に
+   最寄りへ再ロック。誤検出で停止し続けない。
+9. **同時操作（重要）**: AutoAim ON のまま物理移動パッド・射撃・視点スワイプ・ADS を操作する。
+   - native の `physicalActive` が使える場合: 物理タッチ中は `physicalActive:true, pausedReason:"physical_touch"`、合成 move 停止、
+     離すと再ロック。物理操作が通る。
+   - native 未提供の場合: 物理視点操作で user override が働き、AutoAim が暴れず解放される。
+   - 無進捗: 合成 move が効かない状況（UI に吸われる等）で 160ms 後に `noProgressCount++`、`pausedReason:"no_progress"`、
+     `touch.up`、500ms バックオフ（maxStep 飽和で暴走しない）。
+   - 常に `touch.status().downFingers` に AutoAim の finger 6 が残留しない（AutoAim OFF/停止/UI/エラー後 residualDown:false）。
+10. 終了: AutoAim OFF、`touch_inject status` の残留 0、`touch.status().downFingers` 空を確認。
 
-## 11. ホストテスト
+## 13. ホストテスト・変更ファイル
 
-- `node tools/test_knivesesp.js`（本体 + `test_knivesesp_mem.js` + TouchGuard/TouchInject/TapSpam）: 全 PASS。
-- AutoAim テスト: 円内判定・半径境界・中心近い優先・同距離 depth タイブレーク・チーム除外・ボット include/exclude・
-  visible ON/OFF/oracle なし/global hook/全 hidden で no target・死亡除外・ダウン includeDowned false/true/未知・
-  ゲイン式/符号/デッドゾーン/clamp/PI/キャリブレーション受理・棄却・LocalConfig 読み（fixture の `gclient.config` → `LocalConfig`）・
-  スキーム `sensitivity_config_info`・ADS/FOV 切替キー（2x/fire/left_fire）と即 up・連続 drag 状態（down 保持/move/up）・
-  move 失敗時解放/バックオフ/復帰・死亡時 ESP 描画除外と AutoAim 解放・OFF 時解放・円描画 op。
-- native touch bridge: Script.m の touch.* バインド、TouchInject phase/tap_ex/status 経路、bks 拒否、例外時 `{ok:false}`、
-  per-script 所有権と stop/off/release_all の配線をテスト。
+- host tests: PD 収束シミュレーション（1tick 遅延・response 1.0/0.7 で ±0.5° 以下、飽和なし）、角度上限/デッドゾーン/符号反転、
+  校正受理/棄却、リード式（停止 0、等速 `v*d/vB`、距離/弾速/上限/重力/テレポート/速度 clamp/二重加算なし、武器フック）、
+  sticky 0 即切替・sticky>0 境界・死亡/ダウン/不可視/円外/manual 理由、安全ドラッグ base 中央/旧既定移行/クランプ/recenter、
+  UI pause（hook・pref OFF）、ADS 継続/停止オプション、物理タッチ即解放/再ロック、user override 解放→再ロック、
+  無進捗ガード/バックオフ/復帰、cycle/clear、touch.move 失敗復帰、可視/死亡/ダウン/触覚残留0、既存 TouchGuard/TouchInject/TapSpam。
+- 変更: `source/tweaks/KnivesESP/tweak.js`, `package.json`（1.1.19・prefs 55）, `jinsb/default_source.json`, `esp-repo`,
+  `tools/test_knivesesp.js`, `tools/test_knivesesp_mem.js`, `AUTOAIM.md`, `AUTOAIM_RESEARCH.md`, `TAPSPAM.md`,
+  `.github/workflows/mcp-overlay.yml`。native 変更なし（v1.1.18 IPA の touch JS API を利用）。
+- **CI / Release**（v1.1.19）: 最終 push 後追記（前版 v1.1.18: CI run 53171403563, host 755 PASS, IPA 4,478,050 bytes,
+  SHA256 `14944ca381628c81e8cddbe28173193fa1a3afcf599c031b3a36701c8ab50016`）。
 
-## 12. 未検証・留意点
+## 14. 未検証・留意点
 
-- **符号**: 実測再測定（yaw 減少）に合わせた。旧記録と逆のため実機で左右追従を必ず確認（逆なら `AUTO_AIM_SIGN_X` 反転）。
-- **縦ゲイン**: `k_pitch100 = 2.25e-3 rad/pt` は 1 サンプル暫定。PI と online EMA 校正で収束させる。
-- **ADS 時の FOV/サイトマップ**: 未実測。`autoAimSetFovMap` で設定するまで ADS は `sight_sensitivity` フォールバック + 適応校正。
-- **left_fire/fire キーの実機適用**: 値は LocalConfig から読めることを fixture で検証。`autoAimSetInputState` を実機の射撃状態へ接続する仕組みは未実装（将来 hook）。
-- **VisibleCheck の実体**: IEntity +0x130/+0x132 等のメモリ判定は未確認。本実装はフックとテストのみで、推測オフセットは使っていない。
-- **`is_dying` の意味**: ダウンなのか別状態なのか未検証。現状は true を「ダウン」として pref で制御（未知は通常扱い）。
-- **TouchInject の 60Hz move**: 合成 finger id 6 の連続 move はメモリ fixture/モックで検証済みだが、実機での追随遅延・加速カーブは
-  オンライン校正と PI で吸収する前提。`iohid_local` 連続 move の実機ログ（`touch_inject status` の counts）を確認する。
-- **`sight_sensitivity_mode` / `house_mode`**: 読み取りとバケット分離のみ。効果（固定/増幅）の数値モデルは未実装。
-- **ESP の上位統計**: `avatars/team/enemy/bot` は space 内検出数。死亡除外は描画・`drawnItems`・`excludedDead`・AutoAim 候補に適用。
-
-## 13. 変更ファイルと CI / Release
-
-- 変更: `jinsb/Script.m`（touch bridge + cleanup）、`jinsb/Script.h`（touch API 宣言）、`jinsb/AppDelegate.m`（終了時 release_all）、
-  `source/tweaks/KnivesESP/tweak.js`（AutoAim / 状態読み / 診断）、`source/tweaks/KnivesESP/package.json`（1.1.18 + prefs）、
-  `jinsb/default_source.json` / `esp-repo`（1.1.18 再生成）、`tools/test_knivesesp.js` / `tools/test_knivesesp_mem.js`、`AUTOAIM.md`、
-  `AUTOAIM_RESEARCH.md`、`.github/workflows/mcp-overlay.yml`（release note / check_symbols）。
-- **CI**: GitHub Actions run `53171403563`（mcp-overlay-build, branch esp, commit `929620a` / tree は本変更を含む `ca85256` と同一）が **success**。
-  Host tests **755 PASS**（`ALL KNIVESESP HOST TESTS PASSED`）、`check_symbols.py` に `_script_touch_release_all` を追加して通過、
-  生成 tweak assembly・IPA roundtrip 検査も通過。
-- **Release**: `mcp-overlay-latest` を 1 回更新（2027-01-01T17:14:30Z、AutoAim v1.1.18 + touch JS bridge + TouchInject/TouchGuard +
-  TapSpam pass-through layer 1/2 を同梱した 1 IPA）。
-  - `jinsb-mcp-overlay-unsigned.ipa`: **4,478,050 bytes**
-  - SHA256: `14944ca381628c81e8cddbe28173193fa1a3afcf599c031b3a36701c8ab50016`
-  - artifacts: `jinsb-mcp-overlay-unsigned.ipa`, `jinsb-mcp-overlay-unsigned.ipa.sha256`, `generated-tweaks.tar.gz` (688,731 bytes)
+- **UI 状態**: 単一の確定フィールドなし。フック + 候補属性のみ。実機で `uiKnown/uiFields` を確認し、確定フィールドが
+  見つかれば `autoAimUiProbe` へ追加する。
+- **武器弾速**: メモリ読み未実装（フック `autoAimWeaponBulletSpeedProvider` + pref フォールバック）。
+- **物理タッチ API**: native `touch.physicalActive()` / `touch.physicalStatus()` / `touch.status().physicalActive` は cuttlefish の TouchInject に実装済み（予約 finger id 5=TapSpam / 6=AutoAim / 7=extra、合成ペア除外、ローカル IOHIDEventSystemClient monitor + SpringBoard `_enqueueHIDEvent:` hook。詳細と実機確認手順は TOUCHINJECT.md §2.3）。JS は `touch.physicalActive()` を優先し、無ければ `touch.status().physicalActive`、さらに `globalThis.autoAimPhysicalActive` を見る。native 検知が 0 の場合（権限/配送経路）は status の `physicalDetect.hidMonitor/enqueueHook` を確認し、camera 差分 user override がフォールバック。
+- **符号**: v1.1.19 でカメラ回転差分の符号を実測 drag に合わせて反転。実機で左右/上下の追従方向と校正受理を確認。
+- **is_dying の意味**, **ADS 時 FOV マップ**, **VisibleCheck 実体**, **射撃状態の autoAimSetInputState 接続**は未確認/未接続。
+- **物理タッチと合成タッチの同時進行**: native 検知が有効なら物理タッチ中は AutoAim の合成 finger 6 を即 release し、物理操作（移動/射撃/視点/ADS）を優先する。物理指と合成指は予約 ID で分離済み。完全な同時操作の検証は Breaker が実機で行う（TOUCHINJECT.md §2.3.6）。検知が 0 の場合は `physicalDetect` の events/error を報告。
