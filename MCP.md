@@ -611,3 +611,31 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   5 秒ログに `avRecover=/prevAv=/avDict=/entDict=/avRecoverWhy=`。prefs は v1.1.14（既存 31 キー維持、
   `captureProtectionMethod` options 拡張、NOTE 更新）。`esp-repo` は `packages/com.34306.knivesesp-1.1.14.json` を配信。
   詳細・夜の実機検証手順は [ESP_FIXES16.md](ESP_FIXES16.md)。
+
+## 追加（Fixes17, 2026-12-31）: 背景描画復旧 — silent CADisplayLink → timer fallback / JS recovery 悪循環防止（KnivesESP v1.1.15）
+
+- **原因**: fixes14 の driver 改修で、CADisplayLink が silent の時は recreate を繰り返し creation 失敗 3 回まで timer に
+  落ちなかった。ゲーム前面・jinsb バックグラウンドでは CADisplayLink が一度も tick せず（`gTotalTicks=0`）、
+  `displayLinkCreates/Recreates` が増え続ける一方で描画 0。さらに JS が native 未 tick 状態（fps=0, ops=0,
+  lastTickAgeMs=-1, 初期 renderRotation=0）を stale rotation と誤判定して `recoverOverlay` を 1.5 秒ごとに連発し、
+  native 再構築の悪循環になっていた。
+- **native（新 IPA が必要）**: `sc_check_driver_health()` は silent 判定（起動後 1.0 秒 tick なし / 最終 tick から 1.0 秒）で
+  **1 回だけ recreate**、それでも silent なら `sc_use_timer_driver(@"CADisplayLink silent (background?)")` で専用
+  高優先度レンダーキューの timer driver に即移行（3 回失敗待ちを廃止、overlay rebuild なし）。timer driver 中は約 5 秒ごとに
+  CADisplayLink を probe するが、**probe 作成で timer を cancel/破棄せず**、probe が実際に tick した時だけ timer を止めて
+  CADisplayLink に戻す（`display driver recovered: CADisplayLink ticking (probe ticks=N, timer stopped)`）。
+  CADisplayLink は remote bridge で SpringBoard の main run loop と SpringBoard 側 `NSRunLoopCommonModes` 実オブジェクト
+  （`dlsym` + 共有 scratch、無ければ `kCFRunLoopCommonModes`）に登録し、proxy addToRunLoop はフォールバック。
+  `overlay.status()` に `displayLinkTicks`, `displayLinkProbe`, `displayLinkSilentRecreates`, `lastLinkTickAgeMs`,
+  `driverFallbackCount`, `driverRunloop` を追加。ログ: `display driver: CADisplayLink silent -> recreate (1/1 ...; timer
+  fallback next if still silent)`、`display driver fallback: timer (CADisplayLink silent (background?))`、
+  `display driver: fallback N Hz timer on dedicated render queue (timer keeps drawing; ...)`、`CADisplayLink probe created
+  (...); timer keeps drawing`、`display driver recovered: CADisplayLink ticking (...)`。
+- **KnivesESP v1.1.15（JS・Sources/script_load でも反映可）**: `nativeTickedFromStatus(os)` を追加し、
+  `lastTickAgeMs >= 0`（または title fps>0）でなければ stale renderRotation recovery を発動しない。
+  `recoverOverlay` に指数 backoff（1.5→3→6→12→15 秒、20 秒で streak リセット）と `recoverStreak` を追加。
+  `espStatus().render` に `nativeStarted`, `displayLinkTicks`, `displayLinkProbe`, `displayLinkSilentRecreates`,
+  `driverFallbackCount`, `driverRunloop`, `lastLinkTickAgeMs`、`espStatus().draw` に `recoverStreak`, `recoverBackoffMs`、
+  5 秒ログに `dlTicks=/fb=/probe=` を追加。version 1.1.15、`esp-repo` は
+  `packages/com.34306.knivesesp-1.1.15.json` を配信。ホストテスト **307 checks PASS**。詳細・実機確認手順は
+  [ESP_FIXES17.md](ESP_FIXES17.md)。

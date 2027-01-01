@@ -387,6 +387,24 @@ script_stop    {"name":"com.34306.knivesesp"}
   `lastHealthyAvatars`/`lastHealthyAgeMs`/`recoveryCooldownMs`/`recoveryWindowMs`、`espStatus().py` に `lookupDict`/
   `lookupDictEntries`/`dictScanCacheSize`/`candidateCacheSize`/`candidateGatherListLength`/`spaceSlotAgeMs`/
   `dictCacheTtlMs` を追加。5 秒ログに `avRecover=/prevAv=/avDict=/entDict=/avRecoverWhy=` を追加。新規敵の 250ms polling は維持。
+- **背景描画の driver fallback（Fixes17 / KnivesESP v1.1.15）**: fixes14 で CADisplayLink が silent の時に recreate を
+  繰り返し creation 失敗 3 回待ちで timer に落ちなかった退行を修正。`sc_check_driver_health()` は tick が約 1 秒来ない
+  CADisplayLink を 1 回だけ recreate し、それでも silent なら `sc_use_timer_driver(@"CADisplayLink silent (background?)")`
+  で専用高優先度レンダーキューの timer driver に即移行する。timer driver 中も約 5 秒間隔で CADisplayLink を probe するが、
+  probe 作成では timer を止めず（`gUseTimerDriver=YES` のまま、既存 `gFallbackTimer` を破棄しない、timer の tick 統計を
+  リセットしない）、probe が実際に tick した時だけ render queue 上で timer を cancel して CADisplayLink に戻す。
+  CADisplayLink は remote bridge で SpringBoard の main run loop と SpringBoard 側の `NSRunLoopCommonModes` 実オブジェクト
+  （`dlsym` + 共有 scratch 経由、無ければ `kCFRunLoopCommonModes`）に登録し、失敗時のみ従来の proxy addToRunLoop を使う。
+  `overlay.status()` に `displayLinkTicks`, `displayLinkProbe`, `displayLinkSilentRecreates`, `lastLinkTickAgeMs`,
+  `driverFallbackCount`, `driverRunloop` を追加。ログは `CADisplayLink silent -> recreate (1/1 ...; timer fallback next if still silent)`、
+  `display driver fallback: timer (CADisplayLink silent (background?))`、`CADisplayLink probe created (...); timer keeps drawing`、
+  `display driver recovered: CADisplayLink ticking (probe ticks=N, timer stopped)` 等。
+  KnivesESP v1.1.15 は native 未 tick 状態（`overlay.status().lastTickAgeMs=-1` かつ title fps=0、`titleSeen=true` 直後の
+  `renderRotation=0` 初期値）を stale rotation と見なさず `recoverOverlay` を発動しない（`nativeTickedFromStatus`）。
+  `recoverOverlay` は連続実行で backoff（1.5→3→6→12→15 秒、20 秒で streak リセット）し、reset/show の悪循環を防止。
+  `espStatus().render` に `nativeStarted`, `displayLinkTicks`, `displayLinkProbe`, `displayLinkSilentRecreates`,
+  `driverFallbackCount`, `driverRunloop`, `lastLinkTickAgeMs`、`espStatus().draw` に `recoverStreak`, `recoverBackoffMs`、
+  5 秒ログに `dlTicks=/fb=/probe=` を追加。詳細・実機手順は [ESP_FIXES17.md](ESP_FIXES17.md)。
 
 ### 4.3 Tweaks 設定（KnivesESP の package.json prefs → スクリプト設定画面）
 
@@ -793,6 +811,20 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   **`db0dbb1329c3431c3f17831c48143cf4d85626c64acbbd8357c5cebe4dddc5ef`**（fat `arm64e + arm64e.x1`、`FAT CHECK OK` /
   `SYMBOL CHECK OK`）。生成 ScriptCanvas assembly は CI artifact と同期済み。詳細・夜の実機検証手順は
   [ESP_FIXES16.md](ESP_FIXES16.md) を参照。**実機確認は Breaker / オーナーが夜に実施（未検証）**。
+- **Fixes17（背景で描画されない重大バグ修正：silent CADisplayLink → timer fallback / JS recovery 悪循環防止 / KnivesESP v1.1.15）**:
+  fixes16 IPA 実機でゲーム前面・jinsb バックグラウンド時に ESP が一切描画されなかった原因は、(1) fixes14 の driver 改修で
+  silent CADisplayLink を recreate し続け creation 失敗 3 回まで timer に落ちなかったこと、(2) CADisplayLink の登録が
+  SpringBoard の main run loop / `NSRunLoopCommonModes` 実定数ではなく app 側の値になっていたこと、(3) JS が native 未 tick
+  状態（fps=0, ops=0, lastTickAgeMs=-1, 初期 renderRotation=0）を stale と誤判定し `recoverOverlay` を 1.5 秒ごとに
+  連発したこと。native は silent 判定 1 秒→recreate 1 回→即 timer fallback（`CADisplayLink silent (background?)`）、
+  timer 中の CADisplayLink probe は timer を止めず実 tick 時のみ昇格、run loop は remote bridge で SpringBoard main +
+  `NSRunLoopCommonModes` に登録（proxy addToRunLoop はフォールバック）。JS は `nativeTickedFromStatus` で未 tick の
+  stale 判定を禁止し、`recoverOverlay` に指数 backoff（1.5→15 秒）を追加。診断は `overlay.status()` の
+  `displayLinkTicks/displayLinkProbe/displayLinkSilentRecreates/lastLinkTickAgeMs/driverFallbackCount/driverRunloop`、
+  `espStatus().render/draw` の `nativeStarted/recoverStreak/recoverBackoffMs` 等、5 秒ログの `dlTicks/fb/probe`。
+  KnivesESP **v1.1.15**、`esp-repo`/`default_source.json` を 1.1.15 に更新（`packages/com.34306.knivesesp-1.1.15.json`。
+  driver 修正は新 IPA が必要）。ホストテスト **307 checks PASS**。CI run / IPA size / SHA256 は
+  [ESP_FIXES17.md](ESP_FIXES17.md) を参照。詳細・実機確認手順も同ファイル。
 - **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
   `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`）と、監査前 `80848aa`
   （run 52985513834、SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`）。

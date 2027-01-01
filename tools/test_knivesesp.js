@@ -208,6 +208,33 @@ check('fixes16: espStatus().capture forwards the full composition diagnostics (m
     capDiagSt.layerReparentKind === 'canvas.layer->fieldCanvas' && capDiagSt.maskApplied === false &&
     /restore: ok=1/.test(capDiagSt.restore) && /not proof/.test(capDiagSt.note) && /_UISecureWindow/.test(capDiagSt.candidates),
     JSON.stringify(capDiagSt));
+// fixes17: JS recovery against a native driver that never ticked, plus exponential recovery backoff and driver diagnostics.
+const driverDiag = makeSandbox({ demo: true });
+driverDiag.sandbox.overlay._captureStatusExtra = {
+    driver: 'timer', driverReason: 'timer 60 Hz (dedicated render queue; CADisplayLink probe does not stop the timer)',
+    displayLinkValid: false, lastTickAgeMs: 12, fps: 59.8, drawFps: 59.5, ops: 40,
+    displayLinkTicks: 0, displayLinkProbe: true, displayLinkSilentRecreates: 1, driverFallbackCount: 1,
+    driverRunloop: 'SpringBoard-main(0x1)+NSRunLoopCommonModes(0x2)', lastLinkTickAgeMs: -1,
+};
+driverDiag.tick();
+const drSt = driverDiag.sandbox.espStatus();
+check('fixes17: espStatus().render forwards driver fallback diagnostics (driver=timer, probe, silentRecreates, fallbackCount, runloop, nativeStarted)',
+    drSt.render.driver === 'timer' && drSt.render.driverFallbackCount === 1 && drSt.render.displayLinkProbe === true &&
+    drSt.render.displayLinkSilentRecreates === 1 && drSt.render.displayLinkTicks === 0 &&
+    drSt.render.driverRunloop.indexOf('SpringBoard-main') === 0 && drSt.render.nativeStarted === true &&
+    drSt.render.lastTickAgeMs === 12 && drSt.render.lastLinkTickAgeMs === -1 &&
+    /dedicated render queue/.test(drSt.render.driverReason), JSON.stringify(drSt.render));
+check('fixes17 JS source: native-not-ticked state never counts as stale renderRotation; recoverOverlay has exponential cooldown/backoff',
+    /function nativeTickedFromStatus\(os\)/.test(tweakCode) &&
+    /if \(age < 0\) return !!\(fps > 0 \|\| dfps > 0\);/.test(tweakCode) &&
+    /if \(ocs && ocs\.titleSeen && nativeTickedFromStatus\(ocs\) &&\s*typeof ocs\.renderRotation === 'number'/.test(tweakCode) &&
+    !/ocs\.titleSeen && typeof ocs\.renderRotation === 'number'/.test(tweakCode) &&
+    /var RECOVER_MAX_INTERVAL_MS = 15000;/.test(tweakCode) && /var RECOVER_STREAK_RESET_MS = 20000;/.test(tweakCode) &&
+    /function recoverIntervalMs\(\)/.test(tweakCode) &&
+    /if \(lastRecoverAt && now - lastRecoverAt < recoverIntervalMs\(\)\) return;/.test(tweakCode) &&
+    /recoverStreak\+\+;/.test(tweakCode) &&
+    /recoverStreak: recoverStreak, recoverBackoffMs: recoverIntervalMs\(\)/.test(tweakCode) &&
+    /nativeStarted: !!recordInfo\.nativeStarted/.test(tweakCode));
 const mRenderSt = m.sandbox.espStatus();
 check('espStatus exposes native render breakdown + scale and JS build timing; diag includes headReadsAvg/headOnlyMode',
     mRenderSt.render.native && mRenderSt.render.native.drawMs === 1.23 && mRenderSt.render.native.renderMs === 0.9 &&
@@ -679,8 +706,8 @@ const prefDef = (k) => { const r = pkg.prefs.find((x) => x.key === k); return r 
 const updPref = pkg.prefs.find((x) => x.key === 'updateHz');
 const lwPref = pkg.prefs.find((x) => x.key === 'lineWidth');
 const capPref = pkg.prefs.find((x) => x.key === 'captureProtection');
-check('package v1.1.14 prefs defaults: botColor #FF2D95, palette without green, updateHz 30 (slider 5-120), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動',
-    pkg.version === '1.1.14' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
+check('package v1.1.15 prefs defaults: botColor #FF2D95, palette without green, updateHz 30 (slider 5-120), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動',
+    pkg.version === '1.1.15' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
     prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' && prefDef('renderFps') === '60' &&
     !!lwPref && lwPref.min === 0.5 && lwPref.max === 3 && lwPref.step === 0.25 && lwPref.default === 1 &&
     prefDef('showHeadMarker') === true && prefDef('headFill') === false && prefDef('headColor') === '#FF3B30' && prefDef('showBones') === false &&
@@ -755,6 +782,10 @@ check('prefs organized into logical sections with NOTE headers and all 30 settin
     ['【概要】','【基本表示】','【頭・ボーン】','【HP・名前・距離】','【対象】','【色】','【統計・進捗】','【性能】','【キャプチャ】'].every(h => notesAll.some(t => t.indexOf(h) === 0)) &&
     pkg.prefs[0].kind === 'note' && pkg.prefs.filter(r => r.kind === 'note').length === 9,
     JSON.stringify({ keys: prefKeys, notes: notesAll.map(t => t.slice(0, 10)) }));
+check('fixes17 NOTE explains background CADisplayLink -> dedicated render-queue timer fallback and probe rule',
+    noteWith('バックグラウンド（ゲーム前面）ではCADisplayLink').length >= 1 &&
+    noteWith('専用レンダーキューのタイマー描画').length >= 1 &&
+    noteWith('実際にtickした時だけtimerを止めて戻ります').length >= 1);
 check('prefs defaults unchanged for core display/perf/capture keys',
     prefDef('demo') === false && prefDef('showBox') === true && prefDef('showSnapline') === true &&
     prefDef('showHpBar') === true && prefDef('showNames') === false && prefDef('showDistance') === false &&
@@ -815,7 +846,7 @@ check('ScriptCanvas native renderer replaces WebView/WebContent with CoreGraphic
 check('ScriptCanvas CADisplayLink driver: SpringBoard twin target sc_displayTick, main run loop, public preferredFrameRateRange only',
     /CADisplayLink \*gDisplayLink/.test(canvasM) && /\[CADisplayLink displayLinkWithTarget:gRoot selector:@selector\(sc_displayTick:\)\]/.test(canvasM) &&
     /addToRunLoop:\[NSRunLoop mainRunLoop\] forMode:NSRunLoopCommonModes/.test(canvasM) &&
-    /- \(void\)sc_displayTick:\(id\)link \{ \(void\)link; sc_display_tick\(\); \}/.test(canvasM) &&
+    /- \(void\)sc_displayTick:\(id\)link \{ \(void\)link; sc_display_link_tick\(\); \}/.test(canvasM) &&
     /sc_remote_set_frame_rate\(id object, float lo, float hi, float preferred\)/.test(canvasM) &&
     /respondsToSelector:@selector\(setPreferredFrameRateRange:\)/.test(canvasM) &&
     /sc_update_display_link_rate/.test(canvasM) && /preferredFrameRateRange=%\.0f\/%\.0f\/%\.0f applied=%d driver=%s/.test(canvasM) &&
@@ -894,18 +925,66 @@ check('ScriptCanvas status exposes native mode/driver, preferredFrameRateRange o
 check('ScriptCanvas native title string matches KnivesESP parser (rdy/fps/dfps/tfps/draw/ops/rot/vw/vh/dpr + mode=native)',
     /@"rdy=1;fps=%\.1f;dfps=%\.1f;tfps=%\.0f;draw=%\.2f;ops=%d;rot=%d;vw=%\.0f;vh=%\.0f;dpr=%\.2f;vvo=%\.0f,%\.0f;vvh=%\.0f;mode=native;driver=%@"/
         .test(canvasM) && /sc_build_title_locked/.test(canvasM) && /NSString \*script_canvas_title\(void\)/.test(canvasM));
-check('ScriptCanvas fixes13/14 driver: CADisplayLink is never permanently replaced by timer on transient stalls; recovery/recreate on render queue, diagnostics, dedicated timer queue at device max Hz',
+const driverStopFn = sliceBetween(canvasM, 'static void sc_stop_driver(void)', '// CADisplayLink target callback');
+const driverLinkTickFn = sliceBetween(canvasM, 'static void sc_display_link_tick(void)', 'static void sc_start_fallback_timer');
+const driverTimerFn = sliceBetween(canvasM, 'static void sc_start_fallback_timer(void)', 'static uint64_t sc_remote_symbol_pointer');
+const driverSchedFn = sliceBetween(canvasM, 'static void sc_schedule_display_link(', 'static BOOL sc_try_create_display_link');
+const driverTryFn = sliceBetween(canvasM, 'static BOOL sc_try_create_display_link(', 'static void sc_use_timer_driver');
+const driverUseFn = sliceBetween(canvasM, 'static void sc_use_timer_driver(', 'static void sc_check_driver_health');
+const driverHealthFn = sliceBetween(canvasM, 'static void sc_check_driver_health(void)', '// ---------------- screen recording visibility');
+const driverProbeBranch = sliceBetween(driverTryFn, 'if (timerActive) {', 'gSetupTime = now;');
+check('ScriptCanvas fixes17 driver: silent CADisplayLink gets ONE recreate then falls back to the render-queue timer (no 3-failure wait, no overlay rebuild, no endless recreate loop)',
     /dispatch_source_t gFallbackTimer/.test(canvasM) && /sc_use_timer_driver/.test(canvasM) &&
     /sc_start_fallback_timer/.test(canvasM) && /sc_check_driver_health/.test(canvasM) &&
     /sc_render_queue/.test(canvasM) && /dispatch_queue_create\("com\.shafuneko\.jinsb\.scriptcanvas\.render"/.test(canvasM) &&
-    /NEVER permanently switch to the/.test(canvasM) &&
-    /CADisplayLink %@ -> recreating|recreating \(tickAge=/.test(canvasM) && /sc_try_create_display_link/.test(canvasM) &&
-    /display driver recovered: CADisplayLink re-enabled after timer fallback/.test(canvasM) &&
-    /dispatch_source_set_event_handler\(gFallbackTimer, \^\{ sc_display_tick\(\); \}\)/.test(canvasM) &&
-    /Dedicated high-priority queue|dedicated render queue/.test(canvasM) && /NSEC_PER_SEC \/ \(uint64_t\)hz/.test(canvasM) &&
+    /BOOL noTicks = \(gTotalTicks == 0 && gSetupTime > 0 && now - gSetupTime > 1\.0\);/.test(driverHealthFn) &&
+    /BOOL staleTicks = \(gLastLinkTickTime > 0 && now - gLastLinkTickTime > 1\.0\);/.test(driverHealthFn) &&
+    /if \(gSilentRecreates >= 1\) \{/.test(driverHealthFn) &&
+    /sc_use_timer_driver\(@"CADisplayLink silent \(background\?\)"\);/.test(driverHealthFn) &&
+    /gDisplayLinkRecreates\+\+;/.test(driverHealthFn) &&
+    /display driver: CADisplayLink silent -> recreate \(%d\/1, tickAge=%.2fs creates=%d failures=%d; timer fallback next if still silent\)/.test(driverHealthFn) &&
+    /if \(!sc_try_create_display_link\(@"recreate silent"\)\) \{\s*sc_use_timer_driver\(@"CADisplayLink recreate failed"\);/.test(driverHealthFn) &&
+    !/gDisplayLinkFailures >= 3/.test(canvasM) && !/gDisplayLinkFailures >= 3/.test(driverHealthFn) &&
+    !/overlay\.reset|script_canvas_reset|script_canvas_hide/.test(driverHealthFn) &&
+    /sc_use_timer_driver\(@"CADisplayLink missing"\)/.test(driverHealthFn));
+check('ScriptCanvas fixes17 driver: timer driver keeps drawing; CADisplayLink probes never cancel the timer on creation and only promote after a real tick',
+    /dispatch_source_set_event_handler\(gFallbackTimer, \^\{ sc_display_tick\(\); \}\)/.test(driverTimerFn) &&
+    /sc_set_driver_reason\("timer %d Hz \(dedicated render queue; CADisplayLink probe does not stop the timer\)", hz\);/.test(driverTimerFn) &&
+    /timer keeps drawing; CADisplayLink probe\/retry never stops it; NOT rl_tweak_queue/.test(driverTimerFn) &&
+    /NSEC_PER_SEC \/ \(uint64_t\)hz/.test(driverTimerFn) &&
+    /gLastLinkTickTime = now;/.test(driverLinkTickFn) && /gLinkTicksSinceCreate\+\+;/.test(driverLinkTickFn) &&
+    /if \(gUseTimerDriver\) return;/.test(driverLinkTickFn) && /sc_display_tick\(\);/.test(driverLinkTickFn) &&
+    /gUseTimerDriver = YES;/.test(driverProbeBranch) && /CADisplayLink probe created/.test(driverProbeBranch) &&
+    /timer keeps drawing/.test(driverProbeBranch) && !/dispatch_source_cancel/.test(driverProbeBranch) &&
+    !/gFallbackTimer = nil/.test(driverProbeBranch) && !/gUseTimerDriver = NO/.test(driverProbeBranch) &&
+    !/dispatch_source_cancel/.test(driverTryFn) && !/gFallbackTimer = nil/.test(driverTryFn) &&
+    !/gSilentRecreates = 0/.test(driverTryFn) && /gSilentRecreates = 0;/.test(driverLinkTickFn) &&
+    /gDisplayLinkProbe = timerActive \? YES : NO;/.test(driverTryFn) &&
+    /display driver recovered: CADisplayLink ticking \(probe ticks=%d, timer stopped\)/.test(driverHealthFn) &&
+    /if \(gLinkTicksSinceCreate <= 0 \|\| gLastLinkTickTime <= 0 \|\| n2 - gLastLinkTickTime > 0\.75\) return;/.test(driverHealthFn) &&
+    /dispatch_source_cancel\(gFallbackTimer\); gFallbackTimer = nil;/.test(driverHealthFn) &&
+    /now - gLastDisplayLinkTry >= 5\.0/.test(driverHealthFn) &&
+    /CADisplayLink probe created/.test(driverTryFn) &&
+    /gDriverFallbackCount\+\+;/.test(driverUseFn) && /gDisplayLinkProbe = NO;/.test(driverUseFn) &&
+    /gDisplayLinkValid = NO; gDisplayLinkPaused = NO; gDisplayLinkProbe = NO;/.test(driverStopFn));
+check('ScriptCanvas fixes17 driver: CADisplayLink is added to SpringBoard main run loop with SpringBoard NSRunLoopCommonModes via the remote bridge (proxy addToRunLoop kept as fallback)',
+    /static uint64_t sc_remote_symbol_pointer\(const char \*symbol\)/.test(canvasM) &&
+    /rl_c\("dlsym", 2, \(uint64_t\)\(int64_t\)-2, rl_cstr\(symbol\)\)/.test(canvasM) &&
+    /rl_c\("memcpy", 3, t, addr, 8ull\)/.test(canvasM) && /containsString:@"String"/.test(canvasM) &&
+    /rl_m\(rlcls, "mainRunLoop", 0\)/.test(driverSchedFn) &&
+    /sc_remote_symbol_pointer\("NSRunLoopCommonModes"\)/.test(driverSchedFn) &&
+    /sc_remote_symbol_pointer\("kCFRunLoopCommonModes"\)/.test(driverSchedFn) &&
+    /rl_m\(lr, "addToRunLoop:forMode:", 2, sbRunLoop, sbMode\);/.test(driverSchedFn) &&
+    /SpringBoard-main\(0x%llx\)\+NSRunLoopCommonModes\(0x%llx\)/.test(driverSchedFn) &&
+    /\[link addToRunLoop:\[NSRunLoop mainRunLoop\] forMode:NSRunLoopCommonModes\];/.test(driverSchedFn) &&
+    /strlcat\(gDriverRunloop, "; proxy addToRunLoop", sizeof gDriverRunloop\);/.test(driverSchedFn) &&
+    /sc_schedule_display_link\(link\);/.test(driverTryFn) &&
     /@"driverReason":/.test(canvasM) && /@"displayLinkValid":/.test(canvasM) && /@"displayLinkRecreates":/.test(canvasM) &&
     /@"displayLinkFailures":/.test(canvasM) && /@"lastTickAgeMs":/.test(canvasM) && /@"fallbackTimer":/.test(canvasM) &&
-    /@"overheadMs": @\(overheadMsSnap\)/.test(canvasM));
+    /@"overheadMs": @\(overheadMsSnap\)/.test(canvasM) &&
+    /@"displayLinkTicks": @\(linkTicksSnap\)/.test(canvasM) && /@"displayLinkProbe": @\(dlinkProbeSnap \? YES : NO\)/.test(canvasM) &&
+    /@"displayLinkSilentRecreates": @\(silentRecreatesSnap\)/.test(canvasM) && /@"lastLinkTickAgeMs":/.test(canvasM) &&
+    /@"driverFallbackCount": @\(driverFallbackSnap\)/.test(canvasM) && /@"driverRunloop": driverRunloopSnap/.test(canvasM));
 const scriptCanvasH = fs.readFileSync(path.join(root, 'jinsb/ScriptCanvas.h'), 'utf8');
 const scriptMBind = fs.readFileSync(path.join(root, 'jinsb/Script.m'), 'utf8');
 const capApplyFn = sliceBetween(canvasM, 'static BOOL sc_apply_capture_protection(BOOL enable)', 'void script_canvas_set_capture_protection');

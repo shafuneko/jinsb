@@ -1121,7 +1121,7 @@ function runMemoryTests(tweakCode, check) {
     check('mem fixture: draws pause for 1.2 s after recovery so the fresh WebView can load', draws.length === drawsAfterRecover);
     tick(1300);
     check('mem fixture: draws resume after the recovery pause', draws.length > drawsAfterRecover);
-    sandbox.overlay._statusOverride = { shown: true, titleSeen: true, renderRotation: 0 };
+    sandbox.overlay._statusOverride = { shown: true, titleSeen: true, renderRotation: 0, fps: 59.8, drawFps: 59.5, ops: 40, lastTickAgeMs: 16, lastLinkTickAgeMs: 10, displayLinkTicks: 30, driver: 'CADisplayLink', displayLinkValid: true };
     tick(1100); tick(1100); tick(1100);
     st = status();
     check('mem fixture: stale renderer rotation (>1.5 s) triggers recovery too',
@@ -1135,6 +1135,44 @@ function runMemoryTests(tweakCode, check) {
     const statusLogs = logs.filter((l) => l.indexOf('[KnivesESP] engine=') === 0);
     check('mem fixture: periodic status log is throttled to every 5 s',
         statusLogs.length === 1 && statusLogs[0].indexOf('recovers=2') >= 0, statusLogs.join(' | '));
+
+    // fixes17: a CADisplayLink that has never ticked (background app; overlay.status titleSeen=true but fps=0, ops=0,
+    // renderRotation=0 initial, lastTickAgeMs=-1) must NOT be treated as a stale renderer rotation. Otherwise JS
+    // reset()+show() loops every 1.5 s and keeps rebuilding the native renderer.
+    const recBeforeNoTick = status().draw.recoverCount;
+    const logBeforeNoTick = logs.length;
+    sandbox.overlay._statusOverride = { shown: true, titleSeen: true, renderRotation: 0, fps: 0, drawFps: 0, ops: 0,
+        lastTickAgeMs: -1, lastLinkTickAgeMs: -1, displayLinkTicks: 0, driver: 'CADisplayLink', displayLinkValid: true };
+    // The title string in this fixture still parses as fps=59.8; nativeTickedFromStatus must rely on overlay.status().
+    tick(1100); tick(1100); tick(1100); tick(1100);
+    const stNoTick = status();
+    check('mem fixture fixes17: native not ticked yet (overlay.status fps=0/ops=0/lastTickAgeMs=-1, titleSeen=true) never triggers stale-rotation recovery',
+        stNoTick.draw.recoverCount === recBeforeNoTick && stNoTick.draw.recoverStreak === 2 &&
+        stNoTick.render.nativeStarted === false && stNoTick.render.driver === 'CADisplayLink' &&
+        !logs.slice(logBeforeNoTick).some((l) => l.indexOf('[KnivesESP] overlay recovered') === 0),
+        JSON.stringify({ draw: stNoTick.draw, render: { fps: stNoTick.render.fps, nativeStarted: stNoTick.render.nativeStarted, driver: stNoTick.render.driver }, logs: logs.slice(logBeforeNoTick).filter((l) => l.indexOf('recovered') >= 0) }));
+    // Once the native renderer actually ticks (fps>0 / lastTickAgeMs>=0) a genuinely stale renderRotation triggers
+    // one recovery, and consecutive recoveries back off exponentially instead of looping.
+    sandbox.overlay._statusOverride = { shown: true, titleSeen: true, renderRotation: 0, fps: 59.8, drawFps: 59.5, ops: 40,
+        lastTickAgeMs: 16, lastLinkTickAgeMs: 10, displayLinkTicks: 30, driver: 'CADisplayLink', displayLinkValid: true };
+    const recBeforeStale = status().draw.recoverCount;
+    tick(1100); tick(1100); tick(1100);
+    const stStale1 = status();
+    check('mem fixture fixes17: native ticking + stale renderRotation still triggers recovery (timer/link healthy path)',
+        stStale1.draw.recoverCount === recBeforeStale + 1 && stStale1.draw.recoverStreak === 3 &&
+        stStale1.draw.recoverBackoffMs === 12000 && stStale1.draw.lastRecoverWhy.indexOf('stale render rot=0') === 0 &&
+        stStale1.render.nativeStarted === true,
+        JSON.stringify({ draw: stStale1.draw, nativeStarted: stStale1.render.nativeStarted }));
+    tick(1100); tick(1100); tick(1100); tick(1100); tick(1100);
+    const stStale2 = status();
+    check('mem fixture fixes17: repeated stale-rotation recoveries back off (1.5s -> 3s -> 6s -> 12s -> 15s cap) with no rapid recover loop',
+        stStale2.draw.recoverCount === recBeforeStale + 1 && stStale2.draw.recoverStreak === 3 &&
+        stStale2.draw.recoverBackoffMs === 12000 &&
+        /RECOVER_MAX_INTERVAL_MS = 15000/.test(tweakCode) && /RECOVER_STREAK_RESET_MS = 20000/.test(tweakCode),
+        JSON.stringify(stStale2.draw));
+    sandbox.overlay._statusOverride = null;
+    tick(2000);
+    tick(100);   // inside the 150 ms gather throttle window: leaves the next late-entity test its usual 100 ms phase
 
     // fixes12: a newly appearing placeholder CombatAvatar is polled at 250 ms, resolves quickly after the real
     // model syncs, and diagnostics report the detection latency (no 1.5-2.5 s blind window).

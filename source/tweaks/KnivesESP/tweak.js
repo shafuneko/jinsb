@@ -674,7 +674,7 @@ var detectStats = { resolvedCount: 0, delaySum: 0, delayMaxMs: 0, lastDelayMs: -
     prevAvatars: 0, lastAvatars: 0, lastHealthyAvatars: 0, lastHealthyAt: 0 };
 var renderInfo = { fps: 0, draw: 0, ops: 0, title: '', lastTitleAt: 0, drawFps: 0, targetFps: 0,
     native: null, renderScale: 0, jsBuildMs: 0, jsDrawMs: 0 };
-var recordInfo = { recording: false, captureProtection: '通常（スクショ・録画に映る）', captureProtected: false, captureConfigured: false, captureVerified: false, captureSupported: false, captureDisabled: true, visible: true, renderer: '', driver: '', driverReason: '', displayLinkValid: false, lastTickAgeMs: -1, method: '', methodHint: '', firstResponder: false, windowKey: false, fieldAlpha: 0, fieldHidden: true, fieldFrame: '', fieldCount: 0, fieldTextLen: 0, inputViewEmpty: false, hierarchy: '', fieldInfo: '', fieldMode: '', windowLayerReparented: false, canvasReparented: false, layerReparentKind: '', mask: '', maskApplied: false, windowSetter: '', layerSetter: '', filters: '', restore: '', note: '', candidates: '' };
+var recordInfo = { recording: false, captureProtection: '通常（スクショ・録画に映る）', captureProtected: false, captureConfigured: false, captureVerified: false, captureSupported: false, captureDisabled: true, visible: true, renderer: '', driver: '', driverReason: '', displayLinkValid: false, lastTickAgeMs: -1, displayLinkTicks: 0, displayLinkProbe: false, displayLinkSilentRecreates: 0, driverFallbackCount: 0, driverRunloop: '', lastLinkTickAgeMs: -1, nativeStarted: false, method: '', methodHint: '', firstResponder: false, windowKey: false, fieldAlpha: 0, fieldHidden: true, fieldFrame: '', fieldCount: 0, fieldTextLen: 0, inputViewEmpty: false, hierarchy: '', fieldInfo: '', fieldMode: '', windowLayerReparented: false, canvasReparented: false, layerReparentKind: '', mask: '', maskApplied: false, windowSetter: '', layerSetter: '', filters: '', restore: '', note: '', candidates: '' };
 var lastLogAt = 0, tickCount = 0, loopMsAvg = 0, loopFps = 0, progressText = '';
 var lastTickTime = 0, timerStop = null, started = false, lastTickError = '';
 var krwWaiting = false, krwWaitLogged = false;
@@ -2752,6 +2752,13 @@ function pollRenderTitle(now) {
             recordInfo.driverReason = os.driverReason || '';
             recordInfo.displayLinkValid = !!os.displayLinkValid;
             recordInfo.lastTickAgeMs = (typeof os.lastTickAgeMs === 'number') ? os.lastTickAgeMs : -1;
+            recordInfo.displayLinkTicks = (typeof os.displayLinkTicks === 'number') ? os.displayLinkTicks : 0;
+            recordInfo.displayLinkProbe = !!os.displayLinkProbe;
+            recordInfo.displayLinkSilentRecreates = (typeof os.displayLinkSilentRecreates === 'number') ? os.displayLinkSilentRecreates : 0;
+            recordInfo.driverFallbackCount = (typeof os.driverFallbackCount === 'number') ? os.driverFallbackCount : 0;
+            recordInfo.driverRunloop = os.driverRunloop || '';
+            recordInfo.lastLinkTickAgeMs = (typeof os.lastLinkTickAgeMs === 'number') ? os.lastLinkTickAgeMs : -1;
+            recordInfo.nativeStarted = nativeTickedFromStatus(os);
             recordInfo.visible = (typeof os.visible === 'boolean') ? os.visible : true;
             recordInfo.renderer = os.renderer || os.mode || '';
             recordInfo.driver = os.driver || '';
@@ -2962,21 +2969,46 @@ function resolveRenderFps() {
 }
 
 var lastErrLogAt = 0, lastDropLogAt = 0, dropLogSuppressed = 0, lastShowTryAt = 0;
-var drawFailStreak = 0, lastDrawOkAt = 0, lastRecoverAt = 0, recoverCount = 0, lastRecoverLogAt = 0;
+var drawFailStreak = 0, lastDrawOkAt = 0, lastRecoverAt = 0, recoverCount = 0, lastRecoverLogAt = 0, recoverStreak = 0;
 var lastRecoverWhy = '', recoverPauseUntil = 0, lastTitleCheckAt = 0, lastTitleBadSince = 0;
-var RECOVER_MIN_INTERVAL_MS = 1500;   // at most one WebView rebuild per 1.5 s
+var RECOVER_MIN_INTERVAL_MS = 1500;   // first recovery: at most one overlay rebuild per 1.5 s
+var RECOVER_MAX_INTERVAL_MS = 15000;  // consecutive recoveries back off up to 15 s
+var RECOVER_STREAK_RESET_MS = 20000;  // no recovery for this long -> streak resets to the minimum interval
 var RECOVER_FAIL_STREAK = 3;          // consecutive overlay.draw failures
 var RECOVER_STALE_OK_MS = 1500;       // no successful draw for this long while shown
 var RECOVER_PAUSE_MS = 1200;          // pause draws while the fresh WKWebView loads
 var TITLE_ROT_STALE_MS = 1500;        // renderer rotation stuck at the wrong value
 var STATUS_LOG_INTERVAL_MS = 5000;    // periodic status log (was 1 s)
 
+// True when the native renderer has delivered at least one frame tick (or scene/draw) since its last setup/
+// recreate. overlay.status() right after titleSeen can still show the initial renderRotation=0 with fps=0,
+// lastTickAgeMs=-1 and ops=0 when CADisplayLink has never fired; that must never be treated as a stale rotation.
+function nativeTickedFromStatus(os) {
+    if (!os || typeof os !== 'object') return false;
+    var fps = (typeof os.fps === 'number') ? os.fps : 0;
+    var dfps = (typeof os.drawFps === 'number') ? os.drawFps : 0;
+    var age = (typeof os.lastTickAgeMs === 'number') ? os.lastTickAgeMs : -1;
+    // lastTickAgeMs >= 0 means the native renderer has ticked at least once since its last setup/recreate. When it is
+    // -1 (or absent), only a live title fps counts (compatibility with status objects without the tick-age field).
+    if (age < 0) return !!(fps > 0 || dfps > 0);
+    return true;
+}
+
+function recoverIntervalMs() {
+    var n = Math.min(4, Math.max(0, recoverStreak));
+    return Math.min(RECOVER_MAX_INTERVAL_MS, RECOVER_MIN_INTERVAL_MS * Math.pow(2, n));
+}
+
 // Last-resort JS recovery. The native ScriptCanvas backpressure no longer latches (probe + EWMA decay), so this
 // only fires for a genuinely broken/hung WebView: draw failures, a WebView that stopped accepting scenes, or a
-// renderer whose rotation stayed stale. Rate-limited and logs are rate-limited too.
+// renderer whose rotation stayed stale. Consecutive recoveries back off exponentially (1.5s, 3s, 6s, 12s, 15s cap)
+// so a native driver problem can never turn into a reset/show loop; the stale-rotation check also requires that the
+// native renderer has actually ticked at least once (see nativeTickedFromStatus in tick()).
 function recoverOverlay(now, why) {
-    if (now - lastRecoverAt < RECOVER_MIN_INTERVAL_MS) return;
+    if (lastRecoverAt && now - lastRecoverAt > RECOVER_STREAK_RESET_MS) recoverStreak = 0;
+    if (lastRecoverAt && now - lastRecoverAt < recoverIntervalMs()) return;
     lastRecoverAt = now;
+    recoverStreak++;
     drawFailStreak = 0;
     lastDrawOkAt = now;
     lastTitleBadSince = 0;
@@ -3113,7 +3145,8 @@ function tick() {
             lastTitleCheckAt = now;
             try {
                 var ocs = (typeof overlay.status === 'function') ? overlay.status() : null;
-                if (ocs && ocs.titleSeen && typeof ocs.renderRotation === 'number' && ocs.renderRotation !== rotationState.rot) {
+                if (ocs && ocs.titleSeen && nativeTickedFromStatus(ocs) &&
+                    typeof ocs.renderRotation === 'number' && ocs.renderRotation !== rotationState.rot) {
                     if (!lastTitleBadSince) lastTitleBadSince = now;
                     else if (now - lastTitleBadSince > TITLE_ROT_STALE_MS) {
                         recoverOverlay(now, 'stale render rot=' + ocs.renderRotation + ' want=' + rotationState.rot);
@@ -3144,6 +3177,7 @@ function tick() {
                 + ' headAvg=' + (Math.round(readStats.headOnlyReadsAvg * 10) / 10) + ' headOnly=' + (cfg.showBones ? 0 : 1)
                 + (renderInfo.native ? (' drawMs=' + (Math.round((renderInfo.native.drawMs || 0) * 100) / 100) + ' drawRender=' + (Math.round((renderInfo.native.renderMs || 0) * 100) / 100) + ' drawClear=' + (Math.round((renderInfo.native.clearMs || 0) * 100) / 100) + ' drawPresent=' + (Math.round((renderInfo.native.presentMs || 0) * 100) / 100)) : '')
                 + ' drv=' + (recordInfo.driver || '?') + ' dl=' + (recordInfo.displayLinkValid ? 1 : 0)
+                + ' dlTicks=' + (recordInfo.displayLinkTicks || 0) + ' fb=' + (recordInfo.driverFallbackCount || 0) + ' probe=' + (recordInfo.displayLinkProbe ? 1 : 0)
                 + (recordInfo.driverReason ? (' drvWhy=' + recordInfo.driverReason) : '')
                 + ' draws=' + drawCount + ' skipped=' + drawSkipped + ' carrier=' + (engineInfo.carrier || '?')
                 + ' rot=' + rotationState.rot + ' demo=' + (cfg.demo ? 1 : 0)
@@ -3267,6 +3301,7 @@ function buildStatus() {
         draw: {
             failStreak: drawFailStreak, lastOkAgeMs: lastDrawOkAt ? Math.max(0, Date.now() - lastDrawOkAt) : -1,
             recoverCount: recoverCount, lastRecoverWhy: lastRecoverWhy,
+            recoverStreak: recoverStreak, recoverBackoffMs: recoverIntervalMs(),
             lastRecoverAgeMs: lastRecoverAt ? Math.max(0, Date.now() - lastRecoverAt) : -1,
             pausedUntilAgeMs: recoverPauseUntil ? Math.max(0, recoverPauseUntil - Date.now()) : 0,
             draws: drawCount, skipped: drawSkipped,
@@ -3300,7 +3335,14 @@ function buildStatus() {
             renderScale: renderInfo.renderScale || 0, jsBuildMs: Math.round(renderInfo.jsBuildMs * 100) / 100,
             jsDrawMs: Math.round(renderInfo.jsDrawMs * 100) / 100, native: renderInfo.native || null,
             driver: recordInfo.driver || '', driverReason: recordInfo.driverReason || '',
-            displayLinkValid: !!recordInfo.displayLinkValid, lastTickAgeMs: recordInfo.lastTickAgeMs
+            displayLinkValid: !!recordInfo.displayLinkValid, lastTickAgeMs: recordInfo.lastTickAgeMs,
+            nativeStarted: !!recordInfo.nativeStarted,
+            displayLinkTicks: recordInfo.displayLinkTicks || 0,
+            displayLinkProbe: !!recordInfo.displayLinkProbe,
+            displayLinkSilentRecreates: recordInfo.displayLinkSilentRecreates || 0,
+            driverFallbackCount: recordInfo.driverFallbackCount || 0,
+            driverRunloop: recordInfo.driverRunloop || '',
+            lastLinkTickAgeMs: recordInfo.lastLinkTickAgeMs
         },
         capture: {
             mode: cfg.captureProtection,

@@ -57,6 +57,7 @@ extern RLProxy *rl_as_proxy(id object);
 @end
 
 static void sc_display_tick(void);
+static void sc_display_link_tick(void);
 static void sc_capture_changed(void);
 
 @interface ScriptCanvasWindow : UIWindow
@@ -72,7 +73,7 @@ static void sc_capture_changed(void);
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event { (void)point; (void)event; return nil; }
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event { (void)point; (void)event; return NO; }
 // CADisplayLink target in SpringBoard (installed in the twin class); the actual render runs in this app.
-- (void)sc_displayTick:(id)link { (void)link; sc_display_tick(); }
+- (void)sc_displayTick:(id)link { (void)link; sc_display_link_tick(); }
 // UIScreenCapturedDidChangeNotification target in SpringBoard (installed in the twin class).
 - (void)sc_capturedDidChange:(id)note { (void)note; sc_capture_changed(); }
 @end
@@ -94,6 +95,10 @@ static dispatch_queue_t gRenderQueue;
 static BOOL gDisplayLinkValid, gDisplayLinkPaused;
 static int gDisplayLinkCreates, gDisplayLinkRecreates, gDisplayLinkFailures;
 static double gLastDisplayLinkTry, gLastRecoverAt;
+static double gLastLinkTickTime, gLinkCreatedAt;
+static int gLinkTicksSinceCreate, gSilentRecreates, gDriverFallbackCount, gProbeCreates;
+static BOOL gDisplayLinkProbe;
+static char gDriverRunloop[192];
 static char gDriverReason[160];
 static CGRect gBounds;
 static BOOL gWinIsPassive, gWinForcedHitTestNil;
@@ -863,12 +868,25 @@ static void sc_stop_driver(void) {
         @try { gDisplayLink.paused = YES; [gDisplayLink invalidate]; } @catch (id e) {}
         gDisplayLink = nil;
     }
-    gDisplayLinkValid = NO; gDisplayLinkPaused = NO;
+    gDisplayLinkValid = NO; gDisplayLinkPaused = NO; gDisplayLinkProbe = NO;
     gUseTimerDriver = NO;
+    gLinkTicksSinceCreate = 0; gLastLinkTickTime = 0; gLinkCreatedAt = 0; gSilentRecreates = 0;
+}
+
+// CADisplayLink target callback: reached only from SpringBoard's CADisplayLink (via the twin class method), never from
+// the fallback timer. While the timer is the primary driver a probe tick is only recorded (the timer keeps drawing);
+// sc_check_driver_health promotes the link once it has really ticked.
+static void sc_display_link_tick(void) {
+    double now = CACurrentMediaTime();
+    gLastLinkTickTime = now;
+    gLinkTicksSinceCreate++;
+    if (gUseTimerDriver) return;        // CADisplayLink probe while timer driver is active
+    gSilentRecreates = 0;
+    sc_display_tick();
 }
 
 static void sc_start_fallback_timer(void) {
-    if (gFallbackTimer) return;
+    if (gFallbackTimer) { gUseTimerDriver = YES; return; }
     gUseTimerDriver = YES;
     gPrefFpsApplied = NO;
     gPrefFpsSelector[0] = 0;
@@ -876,7 +894,8 @@ static void sc_start_fallback_timer(void) {
     if (hz < 60) hz = 60;
     if (hz > 120) hz = 120;
     // Dedicated high-priority queue: NEVER the script engine's rl_tweak_queue, so a slow present/remote call
-    // cannot stall KnivesESP's 120 Hz JS loop.
+    // cannot stall KnivesESP's 120 Hz JS loop. The SpringBoard CADisplayLink is only probed while this timer runs:
+    // a probe that never ticks must not stop the timer or the overlay stops drawing in the background.
     dispatch_queue_t q = sc_render_queue();
     gFallbackTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, q);
     if (!gFallbackTimer) { gUseTimerDriver = NO; return; }
@@ -884,13 +903,75 @@ static void sc_start_fallback_timer(void) {
     dispatch_source_set_timer(gFallbackTimer, dispatch_time(DISPATCH_TIME_NOW, interval), interval, NSEC_PER_MSEC / 2);
     dispatch_source_set_event_handler(gFallbackTimer, ^{ sc_display_tick(); });
     dispatch_resume(gFallbackTimer);
-    sc_set_driver_reason("timer %d Hz (dedicated render queue; CADisplayLink retried)", hz);
-    rl_log(@"[scriptcanvas] display driver: fallback %d Hz timer on dedicated render queue (CADisplayLink retried every 2 s; NOT rl_tweak_queue)", hz);
+    sc_set_driver_reason("timer %d Hz (dedicated render queue; CADisplayLink probe does not stop the timer)", hz);
+    rl_log(@"[scriptcanvas] display driver: fallback %d Hz timer on dedicated render queue (timer keeps drawing; CADisplayLink probe/retry never stops it; NOT rl_tweak_queue)", hz);
+}
+
+// Value stored in a SpringBoard data symbol (e.g. NSRunLoopCommonModes): resolved with the target's dlsym and copied
+// into shared pump scratch memory. Returns 0 unless the value looks like a Foundation string object.
+static uint64_t sc_remote_symbol_pointer(const char *symbol) {
+    if (!symbol || !*symbol) return 0;
+    uint64_t addr = 0;
+    @try { addr = rl_c("dlsym", 2, (uint64_t)(int64_t)-2, rl_cstr(symbol)); } @catch (id e) { addr = 0; }
+    if (!addr) return 0;
+    uint64_t t = 0;
+    uint64_t *l = (uint64_t *)rl_scratch(16, &t);
+    if (!l || !t) return 0;
+    memset(l, 0, 16);
+    @try { rl_c("memcpy", 3, t, addr, 8ull); } @catch (id e) { return 0; }
+    __sync_synchronize();
+    uint64_t value = *l;
+    if (value < 0x1000 || value > 0x7fffffffffULL) return 0;
+    @try {
+        uint64_t cn = rl_c("object_getClassName", 1, value);
+        NSString *cls = cn ? rl_string(cn) : nil;
+        if (!cls || ![cls containsString:@"String"]) return 0;
+    } @catch (id e) { return 0; }
+    return value;
+}
+
+// Add the SpringBoard-hosted CADisplayLink to SpringBoard's main run loop with SpringBoard's own
+// NSRunLoopCommonModes object (resolved through the remote bridge). The local [NSRunLoop mainRunLoop] /
+// NSRunLoopCommonModes are exported as app values/copies, not the target's run loop / common-mode constant, so the
+// link stayed silent whenever this app was in the background. The proxy call is kept as a fallback path; the timer
+// fallback still covers any remaining silence.
+static void sc_schedule_display_link(CADisplayLink *link) {
+    BOOL scheduled = NO;
+    gDriverRunloop[0] = 0;
+    @try {
+        RLProxy *lp = rl_as_proxy(link);
+        uint64_t lr = lp ? lp.remote : 0;
+        uint64_t rlcls = rl_class("NSRunLoop");
+        uint64_t sbRunLoop = rlcls ? rl_m(rlcls, "mainRunLoop", 0) : 0;
+        uint64_t sbMode = sc_remote_symbol_pointer("NSRunLoopCommonModes");
+        if (!sbMode) sbMode = sc_remote_symbol_pointer("kCFRunLoopCommonModes");
+        if (lr && sbRunLoop && sbMode) {
+            rl_m(lr, "addToRunLoop:forMode:", 2, sbRunLoop, sbMode);
+            snprintf(gDriverRunloop, sizeof gDriverRunloop, "SpringBoard-main(0x%llx)+NSRunLoopCommonModes(0x%llx)",
+                     (unsigned long long)sbRunLoop, (unsigned long long)sbMode);
+            scheduled = YES;
+        } else {
+            snprintf(gDriverRunloop, sizeof gDriverRunloop, "runloop=0x%llx mode=0x%llx (remote schedule unavailable)",
+                     (unsigned long long)sbRunLoop, (unsigned long long)sbMode);
+        }
+    } @catch (id e) {
+        strlcpy(gDriverRunloop, "remote schedule exception", sizeof gDriverRunloop);
+    }
+    if (!scheduled) {
+        @try {
+            [link addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+            strlcat(gDriverRunloop, "; proxy addToRunLoop", sizeof gDriverRunloop);
+        } @catch (id e) {
+            strlcat(gDriverRunloop, "; proxy addToRunLoop failed", sizeof gDriverRunloop);
+        }
+    }
 }
 
 static BOOL sc_try_create_display_link(NSString *why) {
     if (!gRoot) return NO;
-    gLastDisplayLinkTry = CACurrentMediaTime();
+    double now = CACurrentMediaTime();
+    gLastDisplayLinkTry = now;
+    BOOL timerActive = (gUseTimerDriver || gFallbackTimer != nil);
     if (gDisplayLink) {
         @try { gDisplayLink.paused = YES; [gDisplayLink invalidate]; } @catch (id e) {}
         gDisplayLink = nil;
@@ -903,30 +984,42 @@ static BOOL sc_try_create_display_link(NSString *why) {
             rl_log(@"[scriptcanvas] CADisplayLink create returned nil (%@)", why ?: @"?");
             return NO;
         }
-        [link addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+        sc_schedule_display_link(link);
         gDisplayLink = link;
         gDisplayLinkValid = YES;
         gDisplayLinkCreates++;
-        double now = CACurrentMediaTime();
+        gLinkCreatedAt = now;
+        gLinkTicksSinceCreate = 0;
+        gLastLinkTickTime = 0;
+        gDisplayLinkProbe = timerActive ? YES : NO;
+        if (!gShown) {
+            @try { gDisplayLink.paused = YES; gDisplayLinkPaused = YES; } @catch (id e) {}
+        } else {
+            @try { gDisplayLink.paused = NO; } @catch (id e) {}
+            gDisplayLinkPaused = NO;
+        }
+        if (timerActive) {
+            // Probe only: keep the fallback timer running (gUseTimerDriver stays YES) until this link actually ticks.
+            gUseTimerDriver = YES;
+            gProbeCreates++;
+            if (gProbeCreates <= 2 || (gProbeCreates % 30) == 0) {
+                rl_log(@"[scriptcanvas] CADisplayLink probe created (#%d, probes=%d, recreates=%d, failures=%d, reason=%@, runloop=%@); timer keeps drawing",
+                      gDisplayLinkCreates, gProbeCreates, gDisplayLinkRecreates, gDisplayLinkFailures, why ?: @"?",
+                      [NSString stringWithUTF8String:gDriverRunloop[0] ? gDriverRunloop : "none"]);
+            }
+            return YES;
+        }
         gSetupTime = now;
         gLastRecoverAt = now;
         gLastTickTime = 0;
         gTotalTicks = 0;
         gFpsWindowStart = now;
-        if (!gShown) {
-            @try { gDisplayLink.paused = YES; gDisplayLinkPaused = YES; } @catch (id e) {}
-        } else {
-            gDisplayLinkPaused = NO;
-        }
-        if (gFallbackTimer) {
-            dispatch_source_cancel(gFallbackTimer);
-            gFallbackTimer = nil;
-        }
         gUseTimerDriver = NO;
         sc_set_driver_reason("CADisplayLink");
         sc_update_display_link_rate(gTargetFps, NO);
-        rl_log(@"[scriptcanvas] CADisplayLink active (#%d, recreates=%d, failures=%d): target=ScriptCanvasRootView.sc_displayTick: runloop=SpringBoard main reason=%@ deviceMax=%d",
-              gDisplayLinkCreates, gDisplayLinkRecreates, gDisplayLinkFailures, why ?: @"?", gDeviceMaxFps);
+        rl_log(@"[scriptcanvas] CADisplayLink active (#%d, recreates=%d, failures=%d): target=ScriptCanvasRootView.sc_displayTick: runloop=%@ reason=%@ deviceMax=%d",
+              gDisplayLinkCreates, gDisplayLinkRecreates, gDisplayLinkFailures,
+              [NSString stringWithUTF8String:gDriverRunloop[0] ? gDriverRunloop : "none"], why ?: @"?", gDeviceMaxFps);
         return YES;
     } @catch (id e) {
         gDisplayLinkFailures++;
@@ -942,49 +1035,117 @@ static void sc_use_timer_driver(NSString *why) {
         @try { gDisplayLink.paused = YES; [gDisplayLink invalidate]; } @catch (id e) {}
         gDisplayLink = nil;
     }
-    gDisplayLinkValid = NO; gDisplayLinkPaused = NO;
+    gDisplayLinkValid = NO; gDisplayLinkPaused = NO; gDisplayLinkProbe = NO;
+    gLinkTicksSinceCreate = 0; gLastLinkTickTime = 0; gSilentRecreates = 0;
+    gDriverFallbackCount++;
+    gLastDisplayLinkTry = CACurrentMediaTime();
     sc_start_fallback_timer();
 }
 
-// Driver health check. Runs on the script queue (title/status poll) and MUST NOT block on SpringBoard remote calls:
-// it only inspects timestamps and dispatches recovery to the dedicated render queue. A transient stall while Game is
-// launching/foregrounded (SpringBoard main thread busy or app briefly throttled) must NEVER permanently switch to the
-// fallback timer: we recreate the CADisplayLink and keep it as the primary driver.
+// Driver health check. Runs on the script queue (title/status poll) and only reads timestamps; all driver changes are
+// dispatched to the dedicated render queue. It never rebuilds the overlay and never blocks on SpringBoard remote calls.
+// - CADisplayLink primary: a silent link (no ticks in the first ~1 s, or no tick for ~1 s) gets ONE recreate; if it is
+//   still silent, the render-queue timer takes over immediately ("CADisplayLink silent (background?)"). Waiting for
+//   three creation failures (fixes14) left the overlay undrawn forever while this app was in the background.
+// - Timer primary: the timer keeps drawing unconditionally. A CADisplayLink probe is tried periodically; it NEVER
+//   stops/cancels the timer on creation. Only when the probe actually delivers a tick does the timer stop and the
+//   CADisplayLink become primary again.
 static void sc_check_driver_health(void) {
     if (!gShown || !gNativeReady) return;
     double now = CACurrentMediaTime();
     if (gUseTimerDriver) {
-        if (now - gLastDisplayLinkTry >= 2.0 && now - gLastRecoverAt >= 1.5) {
-            gLastDisplayLinkTry = now; gLastRecoverAt = now;
-            dispatch_async(sc_render_queue(), ^{
-                if (!gShown || !gNativeReady) return;
-                if (sc_try_create_display_link(@"retry from timer")) {
-                    rl_log(@"[scriptcanvas] display driver recovered: CADisplayLink re-enabled after timer fallback");
+        if (gDisplayLink) {
+            BOOL probing = (gLinkTicksSinceCreate > 0 && gLastLinkTickTime > 0 && now - gLastLinkTickTime <= 0.75);
+            if (probing) {
+                if (now - gLastRecoverAt >= 0.25) {
+                    gLastRecoverAt = now;
+                    dispatch_async(sc_render_queue(), ^{
+                        if (!gShown || !gNativeReady || !gUseTimerDriver || !gDisplayLink) return;
+                        double n2 = CACurrentMediaTime();
+                        if (gLinkTicksSinceCreate <= 0 || gLastLinkTickTime <= 0 || n2 - gLastLinkTickTime > 0.75) return;
+                        gDisplayLinkProbe = NO;
+                        gUseTimerDriver = NO;
+                        gSilentRecreates = 0;
+                        if (gFallbackTimer) { dispatch_source_cancel(gFallbackTimer); gFallbackTimer = nil; }
+                        gLastRecoverAt = n2;
+                        gLastTickTime = n2;
+                        sc_set_driver_reason("CADisplayLink");
+                        sc_update_display_link_rate(gTargetFps, NO);
+                        rl_log(@"[scriptcanvas] display driver recovered: CADisplayLink ticking (probe ticks=%d, timer stopped)", gLinkTicksSinceCreate);
+                    });
                 }
+            } else if (gLinkCreatedAt > 0 && now - gLinkCreatedAt > 2.0) {
+                // Silent probe: drop it (the timer keeps drawing) and let the next probe start after the retry interval.
+                if (now - gLastRecoverAt >= 1.0) {
+                    gLastRecoverAt = now;
+                    dispatch_async(sc_render_queue(), ^{
+                        if (!gShown || !gNativeReady || !gUseTimerDriver) return;
+                        if (gDisplayLink && gLinkTicksSinceCreate <= 0 && CACurrentMediaTime() - gLinkCreatedAt > 2.0) {
+                            @try { gDisplayLink.paused = YES; [gDisplayLink invalidate]; } @catch (id e) {}
+                            gDisplayLink = nil; gDisplayLinkValid = NO; gDisplayLinkPaused = NO; gDisplayLinkProbe = NO;
+                            gLastDisplayLinkTry = CACurrentMediaTime();
+                        }
+                    });
+                }
+            }
+            return;
+        }
+        // Timer primary, no probe installed: periodically try a CADisplayLink probe (never stops the timer).
+        if (now - gLastDisplayLinkTry >= 5.0 && now - gLastRecoverAt >= 0.25) {
+            gLastRecoverAt = now;
+            dispatch_async(sc_render_queue(), ^{
+                if (!gShown || !gNativeReady || !gUseTimerDriver || gDisplayLink) return;
+                sc_try_create_display_link(@"retry from timer");
             });
         }
         return;
     }
-    BOOL staleTicks = (gLastTickTime > 0 && now - gLastTickTime > 1.5);
-    BOOL noTicks = (gTotalTicks == 0 && gSetupTime > 0 && now - gSetupTime > 1.2);
-    if (!gDisplayLink || staleTicks || noTicks) {
-        if (now - gLastRecoverAt >= 2.0) {
+    // CADisplayLink primary.
+    if (!gDisplayLink) {
+        if (now - gLastRecoverAt >= 0.5) {
             gLastRecoverAt = now;
-            BOOL missing = (gDisplayLink == nil);
-            double age = gLastTickTime > 0 ? now - gLastTickTime : -1.0;
             dispatch_async(sc_render_queue(), ^{
-                if (!gShown || !gNativeReady) return;
-                double n2 = CACurrentMediaTime();
-                if (!missing && gLastTickTime > 0 && n2 - gLastTickTime <= 1.0) return;   // recovered by itself
-                gDisplayLinkRecreates++;
-                rl_log(@"[scriptcanvas] display driver: CADisplayLink %@ -> recreating (tickAge=%.2fs creates=%d failures=%d; timer only if creation fails 3x)",
-                      missing ? @"missing" : @"silent", age, gDisplayLinkCreates, gDisplayLinkFailures);
-                if (!sc_try_create_display_link(@"recreate")) {
-                    if (gDisplayLinkFailures >= 3 && !gUseTimerDriver) sc_use_timer_driver(@"CADisplayLink recreate failed 3x");
-                }
+                if (!gShown || !gNativeReady || gUseTimerDriver) return;
+                if (!gDisplayLink) sc_use_timer_driver(@"CADisplayLink missing");
             });
         }
+        return;
     }
+    double linkAge = gLastLinkTickTime > 0 ? (now - gLastLinkTickTime) : -1.0;
+    BOOL noTicks = (gTotalTicks == 0 && gSetupTime > 0 && now - gSetupTime > 1.0);
+    BOOL staleTicks = (gLastLinkTickTime > 0 && now - gLastLinkTickTime > 1.0);
+    if (!noTicks && !staleTicks) {
+        if (gLastLinkTickTime > 0 && now - gLastLinkTickTime <= 1.0 && gSilentRecreates != 0) gSilentRecreates = 0;
+        return;
+    }
+    if (now - gLastRecoverAt < 1.0) return;
+    gLastRecoverAt = now;
+    if (gSilentRecreates >= 1) {
+        // Still silent after one recreate: switch to the dedicated render-queue timer immediately (background-safe).
+        dispatch_async(sc_render_queue(), ^{
+            if (!gShown || !gNativeReady || gUseTimerDriver) return;
+            double n2 = CACurrentMediaTime();
+            BOOL stillNoTicks = (gTotalTicks == 0 && gSetupTime > 0 && n2 - gSetupTime > 1.0);
+            BOOL stillStale = (gLastLinkTickTime > 0 && n2 - gLastLinkTickTime > 1.0);
+            if (!stillNoTicks && !stillStale) return;       // ticked by itself in the meantime
+            sc_use_timer_driver(@"CADisplayLink silent (background?)");
+        });
+        return;
+    }
+    gSilentRecreates++;
+    dispatch_async(sc_render_queue(), ^{
+        if (!gShown || !gNativeReady || gUseTimerDriver) return;
+        double n2 = CACurrentMediaTime();
+        BOOL stillNoTicks = (gTotalTicks == 0 && gSetupTime > 0 && n2 - gSetupTime > 1.0);
+        BOOL stillStale = (gLastLinkTickTime > 0 && n2 - gLastLinkTickTime > 1.0);
+        if (!stillNoTicks && !stillStale) return;           // ticked meanwhile
+        gDisplayLinkRecreates++;
+        rl_log(@"[scriptcanvas] display driver: CADisplayLink silent -> recreate (%d/1, tickAge=%.2fs creates=%d failures=%d; timer fallback next if still silent)",
+              gSilentRecreates, linkAge, gDisplayLinkCreates, gDisplayLinkFailures);
+        if (!sc_try_create_display_link(@"recreate silent")) {
+            sc_use_timer_driver(@"CADisplayLink recreate failed");
+        }
+    });
 }
 
 // ---------------- screen recording visibility (recordMode pref) ----------------
@@ -1886,7 +2047,8 @@ static void sc_teardown_native(void) {
         if (gSlotProvider[i]) { @try { rl_c("CGDataProviderRelease", 1, gSlotProvider[i]); } @catch (id e) {} gSlotProvider[i] = 0; }
     }
     gSlotHasImages = NO;
-    gDisplayLinkValid = NO; gDisplayLinkPaused = NO; gDriverReason[0] = 0;
+    gDisplayLinkValid = NO; gDisplayLinkPaused = NO; gDisplayLinkProbe = NO; gDriverReason[0] = 0;
+    gLinkTicksSinceCreate = 0; gLastLinkTickTime = 0; gLinkCreatedAt = 0; gSilentRecreates = 0; gDriverRunloop[0] = 0;
     sc_text_cache_clear();
     @try { if (gLayer) { [gLayer removeFromSuperlayer]; gLayer = nil; } } @catch (id e) {}
     gLayerRemote = 0;
@@ -2047,8 +2209,10 @@ static BOOL sc_setup_native(NSString **error) {
         gDeviceMaxFps = sc_device_max_fps();
         // CADisplayLink hosted in SpringBoard, target = twin root view; ticks call back into this app.
         gDisplayLinkCreates = 0; gDisplayLinkRecreates = 0; gDisplayLinkFailures = 0;
-        gDisplayLinkValid = NO; gDisplayLinkPaused = NO; gUseTimerDriver = NO;
+        gDisplayLinkValid = NO; gDisplayLinkPaused = NO; gUseTimerDriver = NO; gDisplayLinkProbe = NO;
         gLastDisplayLinkTry = 0; gLastRecoverAt = 0;
+        gLastLinkTickTime = 0; gLinkCreatedAt = 0; gLinkTicksSinceCreate = 0; gSilentRecreates = 0;
+        gDriverFallbackCount = 0; gProbeCreates = 0; gDriverRunloop[0] = 0;
         if (!sc_try_create_display_link(@"setup")) {
             sc_use_timer_driver(@"CADisplayLink creation/add failed at setup");
         }
@@ -2382,6 +2546,10 @@ NSDictionary *script_canvas_status(void) {
     BOOL slotImagesSnap = gSlotHasImages;
     BOOL dlinkValidSnap = gDisplayLinkValid, dlinkPausedSnap = gDisplayLinkPaused;
     int dlinkCreatesSnap = gDisplayLinkCreates, dlinkRecreatesSnap = gDisplayLinkRecreates, dlinkFailuresSnap = gDisplayLinkFailures;
+    int linkTicksSnap = gLinkTicksSinceCreate, silentRecreatesSnap = gSilentRecreates, driverFallbackSnap = gDriverFallbackCount;
+    BOOL dlinkProbeSnap = gDisplayLinkProbe;
+    double lastLinkTickTimeSnap = gLastLinkTickTime;
+    NSString *driverRunloopSnap = [NSString stringWithUTF8String:gDriverRunloop[0] ? gDriverRunloop : "none"];
     double lastTickTimeSnap = gLastTickTime, lastDrawTimeSnap = gLastDrawTime;
     double scaleSnap = gRenderScale;
     int bufWSnap = gBufW, bufHSnap = gBufH;
@@ -2422,6 +2590,12 @@ NSDictionary *script_canvas_status(void) {
         @"displayLinkPaused": @(dlinkPausedSnap ? YES : NO),
         @"displayLinkCreates": @(dlinkCreatesSnap), @"displayLinkRecreates": @(dlinkRecreatesSnap),
         @"displayLinkFailures": @(dlinkFailuresSnap),
+        @"displayLinkTicks": @(linkTicksSnap),
+        @"displayLinkProbe": @(dlinkProbeSnap ? YES : NO),
+        @"displayLinkSilentRecreates": @(silentRecreatesSnap),
+        @"lastLinkTickAgeMs": lastLinkTickTimeSnap > 0 ? @((now - lastLinkTickTimeSnap) * 1000.0) : @(-1),
+        @"driverFallbackCount": @(driverFallbackSnap),
+        @"driverRunloop": driverRunloopSnap,
         @"fallbackTimer": @(gFallbackTimer != nil ? YES : NO),
         @"fallbackHz": @(gDeviceMaxFps),
         @"lastTickAgeMs": lastTickTimeSnap > 0 ? @((now - lastTickTimeSnap) * 1000.0) : @(-1),
