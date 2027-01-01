@@ -663,3 +663,24 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   透過取得可能。fixes17 の driver/JS recovery と fixes16 の capture/detect は維持。`esp-repo` は
   `packages/com.34306.knivesesp-1.1.16.json` を配信。ホストテスト **316 checks PASS**。詳細・実機確認手順は
   [ESP_FIXES18.md](ESP_FIXES18.md)。
+
+## 追加（上流 jinsb 2.6.0 マージ, 2027-01-01）: Sources 検索/Update All/64MB・setPref・KeepRunning・resident engine（built-in のみ）
+
+- `esp` に upstream tag `2.6.0`（`388ee8c`、2.3.0 `31eaece` から 25 commits）を merge commit
+  `2f96aa4`（parents `95b7b3d` + `388ee8c`）で取り込み。競合 10 ファイルを解消し、AppEngine 再生成・
+  `default_source.json` / `esp-repo` / `stay.json` 再生成・workflow の `make_stay.py` と Release ノート更新を実施。
+- 上流新機能: Sources 検索（全 source / 単一 / installed Tweaks）・Updates / Update All・64MB index・共有メニュー、
+  `setPref()` / `traffic()` / `post()` script API、Shortcuts「Change Tweak Setting」、Tweaks の On/Off 整理、
+  LastCall クラッシュ記録、KeepRunning（「Keep the tweaks running」等、既定 OFF）、SpringBoard resident engine
+  （`resident.js` / `stay.json`）を採用。
+- **fork 方針（KnivesESP / MCP 永続エンジン）**: resident は `stay.js` を持つ built-in tweak（2nd, NetHUD, ClipLog,
+  RealActionButton, Themes）のみ。KnivesESP / Sources / MCP `script_load` の source script は `mem.*` / `overlay.*` /
+  ScriptCanvas / `script_load/eval/status/stop` / live reload を使うため jinsb の永続エンジンに残し、resident.js には
+  ルーティングしない。Sources 更新は実行中の source script を `script_reload` で即時更新し、app script / resident は
+  上流の waiting 表示を使う。`kernel_busy()` は永続 KRW セッションも busy 扱い（KeepRunning と socket carrier の
+  競合防止）。MCP `run_action inject` / `respring` も KeepRunning の record / `last_call_stop` を更新する。
+- `jinsb_status.app` に `base` / `fork` を追加（起動ログにも `base: upstream jinsb 2.6.0 (388ee8c) + fork fixes17 ...`）。
+- 詳細（ファイル別競合解消、採用/不採用理由、リスク、夜の実機チェックリスト、TouchGuard 等他ブランチとの整合）は
+  [ESP_UPSTREAM_260.md](ESP_UPSTREAM_260.md)。CI は fixes18 込みの
+  <https://github.com/shafuneko/jinsb/actions/runs/53141980335> が `success`、Release `mcp-overlay-latest` の IPA は
+  4,085,156 bytes / SHA256 `ee0d7925a429e9700dd20162d10e239ef7f8aa7b842451251c2a623465e5e99d`。
