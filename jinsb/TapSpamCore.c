@@ -481,3 +481,15 @@ void tsp_gate_force_end(TspTouchGate *g) {
     g->passThrough = 0;
     g->activeTouchId = 0;
 }
+
+int tsp_remote_class_matches(const char *windowClassName, const char *viewClassName) {
+    if (!windowClassName || !viewClassName) return 0;
+    static const char *const win = "TapSpamButtonWindow";
+    static const char *const view = "TapSpamButtonView";
+    size_t wl = strlen(win), vl = strlen(view);
+    if (strncmp(windowClassName, win, wl) != 0 || strncmp(viewClassName, view, vl) != 0) return 0;
+    char wc = windowClassName[wl], vc = viewClassName[vl];
+    if (wc != '\0' && wc != '_') return 0;
+    if (vc != '\0' && vc != '_') return 0;
+    return 1;
+}

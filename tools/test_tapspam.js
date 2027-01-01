@@ -178,6 +178,11 @@ function runTapSpamTests(check, root) {
         /int tsp_gate_end\(TspTouchGate \*g, uint64_t touchId, int cancelled, int \*outWasSimulated\)/.test(coreC) &&
         /if \(g->simulated\) \{[\s\S]{0,160}never by a touch/.test(coreC) &&
         /if \(touchId != g->activeTouchId\) \{[\s\S]{0,120}synthetic tap up or another finger/.test(coreC));
+    check('TapSpam core: remote hit-test class guard accepts only TapSpamButtonWindow/TapSpamButtonView twins and rejects UIWindow/UIView/shared superclasses',
+        /int tsp_remote_class_matches\(const char \*windowClassName, const char \*viewClassName\);/.test(coreH) &&
+        /int tsp_remote_class_matches\(const char \*windowClassName, const char \*viewClassName\) \{/.test(coreC) &&
+        /"TapSpamButtonWindow"/.test(coreC) && /"TapSpamButtonView"/.test(coreC) &&
+        /wc != '\\0' && wc != '_'/.test(coreC) && /vc != '\\0' && vc != '_'/.test(coreC));
 
     runCCoreTests(root, check);
 
@@ -235,9 +240,23 @@ function runTapSpamTests(check, root) {
         /tsp_remote_capture\(\);/.test(tweak) && /tsp_sync_pass_through\(YES, simulated \? @"simulate" : @"hold"\);/.test(tweak) &&
         /tsp_sync_pass_through\(NO, reason\.length \? reason : @"session_end"\);/.test(tweak) &&
         /if \(!stillHeld\) tsp_sync_pass_through\(NO, reason \?: @"finish_spam"\);/.test(tweak) &&
-        /gRemotePassThroughOn \|\| gSimHiddenFallback \|\| atomic_load\(&gPassThrough\)/.test(tweak) &&
-        /tsp_sync_pass_through\(NO, @"idle_watchdog"\)/.test(tweak) &&
-        /simulate fallback: hid button window/.test(tweak) && /simulateHiddenFallback/.test(tweak));
+        /gRemotePassThroughOn \|\| gWindowInteractionDisabled \|\| gPassThroughWindowHidden \|\| atomic_load\(&gPassThrough\)/.test(tweak) &&
+        /tsp_sync_pass_through\(NO, @"idle_watchdog"\)/.test(tweak));
+    check('TapSpam tweak: remote class guard (log real class/super names, refuse shared superclasses) + window-level pass-through (userInteractionEnabled=NO while held, window hidden for simulate, restored on OFF)',
+        /static NSString \*tsp_remote_class_name\(uint64_t cls\)/.test(tweak) &&
+        /rl_c\("class_getName", 1, cls\)/.test(tweak) && /rl_string\(p\)/.test(tweak) &&
+        /rl_c\("class_getSuperclass", 1, wcls\)/.test(tweak) && /rl_c\("class_getSuperclass", 1, vcls\)/.test(tweak) &&
+        /tsp_remote_class_matches\(wn\.UTF8String, vn\.UTF8String\)/.test(tweak) &&
+        /if \(!wcls \|\| !zero \|\| !gRemoteClassOk\)/.test(tweak) &&
+        /refusing to replace a shared class/.test(tweak) && /remote class check:/.test(tweak) &&
+        /gRemoteClassOk/.test(tweak) && /gRemoteWinClassName/.test(tweak) && /gRemoteViewClassName/.test(tweak) &&
+        /gRemoteWinSuperName/.test(tweak) && /gRemoteViewSuperName/.test(tweak) &&
+        /gButtonWin\.userInteractionEnabled = NO;/.test(tweak) && /gWindowInteractionDisabled = YES;/.test(tweak) &&
+        /gButtonWin\.userInteractionEnabled = YES;/.test(tweak) && /gWindowInteractionDisabled = NO;/.test(tweak) &&
+        /if \(simulated\) \{[\s\S]{0,160}gButtonWin\.hidden = YES;[\s\S]{0,80}gPassThroughWindowHidden = YES;/.test(tweak) &&
+        /if \(gPassThroughWindowHidden\) \{[\s\S]{0,240}gButtonWin\.hidden = NO;/.test(tweak) &&
+        /windowHidden=%d windowNonInteractive=%d remoteClassOk=%d/.test(tweak) &&
+        !/gSimHiddenFallback/.test(tweak) && !/simulate fallback: hid button window/.test(tweak));
     check('TapSpam tweak: physical/simulated session ownership via TspTouchGate — synthetic taps never start/end sessions, only the owner UITouch id moves/ends, simulate ignores all touch ends',
         /TspTouchGate gate;/.test(tweak) && /tsp_gate_begin\(&gShared\.gate, tid\)/.test(tweak) &&
         /tsp_gate_begin_simulated\(&gShared\.gate\)/.test(tweak) && /tsp_gate_move\(&gShared\.gate, tid\)/.test(tweak) &&
@@ -261,6 +280,15 @@ function runTapSpamTests(check, root) {
         /gPointXs\[gPointSampleCount\] = x;[\s\S]{0,90}gPointYs\[gPointSampleCount\] = y;[\s\S]{0,40}gPointSampleCount\+\+;/.test(tweak) &&
         /tsp_summarize\(gPointXs, gPointSampleCount, &sx\);[\s\S]{0,80}tsp_summarize\(gPointYs, gPointSampleCount, &sy\);/.test(tweak) &&
         /@"pointSpace": @"upright"/.test(tweak) && /@"pointSampleCount"/.test(tweak));
+    check('TapSpam tweak: measured/lastPoints reset per session and on config/position/prefs changes (no samples from older sessions or old button positions)',
+        /static void tsp_reset_measurements\(void\)/.test(tweak) &&
+        (tweak.match(/tsp_reset_measurements\(\);/g) || []).length >= 6 &&
+        /gSessionStartDowns = gMachine\.downCount;[\s\S]{0,160}tsp_reset_measurements\(\);/.test(tweak) &&
+        /tsp_abort_session\(@"config"\);[\s\S]{0,80}tsp_reset_measurements\(\);/.test(tweak) &&
+        /tsp_abort_session\(@"reset_position"\);[\s\S]{0,80}tsp_reset_measurements\(\);/.test(tweak) &&
+        /tsp_abort_session\(@"pref_changed"\);[\s\S]{0,80}tsp_reset_measurements\(\);/.test(tweak) &&
+        /gHasSavedPos = YES;[\s\S]{0,80}tsp_reset_measurements\(\);/.test(tweak) &&
+        /@"measurementScope": @"current_session"/.test(tweak));
     check('TapSpam tweak: rate/config fields wired (baseRateHz, maxRateHz, rateTolerance, tapHoldMs, jitterMs, longPressDelayMs, dragThresholdPt, maxHoldMs, buttonSizePt, shape, opacity) with clamping',
         /c\.baseRateHz = tsp_pref_number\(@"baseRateHz"/.test(tweak) && /c\.maxRateHz = tsp_pref_number\(@"maxRateHz"/.test(tweak) &&
         /c\.rateTolerancePct = tsp_pref_number\(@"rateTolerance"/.test(tweak) && /c\.tapHoldMs = tsp_pref_number\(@"tapHoldMs"/.test(tweak) &&
@@ -321,7 +349,11 @@ function runTapSpamTests(check, root) {
         /@"ignoredNewTouches"/.test(tweak) && /@"rejectedOtherTouches"/.test(tweak) &&
         /@"localAtomic"/.test(tweak) && /@"remoteForced"/.test(tweak) && /@"remoteVerified"/.test(tweak) &&
         /@"remoteWinHitOrig"/.test(tweak) && /@"remoteViewHitOrig"/.test(tweak) && /@"remoteError"/.test(tweak) &&
-        /@"simulateHiddenFallback"/.test(tweak) && /@"pointSpace": @"upright"/.test(tweak) && /@"pointSampleCount"/.test(tweak) &&
+        /@"remoteClassOk"/.test(tweak) && /@"remoteWinClassName"/.test(tweak) && /@"remoteViewClassName"/.test(tweak) &&
+        /@"remoteWinSuperName"/.test(tweak) && /@"remoteViewSuperName"/.test(tweak) &&
+        /@"windowNonInteractive"/.test(tweak) && /@"windowHiddenForPassThrough"/.test(tweak) && /@"effective"/.test(tweak) &&
+        /@"pointSpace": @"upright"/.test(tweak) && /@"pointSampleCount"/.test(tweak) && /@"measurementScope"/.test(tweak) &&
+        !/@"simulateHiddenFallback"/.test(tweak) &&
         /\[tapspam\]/.test(tweak) && /rl_log\(@"\[tapspam\] tap #%lld down/.test(tweak) && /@"logTag"\] = @"\[tapspam\]"/.test(tweak));
     check('TapSpam public C API functions marked __attribute__((used)) and test helpers/actions implemented (config, enable, reset, simulate, cancel, center via config)',
         /__attribute__\(\(used\)\) NSDictionary \*tapspam_status\(void\)/.test(tweak) &&
@@ -390,7 +422,7 @@ function runTapSpamTests(check, root) {
         /tools\/add_tweak\.sh tweak_sources\/TapSpam TapSpam/.test(workflow) &&
         /jinsb\/Tweaks\/TapSpam/.test(workflow) && /TapSpam\/\*/.test(workflow) &&
         /_overlay_hud_show .*_tapspam_status _tapspam_config _tapspam_set_enabled _tapspam_reset_position _tapspam_simulate _tapspam_cancel/.test(workflow) &&
-        /_tsp_config_defaults _tsp_config_clamp _tsp_pick_tap_point _tsp_point_in_button _tsp_clamp_button_center _tsp_default_button_center _tsp_corner_radius _tsp_machine_begin _tsp_machine_move _tsp_machine_tick _tsp_machine_end _tsp_machine_reset _tsp_machine_down_failed _tsp_summarize _tsp_rate_lower_hz _tsp_rate_upper_hz _tsp_effective_max_hold_ms _tsp_gate_begin _tsp_gate_begin_simulated _tsp_gate_move _tsp_gate_end _tsp_gate_force_end _tsp_gate_should_pass_through/.test(workflow) &&
+        /_tsp_config_defaults _tsp_config_clamp _tsp_pick_tap_point _tsp_point_in_button _tsp_clamp_button_center _tsp_default_button_center _tsp_corner_radius _tsp_machine_begin _tsp_machine_move _tsp_machine_tick _tsp_machine_end _tsp_machine_reset _tsp_machine_down_failed _tsp_summarize _tsp_rate_lower_hz _tsp_rate_upper_hz _tsp_effective_max_hold_ms _tsp_gate_begin _tsp_gate_begin_simulated _tsp_gate_move _tsp_gate_end _tsp_gate_force_end _tsp_gate_should_pass_through _tsp_remote_class_matches/.test(workflow) &&
         /'TAPSPAM\.md'/.test(workflow) && /TapSpam \(長押し連打ボタン, compiled tweak TapSpam\)/.test(workflow) &&
         /tools\/add_tweak\.sh tweak_sources\/TouchGuard TouchGuard/.test(workflow) &&
         /tools\/add_tweak\.sh tweak_sources\/TouchInject TouchInject/.test(workflow));
@@ -404,7 +436,9 @@ function runTapSpamTests(check, root) {
         /cancel/.test(docs) && /残留/.test(docs) && /initCleanup/.test(docs) && /TouchGuard/.test(docs) && /ESP/.test(docs) &&
         /TouchInject/.test(docs) && /Breaker/.test(docs) && /\[tapspam\]/.test(docs) && /SHA256|SHA-256/.test(docs) && /CI|ビルド結果/.test(docs) &&
         /remote hitTest|SpringBoard.*hitTest|class_replaceMethod|sched_yield/.test(docs) && /TspTouchGate|タッチゲート/.test(docs) &&
-        /pointSpace|upright/.test(docs) && /原因|root cause/.test(docs));
+        /pointSpace|upright/.test(docs) && /原因|root cause/.test(docs) &&
+        /windowHiddenForPassThrough|windowNonInteractive/.test(docs) && /remoteClassOk|remoteWinClassName|class_getName/.test(docs) &&
+        /measurementScope|current_session/.test(docs) && /userInteractionEnabled=NO|userInteractionEnabled = NO/.test(docs));
     check('Existing host test suite invokes the TapSpam tests (tools/test_knivesesp.js requires test_tapspam.js)',
         /require\('\.\/test_tapspam\.js'\)\.runTapSpamTests\(check, root\)/.test(read(root, 'tools/test_knivesesp.js')));
     check('TapSpam does not modify ESP/TouchGuard/TouchInject sources (separate window class at Alert+15)',
@@ -426,6 +460,8 @@ function runTapSpamTests(check, root) {
             /sched_yield/.test(asm) && /hitTest:withEvent:/.test(asm) && /class_replaceMethod/.test(asm) && /_rl_plain_proxy/.test(asm) &&
             /_tsp_gate_begin/.test(asm) && /_tsp_gate_begin_simulated/.test(asm) && /_tsp_gate_move/.test(asm) &&
             /_tsp_gate_end/.test(asm) && /_tsp_gate_force_end/.test(asm) && /_tsp_gate_should_pass_through/.test(asm) &&
+            /_tsp_remote_class_matches/.test(asm) && /class_getName/.test(asm) && /class_getSuperclass/.test(asm) &&
+            /remote class check/.test(asm) &&
             /_OBJC_CLASS_\$_RLProxy/.test(asm) && !/BackBoardServices/.test(asm) &&
             /\.no_dead_strip\s+_tapspam_status/.test(asm) && /\.no_dead_strip\s+_tapspam_simulate/.test(asm));
     } else if (process.env.CI) {
