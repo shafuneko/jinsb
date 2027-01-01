@@ -295,16 +295,18 @@
 
 ## 9. ビルド・CI・成果物
 
-（この節は CI 完了後に実測値へ更新する）
+（2027-01-01 実測。CI run 53165625800 = success）
 
-- CI 緑コミット: `（記入予定）`
-- CI run: `（記入予定）`
-- Release: `mcp-overlay-latest`（`esp` push で 1 回上書き。ESP + TouchGuard + TouchInject + TapSpam 同梱）
-- IPA: `jinsb-mcp-overlay-unsigned.ipa` size `（記入予定）` bytes / SHA256 `（記入予定）`
-- host tests: `（記入予定）` PASS / 0 FAIL（`node tools/test_knivesesp.js`。TapSpam C コア 65 チェック＋静的検証＋生成 assembly 検証を含む）
-- `check_symbols.py`: `_tapspam_status _tapspam_config _tapspam_set_enabled _tapspam_reset_position _tapspam_simulate _tapspam_cancel _tsp_config_defaults _tsp_config_clamp _tsp_next_interval_ms _tsp_next_hold_ms _tsp_pick_tap_point _tsp_point_in_button _tsp_clamp_button_center _tsp_machine_begin _tsp_machine_move _tsp_machine_tick _tsp_machine_end _tsp_machine_reset _tsp_summarize _tsp_rate_lower_hz _tsp_rate_upper_hz` を含む
-- 生成 assembly: `jinsb/Tweaks/TapSpam/TapSpam_TapSpam.s`（CI 生成→artifact から同期）
-- 並行製造物: 最新 `origin/esp`（TouchGuard 四角統一・TouchInject 安全化・VisibleCheck レポート等）を合流済み
+- **CI 緑コミット**: `4be877d`（TapSpam 実装 `9c8a58b` + workflow パブリッシュ script 長トリム `42f0bc0` + macOS host コンパイラ xcrun fallback / TapSpam check_symbols 調整 `4be877d`）。`origin/esp` の並行変更（`e37645a` AUTOAIM_RESEARCH.md）は push 前に fetch/merge（fast-forward）済み。
+- **CI run**: `53165625800`（https://github.com/shafuneko/jinsb/actions/runs/53165625800）— Generate / Host tests / Build app / Package / Publish release すべて success。
+- **Release**: `mcp-overlay-latest` を 1 回更新（ESP + TouchGuard + TouchInject + TapSpam 同梱。失敗した workflow-file run は publish 未実行のため、成功 publish は 1 回のみ）。assets: `jinsb-mcp-overlay-unsigned.ipa` (4,437,217 bytes), `jinsb-mcp-overlay-unsigned.ipa.sha256` (97 bytes), `generated-tweaks.tar.gz` (670,390 bytes)。
+- **IPA**: `jinsb-mcp-overlay-unsigned.ipa` size **4,437,217** bytes / SHA256 **`a2430fe3e9d923d281a45d55e99a2d6c48d56c80ae5808074a89b9a137bc8e40`**（`jinsb-mcp-overlay-unsigned.ipa.sha256` 一致）。
+- **host tests**: CI **689 PASS / 0 FAIL**（`node tools/test_knivesesp.js`。TapSpam C コア 65 チェック + TapSpam 静的検証 + 生成 assembly 検証、TouchGuard/TouchInject core、既存テスト全てを含む。local Windows は 688 PASS + assembly 生成前 1 SKIP → 同期後 689 PASS 相当）。
+  補足: macOS CI ランナーで `/usr/bin/cc` シムが使えないケースに備え、`tools/test_touchguard.js` / `test_touchinject.js` / `test_tapspam.js` の `findCompiler` に `xcrun --find clang` fallback を追加（CI ログ `TapSpam core C tests compile (compiler=cc)`）。
+  補足: publish step の `run` script が GitHub Actions の script 長上限に近く workflow が起動しない事象があったため、既存リリースノートの冗長部分を削って script を 20,619 chars / 20,712 bytes に収めた（旧 green 20,768 chars より短い）。
+- **`check_symbols.py`**: `SYMBOL CHECK OK`（2 slices）。TapSpam 分: `_tapspam_status _tapspam_config _tapspam_set_enabled _tapspam_reset_position _tapspam_simulate _tapspam_cancel` と `_tsp_config_defaults _tsp_config_clamp _tsp_pick_tap_point _tsp_point_in_button _tsp_clamp_button_center _tsp_default_button_center _tsp_corner_radius _tsp_machine_begin _tsp_machine_move _tsp_machine_tick _tsp_machine_end _tsp_machine_reset _tsp_machine_down_failed _tsp_summarize _tsp_rate_lower_hz _tsp_rate_upper_hz _tsp_effective_max_hold_ms` を確認。あわせて TouchGuard / TouchInject / ESP / ScriptCanvas の既存シンボルも全て present。
+- **生成 assembly sync**: CI artifact `generated-tweaks.tar.gz` の `jinsb/Tweaks/TapSpam/TapSpam_TapSpam.s`（844,892 bytes）を `jinsb/Tweaks/TapSpam/TapSpam_TapSpam.s` に同期（`[skip ci]` コミット）。twin クラス `TapSpamButtonWindow` / `TapSpamButtonView` と `_RLProxy`・`__DATA,__rl_classes`・`_tapspam_*`・`_tsp_*`・`[tapspam]` 文字列・`.no_dead_strip _tapspam_*` を確認。
+- 実機（Breaker）検証は未実施（ワーカーは実機 MCP 非接触）。§8 の手順で確認をお願いします。
 
 ### 変更ファイル（新規 / 変更）
 

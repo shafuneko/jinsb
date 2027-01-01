@@ -27,6 +27,17 @@ function findCompiler(root) {
     if (process.env.CC) return { kind: 'cc', cmd: process.env.CC };
     if (process.platform !== 'win32') {
         for (const c of ['cc', 'clang', 'gcc']) if (which(c)) return { kind: 'cc', cmd: c };
+        // macOS runners may lack the /usr/bin/cc shim (CLT) while Xcode's clang works: ask xcrun.
+        for (const probe of [['xcrun', ['--find', 'clang']], ['xcrun', ['-sdk', 'macosx', '--find', 'clang']]]) {
+            try {
+                const r = cp.spawnSync(probe[0], probe[1], { encoding: 'utf8', timeout: 10000 });
+                const p = (r.stdout || '').trim().split(/\r?\n/).filter(Boolean).pop();
+                if (!r.error && r.status === 0 && p && fs.existsSync(p)) {
+                    const t = cp.spawnSync(p, ['--version'], { encoding: 'utf8', timeout: 5000 });
+                    if (!t.error && t.status === 0) return { kind: 'cc', cmd: p };
+                }
+            } catch (e) {}
+        }
         return null;
     }
     const vswhere = path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft Visual Studio', 'Installer', 'vswhere.exe');
