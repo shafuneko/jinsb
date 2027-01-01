@@ -34,8 +34,8 @@ IPA だけでは Sources の JS 版は動かない（`touchguard` プリミテ�
 - Script.m の `touchguard` オブジェクト経由の JS バインディング（下記 §2.7）
 
 **repo 側 JS パッケージ**: `source/tweaks/TouchGuard/`（id `com.shafuneko.touchguard`、Tweaks 表示名
-**「タッチバグ遮断 (JS)」**、version `1.0.0`）。`esp-repo/repo.json` に KnivesESP と並んで登録される
-（`esp-repo/packages/com.shafuneko.touchguard-1.0.0.json`）。同梱の `jinsb/default_source.json` にも含まれる
+**「タッチバグ遮断 (JS)」**、version `1.0.1`）。`esp-repo/repo.json` に KnivesESP と並んで登録される
+（`esp-repo/packages/com.shafuneko.touchguard-1.0.1.json`）。同梱の `jinsb/default_source.json` にも含まれる
 （`auto: false` なので自動インストールはされない）。
 
 **Sources から取り込む手順（オーナー）**:
@@ -58,7 +58,8 @@ IPA だけでは Sources の JS 版は動かない（`touchguard` プリミテ�
 > GitHub raw（`raw.githubusercontent.com/.../esp/esp-repo/repo.json`）は CDN キャッシュで数分ほど旧内容
 > （KnivesESP のみ）を返すことがある。Sources 追加直後に TouchGuard が出ない場合は少し待ってから
 > Pull to refresh（Sources の再読込）をやり直す。パッケージ実体
-> `packages/com.shafuneko.touchguard-1.0.0.json` は新規パスなので即時取得できる。
+> `packages/com.shafuneko.touchguard-1.0.1.json` は新規パスなので即時取得できる（旧 `1.0.0` は削除済み。
+> 既に 1.0.0 をインストール済みの端末では Sources の Update で 1.0.1 に更新できる）。
 
 ### 0.1 ネイティブ compiled tweak と Sources JS の排他設計（二重ウィンドウ防止）
 
@@ -91,19 +92,19 @@ IPA だけでは Sources の JS 版は動かない（`touchguard` プリミテ�
 | ファイル | 内容 |
 |---|---|
 | `jinsb/TouchGuardCore.h` / `jinsb/TouchGuardCore.c` | UIKit 非依存のポータブル C コア。座標変換（自然座標 ⇄ 現在の画面座標、向き非依存）、円ヒットテスト、クラスタリング（greedy leader → 近接クラスタのマージ → 最近傍再割り当て 2 回 → ばらつき → 件数降順ソート）、候補半径計算、円のクランプ。アプリとホストテストの両方でコンパイルされる。 |
-| `tweak_sources/TouchGuard/TouchGuard.m` | compiled tweak 本体（tweak 識別子 `TouchGuard`、ログ接頭辞 `[touchguard]`）。`TouchGuardWindow : UIWindow`（windowLevel `UIWindowLevelAlert + 12` = 2012、ESP の ScriptCanvas は `Alert + 5` = 2005）と `TouchGuardRootView : UIView` の twin を SpringBoard に作り、`hitTest:withEvent:` / `pointInside:withEvent:` / `touchesBegan:withEvent:` を実装。レコーディング、クラスタリング、円 CRUD、検出候補の自動追加、デバッグ枠（CAShapeLayer）、永続化、フェイルセーフ、再 Inject 復帰、公開 C API（`touchguard_*`）を含む。 |
+| `tweak_sources/TouchGuard/TouchGuard.m` | compiled tweak 本体（tweak 識別子 `TouchGuard`、ログ接頭辞 `[touchguard]`）。`TouchGuardWindow : UIWindow`（windowLevel `UIWindowLevelAlert + 12` = 2012、ESP の ScriptCanvas は `Alert + 5` = 2005）と `TouchGuardRootView : UIView` の twin を SpringBoard に作り、`hitTest:withEvent:` / `pointInside:withEvent:` / `touchesBegan:withEvent:` を実装。レコーディングは (a) `hitTest`、(b) `touchesBegan`（`locationInView:` + `preciseLocationInView:` フォールバック）、(c) レコーディング中だけ有効化する SpringBoard `UIApplication -sendEvent:` 観測フック（`MSHookMessageEx`）の 3 経路で捕捉し、同一タップを 50ms/3pt で重複排除する。クラスタリング、円 CRUD、検出候補の自動追加、デバッグ枠（CAShapeLayer）、永続化、フェイルセーフ、再 Inject 復帰、公開 C API（`touchguard_*`）を含む。 |
 | `jinsb/TouchGuard.h` | UI / MCP から呼ぶ公開 C API 宣言（`touchguard_status` / `touchguard_start_recording` / `touchguard_stop_recording` / `touchguard_add_circle` / `touchguard_update_circle` / `touchguard_remove_circle` / `touchguard_clear_circles` / `touchguard_apply_detection_to_circles` / `touchguard_refresh`）。 |
 | `jinsb/TouchGuardUI.h` / `jinsb/TouchGuardUI.m` | Tweaks の専用ページ「タッチバグ遮断」と遮断円エディタ（位置 X/Y・半径スライダー、削除）。オン/オフ、レコーディング開始/停止、状態表示、検出結果（件数順）、候補の円への追加、円の一覧・手動追加・全消去・スワイプ削除、デバッグ枠トグル、検出設定スライダー。0.5 秒ごとに `touchguard_status()` を `rl_tweak_queue()` 経由で取得。 |
 | `jinsb/Prefs.m` | `@"TouchGuard"` の prefs スキーマを追加（独立キー `pref.TouchGuard.*`）。 |
-| `jinsb/PrefsUI.m` | Tweaks 一覧で `TouchGuard` を「タッチバグ遮断」と表示し、タップで `TouchGuardPrefsViewController` を開く（既存 tweak の設定画面・ESP には触れない）。 |
+| `jinsb/PrefsUI.m` | Tweaks 一覧で `TouchGuard` を「タッチバグ遮断」と表示し、タップで `TouchGuardPrefsViewController` を開く（既存 tweak の設定画面・ESP には触れない）。Script prefs ページは `NSUserDefaultsDidChangeNotification` を監視し、スクリプトが `setPref` で書いた状態（TouchGuard JS の status/recording/円スロット等）を表示中でも最大 0.35 秒で反映する（スライダー操作中・スイッチ押下中・テキスト編集中はリロードを保留）。 |
 | `jinsb/TweakRT.m` | `kTweaksOnByDefault` に `TouchGuard` を追加（Inject 直後から専用ページが使える。遮断自体は既定 OFF・円 0 個なので何も起きない。外側スイッチを OFF にして再 Inject すれば tweak 自体を止められる）。 |
 | `jinsb/MCP.m` | MCP ツール `touchguard` を追加（下記 §6）。`jinsb_status` に `touchguard` 状態を追加。既存の `script_load` / `script_eval` / `esp_demo` 等は変更なし。 |
 | `jinsb/Script.m` | `touchguard` JS バインディングを追加（`available/configure/start/stop/takePoints/release/status`）。スクリプト停止・スイッチ OFF 時に `touchguard_primitive_release(identifier)` を呼んでネイティブ状態を解放。既存の `mem` / `overlay` / `cls` 等は未変更。 |
 | `source/tweaks/TouchGuard/package.json` + `tweak.js` | Sources 用 JS パッケージ `com.shafuneko.touchguard`（「タッチバグ遮断 (JS)」）。レコーディングセッション、クラスタリング（C コアと同等アルゴリズムの JS 移植）、自動候補追加（6 スロット、重複スキップ）、円スロット管理、prefs 永続化、script prefs UI。 |
-| `esp-repo/repo.json` + `esp-repo/packages/com.shafuneko.touchguard-1.0.0.json` | Sources 配布用エントリ（KnivesESP と併記）。CI で `--only com.34306.knivesesp,com.shafuneko.touchguard` により再生成。 |
+| `esp-repo/repo.json` + `esp-repo/packages/com.shafuneko.touchguard-1.0.1.json` | Sources 配布用エントリ（KnivesESP と併記）。CI で `--only com.34306.knivesesp,com.shafuneko.touchguard` により再生成（1.0.0 は削除）。 |
 | `jinsb/default_source.json` | 同梱ソース再生成（9 tweaks、TouchGuard JS を含む。`auto` なし）。 |
-| `tools/test_touchguard_js.js` | JS パッケージのホストテスト。Node VM 上で実際の `tweak.js` をモック `touchguard` / prefs で実行し、クラスタリング・記録→停止→自動候補・重複・手動スロット編集・全消去・autoAdd OFF+addDetected・自動停止・configure 失敗・未利用→復帰・switch OFF/ON・再起動後の永続化・package/repo/CI/ドキュメント配線を検証。 |
-| `tools/test_touchguard_core.c` / `tools/test_touchguard.js` | ホストテスト。C コアを実際にホスト C コンパイラ（CI の clang / ローカル Windows の MSVC）でコンパイル・実行し、座標変換の向き非依存性・ヒットテスト（円内吸収/境界/円外貫通/無効円/空リスト）・クラスタリング（件数順・閾値・マージ・ノイズ除去・4 向き不変）を検証。さらに JS パッケージテスト（`tools/test_touchguard_js.js`）と tweak / UI / prefs / MCP / CI / ESP 非干渉の静的検査を行う。`tools/test_knivesesp.js` から require されるので CI の既存ホストテストステップで実行される。 |
+| `tools/test_touchguard_js.js` | JS パッケージのホストテスト。Node VM 上で実際の `tweak.js` をモック `touchguard` / prefs で実行し、クラスタリング・記録→停止→自動候補・重複・手動スロット編集・全消去・autoAdd OFF+addDetected・自動停止・configure 失敗・未利用→復帰・switch OFF/ON・再起動後の永続化・録画中の再 configure 抑止・捕捉内訳 status 表示・開始失敗時の recording 復帰・package/repo/CI/ドキュメント配線を検証。 |
+| `tools/test_touchguard_core.c` / `tools/test_touchguard.js` | ホストテスト。C コアを実際にホスト C コンパイラ（CI の clang / ローカル Windows の MSVC）でコンパイル・実行し、座標変換の向き非依存性・ヒットテスト（円内吸収/境界/円外貫通/無効円/空リスト）・クラスタリング（件数順・閾値・マージ・ノイズ除去・4 向き不変）・レコーディング重複排除（同一タップの 50ms/3pt 重複、窓切れ、別座標、回転変換後の一致）を検証。さらに JS パッケージテスト（`tools/test_touchguard_js.js`）と tweak の 3 経路捕捉 / `sendEvent` フック / カウンタ / UI の捕捉内訳 / prefs ライブ更新 / MCP / CI / ESP 非干渉の静的検査を行う。`tools/test_knivesesp.js` から require されるので CI の既存ホストテストステップで実行される。 |
 | `jinsb/Tweaks/TouchGuard/TouchGuard_TouchGuard.s` | `tools/add_tweak.sh tweak_sources/TouchGuard TouchGuard` が CI で生成する arm64e アセンブリ（アーティファクト `generated-tweaks.tar.gz` から取り込んでコミット）。 |
 | `.github/workflows/mcp-overlay.yml` | CI: トリガに `shafuneko/touchguard` を追加、TouchGuard の assembly 生成・artifact tar/upload・シンボル検査（`_touchguard_*` / `_tg_*`）を追加、Release タグをブランチ別に `touchguard-latest`（esp では従来どおり `mcp-overlay-latest`）へ分離、リリースノートに TouchGuard を追記。 |
 | `TOUCHGUARD.md` | 本ドキュメント。 |
@@ -167,8 +168,12 @@ IPA だけでは Sources の JS 版は動かない（`touchguard` プリミテ�
 
 1. Tweaks → タッチバグ遮断 → 「レコーディング開始」（または MCP `touchguard {"action":"start"}`）。
 2. `TouchGuardWindow` が capture-all モードで表示され、全タッチを吸収しつつ `touchesBegan:withEvent:` で
-   `locationInView:nil`（ウィンドウ座標）を取得 → 自然座標に変換して最大 8192 点まで記録する。記録中は
-   ゴーストタッチが下の画面（ホーム画面・ゲーム等）に一切届かない。
+   `locationInView:nil`（ウィンドウ座標）を取得 → 自然座標に変換して最大 8192 点まで記録する。**さらに**
+   ウィンドウ / root の `hitTest:withEvent:` でも捕捉点を記録し、レコーディング中だけ有効になる
+   SpringBoard の `UIApplication -sendEvent:` 観測フック（§2.3.1）が `UITouchPhaseBegan` のタッチを
+   取り込んでタッチイベント自体を飲み込む。3 経路の同一タップは `tg_record_locked` が 50ms・3pt 以内で
+   1 点に重複排除する（`tg_is_duplicate_point`）。記録中はゴーストタッチが下の画面（ホーム画面・ゲーム等）に
+   一切届かない。
 3. `recordSeconds`（既定 45 秒、10〜120 秒）経過で自動停止。ボタン/ MCP `stop` で手動停止も可能。
    安全のため絶対上限 600 秒。
 4. 停止時に `tg_cluster_points()` でクラスタリング:
@@ -187,9 +192,53 @@ IPA だけでは Sources の JS 版は動かない（`touchguard` プリミテ�
    ボタン / MCP `apply_detection` で後から追加可能。
 
 > ゴーストタッチが SpringBoard の UIKit タッチ配送に乗るかは実機確認が必要（§8-3）。壊れたデジタイザの
-> 多点・誤タッチは通常の `UITouch` として SpringBoard に届く想定で、本実装はその経路を capture する。
-> もし UIKit に届かない種類の HID イベントがある場合の代替経路（SpringBoard の `IOHIDEventSystemClient` /
-> `UIApplication sendEvent:` 観測）は §7 に検討を記載。
+> 多点・誤タッチは通常の `UITouch` として SpringBoard に届く想定で、本実装は (a) ウィンドウ `hitTest`、
+> (b) root の `touchesBegan`、(c) `UIApplication sendEvent:` 観測の 3 経路で capture する。
+> 3 経路すべてのカウンタが 0 のままなら SpringBoard 自体にタッチが届いていないため、HID 観測経路
+> （`IOHIDEventSystemClient`）の検討が必要（§7-10、未実装）。
+
+### 2.3.1 実機報告「レコーディング中にタッチが記録されない」への原因調査と修正
+
+**実機ログ未取得のため直接原因の断定はできない**が、旧実装には次の弱点があり、記録が 0 件になるのに
+症状が分からない状態だった。今回すべて修正・強化した。
+
+1. **捕捉経路が `TouchGuardRootView -touchesBegan:withEvent:` の 1 本だけだった**: ウィンドウの
+   `hitTest` が root を返しても、UIKit が twin の `touchesBegan` を呼ばない / 呼び出し中に
+   `UITouch -locationInView:` のリモート呼び出しが失敗する経路では、タッチは吸収されるのに
+   `recordedTouches` は 0 のままだった。しかも経路別カウンタが無く切り分け不能だった。
+2. **失敗時に silent drop / フェイルセーフ化していた**: `touchesBegan` 内の例外は 1 回でも
+   `tg_note_hit_failure` → 0.5 秒後のフェイルセーフで記録停止・ウィンドウ非表示になっていた。
+   座標取得の失敗はドロップ計上と 1 回のログに留め、記録バッファの状態を維持するよう変更した。
+3. **JS 版の設定ページが script の `setPref` を反映しなかった**: 記録できていても状態欄の「捕捉 N 件」や
+   自動追加された円スロット、自動停止後の「レコーディング」スイッチが再表示まで更新されず、「記録されて
+   いない」ように見えた。`TweakPrefsViewController` が外部 prefs 変更を 0.35 秒デバウンスで再読込する
+   ようにした（操作中コントロールがある間は保留、`PrefsUI.m`）。
+4. **JS 版が記録中に再 configure していた**: `startRecordingSession()` が `lastConfiguredSig = ''` を
+   代入していたため、記録開始後の status 更新通知で `touchguard.configure()` が再実行されていた
+   （モードは保持されるが無駄な再適用・競合の余地）。削除し、記録中は再 configure しないことをテストで固定。
+
+**修正内容（3 経路 capture + 診断）**:
+
+- **hitTest 記録**: `tg_hit_test_point()` がモード 2（録画）で `tg_record_locked(wx, wy, TG_SRC_HITTEST)` を
+  呼ぶ。ウィンドウがヒットテストされる限り、`touchesBegan` が呼ばれなくても座標が記録される。
+- **touchesBegan 記録**: `tg_touch_window_point()` が `locationInView:nil` → 失敗時
+  `preciseLocationInView:nil` の順で座標取得。両方失敗はドロップ + 初回のみログ。
+- **SpringBoard `UIApplication -sendEvent:` 観測フック**: `tg_send_event_hook` を
+  `MSHookMessageEx` で遅延インストール（初回レコーディング開始時のみ）。録画中は
+  `UIEventTypeTouches` のイベントから `[event allTouches]` の `UITouchPhaseBegan` タッチを取得して記録し、
+  タッチイベント自体を飲み込む（capture-all）。録画停止時は `class_replaceMethod` で元の IMP を
+  書き戻し、通常時はフックのコストをゼロにする。SpringBoard の pid が変わったらフック状態を破棄
+  （`tg_send_event_reset`）。フックのインストール/有効化/復元は検証してログと `lastError` に残す。
+- **共通記録 `tg_record_locked`**: ウィンドウ座標 → 自然座標、有効値/画面範囲チェックとクランプ、最大 8192 点、
+  同一タップ重複排除（50ms・3pt、コアの `tg_is_duplicate_point`）、経路別カウンタ
+  （`hitRecorded` / `touchRecorded` / `sendEventRecorded`）と `touchCallbacks` / `recordedDuplicates`。
+  最初の 1 点は `[touchguard] first touch recorded: source=... window=(..) natural=(..)` でログ。
+- **診断の可視化**: `touchguard_status()` に上記カウンタ、`sendEventEvents`、
+  `sendEventHookInstalled/Active/Confirmed`、`windowHidden`、`windowUserInteractionEnabled`、
+  `rootUserInteractionEnabled` を追加。開始/停止ログとネイティブ UI・JS 状態欄に捕捉内訳を表示。
+- **フェイルセーフとの両立**: 3 経路とも従来のフェイルセーフ条件（ヒットテスト/状態ロック例外）を維持し、
+  録画停止・フェイルセーフ・スクリプト解放時は必ず `sendEvent` フックを無効化して元の IMP に戻す。
+  状態ロックは trylock のままなので SpringBoard をブロックしない。
 
 ### 2.4 遮断円の管理
 
@@ -256,10 +305,10 @@ respring / 再起動後も保持。
 |---|---|
 | `touchguard.available()` | ネイティブ TouchGuard tweak がロード済み（外側スイッチ ON + Inject）なら true |
 | `touchguard.configure({enabled, debugRings, circles:[{x,y,r}]})` | ネイティブ prefs を触らずに実行時状態を設定（自然座標 pt、最大 64 円、クランプあり）。スクリプト所有フラグを立て、以後ネイティブ prefs 変更は無視される。status 辞書を返す |
-| `touchguard.start(maxSeconds)` | capture-all レコーディング開始（5〜600 秒にクランプ、既定 60）。ネイティブの 0.5 秒タイマーでも期限停止する |
-| `touchguard.stop()` | レコーディング停止（クラスタリング・保存はしない）。`{ok, wasRecording, points, dropped, total}` |
+| `touchguard.start(maxSeconds)` | capture-all レコーディング開始（5〜600 秒にクランプ、既定 60）。ネイティブの 0.5 秒タイマーでも期限停止する。開始時に `hitTest` / `touchesBegan` / `sendEvent` 捕捉カウンタをリセットし、`sendEvent` フックを有効化する |
+| `touchguard.stop()` | レコーディング停止（クラスタリング・保存はしない）。`{ok, wasRecording, points, dropped, duplicates, total, hitTests, hitAbsorb, blocked, hitRecorded, touchCallbacks, touchRecorded, sendEventEvents, sendEventRecorded}`（診断カウンタは自動停止後でも取得可能） |
 | `touchguard.takePoints()` | 捕捉点を取り出してクリア。`{ok, count, dropped, total, points:[x0,y0,x1,y1,...]}`（自然座標 pt） |
-| `touchguard.status()` | `touchguard_status()` と同じ状態辞書（`scriptOwned` / `primitiveRecording` を含む） |
+| `touchguard.status()` | `touchguard_status()` と同じ状態辞書（`scriptOwned` / `primitiveRecording`、捕捉内訳カウンタ、ウィンドウ/root の interaction 状態、`sendEventHook*` を含む） |
 | `touchguard.release()` | スクリプト所有の実行時状態を破棄し、ネイティブ prefs 状態へ戻す（通常は非表示・素通し）。スクリプト停止/スイッチ OFF 時は Script.m からも自動で呼ばれる |
 
 ネイティブ側の実装は `TouchGuard.m` の `touchguard_primitive_*` 関数（`gScriptOwned` / `gPrimitiveRecording`）。
@@ -316,10 +365,33 @@ jinsb 起動 → Log タブで **Inject**。TouchGuard は既定で Inject 時�
 - `[touchguard] ready: mode=.. circles=.. enabled=.. recording=.. failsafe=.. windowShown=..`
 - `[touchguard] window created: class=TouchGuardWindow level=2012 bounds=810x1080 ...`
 - `[touchguard] window shown: level=2012` / `window hidden (complete pass-through)`
-- `[touchguard] recording start: seconds=45 natural=810x1080 rotation=.. windowMode=natural|rotated`
+- `[touchguard] recording start: seconds=45 natural=810x1080 rotation=.. windowMode=natural|rotated windowShown=1 windowBounds=.. sendEventHook=0/0`（ネイティブ版）
+- `[touchguard] script capture start: seconds=45 owner=... windowShown=1 windowBounds=.. sendEventHook=1/0`（JS 版）
+- `[touchguard] SpringBoard UIApplication sendEvent: observation hook installed (orig=0x.. gate=0x..)`
+- `[touchguard] sendEvent observation enabled for recording (events are swallowed until stop)`
+- `[touchguard] first touch recorded: source=hitTest|touchesBegan|sendEvent window=(x,y) natural=(x,y)`
 - `[touchguard] detect #1 count=.. x=.. y=.. r=.. spread=.. added=1`
-- `[touchguard] recording stop: points=.. dropped=.. clusters=.. added=.. totalCircles=.. autoAdd=..`
+- `[touchguard] recording stop: points=.. dropped=.. duplicates=.. clusters=.. added=.. totalCircles=.. autoAdd=.. hitTests=.. hitAbsorb=.. blocked=.. hitRec=.. touchCb=.. touchRec=.. sendEvents=.. sendRec=..`
+- `[touchguard] script capture stop: points=.. dropped=.. duplicates=.. hitTests=.. hitAbsorb=.. blocked=.. hitRec=.. touchCb=.. touchRec=.. sendEvents=.. sendRec=..`
+- `[touchguard] sendEvent observation disabled (original IMP restored)`
 - `[touchguard] FAILSAFE: ... -> blocking window disabled (pass-through)`
+
+**レコーディングで 0 件になる場合の切り分け（`touchguard_status()` / `touchguard {"action":"status"}`）**:
+
+| 状態欄・status の値 | 意味 / 対処 |
+|---|---|
+| `recordedTouches` が 0、`hitTests` も 0、`sendEventEvents` も 0 | SpringBoard にタッチイベントが届いていない。外側スイッチ ON + Inject を確認。それでも 0 なら HID 観測が必要（§7-10） |
+| `recordedTouches` > 0、`hitRecorded` > 0 | `hitTest` 経路で記録できている（正常） |
+| `touchCallbacks` > 0、`touchRecorded` > 0 | `touchesBegan` 経路で記録できている（正常） |
+| `sendEventEvents` > 0、`sendEventRecorded` > 0 | `sendEvent` 観測フックで記録できている（録画中はイベントを入口で飲み込むため `hitTests` は増えないのが正常） |
+| `sendEventEvents` > 0、`sendEventRecorded` = 0、`recordedDropped` > 0 | イベントは届いたが座標取得/検証に失敗。`[touchguard] touch coordinate unavailable` ログ、`lastError`、`windowHidden` / `rootUserInteractionEnabled` を確認 |
+| `sendEventHookInstalled=false` / `sendEventHookConfirmed=false`、`lastError` に sendEvent エラー | フック設置・切替に失敗（`[HOOK]` / `[TWEAK]` ログ確認）。ただし `hitTest` / `touchesBegan` の捕捉は残る |
+| `windowHidden=true`（録画中なのに）または `windowUserInteractionEnabled=false` | ウィンドウ状態が不正。`failsafe` / `lastError` / 再 Inject を確認 |
+| ネイティブ版は上の内訳が 0.5 秒ごとに状態欄へ出る。JS 版は状態欄の「捕捉内訳」行が表示中も 0.35 秒以内に更新される（`PrefsUI` の外部変更リロード）。停止後は `[TouchGuardJS] capture stats: ...` ログも出る |
+
+> 注意: レコーディング中は capture-all のため画面タッチは jinsb の UI にも届かない。録画中の手動停止は
+> 待つ（`recordSeconds` で自動停止）、MCP `touchguard {"action":"stop"}`、または JS 版なら
+> `script_eval` で `setPref('recording', false)` を使う（設定ページのボタン/スイッチは押せない）。
 
 ---
 
@@ -343,7 +415,7 @@ jinsb 起動 → Log タブで **Inject**。TouchGuard は既定で Inject 時�
 - **遮断を有効（円内のタッチを吸収）**（switch, 既定 OFF）
 - **レコーディング（ONで開始 / OFFで停止・解析）**（switch, 既定 OFF）— ON で capture 開始、OFF または
   `recordSeconds` 経過で停止・クラスタリング・自動候補追加。自動停止時はスクリプトが `recording` を OFF に戻す
-  （ページ表示中のスイッチは再表示で反映）
+  （設定ページは外部 prefs 変更を自動再読込するため、表示中でもスイッチが OFF に戻る）
 - **デバッグ枠を表示**（switch, 既定 OFF）
 - **検出候補を自動追加**（switch, 既定 ON）— 検出候補を空きスロットへ件数順に追加（既存円と
   `max(12, clusterRadius)` pt 以内は重複スキップ）
@@ -351,14 +423,18 @@ jinsb 起動 → Log タブで **Inject**。TouchGuard は既定で Inject 時�
 - **全遮断円を消去（実行）**（switch）— 全スロットを OFF にして自動で OFF に戻る
 - `recordSeconds`（10〜120 秒、既定 45）/ `clusterRadius`（6〜80 pt、既定 24）/ `minCount`（1〜30、既定 3）/
   `circleRadius`（6〜120 pt、既定 24）のスライダー
-- **状態 / 検出結果**（text）— 状態、円数、レコーディング残り秒/捕捉数、検出結果の件数順サマリー、座標系を
-  スクリプトが書き込む（表示中の text 欄は再表示で最新になる。ログ `[TouchGuardJS] detect #N count=...` にも出る）
+- **状態 / 検出結果**（text）— 状態、円数、レコーディング残り秒/捕捉数、捕捉内訳（記録/バッファ/ドロップ/重複、
+  hitTest/touchesBegan/sendEvent の入力数、ヒットテスト数、フック状態）、検出結果の件数順サマリー、座標系、
+  スクリプト/ネイティブのエラーをスクリプトが書き込む。表示中の text 欄は `PrefsUI` の外部変更リロードで
+  0.35 秒以内に最新になる（操作中コントロールがある間は保留）。ログ `[TouchGuardJS] detect #N count=...` にも出る
 - **円1〜円6**: 各スロットに「使用」switch、X（0〜1600 pt）、Y（0〜1600 pt）、半径（4〜160 pt）スライダー。
   自動検出は空きスロットへ X/Y/半径を設定して「使用」を ON にする。手動追加は空きスロットを ON にして
   スライダーで位置・半径を設定。削除は「使用」OFF。座標は自然向き（ポートレート）pt。
 
-ログ接頭辞は `[TouchGuardJS]`（例: `recording start: seconds=45`、`detect #1 count=8 x=... y=... r=... added=1`、
-`recording stop: points=12 clusters=2 added=2`、`configure failed: ...`）。
+ログ接頭辞は `[TouchGuardJS]`（例: `recording start: seconds=45`、`capture window: mode=recording shown=1 ... sendEventHook=1/0`、
+`detect #1 count=8 x=... y=... r=... added=1`、`recording stop: points=12 clusters=2 added=2`、
+`capture stats: dropped=0 duplicates=0 hitTests=.. hitRec=.. touchCb=.. touchRec=.. sendEvents=.. sendRec=..`、
+`configure failed: ...`）。開始失敗時は `recording start failed: ...` を出し、`recording` を OFF に戻す。
 
 ---
 
@@ -400,17 +476,28 @@ MCP の `script_load` / `script_eval` / `script_status` / `script_stop` / `esp_d
    実機では `touchguard_status().windowMode` / `bounds` / デバッグ枠の位置で確認する。
 2. **twin クラスの `hitTest:` / `pointInside:` / `touchesBegan:` が SpringBoard のタッチ配送で呼ばれるか**:
    Hook エンジンの E_METHOD（MilkyWay の `MWPassthroughWindow` 等と同じ経路）で、呼ばれる想定。
-   実機では `hitTests` / `hitAbsorb` / `hitPass` / `blockedTouches` カウンタで確認できる。
+   実機では `hitTests` / `hitAbsorb` / `hitPass` / `blockedTouches` / `hitRecorded` / `touchCallbacks` /
+   `touchRecorded` カウンタで確認できる。レコーディングは `hitTest` でも記録するため、twin の
+   `touchesBegan` が呼ばれない場合でも `hitRecorded` で捕捉できる（§2.3.1）。
    もし呼ばれない場合、ウィンドウが全面を吸収してしまう懸念があるため、**最初は必ず「円外タップが通る」
    ことを確認**し、問題があれば即 OFF / 外側スイッチ OFF → 再 Inject。予備案: 円ごとの小窓方式
    （円の外接正方形のみのウィンドウを複数置く）または E_METHOD 経路の調査。
-3. **ゴーストタッチが UIKit のタッチ配送に乗るか**: レコーディング中の「捕捉 N 件」が実際のゴーストタップ数と
-   合うか確認。取れない場合（HID レベルで破棄/別経路）の代替観測路の検討:
+3. **ゴーストタッチが SpringBoard のタッチ配送に乗るか**: レコーディング中の「捕捉 N 件」が実際の
+   ゴーストタップ数と合うか確認。今回 `UIApplication -sendEvent:` 観測フックを実装したため、録画中は
+   - (a) ウィンドウ `hitTest` が呼ばれれば `hitRecorded`、
+   - (b) `TouchGuardRootView -touchesBegan:` が呼ばれれば `touchRecorded`、
+   - (c) SpringBoard の `UIApplication -sendEvent:` が呼ばれれば `sendEventRecorded`
+   のいずれか（複数）で捕捉される。録画中は (c) がタッチイベントを入口で飲み込むため、通常は
+   `sendEventRecorded` が増え、`hitRecorded` / `touchRecorded` は 0 のままになる（異常ではない）。
+   3 つすべて 0（`sendEventEvents=0` かつ `hitTests=0`）なら SpringBoard 自体にタッチが届いていないため、
    - SpringBoard で `IOHIDEventSystemClient` を開き digitizer イベントを観測する（要エンタイトルメント/
      サンドボックス・OS バージョン依存、未実装）。
-   - `UIApplication -sendEvent:` / `_handleEvent:` 観測フック（要レイアウト対応、未実装）。
-   - 本実装の `TouchGuardRootView -touchesBegan:` は UIApplication のウィンドウ配送に乗る全タッチを
-     取得するので、まずここで件数が取れるかを最初に確認する。
+   - `_handleEvent:` / BackBoard の HID 配送経路の観測（未実装・要調査）。
+   が必要になる。まず状態欄の「捕捉内訳」と `get_logs` の開始/停止ログでどの経路が動いたかを確認する。
+   録画中は `UIApplication -sendEvent:` フックが `UIEventTypeTouches` のイベントを飲み込むため、
+   下のアプリ/ゲームにはタッチが届かない（capture-all の要件どおり）。停止・フェイルセーフ・解放時は
+   元の IMP に戻ることをログ `sendEvent observation disabled (original IMP restored)` と
+   `sendEventHookActive=false` で確認する。
 4. **ウィンドウレベルの十分性**: Alert + 12 (2012) は通常アプリ・ゲーム・ESP オーバーレイ (2005) より上だが、
    ロック画面・パスコード・Siri・コントロールセンター・システムアラート等の一部はこれより上または別レイヤー
    の可能性がある。ロック画面で円内タッチが吸収されるかは未確認（円外は素通しなので操作不能にはならない）。
@@ -418,16 +505,32 @@ MCP の `script_load` / `script_eval` / `script_status` / `script_stop` / `esp_d
    同じ液晶位置が遮断されるか、デバッグ枠と実タッチで確認（ホストテストでは 4 向き不変を検証済み）。
 6. **ゲーム前面 / 背面、マルチタッチ、ジェスチャ、アプリ切替、ロック/解除、SpringBoard リロード**:
    クラッシュ・フリーズ・全タッチ無効化がないことをチェックリストで確認。
-7. **レコーディング中の負荷**: ゴーストタッチが非常に高頻度（例 数十 Hz）の場合、twin の `touchesBegan:` →
-   アプリのコールバックと `locationInView:` のリモート呼び出しが発生する。記録バッファは 8192 点で上限、
-   超過は `recordedDropped` に計上。通常のタップ頻度では問題ない想定だが実機で確認。
+7. **レコーディング中の負荷**: ゴーストタッチが非常に高頻度（例 数十 Hz）の場合、twin の `touchesBegan:` /
+   `hitTest` → アプリの記録処理、および録画中の `UIApplication sendEvent:` フック →
+   `[event allTouches]` / `UITouch phase` / `locationInView:` のリモート呼び出しが発生する。フックは
+   録画中だけゲートを有効にし、停止時は元の IMP に戻すため普段の操作にはコストをかけない。記録バッファは
+   8192 点で上限、超過は `recordedDropped` に計上。同一タップの 3 経路重複は 50ms/3pt で 1 点にまとめる
+   （`recordedDuplicates`）。通常のタップ頻度では問題ない想定だが実機で確認。
 8. **UI の実機表示**: 専用ページのレイアウト・日本語表示・スライダー操作はホストテストで文字列/配線のみ検証。
    実機で目視確認が必要。
 9. **jinsb が落ちた場合のフォールバック**: dead-man が 4 秒程度で tweak ウィンドウを `hidden=YES` にする。
    それまでの間は UIWindow の既定 hitTest にフォールバックし得る（アプリ生存中は通常 twin メソッドが
    応答する）。jinsb を強制終了する前に遮断を OFF にするのが安全。
-10. **HID / IOHIDEvent 観測経路**: 上記 3 のとおり未実装・検討のみ。UIKit 配送で取れないと判明した場合に
-    追加実装する。
+10. **HID / IOHIDEvent 観測経路**: 上記 3 のとおり未実装。SpringBoard の UIKit 配送（`hitTest` /
+    `touchesBegan` / `UIApplication sendEvent:`）で取れないと判明した場合に追加実装する。その場合も
+    `sendEventEvents=0`・`hitTests=0` という状態欄の値が切り分けの根拠になる。
+11. **`UIApplication sendEvent:` フックの実機検証**: `MSHookMessageEx` の E_HOOK 経路は既存の Logos 互換
+    フック（MilkyWay 等）と同じ機構だが、`UIApplication -sendEvent:` を録画中だけフックして
+    `UIEventTypeTouches` を飲み込む動作（および停止時の `class_replaceMethod` による元 IMP 復元）は
+    実機未検証。録画後に「円外タップが通常どおりアプリ/ゲームに届く」「ゲームのタッチ操作が従来どおり」
+    「`sendEventHookActive=false` に戻る」ことを必ず確認する。万一 `sendEvent` フックが原因で問題が出た
+    場合は、外側スイッチ OFF → 再 Inject で無効化できる（フックは再 Inject で消える）。
+12. **`PrefsUI` の外部変更リロード**: 設定ページ表示中に script が `setPref` を呼ぶと最大 0.35 秒で
+    テーブルを再読込する。スライダー操作中・スイッチ押下中・テキスト編集中は保留する設計だが、実機で
+    スライダー操作が途切れないこと、他 tweak の設定ページで副作用がないことを確認する。
+13. **録画中は設定ページのボタン/スイッチを押せない**: capture-all のため意図どおり画面タッチは
+    jinsb UI にも届かない。手動停止は待つ / MCP `touchguard stop` / JS 版は `script_eval` の
+    `setPref('recording', false)` を使う（§4 の注意）。
 
 ---
 
@@ -457,10 +560,18 @@ MCP の `script_load` / `script_eval` / `script_status` / `script_stop` / `esp_d
 
 ### レコーディング→検出→調整
 - [ ] ゴーストタッチが頻発する状態で「レコーディング開始」（例 45 秒）。画面に触らず待つ。カウントダウンと
-      「捕捉 N 件」が増える（`recordedTouches` > 0、`mode="recording"`）。レコーディング中はゴーストタッチが
-      下の画面に誤動作を起こさない。
+      「捕捉 N 件」が増える（`recordedTouches` > 0、`mode="recording"`）。状態欄の「捕捉内訳」で
+      `hitTest` / `touchesBegan` / `sendEvent` のどの経路が捕捉したか（通常は `sendEvent` が増え、
+      `sendEventEvents` > 0）と `フック ON` を確認する。レコーディング中はゴーストタッチが
+      下の画面に誤動作を起こさない。**レコーディング中は画面タッチが capture-all で飲み込まれるため、
+      設定ページの「停止」ボタン/スイッチは押せない**（待って自動停止するか MCP `touchguard stop` を使う）。
 - [ ] 自動停止（または手動停止）後、`[touchguard] detect #1 count=...` ログと「検出結果（件数順）」に候補が
-      件数順で出る。件数が実際の発生回数と概ね合う（取れない場合は §7-3 を確認）。
+      件数順で出る。件数が実際の発生回数と概ね合う（取れない場合は §4 の切り分け表と §7-3 を確認）。
+      `[touchguard] recording stop: ... hitTests=.. hitRec=.. touchCb=.. touchRec=.. sendEvents=.. sendRec=..`
+      と `first touch recorded: source=...` をログで確認する。
+- [ ] 停止後に `touchguard {"action":"status"}` で `sendEventHookActive=false`（フックが元 IMP に戻った）、
+      `sendEventHookConfirmed=true`、`failsafe=false`、`lastError=""` を確認する。録画停止後に円外タップが
+      通常どおりアプリ/ゲームに届き、ゲーム操作が従来どおりであることも確認する。
 - [ ] `autoAdd` ON なら候補円が遮断円に自動作成される。`autoAdd` OFF では「検出候補を遮断円に追加」で追加できる。
 - [ ] 円のエディタで位置・半径を微調整 → デバッグ枠が追従し、遮断位置も追従する。
 - [ ] 円の削除・左スワイプ削除・全消去・手動追加が動く。全消去でウィンドウが消え素通しに戻る。
@@ -496,7 +607,11 @@ MCP の `script_load` / `script_eval` / `script_status` / `script_stop` / `esp_d
 
 ### 不具合報告に含めるもの
 `touchguard {"action":"status"}` の結果、`jinsb_status` の `touchguard` / `bridge`、`get_logs {"tail":200}` の
-`[touchguard]` / `[TWEAK]` / `[HOOK]` 行、再現手順（向き、前面アプリ、円の座標と半径）。
+`[touchguard]` / `[TouchGuardJS]` / `[TWEAK]` / `[HOOK]` 行、再現手順（向き、前面アプリ、円の座標と半径）。
+レコーディング不具合では特に `recordedTouches` / `recordBuffered` / `recordedDropped` / `recordedDuplicates` /
+`hitTests` / `hitRecorded` / `touchCallbacks` / `touchRecorded` / `sendEventEvents` / `sendEventRecorded` /
+`sendEventHookInstalled` / `sendEventHookActive` / `sendEventHookConfirmed` / `windowHidden` /
+`windowUserInteractionEnabled` / `rootUserInteractionEnabled` / `lastError` を含める。
 
 ### Sources JS 版「タッチバグ遮断 (JS)」の確認（§0 の取り込み後）
 
@@ -509,8 +624,16 @@ MCP の `script_load` / `script_eval` / `script_status` / `script_stop` / `esp_d
       デバッグ枠 ON / 円を 1 つ手動 ON（X/Y/半径スライダー）→「遮断を有効」ON で輪郭が出て、
       円内だけ吸収・円外は貫通する（ネイティブプリミティブが JS 設定で動く）。
 - [ ] 「レコーディング」ON → 45 秒（または OFF）で捕捉 → 停止後に `[TouchGuardJS] detect #1 count=...` が出て、
-      自動追加 ON なら円スロットに候補が入り、状態欄（再表示）に件数順サマリーが出る。autoAdd OFF では
+      自動追加 ON なら円スロットに候補が入り、状態欄に件数順サマリーが出る。autoAdd OFF では
       「検出候補を円に追加（実行）」で空きスロットへ追加できる。
+- [ ] JS 版でもレコーディング中に状態欄が自動更新され（0.35 秒リロード）、「状態: レコーディング中」・
+      「捕捉 N 件」・「捕捉内訳: 記録 .. / 入力 hitTest=.. touchesBegan=.. sendEvent=.. / sendEvents=.. hook=ON」
+      が増える。録画中は画面タッチが飲み込まれるため「レコーディング」スイッチは押せない（自動停止、
+      または MCP `script_eval` で `setPref('recording', false)`）。停止後はスイッチが自動で OFF に戻り、
+      候補円スロットの「使用」スイッチと X/Y/半径が表示中でも更新される。
+      `[TouchGuardJS] capture stats: ...` と `[touchguard] script capture stop: ...` の内訳も確認する。
+- [ ] JS 版の録画開始が失敗した場合（ネイティブ未ロード等）、状態欄に「スクリプトエラー / ネイティブエラー」が
+      出て「レコーディング」スイッチが OFF に戻る（通知で自動再読込）。
 - [ ] スロットの X/Y/半径変更・使用 OFF（削除）・全消去（実行）が遮断に反映される。
       「遮断を有効」ON のまま端末を回転しても同じ物理位置を遮断する。
 - [ ] Tweaks の JS スイッチを OFF → ネイティブプリミティブが解放され、遮断ウィンドウが消えて素通しに戻る
@@ -519,6 +642,10 @@ MCP の `script_load` / `script_eval` / `script_status` / `script_stop` / `esp_d
 - [ ] respring → 再 Inject でも JS 版の設定・円が復元され、遮断が再開される（`[TouchGuardJS]` /
       `[touchguard]` ログ）。jinsb 再起動後は Sources のインストール済みパッケージと prefs から復元される。
 - [ ] ESP Canvas 有効のまま JS 版を ON にしても ESP の描画・設定・MCP `script_load`/`script_eval` が壊れない。
+- [ ] ESP Canvas 有効のままレコーディングを実行し、同じように捕捉件数が増え、停止後に候補が出る。
+      録画中は ESP オーバーレイ（Alert + 5）表示は維持されるが、タッチは capture-all のため
+      下のゲーム/ESP には届かない。停止後は ESP とゲーム操作が従来どおり（`overlay.status()` の
+      貫通検証も従来のまま）であることを確認する。
 
 ---
 
