@@ -1047,49 +1047,96 @@ NSDictionary *script_control_load(NSDictionary *arguments, NSString **error) {
         if ([arguments[k] isKindOfClass:NSString.class] && [arguments[k] length]) { source = arguments[k]; break; }
     }
     NSString *urlUsed = nil;
+    NSDictionary *pkgMeta = nil;
+    NSString *pkgURLUsed = nil;
+    if ([arguments[@"package"] isKindOfClass:NSDictionary.class]) pkgMeta = arguments[@"package"];
+    else if ([arguments[@"meta"] isKindOfClass:NSDictionary.class]) pkgMeta = arguments[@"meta"];
     if (!source.length && [arguments[@"url"] isKindOfClass:NSString.class] && [arguments[@"url"] length]) {
         NSString *fetchError = nil;
         NSData *data = script_fetch_url(arguments[@"url"], 2 * 1024 * 1024, &fetchError);
         if (!data) { if (error) *error = [NSString stringWithFormat:@"download failed: %@", fetchError ?: @"?"]; return nil; }
-        source = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-        if (!source.length) { if (error) *error = @"downloaded script is not UTF-8 text"; return nil; }
+        id obj = nil;
+        @try { obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil]; } @catch (id e) { obj = nil; }
+        if ([obj isKindOfClass:NSDictionary.class] && [obj[@"script"] isKindOfClass:NSString.class] && [obj[@"script"] length]) {
+            // The URL is a source package JSON (e.g. esp-repo/packages/<id>-<version>.json): use its script + prefs.
+            pkgMeta = obj;
+            source = obj[@"script"];
+        } else {
+            source = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+            if (!source.length) { if (error) *error = @"downloaded script is not UTF-8 text"; return nil; }
+        }
         urlUsed = arguments[@"url"];
     }
     if (!source.length) { if (error) *error = @"source (or code/script) or url is required"; return nil; }
+    // Metadata/prefs sync for script_load: explicit prefs/package/meta arguments, a package JSON URL, or the sibling
+    // package.json of a downloaded tweak.js. This keeps Sources' installed package (Tweaks prefs schema) up to date.
+    NSString *pkgURL = [arguments[@"package_url"] isKindOfClass:NSString.class] ? arguments[@"package_url"] : nil;
+    if (!pkgMeta && !pkgURL.length && urlUsed.length) {
+        NSURL *u = [NSURL URLWithString:urlUsed];
+        if (u && u.pathExtension.length) {
+            NSURL *sib = [[u URLByDeletingLastPathComponent] URLByAppendingPathComponent:@"package.json"];
+            if (sib) pkgURL = sib.absoluteString;
+        }
+    }
+    if (!pkgMeta && pkgURL.length) {
+        NSString *metaError = nil;
+        NSData *md = script_fetch_url(pkgURL, 512 * 1024, &metaError);
+        NSDictionary *d = md ? [NSJSONSerialization JSONObjectWithData:md options:0 error:nil] : nil;
+        if ([d isKindOfClass:NSDictionary.class]) { pkgMeta = d; pkgURLUsed = pkgURL; }
+        else if (urlUsed) rl_log(@"[JS %@] script_load: package metadata not available (%@): %@", identifier, pkgURL, metaError ?: @"not a package JSON");
+    }
     BOOL install = arguments[@"install"] == nil ? YES : script_bool_arg(arguments[@"install"], YES);
     BOOL enabled = arguments[@"enabled"] != nil ? script_bool_arg(arguments[@"enabled"], YES)
                  : (arguments[@"start"] != nil ? script_bool_arg(arguments[@"start"], YES) : YES);
+    NSDictionary *existing = install ? sources_installed_package(identifier) : nil;
+    NSString *explicitTitle = [arguments[@"title"] isKindOfClass:NSString.class] && [arguments[@"title"] length] ? arguments[@"title"] : nil;
+    NSString *explicitName = [arguments[@"name"] isKindOfClass:NSString.class] && [arguments[@"name"] length] ? arguments[@"name"] : nil;
+    if (explicitTitle) displayName = explicitTitle;
+    else if (explicitName) displayName = explicitName;
+    else if ([pkgMeta[@"name"] isKindOfClass:NSString.class] && [pkgMeta[@"name"] length]) displayName = pkgMeta[@"name"];
+    else if ([existing[@"name"] isKindOfClass:NSString.class] && [existing[@"name"] length]) displayName = existing[@"name"];
+    else displayName = identifier;
     static int loadSerial;
     loadSerial++;
-    NSString *version = [arguments[@"version"] isKindOfClass:NSString.class] && [arguments[@"version"] length]
-        ? arguments[@"version"] : [NSString stringWithFormat:@"99.%lld.%d", (long long)NSDate.date.timeIntervalSince1970, loadSerial];
+    NSString *version = nil;
+    if ([arguments[@"version"] isKindOfClass:NSString.class] && [arguments[@"version"] length]) version = arguments[@"version"];
+    else if ([pkgMeta[@"version"] isKindOfClass:NSString.class] && [pkgMeta[@"version"] length]) version = pkgMeta[@"version"];
+    else version = [NSString stringWithFormat:@"99.%lld.%d", (long long)NSDate.date.timeIntervalSince1970, loadSerial];
     BOOL installed = NO;
+    NSArray *storedPrefs = @[];
     if (install) {
-        NSDictionary *existing = sources_installed_package(identifier);
         NSArray *prefs = [arguments[@"prefs"] isKindOfClass:NSArray.class] ? arguments[@"prefs"]
-                        : ([existing[@"prefs"] isKindOfClass:NSArray.class] ? existing[@"prefs"] : @[]);
+                        : ([pkgMeta[@"prefs"] isKindOfClass:NSArray.class] ? pkgMeta[@"prefs"]
+                        : ([existing[@"prefs"] isKindOfClass:NSArray.class] ? existing[@"prefs"] : @[]));
+        storedPrefs = prefs;
         NSMutableDictionary *pkg = [NSMutableDictionary dictionary];
         pkg[@"id"] = identifier;
         pkg[@"name"] = displayName;
         pkg[@"version"] = version;
-        pkg[@"description"] = [arguments[@"description"] isKindOfClass:NSString.class] ? arguments[@"description"] : @"Loaded by MCP script_load (updatable without reinstalling the IPA)";
-        pkg[@"author"] = [arguments[@"author"] isKindOfClass:NSString.class] ? arguments[@"author"] : @"mcp";
-        pkg[@"section"] = @"Tweaks";
+        NSString *desc = [arguments[@"description"] isKindOfClass:NSString.class] ? arguments[@"description"]
+                       : ([pkgMeta[@"description"] isKindOfClass:NSString.class] ? pkgMeta[@"description"]
+                       : ([existing[@"description"] isKindOfClass:NSString.class] ? existing[@"description"] : @"Loaded by MCP script_load (updatable without reinstalling the IPA)"));
+        pkg[@"description"] = desc;
+        NSString *auth = [arguments[@"author"] isKindOfClass:NSString.class] ? arguments[@"author"]
+                       : ([pkgMeta[@"author"] isKindOfClass:NSString.class] ? pkgMeta[@"author"]
+                       : ([existing[@"author"] isKindOfClass:NSString.class] ? existing[@"author"] : @"mcp"));
+        pkg[@"author"] = auth;
+        pkg[@"section"] = [pkgMeta[@"section"] isKindOfClass:NSString.class] && [pkgMeta[@"section"] length] ? pkgMeta[@"section"] : @"Tweaks";
         pkg[@"script"] = source;
         pkg[@"prefs"] = prefs;
+        pkg[@"prefs_count"] = @(prefs.count);
         pkg[@"mcp"] = @YES;
+        if (urlUsed) pkg[@"url"] = urlUsed;
+        if (pkgURLUsed) pkg[@"package_url"] = pkgURLUsed;
+        if ([pkgMeta[@"icon"] isKindOfClass:NSString.class] && !existing[@"iconData"]) pkg[@"icon"] = pkgMeta[@"icon"];
         NSString *storeError = nil;
         if (!sources_store_script_package(pkg, enabled, &storeError)) {
             if (error) *error = [NSString stringWithFormat:@"install failed: %@", storeError ?: @"?"];
             return nil;
         }
         installed = YES;
-        if (urlUsed) {
-            NSMutableDictionary *m = [sources_installed_package(identifier) mutableCopy];
-            if (m) { m[@"url"] = urlUsed; NSData *j = [NSJSONSerialization dataWithJSONObject:m options:0 error:nil];
-                NSString *path = [[NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject stringByAppendingPathComponent:@"sources/installed"] stringByAppendingPathComponent:[identifier stringByAppendingString:@".json"]];
-                if (j) [j writeToFile:path atomically:YES]; }
-        }
+        rl_log(@"[JS %@] script_load synced Sources package %@ (%@, prefs=%lu%@)", identifier, version, displayName,
+              (unsigned long)prefs.count, pkgMeta ? @", metadata" : @"");
     } else {
         rl_tweak_set(identifier, enabled);
     }
@@ -1116,6 +1163,7 @@ NSDictionary *script_control_load(NSDictionary *arguments, NSString **error) {
     d[@"enabled"] = @(enabled ? YES : NO);
     d[@"started"] = @(started ? YES : NO);
     d[@"script_bytes"] = @(source.length);
+    d[@"prefs_count"] = @(storedPrefs.count);
     if (urlUsed) d[@"url"] = urlUsed;
     d[@"status"] = script_control_status(@{@"id": identifier}) ?: @{};
     return d;

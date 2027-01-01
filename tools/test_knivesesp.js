@@ -534,8 +534,8 @@ const prefDef = (k) => { const r = pkg.prefs.find((x) => x.key === k); return r 
 const updPref = pkg.prefs.find((x) => x.key === 'updateHz');
 const lwPref = pkg.prefs.find((x) => x.key === 'lineWidth');
 const capPref = pkg.prefs.find((x) => x.key === 'captureProtection');
-check('package v1.1.9 prefs defaults: botColor #FF2D95, palette without green, updateHz 30 (slider 5-120), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30',
-    pkg.version === '1.1.9' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
+check('package v1.1.10 prefs defaults: botColor #FF2D95, palette without green, updateHz 30 (slider 5-120), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30',
+    pkg.version === '1.1.10' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
     prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' && prefDef('renderFps') === '60' &&
     !!lwPref && lwPref.min === 0.5 && lwPref.max === 3 && lwPref.step === 0.25 && lwPref.default === 1 &&
     prefDef('showHeadMarker') === true && prefDef('headFill') === false && prefDef('headColor') === '#FF3B30' && prefDef('showBones') === false &&
@@ -583,8 +583,38 @@ check('NOTE rows cover renderFps (ProMotion / 最大リフレッシュレート,
     noteWith('描画FPS').length >= 1 && noteWith('最大リフレッシュレート').length >= 1 && noteWith('iPad ProMotion').length >= 1 &&
     noteWith('120にしてもデータ更新Hz').length >= 1 && noteWith('発熱').length >= 1 && noteWith('60〜120').length >= 1 &&
     noteWith('ANE carrier').length >= 1 && noteWith('頭打ち').length >= 1 && noteWith('loop fps').length >= 1 &&
-    noteWith('既定は60').length >= 1 && noteWith('新しいsceneが来ていないフレームは描画をスキップ').length >= 1 && noteRows.length >= 10,
+    noteWith('既定は60').length >= 1 && noteWith('新しいsceneが来ていないフレームは描画をスキップ').length >= 1 && noteRows.length >= 9,
     'notes=' + noteRows.length);
+// Fixes12/13: organized prefs (8 sections + overview NOTE), all 30 keys kept in logical order, defaults unchanged.
+const expectedKeyOrder = ['demo','rotation','boxStyle','showBox','showSnapline','lineWidth',
+    'showHeadMarker','headFill','headColor','showBones',
+    'showHpBar','showNames','showDistance','distanceTopN',
+    'showTeam','hideBots','maxEntities','maxDistance',
+    'useTeamPalette','enemyColor','teammateColor','botColor','palette',
+    'showStats','showBreakdown','statsPosition','showProgress',
+    'renderFps','updateHz','captureProtection'];
+check('prefs organized into logical sections with NOTE headers and all 30 setting keys kept once in order',
+    prefKeys.length === expectedKeyOrder.length && JSON.stringify(prefKeys) === JSON.stringify(expectedKeyOrder) &&
+    ['【概要】','【基本表示】','【頭・ボーン】','【HP・名前・距離】','【対象】','【色】','【統計・進捗】','【性能】','【キャプチャ】'].every(h => notesAll.some(t => t.indexOf(h) === 0)) &&
+    pkg.prefs[0].kind === 'note' && pkg.prefs.filter(r => r.kind === 'note').length === 9,
+    JSON.stringify({ keys: prefKeys, notes: notesAll.map(t => t.slice(0, 10)) }));
+check('prefs defaults unchanged for core display/perf/capture keys',
+    prefDef('demo') === false && prefDef('showBox') === true && prefDef('showSnapline') === true &&
+    prefDef('showHpBar') === true && prefDef('showNames') === false && prefDef('showDistance') === false &&
+    prefDef('showTeam') === true && prefDef('hideBots') === false && prefDef('maxEntities') === 24 && prefDef('maxDistance') === 500 &&
+    prefDef('distanceTopN') === 5 && prefDef('useTeamPalette') === false && prefDef('enemyColor') === '#FFFFFF' &&
+    prefDef('teammateColor') === '#30D158' && prefDef('showStats') === true && prefDef('showBreakdown') === true &&
+    prefDef('showProgress') === true && prefDef('updateHz') === 30 && prefDef('renderFps') === '60' &&
+    prefDef('lineWidth') === 1 && prefDef('showHeadMarker') === true && prefDef('headFill') === false &&
+    prefDef('headColor') === '#FF3B30' && prefDef('showBones') === false && prefDef('captureProtection') === '通常（スクショ・録画に映る）');
+const scriptLoadM = fs.readFileSync(path.join(root, 'jinsb/Script.m'), 'utf8');
+const sourcesLogM = fs.readFileSync(path.join(root, 'jinsb/Sources.m'), 'utf8');
+check('script_load syncs Sources installed package (prefs/version/name) from explicit prefs, package/meta, package JSON URL, or sibling package.json',
+    /package\.json/.test(scriptLoadM) && /URLByAppendingPathComponent:@"package\.json"/.test(scriptLoadM) &&
+    /\[obj\[@"script"\] isKindOfClass:NSString\.class\]/.test(scriptLoadM) && /pkg\[@"prefs"\] = prefs;/.test(scriptLoadM) &&
+    /pkgMeta\[@"prefs"\]/.test(scriptLoadM) && /sources_store_script_package\(pkg, enabled, &storeError\)/.test(scriptLoadM) &&
+    /pkg\[@"version"\] = version;/.test(scriptLoadM) && /script_load synced Sources package/.test(scriptLoadM) &&
+    /prefs_count/.test(scriptLoadM) && /prefs=%lu/.test(sourcesLogM));
 
 // 4. Native ScriptCanvas orientation mapping (both UIDeviceOrientation and UIInterfaceOrientation use numeric
 //    1->0, 2->180, 3->90 (home button right), 4->270 (home button left); nursehound calibration).

@@ -223,7 +223,9 @@ BOOL sources_store_script_package(NSDictionary *package, BOOL enable, NSString *
     @try { json = [NSJSONSerialization dataWithJSONObject:m options:0 error:nil]; } @catch (id e) { json = nil; }
     if (!json || ![json writeToFile:installed_path(identifier) atomically:YES]) { if (error) *error = @"the package could not be saved"; return NO; }
     rl_tweak_set(identifier, enable ? YES : NO);
-    rl_log(@"[SOURCES] stored %@ %@ (mcp=%@)", identifier, m[@"version"], [m[@"mcp"] boolValue] ? @"yes" : @"no");
+    NSUInteger prefsCount = [m[@"prefs"] isKindOfClass:NSArray.class] ? [m[@"prefs"] count] : 0;
+    rl_log(@"[SOURCES] stored %@ %@ (mcp=%@ prefs=%lu)", identifier, m[@"version"], [m[@"mcp"] boolValue] ? @"yes" : @"no",
+          (unsigned long)prefsCount);
     changed();
     return YES;
 }

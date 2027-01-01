@@ -1,54 +1,268 @@
 {
  "id": "com.34306.knivesesp",
  "name": "Knives Out ESP",
- "version": "1.1.9",
+ "version": "1.1.10",
  "author": "jinsb",
  "description": "荒野行動用ESP（Canvasオーバーレイ）。jinsbのKRWエンジンで外部メモリを読み取り専用で参照し、ゲームへの注入は行いません。Sources または MCP script_load でIPAを再インストールせずに更新できます。",
  "section": "Tweaks",
  "auto": true,
  "prefs": [
-  {"key": "demo", "kind": "switch", "title": "デモ表示（ゲームなしで見た目確認）", "default": false},
-  {"key": "rotation", "kind": "choice", "title": "画面の回転", "options": ["自動", "0", "90", "180", "270"], "default": "自動"},
-  {"key": "boxStyle", "kind": "choice", "title": "枠のスタイル", "options": ["コーナー枠", "四角枠"], "default": "コーナー枠"},
-  {"key": "showBox", "kind": "switch", "title": "枠を表示", "default": true},
-  {"key": "showBones", "kind": "switch", "title": "ボーン（骨格ライン）を表示", "default": false},
-  {"key": "showHpBar", "kind": "switch", "title": "HPバーを表示", "default": true},
-  {"key": "showSnapline", "kind": "switch", "title": "スナップライン（上中央から）", "default": true},
-  {"key": "showNames", "kind": "switch", "title": "名前を表示", "default": false},
-  {"key": "showDistance", "kind": "switch", "title": "距離を表示", "default": false},
-  {"key": "hideBots", "kind": "switch", "title": "ボットを隠す", "default": false},
-  {"key": "showTeam", "kind": "switch", "title": "味方を表示", "default": true},
-  {"key": "showStats", "kind": "switch", "title": "検出人数とFPSを表示", "default": true},
-  {"key": "showBreakdown", "kind": "switch", "title": "チーム/敵/ボット内訳を表示", "default": true},
-  {"key": "statsPosition", "kind": "choice", "title": "統計の位置", "options": ["左上", "中央上", "右上"], "default": "左上"},
-  {"key": "showProgress", "kind": "switch", "title": "端の進捗表示", "default": true},
-  {"key": "useTeamPalette", "kind": "switch", "title": "チームごとに色分け", "default": false},
-  {"key": "enemyColor", "kind": "text", "title": "敵の色", "default": "#FFFFFF"},
-  {"key": "teammateColor", "kind": "text", "title": "味方の色", "default": "#30D158"},
-  {"key": "botColor", "kind": "text", "title": "ボットの色", "default": "#FF2D95"},
-  {"key": "palette", "kind": "text", "title": "チームパレット", "default": "#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA"},
-  {"key": "maxEntities", "kind": "slider", "title": "最大表示数", "min": 1, "max": 64, "step": 1, "default": 24},
-  {"key": "maxDistance", "kind": "slider", "title": "最大距離(m)", "min": 0, "max": 1000, "step": 10, "default": 500},
-  {"key": "distanceTopN", "kind": "slider", "title": "距離表示：近い順N体", "min": 1, "max": 32, "step": 1, "default": 5},
-  {"key": "renderFps", "kind": "choice", "title": "描画FPS（リフレッシュレート）", "options": ["自動", "60", "90", "120"], "default": "60"},
-  {"key": "captureProtection", "kind": "choice", "title": "画面キャプチャ保護", "options": ["通常（スクショ・録画に映る）", "保護（スクショ・画面録画に映らない）"], "default": "通常（スクショ・録画に映る）"},
-  {"key": "updateHz", "kind": "slider", "title": "更新レート(Hz)", "min": 5, "max": 120, "step": 1, "default": 30},
-  {"key": "lineWidth", "kind": "slider", "title": "線の太さ", "min": 0.5, "max": 3, "step": 0.25, "default": 1},
-  {"key": "showHeadMarker", "kind": "switch", "title": "頭を丸で強調", "default": true},
-  {"key": "headFill", "kind": "switch", "title": "頭を塗りつぶす", "default": false},
-  {"key": "headColor", "kind": "text", "title": "頭の色", "default": "#FF3B30"},
-  {"kind": "note", "title": "荒野行動用ESP。Inject＋KRWセッション（Logタブの Start KRW）が必要です。デモ表示をONにするとゲームなしで実際の見た目を確認できます。\n"},
-  {"kind": "note", "title": "ボーン: OFF（既定）は全骨・boneMap・骨キャッシュを読まず、頭ボーン1本だけ軽量に読みます（枠は身長ベース、頭は実頭座標、頭が見つからない個体は枠上端）。ONは全骨格を読んで頭→首→肩→両腕→腰→両脚の棒人間を表示し、ボーン基準のタイトな枠と実頭座標（無い場合は首+0.22m補完）で頭マーカーを描きます。人数・車両などでは出ないことがあります。\n"},
-  {"kind": "note", "title": "頭マーカー: 「頭を丸で強調」（既定ON）で表示ON/OFF。「頭の色」は頭マーカーの色（既定 #FF3B30 赤、枠・骨の色とは独立）。「頭を塗りつぶす」ONで丸を塗りつぶし、OFFは輪郭のみ。showBones OFFでは軽量head-onlyの実頭座標（未発見は枠上端）、ONでは全骨の実頭座標を使います。\n"},
-  {"kind": "note", "title": "線の太さ: 骨・枠・スナップライン・頭マーカー輪郭の太さ倍率（0.5〜3、既定1）。太くすると視認性が上がりますが、細い方が遠距離で見やすい場合があります。\n"},
-  {"kind": "note", "title": "画面キャプチャ保護: 通常（既定）=スクショ・画面録画に映る / 保護=スクショ・画面録画に映らない描画経路を使用（ゲーム画面上には通常通り表示）。保護モードはSpringBoard上のオーバーレイでsecure UITextField（isSecureTextEntry＋firstResponder＋secureレイヤー再構成）を自動適用し、_setSecure:等の候補は補助としてログします。使用方式はログ・statusのcaptureMethod/captureCandidatesで確認でき、失敗時は通常描画にフォールバックします。方式は espSetConfig({captureProtectionMethod:'auto|window|textfield|layersecure|filters|all'}) で切替できます。\n"},
-  {"kind": "note", "title": "枠: コーナー枠＝四隅だけの細い枠（対象が見やすい）/ 四角枠＝通常の枠。遠い対象は薄く表示されます。\n"},
-  {"kind": "note", "title": "色: 味方は常に緑。敵は白、チーム分けONならチームパレット色。ボットはピンクの破線＋半透明です。\n"},
-  {"kind": "note", "title": "スナップライン: 画面上端の中央から各対象へ細い線を引きます。\n"},
-  {"kind": "note", "title": "HP/名前/距離: HPは取得できた対象のみバー表示。名前/距離は既定OFF（ONで表示、距離は近い順N体まで）。\n"},
-  {"kind": "note", "title": "統計/進捗: 上部に検出人数とFPS、必要なら内訳。画面端に取得状況の進捗を表示。統計の位置は左上/中央上/右上から選べます（既定は左上で、ゲームのコンパスと重なりにくい位置）。\n"},
-  {"kind": "note", "title": "更新レート(Hz): 30推奨（5〜120）。上げるほど滑らかになるがメモリ読み回数・発熱・電池が増える。60〜120は特に負荷が大きい。ANE carrier の iPad では読み速度の上限で実測が頭打ちになる場合がある。実際の loop fps はログ/進捗/espStatus().loopで確認（ANE接続のM1 iPad等では15〜20程度がおすすめ。接続方式はespStatus().engineで確認）。\n"},
-  {"kind": "note", "title": "描画FPS: 既定は60。自動/60/90/120から選べ、端末の最大リフレッシュレート（iPad ProMotion等）で上限になります（60Hz端末では60が上限）。120fpsは120を選んだ時のみで、120にしてもデータ更新Hz（更新レート）が低いと動きは増えません。高くすると発熱・電池消費が増えます。新しいsceneが来ていないフレームは描画をスキップします。実測は overlay.status() の fps / drawFps / espStatus().render で確認できます。\n"},
-  {"kind": "note", "title": "デモ: ダミー8体で枠・ボーン・色・スナップライン・HPバー・統計の実際の見え方を確認できます。"}
+  {
+   "kind": "note",
+   "title": "【概要】荒野行動用ESP。Inject＋Start KRW（Logタブ）が必要です。デモ表示をONにするとゲームなしでダミー8体の見た目を確認できます。IPA再インストール不要で、Sources または MCP script_load で更新できます。\n"
+  },
+  {
+   "kind": "note",
+   "title": "【基本表示】デモ表示（ONでダミー8体・ゲームなし確認）/ 画面の回転 / 枠のスタイル（コーナー枠＝四隅だけの細い枠 / 四角枠＝通常の枠）/ 枠を表示 / スナップライン（画面上端の中央から各対象へ細い線）/ 線の太さ。\n"
+  },
+  {
+   "key": "demo",
+   "kind": "switch",
+   "title": "デモ表示（ゲームなしで見た目確認）",
+   "default": false
+  },
+  {
+   "key": "rotation",
+   "kind": "choice",
+   "title": "画面の回転",
+   "options": [
+    "自動",
+    "0",
+    "90",
+    "180",
+    "270"
+   ],
+   "default": "自動"
+  },
+  {
+   "key": "boxStyle",
+   "kind": "choice",
+   "title": "枠のスタイル",
+   "options": [
+    "コーナー枠",
+    "四角枠"
+   ],
+   "default": "コーナー枠"
+  },
+  {
+   "key": "showBox",
+   "kind": "switch",
+   "title": "枠を表示",
+   "default": true
+  },
+  {
+   "key": "showSnapline",
+   "kind": "switch",
+   "title": "スナップライン（上中央から）",
+   "default": true
+  },
+  {
+   "key": "lineWidth",
+   "kind": "slider",
+   "title": "線の太さ",
+   "min": 0.5,
+   "max": 3,
+   "step": 0.25,
+   "default": 1
+  },
+  {
+   "kind": "note",
+   "title": "【頭・ボーン】頭を丸で強調（既定ON）はボーンと独立した頭マーカーで、頭の色（既定 #FF3B30 赤）・頭を塗りつぶす・線の太さを反映します。ボーンOFF（既定）は全骨・boneMap・骨キャッシュを読まず頭ボーン1本だけ軽量head-only（showBones OFFでは軽量head-onlyの実頭座標、未発見は枠上端、枠は身長ベース）。ONは全骨格を読んで頭→首→肩→両腕→腰→両脚の棒人間＋ボーン基準のタイト枠＋実頭（無い場合は首+0.22m補完）を表示します。人数・車両などでは骨が出ないことがあります。\n"
+  },
+  {
+   "key": "showHeadMarker",
+   "kind": "switch",
+   "title": "頭を丸で強調",
+   "default": true
+  },
+  {
+   "key": "headFill",
+   "kind": "switch",
+   "title": "頭を塗りつぶす",
+   "default": false
+  },
+  {
+   "key": "headColor",
+   "kind": "text",
+   "title": "頭の色",
+   "default": "#FF3B30"
+  },
+  {
+   "key": "showBones",
+   "kind": "switch",
+   "title": "ボーン（骨格ライン）を表示",
+   "default": false
+  },
+  {
+   "kind": "note",
+   "title": "【HP・名前・距離】HPは取得できた対象のみバー表示（OFFでHP読み取り停止）。名前/距離は既定OFF（ONで表示、距離は近い順N体まで）。\n"
+  },
+  {
+   "key": "showHpBar",
+   "kind": "switch",
+   "title": "HPバーを表示",
+   "default": true
+  },
+  {
+   "key": "showNames",
+   "kind": "switch",
+   "title": "名前を表示",
+   "default": false
+  },
+  {
+   "key": "showDistance",
+   "kind": "switch",
+   "title": "距離を表示",
+   "default": false
+  },
+  {
+   "key": "distanceTopN",
+   "kind": "slider",
+   "title": "距離表示：近い順N体",
+   "min": 1,
+   "max": 32,
+   "step": 1,
+   "default": 5
+  },
+  {
+   "kind": "note",
+   "title": "【対象】味方を表示 / ボットを隠す / 最大表示数 / 最大距離(m)。描画対象外のエンティティは重い読み取りを行いません。\n"
+  },
+  {
+   "key": "showTeam",
+   "kind": "switch",
+   "title": "味方を表示",
+   "default": true
+  },
+  {
+   "key": "hideBots",
+   "kind": "switch",
+   "title": "ボットを隠す",
+   "default": false
+  },
+  {
+   "key": "maxEntities",
+   "kind": "slider",
+   "title": "最大表示数",
+   "min": 1,
+   "max": 64,
+   "step": 1,
+   "default": 24
+  },
+  {
+   "key": "maxDistance",
+   "kind": "slider",
+   "title": "最大距離(m)",
+   "min": 0,
+   "max": 1000,
+   "step": 10,
+   "default": 500
+  },
+  {
+   "kind": "note",
+   "title": "【色】味方は常に緑。敵は白、チームごとに色分けONならチームパレット色。ボットはピンクの破線＋半透明です。\n"
+  },
+  {
+   "key": "useTeamPalette",
+   "kind": "switch",
+   "title": "チームごとに色分け",
+   "default": false
+  },
+  {
+   "key": "enemyColor",
+   "kind": "text",
+   "title": "敵の色",
+   "default": "#FFFFFF"
+  },
+  {
+   "key": "teammateColor",
+   "kind": "text",
+   "title": "味方の色",
+   "default": "#30D158"
+  },
+  {
+   "key": "botColor",
+   "kind": "text",
+   "title": "ボットの色",
+   "default": "#FF2D95"
+  },
+  {
+   "key": "palette",
+   "kind": "text",
+   "title": "チームパレット",
+   "default": "#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA"
+  },
+  {
+   "kind": "note",
+   "title": "【統計・進捗】検出人数とFPS（統計の位置：左上/中央上/右上）、チーム/敵/ボット内訳、端の進捗を表示します。\n"
+  },
+  {
+   "key": "showStats",
+   "kind": "switch",
+   "title": "検出人数とFPSを表示",
+   "default": true
+  },
+  {
+   "key": "showBreakdown",
+   "kind": "switch",
+   "title": "チーム/敵/ボット内訳を表示",
+   "default": true
+  },
+  {
+   "key": "statsPosition",
+   "kind": "choice",
+   "title": "統計の位置",
+   "options": [
+    "左上",
+    "中央上",
+    "右上"
+   ],
+   "default": "左上"
+  },
+  {
+   "key": "showProgress",
+   "kind": "switch",
+   "title": "端の進捗表示",
+   "default": true
+  },
+  {
+   "kind": "note",
+   "title": "【性能】描画FPS（既定は60、60〜120、iPad ProMotionは最大リフレッシュレートまで）と更新レート(Hz)（5〜120、30推奨）。描画FPSを120にしてもデータ更新Hzは別です。ANE接続では15〜20Hz推奨（ANE carrier 頭打ち）。新しいsceneが来ていないフレームは描画をスキップ。120にすると発熱に注意。loop fpsは実測ループ速度です。\n"
+  },
+  {
+   "key": "renderFps",
+   "kind": "choice",
+   "title": "描画FPS（リフレッシュレート）",
+   "options": [
+    "自動",
+    "60",
+    "90",
+    "120"
+   ],
+   "default": "60"
+  },
+  {
+   "key": "updateHz",
+   "kind": "slider",
+   "title": "更新レート(Hz)",
+   "min": 5,
+   "max": 120,
+   "step": 1,
+   "default": 30
+  },
+  {
+   "kind": "note",
+   "title": "【キャプチャ】画面キャプチャ保護: 通常（既定）=スクショ・画面録画に映る / 保護=スクショ・画面録画に映らない描画経路を使用（ゲーム画面上には通常通り表示）。保護モードはsecure UITextField＋secureレイヤー再構成を自動適用し、_setSecure:等の候補は補助としてログします。方式はログ/statusのcaptureMethod/captureCandidatesで確認でき、失敗時は通常描画にフォールバックします。\n"
+  },
+  {
+   "key": "captureProtection",
+   "kind": "choice",
+   "title": "画面キャプチャ保護",
+   "options": [
+    "通常（スクショ・録画に映る）",
+    "保護（スクショ・画面録画に映らない）"
+   ],
+   "default": "通常（スクショ・録画に映る）"
+  }
  ]
 }
