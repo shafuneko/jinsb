@@ -21,6 +21,7 @@ NSString *script_eval(NSString *code);
 // A script's JSContext gets the usual script APIs (cls/obj/hook/views/after/every/pref/onSwitch/log/device) plus:
 //   mem      read-only game memory through the KRW engine (pid/attachedPid/module/u8..f64/vec3f/readBytes/readHex/readCString)
 //   overlay  generic SpringBoard canvas overlay (show/hide/draw(scene)/loadHTML/eval/title/orientation/status)
+//   touch    synthetic touch injection through the compiled TouchInject tweak: down/move/up/cancel/tap/status/available
 // script_load installs (optionally, into Sources' installed packages so it survives restarts and shows in the
 // Tweaks tab) and immediately reloads/starts a script; script_stop stops it; script_eval runs code in an existing
 // persistent context (named script, or the persistent "console" context); script_status reports runtime state.
@@ -30,3 +31,5 @@ NSDictionary *script_control_status(NSDictionary * _Nullable arguments);
 NSDictionary *script_control_stop(NSDictionary *arguments, NSString * _Nullable * _Nullable error);
 BOOL script_reload(NSString *identifier, NSString *script);
 void script_stop_instance(NSString *identifier);
+// Releases synthetic fingers still held by any persistent script (call on app termination / engine shutdown).
+void script_touch_release_all(void);

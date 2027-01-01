@@ -449,7 +449,10 @@ var CONFIG_DEFAULTS = {
     palette: '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA',
     maxEntities: 24, maxDistance: 500, distanceTopN: 5, updateHz: 60, renderFps: '60',
     boneHz: 20, statsPosition: 'topLeft', lineWidth: 1.0, showHeadMarker: true, predictionMs: 35,
-    headFill: false, headColor: '#FF3B30', captureProtection: '通常（スクショ・録画に映る）', captureProtectionMethod: '自動'
+    headFill: false, headColor: '#FF3B30', captureProtection: '通常（スクショ・録画に映る）', captureProtectionMethod: '自動',
+    autoAim: false, autoAimRadius: 140, autoAimShowCircle: true, autoAimTargetPoint: 'head',
+    autoAimIncludeBots: true, autoAimIncludeDowned: false, autoAimMaxStepPx: 24, autoAimDeadzonePt: 6,
+    autoAimDragX: 0.62, autoAimDragY: 0.42, autoAimColor: '#00E5FF', autoAimLockColor: '#FFD60A', visibleCheck: true
 };
 var cfg = {};
 var overrides = {};
@@ -517,6 +520,10 @@ function normCaptureProtection(v) {
         return '保護（実験的・要実機確認）';
     }
     return '通常（スクショ・録画に映る）';
+}
+function normAutoAimTargetPoint(v) {
+    if (v === 'body' || v === '胴体' || v === '体' || v === '胸' || v === 'center') return 'body';
+    return 'head';
 }
 // captureProtectionMethod: the prefs choice stores 自動 or the canonical English method token. Older/aliased values
 // and espSetConfig overrides are normalized to the same canonical token; unknown values fall back to 自動 (auto =
@@ -597,6 +604,19 @@ function loadConfig() {
     c.statsPosition = normStatsPosition(pstr('statsPosition', CONFIG_DEFAULTS.statsPosition));
     c.captureProtection = normCaptureProtection(pstr('captureProtection', CONFIG_DEFAULTS.captureProtection));
     c.captureProtectionMethod = normCaptureProtectionMethod(pstr('captureProtectionMethod', CONFIG_DEFAULTS.captureProtectionMethod));
+    c.autoAim = pbool('autoAim', CONFIG_DEFAULTS.autoAim);
+    c.autoAimRadius = clamp(Math.round(pnum('autoAimRadius', CONFIG_DEFAULTS.autoAimRadius)), 30, 400);
+    c.autoAimShowCircle = pbool('autoAimShowCircle', CONFIG_DEFAULTS.autoAimShowCircle);
+    c.autoAimTargetPoint = normAutoAimTargetPoint(pstr('autoAimTargetPoint', CONFIG_DEFAULTS.autoAimTargetPoint));
+    c.autoAimIncludeBots = pbool('autoAimIncludeBots', CONFIG_DEFAULTS.autoAimIncludeBots);
+    c.autoAimIncludeDowned = pbool('autoAimIncludeDowned', CONFIG_DEFAULTS.autoAimIncludeDowned);
+    c.autoAimMaxStepPx = clamp(Math.round(pnum('autoAimMaxStepPx', CONFIG_DEFAULTS.autoAimMaxStepPx)), 4, 80);
+    c.autoAimDeadzonePt = clamp(Math.round(pnum('autoAimDeadzonePt', CONFIG_DEFAULTS.autoAimDeadzonePt)), 1, 30);
+    c.autoAimDragX = clamp(pnum('autoAimDragX', CONFIG_DEFAULTS.autoAimDragX), 0.02, 0.98);
+    c.autoAimDragY = clamp(pnum('autoAimDragY', CONFIG_DEFAULTS.autoAimDragY), 0.02, 0.98);
+    c.autoAimColor = validColor(pstr('autoAimColor', CONFIG_DEFAULTS.autoAimColor), '#00E5FF');
+    c.autoAimLockColor = validColor(pstr('autoAimLockColor', CONFIG_DEFAULTS.autoAimLockColor), '#FFD60A');
+    c.visibleCheck = pbool('visibleCheck', CONFIG_DEFAULTS.visibleCheck);
     for (var k in overrides) {
         if (overrides.hasOwnProperty(k)) c[k] = overrides[k];
     }
@@ -619,6 +639,19 @@ function loadConfig() {
     c.statsPosition = normStatsPosition(c.statsPosition);
     c.captureProtection = normCaptureProtection(c.captureProtection);
     c.captureProtectionMethod = normCaptureProtectionMethod(c.captureProtectionMethod);
+    c.autoAim = !!c.autoAim;
+    c.autoAimRadius = clamp(Math.round(Number(c.autoAimRadius) || 140), 30, 400);
+    c.autoAimShowCircle = !!c.autoAimShowCircle;
+    c.autoAimTargetPoint = normAutoAimTargetPoint(c.autoAimTargetPoint);
+    c.autoAimIncludeBots = !!c.autoAimIncludeBots;
+    c.autoAimIncludeDowned = !!c.autoAimIncludeDowned;
+    c.autoAimMaxStepPx = clamp(Math.round(Number(c.autoAimMaxStepPx) || 24), 4, 80);
+    c.autoAimDeadzonePt = clamp(Math.round(Number(c.autoAimDeadzonePt) || 6), 1, 30);
+    c.autoAimDragX = clamp(fin(Number(c.autoAimDragX)) ? Number(c.autoAimDragX) : 0.62, 0.02, 0.98);
+    c.autoAimDragY = clamp(fin(Number(c.autoAimDragY)) ? Number(c.autoAimDragY) : 0.42, 0.02, 0.98);
+    c.autoAimColor = validColor(c.autoAimColor, '#00E5FF');
+    c.autoAimLockColor = validColor(c.autoAimLockColor, '#FFD60A');
+    c.visibleCheck = !!c.visibleCheck;
     palette = parsePalette(c.palette, CONFIG_DEFAULTS.palette);
     cfg = c;
     if (c.predictionMs <= 0) { try { resetCameraPrediction('prediction off', Date.now()); } catch (eP) {} }
@@ -633,7 +666,7 @@ function loadConfig() {
             // Drop cached prop/display state so newly enabled props are read and disabled props disappear.
             r.propChain = null; r.propMapOk = false; r.propMapNames = null;
             r.hasHp = false; r.propHealth = null; r.propMaxHealth = null;
-            r.propName = ''; r.name = ''; r.roleId = ''; r.headUrl = ''; r.isDying = false;
+            r.propName = ''; r.name = ''; r.roleId = ''; r.headUrl = ''; r.isDying = false; r.downed = false; r.downedKnown = false;
             r.faction = null; r.hasTeam = false; r.team = 0; r.teamFromFaction = false;
             if (!c.showBones) {
                 r.headPoint = null; r.headLocal = null; r.neckLocal = null; r.headLocalReady = false; r.headLocalAt = 0;
@@ -683,6 +716,58 @@ var camPredState = {
 var predictionStats = { entityPredicted: 0, entityResetCount: 0, entityVelValid: 0, lastLeadMs: 0 };
 var camPtr = 0, camChainAt = 0;
 var py = { ok: false, runtime: 0, interp: 0, builtins: 0, genv: 0, slots: null, lastTry: 0, lastCollect: 0, lastError: '' };
+// AutoAim (v1.1.18): circle/candidate diagnostics + closed-loop synthetic drag through the persistent-script
+// `touch` bridge. Settings come from gclient.config.LocalConfig via sys.modules.
+// Device measurements 2027-01-02 (sight_sensitivity=85, 240pt horizontal):
+//   forward dYaw=-72.153deg -> 0.3006 deg/pt = 5.247e-3 rad/pt -> k100=6.173e-3 rad/pt (0.3536 deg/pt)
+//   reverse dYaw=+67.996deg -> 0.2833 deg/pt = 4.945e-3 rad/pt -> k100=5.817e-3 rad/pt (0.3333 deg/pt)
+// kPitch100 is tentative (80pt vertical @ sens85 -> 8.756deg, one sample).
+var AUTO_AIM_KEYS = [
+    'sight_sensitivity', 'new_lookaround_sensitivity',
+    'sight_sensitivity_reddot', 'sight_sensitivity_2x', 'sight_sensitivity_4x', 'sight_sensitivity_8x', 'sight_sensitivity_12x',
+    'fire_sensitivity', 'fire_sensitivity_reddot', 'fire_sensitivity_2x', 'fire_sensitivity_4x', 'fire_sensitivity_8x', 'fire_sensitivity_12x',
+    'left_fire_sensitivity', 'left_fire_sensitivity_reddot', 'left_fire_sensitivity_2x', 'left_fire_sensitivity_4x', 'left_fire_sensitivity_8x', 'left_fire_sensitivity_12x',
+    'gyroscope_sensitivity', 'gyroscope_shoot_sensitivity', 'gyroscope_ob_sensitivity',
+    'sight_sensitivity_mode', 'sight_sensitivity_house_mode', 'player_sensitivity_option', 'sensitivity_config_info'
+];
+var AUTO_AIM_K_YAW100 = 6.173e-3;        // rad/pt at sight_sensitivity=100 (device forward 240pt trial at 85%)
+var AUTO_AIM_K_PITCH100 = 2.25e-3;       // rad/pt at 100% (tentative vertical sample)
+var AUTO_AIM_SIGN_X = -1, AUTO_AIM_SIGN_Y = -1;
+var AUTO_AIM_FINGER_ID = 1;              // finger 0 is used by TapSpam / simple taps; keep AutoAim on its own id
+var AUTO_AIM_MAX_DRAG_PX = 120;
+var AUTO_AIM_MAX_TRAVEL_PT = 90;         // max distance from the down point before up/re-base
+var AUTO_AIM_IDLE_RELEASE_MS = 250;      // release the held finger when settled inside the deadzone
+var AUTO_AIM_MAX_HOLD_MS = 2000;         // maximum continuous hold before a safe up/re-base
+var AUTO_AIM_PI_KP = 0.55, AUTO_AIM_PI_KI = 0.06, AUTO_AIM_PI_INT_CLAMP_PX = 400;
+var AUTO_AIM_CAL_MIN_ACC_PX = 4;
+var AUTO_AIM_CAL_WINDOW_MS = 140;
+var AUTO_AIM_CAL_MIN_ANGLE_DEG = 0.08;
+var AUTO_AIM_ADS_FOV_DROP_DEG = 2.0;
+var AUTO_AIM_READ_TTL_MS = 2000, AUTO_AIM_SCHEME_TTL_MS = 10000, AUTO_AIM_RESOLVE_RETRY_MS = 5000;
+var AUTO_AIM_CAL_ALPHA = 0.35, AUTO_AIM_CAL_STALE_MS = 300000;
+var autoAim = {
+    ok: false, lastTryAt: 0, lastReadAt: 0, lastResolveAt: 0, readCount: 0, lastError: '', resolveError: '',
+    modules: 0, configModule: 0, localConfig: 0,
+    settings: {}, settingTypes: {}, schemeInfo: 0, schemes: null, schemesAt: 0, schemesError: '',
+    fov: 0, hipFov: 0, ads: false, sight: 'hip', sightSource: 'hip', activeKey: 'sight_sensitivity', sensPct: 100, sensSource: 'default',
+    input: { firing: false, leftFire: false },
+    kYaw100: AUTO_AIM_K_YAW100, kPitch100: AUTO_AIM_K_PITCH100, signX: AUTO_AIM_SIGN_X, signY: AUTO_AIM_SIGN_Y,
+    gYaw: 0, gPitch: 0, gYawDeg: 0, gPitchDeg: 0, gYawEff: 0, gPitchEff: 0, gYawEffDeg: 0, gPitchEffDeg: 0,
+    bucket: '', buckets: {},
+    cal: { samples: 0, rejects: 0, zeros: 0, lastAcceptedAt: 0, lastRejectAt: 0, lastRejectReason: '', lastResidualDeg: 0, lastMeasuredYawDegPerPt: 0, lastMeasuredPitchDegPerPt: 0 },
+    ctl: { intYawPx: 0, intPitchPx: 0, lastAt: 0, lastErrYawPx: 0, lastErrPitchPx: 0, steps: 0, lastCmdPx: [0, 0], lastErrYawDeg: 0, lastErrPitchDeg: 0 },
+    target: null, targetId: '', lastTargetId: '', targetVisible: null, locked: false, lockedAt: 0,
+    errorYawDeg: 0, errorPitchDeg: 0, errPxYaw: 0, errPxPitch: 0, inDeadzone: false,
+    counts: { valid: 0, visible: 0, hidden: 0, unknown: 0, excludedDead: 0, excludedDowned: 0, excludedTeam: 0, excludedBot: 0, outside: 0, entities: 0 },
+    visibleCheckEnabled: false, visibleCheckActive: false, visibleSystemAvailable: false,
+    touchDown: false, touchApi: '', fingerId: AUTO_AIM_FINGER_ID, baseX: 0, baseY: 0, curX: 0, curY: 0, offX: 0, offY: 0,
+    moves: 0, downs: 0, ups: 0, failures: 0, touchDownAt: 0, lastMoveAt: 0, lastMovePx: [0, 0],
+    lastReleaseReason: '', releaseCount: 0, touchBridgeAvailable: false,
+    calAcc: null, lastGainUpdateAt: 0, gainUpdateCount: 0,
+    adsState: 'hip', lastFov: 0, lastSensKey: '', lastSensPct: 0, adsChangeCount: 0,
+    circle: { x: 0, y: 0, r: 140, show: false, color: '#00E5FF', lockedColor: '#FFD60A' }
+};
+var autoAimFovMap = [];
 var spaceState = { obj: 0, slots: null, avatarsDict: 0, entitiesDict: 0, lookupDict: 0, robotsDict: 0, lastCollectAt: 0 };
 var selfState = { obj: 0, slots: null, modelObj: 0, native: 0, world: null, ok: false, lastScan: 0, lastResolve: 0 };
 var entityCache = new Map();
@@ -1049,6 +1134,847 @@ function w2s(wx, wy, wz) {
     if (!cam.valid || cam.flag430 === 1) return null;
     var c = (cfg.predictionMs > 0 && camPred.active && camPred.valid) ? camPred : cam;
     return w2sWithCam(c, wx, wy, wz);
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// AutoAim (v1.1.18): shared filters, LocalConfig sensitivity reader, gain model, calibration, target picker.
+// ---------------------------------------------------------------------------------------------------------
+// State filters shared with future VisibleCheck / ESP work. Unknown downed state is treated as "not downed"
+// (normal target); confirmed dead is always excluded. Visibility is only enforced when cfg.visibleCheck is ON
+// AND a visibility oracle is actually available (rec.visible/rec.vis or global visibleCheckEntity/visibleCheck).
+function aimEntityDead(rec) {
+    if (!rec) return true;
+    if (rec.alive === false) return true;
+    if (rec.dead === true || rec.isDead === true || rec.deadConfirmed === true) return true;
+    return false;
+}
+function aimEntityDowned(rec) {
+    if (!rec) return false;
+    if (rec.downed === true || rec.isDying === true) return true;
+    if (rec.downedState === 'downed' || rec.downedState === 1) return true;
+    return false;
+}
+function aimEntityVisible(rec) {
+    var none = { available: false, visible: null, source: '' };
+    if (!rec) return none;
+    // Shared contract for the VisibleCheck implementation (no unverified memory fields are guessed here):
+    //   rec.visible = true|false, or rec.vis = true|false|{visible, available/known}
+    //   optional globalThis.visibleCheckEntity(rec) -> true|false|null|{visible, available/known}
+    //   optional globalThis.visibleCheckAvailable() / boolean -> true when the oracle is active (null = unknown)
+    var v = rec.visible;
+    if (typeof v === 'boolean') return { available: true, visible: v, source: 'rec.visible' };
+    if (typeof v === 'number' && fin(v)) return { available: true, visible: v !== 0, source: 'rec.visible' };
+    var vis = rec.vis;
+    if (typeof vis === 'boolean') return { available: true, visible: vis, source: 'rec.vis' };
+    if (typeof vis === 'number' && fin(vis)) return { available: true, visible: vis !== 0, source: 'rec.vis' };
+    if (vis && typeof vis === 'object') {
+        if (vis.available === false || vis.known === false || vis.valid === false) return { available: false, visible: null, source: 'rec.vis-unavailable' };
+        if (typeof vis.visible === 'boolean') return { available: true, visible: vis.visible, source: 'rec.vis.visible' };
+        if (typeof vis.visible === 'number' && fin(vis.visible)) return { available: true, visible: vis.visible !== 0, source: 'rec.vis.visible' };
+        if (vis.available === true) return { available: true, visible: null, source: 'rec.vis-unknown' };
+    }
+    if (rec.visibleKnown === false || rec.visKnown === false) return { available: false, visible: null, source: 'rec.vis-unknown' };
+    if (typeof rec.visState === 'string') {
+        if (rec.visState === 'visible') return { available: true, visible: true, source: 'rec.visState' };
+        if (rec.visState === 'hidden' || rec.visState === 'invisible') return { available: true, visible: false, source: 'rec.visState' };
+    }
+    try {
+        var g = (typeof globalThis !== 'undefined') ? globalThis : null;
+        if (g) {
+            var fn = (typeof g.visibleCheckEntity === 'function') ? g.visibleCheckEntity : ((g.visibleCheck && typeof g.visibleCheck.evaluate === 'function') ? g.visibleCheck.evaluate : null);
+            if (fn) {
+                var r = fn(rec);
+                if (typeof r === 'boolean') return { available: true, visible: r, source: 'visibleCheckEntity' };
+                if (typeof r === 'number' && fin(r)) return { available: true, visible: r !== 0, source: 'visibleCheckEntity' };
+                if (r && typeof r === 'object') {
+                    if (r.available === false || r.known === false) return { available: false, visible: null, source: 'visibleCheckEntity' };
+                    if (typeof r.visible === 'boolean') return { available: true, visible: r.visible, source: 'visibleCheckEntity' };
+                    if (typeof r.visible === 'number' && fin(r.visible)) return { available: true, visible: r.visible !== 0, source: 'visibleCheckEntity' };
+                }
+                if (r === null || r === undefined) {
+                    if (aimVisibilitySystemGlobal()) return { available: true, visible: null, source: 'visibleCheckEntity-unknown' };
+                }
+            }
+            if (g.visibleCheck && g.visibleCheck.available === true && !fn) return { available: true, visible: null, source: 'visibleCheck-unknown' };
+        }
+    } catch (e) {}
+    return none;
+}
+function aimVisibilitySystemGlobal() {
+    try {
+        var g = (typeof globalThis !== 'undefined') ? globalThis : null;
+        if (!g) return false;
+        if (typeof g.visibleCheckAvailable === 'function') return !!g.visibleCheckAvailable();
+        if (typeof g.visibleCheckAvailable === 'boolean') return g.visibleCheckAvailable;
+        if (g.visibleCheck && typeof g.visibleCheck.available === 'boolean') return g.visibleCheck.available;
+    } catch (e) {}
+    return false;
+}
+
+// ---- LocalConfig sensitivity reader (sys.modules -> gclient.config) ----
+function autoAimReadSchemes(infoPtr, now) {
+    autoAim.schemesAt = now;
+    try {
+        var de = dictEntries(infoPtr);
+        if (!de || !de.entries) { autoAim.schemesError = 'sensitivity_config_info unreadable'; autoAim.schemes = null; return; }
+        var out = {}, n = Math.min(de.entries.length, 8);
+        var re = /^(sight_sensitivity|fire_sensitivity|left_fire_sensitivity|new_lookaround_sensitivity|gyroscope_sensitivity|gyroscope_shoot_sensitivity)/;
+        for (var i = 0; i < n; i++) {
+            var sk = keyNameOf(de.entries[i].key); if (!sk) continue;
+            var sp = de.entries[i].val;
+            if (!isPtr(sp) || typeName(sp) !== 'dict') continue;
+            var sd = dictEntries(sp), map = {};
+            if (sd && sd.entries) {
+                for (var j = 0; j < sd.entries.length; j++) {
+                    var k = keyNameOf(sd.entries[j].key); if (!k || !re.test(k)) continue;
+                    var num = pyNumber(sd.entries[j].val);
+                    if (num !== null && fin(num)) map[k] = num;
+                }
+            }
+            out[sk] = map;
+        }
+        autoAim.schemes = out; autoAim.schemesError = '';
+    } catch (e) { autoAim.schemesError = String(e); }
+}
+function autoAimRefreshSettings(now, force) {
+    if (!isPtr(autoAim.localConfig)) return false;
+    if (!force && autoAim.ok && now - autoAim.lastReadAt < AUTO_AIM_READ_TTL_MS) return true;
+    autoAim.lastTryAt = now;
+    var slots = {};
+    try { instanceCollect(autoAim.localConfig, AUTO_AIM_KEYS, slots); } catch (e) { autoAim.lastError = String(e); autoAim.ok = false; return false; }
+    var settings = {}, types = {}, found = 0;
+    for (var i = 0; i < AUTO_AIM_KEYS.length; i++) {
+        var k = AUTO_AIM_KEYS[i], sl = slots[k];
+        if (!sl) continue;
+        var v = slotGet(sl);
+        if (!v) continue;
+        var num = pyNumber(v);
+        if (num !== null && fin(num)) { settings[k] = num; found++; }
+        else { types[k] = typeName(v) || '?'; if (k !== 'sensitivity_config_info') found++; }
+    }
+    if (!found) { autoAim.lastError = 'LocalConfig attrs unreadable'; autoAim.ok = false; return false; }
+    autoAim.settings = settings; autoAim.settingTypes = types;
+    autoAim.ok = true; autoAim.lastReadAt = now; autoAim.readCount++; autoAim.lastError = '';
+    var infoSlot = slots['sensitivity_config_info'];
+    if (infoSlot) {
+        var ip = slotGet(infoSlot);
+        if (isPtr(ip) && typeName(ip) === 'dict') {
+            autoAim.schemeInfo = ip;
+            if (!autoAim.schemes || now - autoAim.schemesAt >= AUTO_AIM_SCHEME_TTL_MS) autoAimReadSchemes(ip, now);
+        } else { autoAim.schemeInfo = 0; autoAim.schemes = null; }
+    } else { autoAim.schemeInfo = 0; autoAim.schemes = null; }
+    return true;
+}
+function autoAimResolveConfig(now) {
+    autoAim.lastResolveAt = now;
+    autoAim.resolveError = '';
+    if (!BASE || !py.ok) { autoAim.resolveError = 'py not ready'; return false; }
+    var rt = BASE + RVA_PY_RUNTIME;
+    var headOff = u64(rt + 0x28), bOff = u64(rt + 0x70), sdOff = u64(rt + 0x68), mOff = u64(rt + 0x60);
+    if (!(headOff > 0x100 && headOff < 0x10000) || !(bOff > 0x100 && bOff < 0x10000)) { autoAim.resolveError = 'bad _PyRuntime header'; return false; }
+    var interp = u64(rt + headOff);
+    if (!isPtr(interp)) { autoAim.resolveError = 'interp unavailable'; return false; }
+    var modules = u64(interp + ((mOff > 0x100 && mOff < 0x10000) ? mOff : (bOff + 8)));
+    if (typeName(modules) !== 'dict') {
+        var altM = u64(interp + bOff + 8);
+        if (typeName(altM) === 'dict') modules = altM;
+    }
+    var sysd = u64(interp + ((sdOff > 0x100 && sdOff < 0x10000) ? sdOff : (bOff - 8)));
+    if (typeName(sysd) === 'dict') {
+        var sm = dictFind(sysd, 'modules');
+        if (sm) { var smp = slotGet(sm); if (typeName(smp) === 'dict') modules = smp; }
+    }
+    if (typeName(modules) !== 'dict') { autoAim.resolveError = 'sys.modules unavailable'; return false; }
+    autoAim.modules = modules;
+    var mod = null;
+    var ms = dictFind(modules, 'gclient.config');
+    if (ms) mod = slotGet(ms);
+    if (!isPtr(mod) || typeName(mod) !== 'module') {
+        var gm = dictFind(modules, 'gclient'), pkg = gm ? slotGet(gm) : null;
+        if (isPtr(pkg) && typeName(pkg) === 'module') {
+            var pd = u64(pkg + 0x10);
+            if (isPtr(pd) && typeName(pd) === 'dict') {
+                var cm = dictFind(pd, 'config'), cmo = cm ? slotGet(cm) : null;
+                if (isPtr(cmo) && typeName(cmo) === 'module') mod = cmo;
+            }
+        }
+    }
+    if (!isPtr(mod) || typeName(mod) !== 'module') { autoAim.resolveError = 'gclient.config module not found'; return false; }
+    var md = u64(mod + 0x10);
+    if (!isPtr(md) || typeName(md) !== 'dict') { autoAim.resolveError = 'config module dict unreadable'; return false; }
+    var ls = dictFind(md, 'LocalConfig'), lc = ls ? slotGet(ls) : null;
+    if (!isPtr(lc)) { autoAim.resolveError = 'LocalConfig missing'; return false; }
+    autoAim.configModule = mod; autoAim.localConfig = lc;
+    return autoAimRefreshSettings(now, true);
+}
+function autoAimEnsure(now) {
+    if (cfg.demo || !py.ok || !BASE) return false;
+    if (autoAim.localConfig) {
+        if (!isPtr(autoAim.localConfig)) autoAim.localConfig = 0;
+        else return autoAimRefreshSettings(now, false);
+    }
+    if (autoAim.lastResolveAt && now - autoAim.lastResolveAt < AUTO_AIM_RESOLVE_RETRY_MS) return false;
+    return autoAimResolveConfig(now);
+}
+
+function autoAimSightForState(ads, f) {
+    if (!ads) return { sight: 'hip', source: 'hip' };
+    if (autoAimFovMap.length && f > 0) {
+        var best = null, bestDiff = 1e9;
+        for (var i = 0; i < autoAimFovMap.length; i++) {
+            var m = autoAimFovMap[i];
+            if (!m || !m.key || !fin(m.fov)) continue;
+            var d = Math.abs(m.fov - f);
+            if (d < bestDiff) { bestDiff = d; best = m; }
+        }
+        if (best && bestDiff <= (fin(best.tolerance) ? best.tolerance : 3)) return { sight: best.key, source: 'fov-map' };
+    }
+    return { sight: 'ads', source: 'ads-fov-unmapped' };
+}
+function autoAimSelectKey() {
+    var settings = autoAim.settings || {}, ads = autoAim.ads, sight = autoAim.sight, input = autoAim.input || {};
+    var known = (sight === 'reddot' || sight === '2x' || sight === '4x' || sight === '8x' || sight === '12x');
+    var suffix = known ? '_' + sight : '';
+    var cand = [];
+    if (!ads) cand.push(['sight_sensitivity', 'hip']);
+    else {
+        if (input.leftFire && known) cand.push(['left_fire_sensitivity' + suffix, 'left-fire']);
+        else if (input.firing && known) cand.push(['fire_sensitivity' + suffix, 'fire']);
+        if (known) cand.push(['sight_sensitivity' + suffix, 'ads']);
+        cand.push(['sight_sensitivity', known ? 'ads-fallback-base' : (sight === 'ads' ? 'ads-unmapped-base' : 'ads')]);
+    }
+    for (var i = 0; i < cand.length; i++) {
+        var k = cand[i][0];
+        if (Object.prototype.hasOwnProperty.call(settings, k) && fin(settings[k]) && settings[k] > 0) {
+            return { key: k, sens: settings[k], source: cand[i][1] };
+        }
+    }
+    return { key: 'sight_sensitivity', sens: 100, source: 'default-100' };
+}
+function autoAimBucketKey() {
+    var f = autoAim.fov ? (Math.round(autoAim.fov * 2) / 2) : 0;
+    var mode = (autoAim.settings && autoAim.settings.sight_sensitivity_mode) || 0;
+    var house = (autoAim.settings && autoAim.settings.sight_sensitivity_house_mode) || 0;
+    return (autoAim.ads ? 'ads' : 'hip') + ':' + autoAim.sight + ':' + autoAim.activeKey + ':f' + f + ':m' + mode + ':h' + house;
+}
+function autoAimBucketObj(key) {
+    if (!key) key = autoAim.bucket || autoAimBucketKey();
+    var b = autoAim.buckets[key];
+    if (!b) {
+        b = { scaleYaw: 1, scalePitch: 1, samplesYaw: 0, samplesPitch: 0, rejects: 0, zeros: 0, lastAt: 0, lastYawDegPerPt: 0, lastPitchDegPerPt: 0 };
+        autoAim.buckets[key] = b;
+    }
+    return b;
+}
+function autoAimApplyGains() {
+    var s = (fin(autoAim.sensPct) && autoAim.sensPct > 0 ? autoAim.sensPct : 100) / 100;
+    autoAim.gYaw = autoAim.signX * autoAim.kYaw100 * s;
+    autoAim.gPitch = autoAim.signY * autoAim.kPitch100 * s;
+    autoAim.gYawDeg = autoAim.gYaw * 180 / Math.PI;
+    autoAim.gPitchDeg = autoAim.gPitch * 180 / Math.PI;
+    autoAim.bucket = autoAimBucketKey();
+    var b = autoAim.buckets[autoAim.bucket];
+    var syS = (b && fin(b.scaleYaw)) ? b.scaleYaw : 1, spS = (b && fin(b.scalePitch)) ? b.scalePitch : 1;
+    autoAim.gYawEff = autoAim.gYaw * syS; autoAim.gPitchEff = autoAim.gPitch * spS;
+    autoAim.gYawEffDeg = autoAim.gYawEff * 180 / Math.PI; autoAim.gPitchEffDeg = autoAim.gPitchEff * 180 / Math.PI;
+}
+
+// ---- Gain calibration (EMA per state bucket) ----
+function autoAimCalSample(dxPx, dyPx, dYawDeg, dPitchDeg, opts) {
+    opts = opts || {};
+    var sens = (fin(opts.sensPct) && opts.sensPct > 0) ? opts.sensPct : (fin(autoAim.sensPct) && autoAim.sensPct > 0 ? autoAim.sensPct : 100);
+    var bucketKey = opts.bucket || autoAim.bucket || autoAimBucketKey();
+    var axis = opts.axis || ((Math.abs(dxPx) >= Math.abs(dyPx)) ? 'yaw' : 'pitch');
+    var b = autoAimBucketObj(bucketKey);
+    var now = fin(opts.now) ? opts.now : Date.now();
+    var kY = fin(opts.kYaw100) ? opts.kYaw100 : autoAim.kYaw100;
+    var kP = fin(opts.kPitch100) ? opts.kPitch100 : autoAim.kPitch100;
+    var sx = fin(opts.signX) ? opts.signX : autoAim.signX, sy = fin(opts.signY) ? opts.signY : autoAim.signY;
+    var alpha = fin(opts.alpha) ? opts.alpha : AUTO_AIM_CAL_ALPHA;
+    dxPx = fin(dxPx) ? dxPx : 0; dyPx = fin(dyPx) ? dyPx : 0;
+    dYawDeg = fin(dYawDeg) ? dYawDeg : 0; dPitchDeg = fin(dPitchDeg) ? dPitchDeg : 0;
+    function reject(reason, zero) {
+        if (zero) { autoAim.cal.zeros++; b.zeros++; }
+        autoAim.cal.rejects++; b.rejects++; autoAim.cal.lastRejectAt = now; autoAim.cal.lastRejectReason = reason;
+        return { accepted: false, reason: reason, axis: axis, bucket: bucketKey, sensPct: sens };
+    }
+    if (axis === 'yaw') {
+        if (Math.abs(dxPx) < 2.5) return reject('drag-too-small');
+        if (Math.abs(dYawDeg) < AUTO_AIM_CAL_MIN_ANGLE_DEG) return reject('no-response', true);
+        if (Math.abs(dPitchDeg) > 0.35 * Math.abs(dYawDeg) + 0.15) return reject('cross-axis');
+        var gSigned = (dYawDeg * Math.PI / 180) / dxPx;
+        if (gSigned * sx <= 0) return reject('sign-mismatch');
+        var baseMag = kY * sens / 100, mag = Math.abs(gSigned), ratio = baseMag > 0 ? mag / baseMag : 0;
+        if (!(ratio >= 0.35 && ratio <= 2.5)) return reject('out-of-range');
+        if (b.samplesYaw > 0 && Math.abs(ratio - b.scaleYaw) / b.scaleYaw > 0.5) return reject('outlier');
+        b.scaleYaw = clamp(b.scaleYaw * (1 - alpha) + ratio * alpha, 0.25, 4);
+        b.samplesYaw++; b.lastAt = now; b.lastYawDegPerPt = dYawDeg / dxPx;
+        autoAim.cal.samples++; autoAim.cal.lastAcceptedAt = now; autoAim.cal.lastRejectReason = '';
+        autoAim.cal.lastMeasuredYawDegPerPt = dYawDeg / dxPx;
+        if (fin(opts.residualDeg)) autoAim.cal.lastResidualDeg = opts.residualDeg;
+        autoAimApplyGains();
+        return { accepted: true, axis: axis, bucket: bucketKey, ratio: ratio, scaleYaw: b.scaleYaw, scalePitch: b.scalePitch,
+            gYawDegPerPt: dYawDeg / dxPx, sensPct: sens, kYaw100: kY, kPitch100: kP };
+    }
+    if (Math.abs(dyPx) < 2.5) return reject('drag-too-small');
+    if (Math.abs(dPitchDeg) < AUTO_AIM_CAL_MIN_ANGLE_DEG) return reject('no-response', true);
+    if (Math.abs(dYawDeg) > 0.35 * Math.abs(dPitchDeg) + 0.15) return reject('cross-axis');
+    var gSignedP = (dPitchDeg * Math.PI / 180) / dyPx;
+    if (gSignedP * sy <= 0) return reject('sign-mismatch');
+    var baseP = kP * sens / 100, magP = Math.abs(gSignedP), ratioP = baseP > 0 ? magP / baseP : 0;
+    if (!(ratioP >= 0.2 && ratioP <= 5)) return reject('out-of-range');
+    if (b.samplesPitch > 0 && Math.abs(ratioP - b.scalePitch) / b.scalePitch > 0.5) return reject('outlier');
+    b.scalePitch = clamp(b.scalePitch * (1 - alpha) + ratioP * alpha, 0.2, 5);
+    b.samplesPitch++; b.lastAt = now; b.lastPitchDegPerPt = dPitchDeg / dyPx;
+    autoAim.cal.samples++; autoAim.cal.lastAcceptedAt = now; autoAim.cal.lastRejectReason = '';
+    autoAim.cal.lastMeasuredPitchDegPerPt = dPitchDeg / dyPx;
+    if (fin(opts.residualDeg)) autoAim.cal.lastResidualDeg = opts.residualDeg;
+    autoAimApplyGains();
+    return { accepted: true, axis: 'pitch', bucket: bucketKey, ratio: ratioP, scaleYaw: b.scaleYaw, scalePitch: b.scalePitch,
+        gPitchDegPerPt: dPitchDeg / dyPx, sensPct: sens, kYaw100: kY, kPitch100: kP };
+}
+function autoAimCamDelta(m0, m1) {
+    try {
+        var A0 = mat3FromCamM(m0), A1 = mat3FromCamM(m1);
+        var R = mat3Mul(mat3Transpose(A0), A1);
+        return mat3Log(mat3Normalize(R));
+    } catch (e) { return [0, 0, 0]; }
+}
+function autoAimPlanDrag(dYawDeg, dPitchDeg, opts) {
+    opts = opts || {};
+    var sens = (fin(opts.sensPct) && opts.sensPct > 0) ? opts.sensPct : (fin(autoAim.sensPct) ? autoAim.sensPct : 100);
+    var kY = fin(opts.kYaw100) ? opts.kYaw100 : autoAim.kYaw100;
+    var kP = fin(opts.kPitch100) ? opts.kPitch100 : autoAim.kPitch100;
+    var sx = fin(opts.signX) ? opts.signX : autoAim.signX, sy = fin(opts.signY) ? opts.signY : autoAim.signY;
+    var bucketKey = opts.bucket || autoAim.bucket || autoAimBucketKey();
+    var b = autoAim.buckets[bucketKey] || null;
+    var syS = fin(opts.scaleYaw) ? opts.scaleYaw : (b && fin(b.scaleYaw) ? b.scaleYaw : 1);
+    var spS = fin(opts.scalePitch) ? opts.scalePitch : (b && fin(b.scalePitch) ? b.scalePitch : 1);
+    var gY = sx * kY * sens / 100 * syS, gP = sy * kP * sens / 100 * spS;
+    dYawDeg = fin(dYawDeg) ? dYawDeg : 0; dPitchDeg = fin(dPitchDeg) ? dPitchDeg : 0;
+    var errPxYaw = gY !== 0 ? (dYawDeg * Math.PI / 180) / gY : 0;
+    var errPxPitch = gP !== 0 ? (dPitchDeg * Math.PI / 180) / gP : 0;
+    var dz = fin(opts.deadzonePt) ? opts.deadzonePt : cfg.autoAimDeadzonePt;
+    var maxStep = fin(opts.maxStepPx) ? opts.maxStepPx : cfg.autoAimMaxStepPx;
+    var deadYaw = Math.abs(errPxYaw) < dz, deadPitch = Math.abs(errPxPitch) < dz;
+    var rawYaw = deadYaw ? 0 : errPxYaw, rawPitch = deadPitch ? 0 : errPxPitch;
+    return {
+        dxPx: clamp(rawYaw, -maxStep, maxStep), dyPx: clamp(rawPitch, -maxStep, maxStep),
+        errPxYaw: errPxYaw, errPxPitch: errPxPitch, deadYaw: deadYaw, deadPitch: deadPitch, deadzone: deadYaw && deadPitch,
+        clampedX: Math.abs(rawYaw) > maxStep, clampedY: Math.abs(rawPitch) > maxStep, deadzonePt: dz, maxStepPx: maxStep,
+        sensPct: sens, activeKey: autoAim.activeKey, bucket: bucketKey, scaleYaw: syS, scalePitch: spS,
+        gYaw: gY, gPitch: gP, gYawDegPerPt: gY * 180 / Math.PI, gPitchDegPerPt: gP * 180 / Math.PI
+    };
+}
+function autoAimControlPlan(errYawDeg, errPitchDeg, dtMs, opts) {
+    opts = opts || {};
+    var p = autoAimPlanDrag(errYawDeg, errPitchDeg, opts);
+    var ctl = opts.ctl || autoAim.ctl;
+    var dt = (fin(dtMs) && dtMs > 0) ? dtMs : 16.6667;
+    var kp = fin(opts.kp) ? opts.kp : AUTO_AIM_PI_KP, ki = fin(opts.ki) ? opts.ki : AUTO_AIM_PI_KI;
+    if (p.deadYaw || (ctl.lastErrYawPx !== 0 && p.errPxYaw * ctl.lastErrYawPx < 0)) ctl.intYawPx = 0;
+    if (p.deadPitch || (ctl.lastErrPitchPx !== 0 && p.errPxPitch * ctl.lastErrPitchPx < 0)) ctl.intPitchPx = 0;
+    if (!p.deadYaw) ctl.intYawPx = clamp(ctl.intYawPx + p.errPxYaw * (dt / 16.6667), -AUTO_AIM_PI_INT_CLAMP_PX, AUTO_AIM_PI_INT_CLAMP_PX);
+    if (!p.deadPitch) ctl.intPitchPx = clamp(ctl.intPitchPx + p.errPxPitch * (dt / 16.6667), -AUTO_AIM_PI_INT_CLAMP_PX, AUTO_AIM_PI_INT_CLAMP_PX);
+    var rawYaw = p.deadYaw ? 0 : kp * p.errPxYaw + ki * ctl.intYawPx;
+    var rawPitch = p.deadPitch ? 0 : kp * p.errPxPitch + ki * ctl.intPitchPx;
+    var maxStep = p.maxStepPx;
+    var dx = clamp(rawYaw, -maxStep, maxStep), dy = clamp(rawPitch, -maxStep, maxStep);
+    if (Math.abs(rawYaw) > maxStep) ctl.intYawPx *= 0.5;
+    if (Math.abs(rawPitch) > maxStep) ctl.intPitchPx *= 0.5;
+    ctl.lastErrYawPx = p.errPxYaw; ctl.lastErrPitchPx = p.errPxPitch;
+    ctl.lastCmdPx = [dx, dy]; ctl.steps++; ctl.lastAt = Date.now();
+    ctl.lastErrYawDeg = fin(errYawDeg) ? errYawDeg : 0; ctl.lastErrPitchDeg = fin(errPitchDeg) ? errPitchDeg : 0;
+    p.dxPx = dx; p.dyPx = dy; p.clampedX = Math.abs(rawYaw) > maxStep; p.clampedY = Math.abs(rawPitch) > maxStep;
+    p.inDeadzone = p.deadzone; p.ctl = ctl;
+    return p;
+}
+
+// ---- Target selection (pure; shared by AutoAim and tests) ----
+function autoAimPickTarget(cands, opts) {
+    opts = opts || {};
+    var cx = fin(opts.centerX) ? opts.centerX : 0, cy = fin(opts.centerY) ? opts.centerY : 0;
+    var radius = fin(opts.radius) ? opts.radius : 140;
+    var includeBots = opts.includeBots !== false;
+    var includeDowned = !!opts.includeDowned;
+    var visibleCheckEnabled = opts.visibleCheck !== false;
+    var counts = { valid: 0, visible: 0, hidden: 0, unknown: 0, excludedDead: 0, excludedDowned: 0, excludedTeam: 0, excludedBot: 0, outside: 0, entities: 0 };
+    var prepared = [], systemAvailable = (opts.visibleSystemAvailable === true) || aimVisibilitySystemGlobal();
+    for (var i = 0; i < (cands ? cands.length : 0); i++) {
+        var c = cands[i];
+        if (!c) continue;
+        counts.entities++;
+        var rec = c.rec || c;
+        if (c.isSelf === true || c.self === true || rec.isSelf === true) continue;
+        if (c.isTeammate === true || c.kind === 'team' || rec.isTeammate === true || rec.kind === 'team') { counts.excludedTeam++; continue; }
+        var isBot = c.isBot === true || c.kind === 'bot' || rec.isBot === true;
+        if (isBot && !includeBots) { counts.excludedBot++; continue; }
+        if (aimEntityDead(rec) || c.dead === true) { counts.excludedDead++; continue; }
+        if (!includeDowned && (aimEntityDowned(rec) || c.downed === true)) { counts.excludedDowned++; continue; }
+        var p = c.aimPoint || c.screen || c.point;
+        if (!p || !fin(p.x) || !fin(p.y)) continue;
+        var dist = Math.sqrt((p.x - cx) * (p.x - cx) + (p.y - cy) * (p.y - cy));
+        if (!(dist <= radius + 1e-6)) { counts.outside++; continue; }
+        var vis;
+        if (c.visible !== undefined) vis = { available: true, visible: !!c.visible, source: 'candidate' };
+        else if (c.vis !== undefined) vis = aimEntityVisible({ vis: c.vis });
+        else vis = aimEntityVisible(rec);
+        if (vis && vis.available) systemAvailable = true;
+        prepared.push({ c: c, rec: rec, dist: dist, vis: vis, isBot: isBot });
+    }
+    var visibleCheckActive = visibleCheckEnabled && systemAvailable;
+    var pool = [];
+    for (var j = 0; j < prepared.length; j++) {
+        var it = prepared[j];
+        if (visibleCheckActive) {
+            if (it.vis && it.vis.available && it.vis.visible === true) { counts.visible++; pool.push(it); }
+            else if (it.vis && it.vis.available && it.vis.visible === false) counts.hidden++;
+            else counts.unknown++;
+        } else pool.push(it);
+    }
+    counts.valid = prepared.length;
+    pool.sort(function (a, b) {
+        if (Math.abs(a.dist - b.dist) > 0.01) return a.dist - b.dist;
+        var ad = fin(a.c.depth) ? a.c.depth : 1e9, bd = fin(b.c.depth) ? b.c.depth : 1e9;
+        if (ad !== bd) return ad - bd;
+        var ae = fin(a.c.dist) ? a.c.dist : 1e9, be = fin(b.c.dist) ? b.c.dist : 1e9;
+        if (ae !== be) return ae - be;
+        return String(a.c.id || a.rec.id || '').localeCompare(String(b.c.id || b.rec.id || ''));
+    });
+    return {
+        target: pool.length ? pool[0] : null, counts: counts, visibleCheckActive: visibleCheckActive,
+        visibleSystemAvailable: systemAvailable, centerX: cx, centerY: cy, radius: radius
+    };
+}
+
+// ---- Engine/candidates/control/status ----
+function autoAimAimWorld(rec, now) {
+    var baseW = (rec.predActive && rec.predWorld) ? rec.predWorld : rec.world;
+    if (!baseW || !fin(baseW[0]) || !fin(baseW[1]) || !fin(baseW[2])) return null;
+    var up = [0, 1, 0];
+    if (rec.rot && rec.rot.length >= 9) {
+        var ux = rec.rot[3], uy = rec.rot[4], uz = rec.rot[5];
+        if (fin(ux) && fin(uy) && fin(uz)) {
+            var n = Math.sqrt(ux * ux + uy * uy + uz * uz);
+            if (n > 1e-6) up = [ux / n, uy / n, uz / n];
+        }
+    }
+    var part = (cfg.autoAimTargetPoint === 'body') ? 'body' : 'head';
+    if (part === 'body') {
+        if (rec.headLocal && rec.rot && fin(rec.headLocal[0]) && fin(rec.headLocal[1]) && fin(rec.headLocal[2])) {
+            var ly = clamp(rec.headLocal[1] * 0.62, 0.7, 1.4);
+            return { world: boneWorld(rec.rot, baseW, [rec.headLocal[0] * 0.35, ly, rec.headLocal[2] * 0.35]), part: 'body' };
+        }
+        return { world: [baseW[0] + up[0] * 1.05, baseW[1] + up[1] * 1.05, baseW[2] + up[2] * 1.05], part: 'body' };
+    }
+    if (rec.headLocal && rec.rot && fin(rec.headLocal[0]) && fin(rec.headLocal[1]) && fin(rec.headLocal[2]) &&
+        fin(rec.rot[0]) && fin(rec.rot[4]) && fin(rec.rot[8])) {
+        var hw = boneWorld(rec.rot, baseW, rec.headLocal);
+        if (fin(hw[0]) && fin(hw[1]) && fin(hw[2])) return { world: hw, part: 'head' };
+    }
+    return { world: [baseW[0] + up[0] * 1.65, baseW[1] + up[1] * 1.65, baseW[2] + up[2] * 1.65], part: 'head' };
+}
+function autoAimBuildCandidates(now, LW, LH, centerX, centerY) {
+    var out = [], radius = cfg.autoAimRadius;
+    entityCache.forEach(function (rec) {
+        if (!rec || rec.isSelf || !rec.resolved || !rec.hasWorld || !rec.world) return;
+        if (!rec.lastSeen || now - rec.lastSeen > 1200) return;
+        if (rec.isTeammate === true) return;
+        if (rec.isBot && !cfg.autoAimIncludeBots) {
+            out.push({ rec: rec, id: rec.id, type: rec.typeName, isBot: true, isTeammate: false, kind: 'bot', aimPoint: null });
+            return;
+        }
+        var aw = autoAimAimWorld(rec, now);
+        if (!aw) return;
+        var pr = w2s(aw.world[0], aw.world[1], aw.world[2]);
+        if (!pr || !pr.inFront || !fin(pr.u) || !fin(pr.v)) return;
+        var px = pr.u * LW, py = pr.v * LH;
+        var dist = Math.sqrt((px - centerX) * (px - centerX) + (py - centerY) * (py - centerY));
+        if (dist <= radius + 80 || rec.alive === false || rec.isDying === true) {
+            updateDrawCandidateProps(rec, now);
+            aw = autoAimAimWorld(rec, now);
+            if (!aw) return;
+            pr = w2s(aw.world[0], aw.world[1], aw.world[2]);
+            if (!pr || !pr.inFront || !fin(pr.u) || !fin(pr.v)) return;
+            px = pr.u * LW; py = pr.v * LH;
+            dist = Math.sqrt((px - centerX) * (px - centerX) + (py - centerY) * (py - centerY));
+        }
+        out.push({
+            rec: rec, id: rec.id, type: rec.typeName, isBot: !!rec.isBot, isTeammate: !!rec.isTeammate, isSelf: !!rec.isSelf,
+            kind: rec.isBot ? 'bot' : (rec.isTeammate ? 'team' : 'enemy'),
+            aimPoint: { x: px, y: py }, aimWorld: aw.world, part: aw.part, depth: pr.depth, dist: rec.dist
+        });
+    });
+    return out;
+}
+function autoAimRawError(world) {
+    if (!cam.valid || cam.flag430 === 1 || !world) return null;
+    var m = cam.m;
+    var fx = -m[2], fy = -m[5], fz = -m[8];
+    var fn = Math.sqrt(fx * fx + fy * fy + fz * fz);
+    if (!(fn > 1e-9)) return null;
+    fx /= fn; fy /= fn; fz /= fn;
+    var tx = world[0] - cam.ox, ty = world[1] - cam.oy, tz = world[2] - cam.oz;
+    var tn = Math.sqrt(tx * tx + ty * ty + tz * tz);
+    if (!(tn > 1e-6)) return null;
+    tx /= tn; ty /= tn; tz /= tn;
+    var errYaw = (Math.atan2(tx, tz) - Math.atan2(fx, fz)) * 180 / Math.PI;
+    while (errYaw > 180) errYaw -= 360;
+    while (errYaw < -180) errYaw += 360;
+    var errPitch = (Math.asin(clamp(ty, -1, 1)) - Math.asin(clamp(fy, -1, 1))) * 180 / Math.PI;
+    return { errYawDeg: errYaw, errPitchDeg: errPitch, targetDist: tn };
+}
+function autoAimTouchCall(method, args) {
+    try {
+        if (typeof touch === 'undefined' || !touch || typeof touch[method] !== 'function') return { ok: false, error: 'touch.' + method + ' unavailable' };
+        var r = touch[method].apply(touch, args || []);
+        return (r && typeof r === 'object') ? r : { ok: false, error: 'touch.' + method + ' returned no result' };
+    } catch (e) { return { ok: false, error: String(e) }; }
+}
+function autoAimReleaseTouch(reason) {
+    if (!autoAim.touchDown) { autoAim.lastReleaseReason = reason || autoAim.lastReleaseReason; autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0; return true; }
+    var r = autoAimTouchCall('up', [autoAim.curX, autoAim.curY, { id: autoAim.fingerId }]);
+    var ok = !!(r && r.ok);
+    if (!ok) {
+        autoAim.failures++; autoAim.lastError = 'touch.up: ' + ((r && r.error) || 'failed');
+        var c = autoAimTouchCall('cancel', [{ id: autoAim.fingerId }]);
+        if (!(c && c.ok)) {
+            autoAim.failures++; autoAim.lastError += ' / touch.cancel: ' + ((c && c.error) || 'failed');
+            var ca = autoAimTouchCall('cancel', []);
+            if (!(ca && ca.ok)) { autoAim.failures++; autoAim.lastError += ' / cancel-all: ' + ((ca && ca.error) || 'failed'); }
+        }
+    }
+    autoAim.touchDown = false; autoAim.ups++; autoAim.lastReleaseReason = reason || ''; autoAim.releaseCount++;
+    autoAim.curX = autoAim.baseX; autoAim.curY = autoAim.baseY; autoAim.offX = 0; autoAim.offY = 0;
+    autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0; autoAim.calAcc = null; autoAim.touchDownAt = 0;
+    return ok;
+}
+function autoAimBeginTouch(now, LW, LH) {
+    var bx = clamp(cfg.autoAimDragX * LW, 16, LW - 16), by = clamp(cfg.autoAimDragY * LH, 16, LH - 16);
+    autoAim.baseX = bx; autoAim.baseY = by; autoAim.curX = bx; autoAim.curY = by; autoAim.offX = 0; autoAim.offY = 0;
+    var r = autoAimTouchCall('down', [bx, by, { id: autoAim.fingerId }]);
+    if (!(r && r.ok)) {
+        autoAim.failures++; autoAim.lastError = 'touch.down: ' + ((r && r.error) || 'failed');
+        autoAim.touchDown = false; return false;
+    }
+    autoAim.touchDown = true; autoAim.touchApi = (typeof r.api === 'string' && r.api) ? r.api : ''; autoAim.downs++;
+    autoAim.touchDownAt = now; autoAim.lastMoveAt = now; autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0;
+    autoAim.calAcc = null; autoAim.lastError = '';
+    return true;
+}
+function autoAimEvaluateCalAcc(now) {
+    var acc = autoAim.calAcc;
+    if (!acc) return;
+    if (!cam.valid || cam.flag430 === 1) { autoAim.calAcc = null; return; }
+    var elapsed = now - acc.t0;
+    if (elapsed < 16) return;
+    var rv = autoAimCamDelta(acc.m0, cam.m);
+    var dYawDeg = rv[1] * 180 / Math.PI, dPitchDeg = rv[0] * 180 / Math.PI;
+    var aDx = Math.abs(acc.dx), aDy = Math.abs(acc.dy);
+    if (aDx + aDy <= 0.01) { autoAim.calAcc = null; return; }
+    var noAngle = Math.abs(dYawDeg) < 0.02 && Math.abs(dPitchDeg) < 0.02;
+    if (elapsed < 32 && noAngle) return;
+    var enough = (aDx >= AUTO_AIM_CAL_MIN_ACC_PX || aDy >= AUTO_AIM_CAL_MIN_ACC_PX || elapsed >= AUTO_AIM_CAL_WINDOW_MS);
+    if (!enough) return;
+    if (noAngle && elapsed < AUTO_AIM_CAL_WINDOW_MS) return;
+    var updated = false;
+    if (aDx >= 2 * aDy && aDx >= 2 && Math.abs(dYawDeg) >= AUTO_AIM_CAL_MIN_ANGLE_DEG) {
+        var r = autoAimCalSample(acc.dx, 0, dYawDeg, 0, { axis: 'yaw', bucket: acc.bucket, sensPct: acc.sensPct, now: now });
+        updated = !!(r && r.accepted);
+    } else if (aDy >= 2 * aDx && aDy >= 2 && Math.abs(dPitchDeg) >= AUTO_AIM_CAL_MIN_ANGLE_DEG) {
+        var r2 = autoAimCalSample(0, acc.dy, 0, dPitchDeg, { axis: 'pitch', bucket: acc.bucket, sensPct: acc.sensPct, now: now });
+        updated = !!(r2 && r2.accepted);
+    }
+    if (updated) { autoAim.lastGainUpdateAt = now; autoAim.gainUpdateCount++; }
+    autoAim.calAcc = null;
+}
+function autoAimUpdateAdsFlags(now) {
+    if (!cam.valid || !camPtr) return;
+    if (now - (autoAim.lastAdsFlagAt || 0) < 2000) return;
+    autoAim.lastAdsFlagAt = now;
+    try { autoAim.f464 = f32v(camPtr + 0x464); autoAim.f468 = u8(camPtr + 0x468); } catch (e) {}
+}
+function updateAutoAim(now) {
+    autoAim.touchBridgeAvailable = !!(typeof touch !== 'undefined' && touch && typeof touch.down === 'function' && typeof touch.move === 'function' && typeof touch.up === 'function');
+    var f = (cam.valid && cam.flag430 !== 1) ? cam.fov : 0;
+    autoAim.fov = f;
+    if (f > 5 && f < 179) { if (!autoAim.hipFov || f > autoAim.hipFov + 0.05) autoAim.hipFov = f; }
+    var ads = autoAim.hipFov > 0 && f > 0 && (autoAim.hipFov - f) > AUTO_AIM_ADS_FOV_DROP_DEG;
+    autoAim.ads = ads;
+    var si = autoAimSightForState(ads, f);
+    autoAim.sight = si.sight; autoAim.sightSource = si.source;
+    var newAdsState = ads ? ('ads:' + si.sight) : 'hip';
+    if (autoAim.lastFov && f && Math.abs(f - autoAim.lastFov) > 0.75) {
+        autoAim.adsChangeCount++;
+        if (autoAim.touchDown) { autoAimReleaseTouch('fov-change'); autoAim.skipControlTick = true; }
+        autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0; autoAim.calAcc = null;
+    }
+    autoAim.lastFov = f;
+    if (autoAim.adsState !== newAdsState) {
+        if (autoAim.touchDown) { autoAimReleaseTouch('ads-change'); autoAim.skipControlTick = true; }
+        autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0; autoAim.calAcc = null;
+        autoAim.adsState = newAdsState;
+    }
+    if (autoAim.localConfig && (now - autoAim.lastReadAt >= AUTO_AIM_READ_TTL_MS || !autoAim.ok)) autoAimRefreshSettings(now, false);
+    else if (cfg.autoAim && !autoAim.localConfig) autoAimEnsure(now);
+    var ki = autoAimSelectKey();
+    autoAim.activeKey = ki.key; autoAim.sensPct = ki.sens; autoAim.sensSource = ki.source;
+    autoAimApplyGains();
+    if (autoAim.lastSensKey && (autoAim.lastSensKey !== autoAim.activeKey || Math.abs((autoAim.lastSensPct || 0) - autoAim.sensPct) > 0.01)) {
+        if (autoAim.touchDown) { autoAimReleaseTouch('sensitivity-change'); autoAim.skipControlTick = true; }
+        autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0; autoAim.calAcc = null;
+    }
+    autoAim.lastSensKey = autoAim.activeKey; autoAim.lastSensPct = autoAim.sensPct;
+    if (!cfg.autoAim && autoAim.touchDown) autoAimReleaseTouch('disabled');
+    autoAimUpdateAdsFlags(now);
+}
+function autoAimPushCircle(ops, cx, cy, r, color, lw) {
+    if (!cfg.autoAim || !cfg.autoAimShowCircle) return;
+    ops.push({ t: 'circle', x: pad4(cx), y: pad4(cy), r: pad4(r), c: rgba(color, 0.9), lw: pad4(lw || 1.25) });
+}
+function autoAimDrawCircleOnly(now, ops, LW, LH) {
+    autoAim.circle.x = LW / 2; autoAim.circle.y = LH / 2; autoAim.circle.r = cfg.autoAimRadius;
+    autoAim.circle.show = !!(cfg.autoAim && cfg.autoAimShowCircle);
+    autoAim.circle.color = cfg.autoAimColor; autoAim.circle.lockedColor = cfg.autoAimLockColor;
+    if (autoAim.touchDown) autoAimReleaseTouch('demo');
+    autoAim.target = null; autoAim.targetId = ''; autoAim.targetVisible = null; autoAim.locked = false;
+    autoAim.counts = { valid: 0, visible: 0, hidden: 0, unknown: 0, excludedDead: 0, excludedDowned: 0, excludedTeam: 0, excludedBot: 0, outside: 0, entities: 0 };
+    if (cfg.autoAimShowCircle) autoAimPushCircle(ops, LW / 2, LH / 2, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
+}
+function autoAimTick(now, ops, LW, LH) {
+    var centerX = LW / 2, centerY = LH / 2;
+    autoAim.circle.x = centerX; autoAim.circle.y = centerY; autoAim.circle.r = cfg.autoAimRadius;
+    autoAim.circle.show = !!(cfg.autoAim && cfg.autoAimShowCircle);
+    autoAim.circle.color = cfg.autoAimColor; autoAim.circle.lockedColor = cfg.autoAimLockColor;
+    updateAutoAim(now);
+    var emptyCounts = { valid: 0, visible: 0, hidden: 0, unknown: 0, excludedDead: 0, excludedDowned: 0, excludedTeam: 0, excludedBot: 0, outside: 0, entities: 0 };
+    if (!cfg.autoAim) {
+        autoAim.target = null; autoAim.targetId = ''; autoAim.targetVisible = null; autoAim.locked = false;
+        autoAim.errorYawDeg = 0; autoAim.errorPitchDeg = 0; autoAim.errPxYaw = 0; autoAim.errPxPitch = 0; autoAim.inDeadzone = false;
+        autoAim.counts = emptyCounts; autoAim.visibleCheckEnabled = !!cfg.visibleCheck; autoAim.visibleCheckActive = false;
+        if (autoAim.touchDown) autoAimReleaseTouch('disabled');
+        return;
+    }
+    if (autoAim.skipControlTick) {
+        autoAim.skipControlTick = false;
+        autoAim.target = null; autoAim.targetId = ''; autoAim.targetVisible = null; autoAim.locked = false; autoAim.inDeadzone = false;
+        autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
+        return;
+    }
+    var engineOk = (typeof mem !== 'undefined' && mem && typeof mem.engineReady === 'function' && mem.engineReady() && PID > 0 && BASE > 0 && py.ok);
+    if (!engineOk || !cam.valid || cam.flag430 === 1) {
+        autoAim.target = null; autoAim.targetId = ''; autoAim.targetVisible = null; autoAim.locked = false;
+        autoAim.counts = emptyCounts;
+        if (autoAim.touchDown) autoAimReleaseTouch(!engineOk ? 'engine-not-ready' : 'camera-invalid');
+        autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
+        return;
+    }
+    autoAimEvaluateCalAcc(now);
+    var cands = autoAimBuildCandidates(now, LW, LH, centerX, centerY);
+    var picked = autoAimPickTarget(cands, {
+        centerX: centerX, centerY: centerY, radius: cfg.autoAimRadius, includeBots: !!cfg.autoAimIncludeBots,
+        includeDowned: !!cfg.autoAimIncludeDowned, visibleCheck: !!cfg.visibleCheck, visibleSystemAvailable: aimVisibilitySystemGlobal()
+    });
+    autoAim.counts = picked.counts;
+    autoAim.visibleCheckEnabled = !!cfg.visibleCheck;
+    autoAim.visibleCheckActive = picked.visibleCheckActive;
+    autoAim.visibleSystemAvailable = picked.visibleSystemAvailable;
+    var chosen = picked.target;
+    if (!chosen) {
+        autoAim.target = null; autoAim.targetId = ''; autoAim.targetVisible = null; autoAim.locked = false;
+        autoAim.errorYawDeg = 0; autoAim.errorPitchDeg = 0; autoAim.errPxYaw = 0; autoAim.errPxPitch = 0; autoAim.inDeadzone = false;
+        if (autoAim.touchDown) autoAimReleaseTouch('no-target');
+        autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0; autoAim.calAcc = null;
+        autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
+        return;
+    }
+    autoAim.target = chosen;
+    var tid = String(chosen.c.id || chosen.c.type || '?');
+    if (autoAim.lastTargetId !== tid) {
+        autoAim.lastTargetId = tid; autoAim.lockedAt = now;
+        autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0; autoAim.calAcc = null;
+    }
+    autoAim.targetId = tid; autoAim.locked = true;
+    autoAim.targetVisible = (chosen.vis && chosen.vis.available) ? chosen.vis.visible : null;
+    var rawErr = autoAimRawError(chosen.c.aimWorld);
+    if (!rawErr) {
+        autoAim.errorYawDeg = 0; autoAim.errorPitchDeg = 0; autoAim.errPxYaw = 0; autoAim.errPxPitch = 0;
+        if (autoAim.touchDown) autoAimReleaseTouch('camera-invalid');
+        autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
+        return;
+    }
+    autoAim.errorYawDeg = rawErr.errYawDeg; autoAim.errorPitchDeg = rawErr.errPitchDeg;
+    var dt = autoAim.lastTickAt ? clamp(now - autoAim.lastTickAt, 1, 100) : 16.7;
+    autoAim.lastTickAt = now;
+    var plan = autoAimControlPlan(rawErr.errYawDeg, rawErr.errPitchDeg, dt);
+    autoAim.errPxYaw = plan.errPxYaw; autoAim.errPxPitch = plan.errPxPitch; autoAim.inDeadzone = !!plan.inDeadzone;
+    autoAim.ctl = plan.ctl || autoAim.ctl;
+    autoAim.lastCmdPx = [plan.dxPx, plan.dyPx];
+    if (autoAim.touchDown && now - autoAim.touchDownAt > AUTO_AIM_MAX_HOLD_MS) {
+        autoAimReleaseTouch('max-hold');
+        autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
+        return;
+    }
+    if (plan.inDeadzone) {
+        if (autoAim.touchDown && now - autoAim.lastMoveAt > AUTO_AIM_IDLE_RELEASE_MS) autoAimReleaseTouch('deadzone');
+        autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
+        return;
+    }
+    if (!autoAim.touchBridgeAvailable) {
+        autoAim.lastError = 'touch bridge unavailable';
+        autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
+        return;
+    }
+    if (now < (autoAim.nextTouchTryAt || 0)) {
+        autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
+        return;
+    }
+    if (Math.abs(plan.dxPx) < 0.05 && Math.abs(plan.dyPx) < 0.05) {
+        autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
+        return;
+    }
+    if (!autoAim.touchDown) {
+        if (!autoAimBeginTouch(now, LW, LH)) {
+            autoAim.nextTouchTryAt = now + 300;
+            autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
+            return;
+        }
+    }
+    if (!autoAim.calAcc && cam.valid) autoAim.calAcc = { t0: now, m0: cam.m.slice(), dx: 0, dy: 0, bucket: autoAim.bucket, sensPct: autoAim.sensPct };
+    var nx = autoAim.curX + plan.dxPx, ny = autoAim.curY + plan.dyPx;
+    var minX = Math.max(8, autoAim.baseX - AUTO_AIM_MAX_TRAVEL_PT), maxX = Math.min(LW - 8, autoAim.baseX + AUTO_AIM_MAX_TRAVEL_PT);
+    var minY = Math.max(8, autoAim.baseY - AUTO_AIM_MAX_TRAVEL_PT), maxY = Math.min(LH - 8, autoAim.baseY + AUTO_AIM_MAX_TRAVEL_PT);
+    nx = clamp(nx, minX, maxX); ny = clamp(ny, minY, maxY);
+    var adx = nx - autoAim.curX, ady = ny - autoAim.curY;
+    if (Math.abs(adx) < 0.01 && Math.abs(ady) < 0.01) {
+        autoAimReleaseTouch('travel-edge');
+        autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
+        return;
+    }
+    if (!autoAim.calAcc) autoAim.calAcc = { t0: now, m0: cam.m.slice(), dx: 0, dy: 0, bucket: autoAim.bucket, sensPct: autoAim.sensPct };
+    var mv = autoAimTouchCall('move', [nx, ny, { id: autoAim.fingerId }]);
+    if (!(mv && mv.ok)) {
+        autoAim.failures++; autoAim.lastError = 'touch.move: ' + ((mv && mv.error) || 'failed');
+        autoAim.nextTouchTryAt = now + 300;
+        autoAimReleaseTouch('move-failed');
+        autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
+        return;
+    }
+    autoAim.curX = nx; autoAim.curY = ny; autoAim.offX = nx - autoAim.baseX; autoAim.offY = ny - autoAim.baseY;
+    autoAim.moves++; autoAim.lastMoveAt = now; autoAim.lastMovePx = [adx, ady];
+    autoAim.touchApi = (typeof mv.api === 'string' && mv.api) ? mv.api : autoAim.touchApi;
+    if (autoAim.calAcc) { autoAim.calAcc.dx += adx; autoAim.calAcc.dy += ady; }
+    autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
+}
+function autoAimResetCalibration() {
+    autoAim.buckets = {}; autoAim.kYaw100 = AUTO_AIM_K_YAW100; autoAim.kPitch100 = AUTO_AIM_K_PITCH100;
+    autoAim.cal = { samples: 0, rejects: 0, zeros: 0, lastAcceptedAt: 0, lastRejectAt: 0, lastRejectReason: '', lastResidualDeg: 0, lastMeasuredYawDegPerPt: 0, lastMeasuredPitchDegPerPt: 0 };
+    autoAim.calAcc = null; autoAim.gainUpdateCount = 0; autoAim.lastGainUpdateAt = 0;
+    autoAimApplyGains();
+    return buildAutoAimStatus(Date.now());
+}
+function autoAimResetPI() {
+    autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0; autoAim.ctl.lastErrYawPx = 0; autoAim.ctl.lastErrPitchPx = 0;
+    return { intYawPx: 0, intPitchPx: 0 };
+}
+function autoAimSetFovMap(list) {
+    var out = [];
+    if (list && list.length) {
+        for (var i = 0; i < list.length; i++) {
+            var x = list[i];
+            if (x && typeof x.key === 'string' && fin(x.fov)) out.push({ key: x.key, fov: x.fov, tolerance: fin(x.tolerance) ? x.tolerance : 3 });
+        }
+    }
+    autoAimFovMap = out;
+    autoAimApplyGains();
+    return { fovMap: autoAimFovMap.slice() };
+}
+function autoAimSetInputState(st) {
+    if (st && typeof st === 'object') {
+        if (st.firing !== undefined) autoAim.input.firing = !!st.firing;
+        if (st.leftFire !== undefined) autoAim.input.leftFire = !!st.leftFire;
+    }
+    autoAimApplyGains();
+    return { firing: !!autoAim.input.firing, leftFire: !!autoAim.input.leftFire };
+}
+function buildAutoAimStatus(now) {
+    if (!cfg.demo && py.ok && !autoAim.localConfig && now - (autoAim.lastResolveAt || 0) >= AUTO_AIM_RESOLVE_RETRY_MS) {
+        try { autoAimResolveConfig(now); } catch (eR) {}
+    } else if (autoAim.localConfig && now - autoAim.lastReadAt >= AUTO_AIM_READ_TTL_MS) {
+        try { autoAimRefreshSettings(now, false); } catch (eR2) {}
+    }
+    autoAimApplyGains();
+    var ctl = autoAim.ctl, b = autoAim.buckets[autoAim.bucket] || null, t = autoAim.target, tc = t ? t.c : null;
+    var bucketSamples = b ? (b.samplesYaw + b.samplesPitch) : 0;
+    var calState = 'uncalibrated';
+    if (!autoAim.ok && cfg.autoAim) calState = 'no-settings';
+    else if (bucketSamples > 0) {
+        var age = b.lastAt ? Math.max(0, now - b.lastAt) : 0;
+        calState = age > AUTO_AIM_CAL_STALE_MS ? 'stale' : ((autoAim.cal.lastRejectAt > autoAim.cal.lastAcceptedAt && now - autoAim.cal.lastRejectAt < 5000) ? 'degraded' : 'valid');
+    } else if (autoAim.cal.samples > 0) calState = 'needs-bucket-cal';
+    var settingsCopy = {}, bucketsCopy = {};
+    for (var k in autoAim.settings) if (Object.prototype.hasOwnProperty.call(autoAim.settings, k)) settingsCopy[k] = autoAim.settings[k];
+    for (var bk in autoAim.buckets) if (Object.prototype.hasOwnProperty.call(autoAim.buckets, bk)) {
+        var bb = autoAim.buckets[bk];
+        bucketsCopy[bk] = { scaleYaw: Math.round(bb.scaleYaw * 10000) / 10000, scalePitch: Math.round(bb.scalePitch * 10000) / 10000,
+            samplesYaw: bb.samplesYaw, samplesPitch: bb.samplesPitch, rejects: bb.rejects, zeros: bb.zeros, lastAt: bb.lastAt };
+    }
+    var target = tc ? {
+        id: tc.id, type: tc.type, kind: tc.kind, part: tc.part,
+        distCenter: Math.round((t.dist || 0) * 10) / 10,
+        screen: tc.aimPoint ? [Math.round(tc.aimPoint.x * 10) / 10, Math.round(tc.aimPoint.y * 10) / 10] : null,
+        world: tc.aimWorld ? [Math.round(tc.aimWorld[0] * 100) / 100, Math.round(tc.aimWorld[1] * 100) / 100, Math.round(tc.aimWorld[2] * 100) / 100] : null,
+        depth: fin(tc.depth) ? Math.round(tc.depth * 100) / 100 : -1, dist: fin(tc.dist) ? Math.round(tc.dist * 10) / 10 : -1,
+        visible: autoAim.targetVisible, alive: !aimEntityDead(t.rec), downed: aimEntityDowned(t.rec), isDying: !!t.rec.isDying,
+        onScreen: !!t.rec.onScreen, visSource: (t.vis && t.vis.source) || ''
+    } : null;
+    return {
+        enabled: !!cfg.autoAim, radius: cfg.autoAimRadius, showCircle: !!cfg.autoAimShowCircle,
+        circle: {
+            centerX: Math.round(autoAim.circle.x * 10) / 10, centerY: Math.round(autoAim.circle.y * 10) / 10,
+            x: autoAim.circle.x, y: autoAim.circle.y, r: autoAim.circle.r, shown: !!autoAim.circle.show,
+            color: autoAim.circle.color, lockedColor: autoAim.circle.lockedColor
+        },
+        target: target,
+        targetId: autoAim.targetId, targetVisible: autoAim.targetVisible, locked: !!autoAim.locked, lockedAt: autoAim.lockedAt || 0,
+        targetAlive: target ? target.alive : null, targetDowned: target ? target.downed : null,
+        errorYawDeg: Math.round(autoAim.errorYawDeg * 1000) / 1000, errorPitchDeg: Math.round(autoAim.errorPitchDeg * 1000) / 1000,
+        errorPxYaw: Math.round(autoAim.errPxYaw * 100) / 100, errorPxPitch: Math.round(autoAim.errPxPitch * 100) / 100,
+        inDeadzone: !!autoAim.inDeadzone, deadzonePt: cfg.autoAimDeadzonePt, maxStepPx: cfg.autoAimMaxStepPx,
+        lastCmdPx: [Math.round((autoAim.ctl.lastCmdPx ? autoAim.ctl.lastCmdPx[0] : 0) * 100) / 100, Math.round((autoAim.ctl.lastCmdPx ? autoAim.ctl.lastCmdPx[1] : 0) * 100) / 100],
+        ctl: { intYawPx: Math.round(ctl.intYawPx * 100) / 100, intPitchPx: Math.round(ctl.intPitchPx * 100) / 100, steps: ctl.steps, lastAt: ctl.lastAt || 0 },
+        sensitivity: autoAim.sensPct, sensitivityKey: autoAim.activeKey, sensitivitySource: autoAim.sensSource,
+        settings: settingsCopy, settingTypes: autoAim.settingTypes, schemes: autoAim.schemes, schemesError: autoAim.schemesError || '',
+        fov: autoAim.fov, hipFov: autoAim.hipFov, ads: !!autoAim.ads, adsState: autoAim.adsState, sight: autoAim.sight, sightSource: autoAim.sightSource,
+        camF464: (autoAim.f464 === undefined ? null : autoAim.f464), camF468: (autoAim.f468 === undefined ? null : autoAim.f468),
+        gainYaw: autoAim.gYawEff, gainPitch: autoAim.gPitchEff,
+        gainYawDegPerPt: autoAim.gYawEffDeg, gainPitchDegPerPt: autoAim.gPitchEffDeg,
+        kYaw100: autoAim.kYaw100, kPitch100: autoAim.kPitch100, signX: autoAim.signX, signY: autoAim.signY,
+        bucket: autoAim.bucket, bucketScale: b ? { yaw: Math.round(b.scaleYaw * 10000) / 10000, pitch: Math.round(b.scalePitch * 10000) / 10000 } : null,
+        buckets: bucketsCopy,
+        touchDown: !!autoAim.touchDown, touchBridgeAvailable: !!autoAim.touchBridgeAvailable, touchApi: autoAim.touchApi || '',
+        fingerId: autoAim.fingerId, lastReleaseReason: autoAim.lastReleaseReason || '',
+        dragPointBase: { x: autoAim.baseX, y: autoAim.baseY, prefX: cfg.autoAimDragX, prefY: cfg.autoAimDragY },
+        dragPoint: { x: autoAim.curX, y: autoAim.curY, offX: autoAim.offX, offY: autoAim.offY },
+        moves: autoAim.moves, downs: autoAim.downs, ups: autoAim.ups, failures: autoAim.failures,
+        visibleCheckEnabled: !!cfg.visibleCheck, visibleCheckActive: !!autoAim.visibleCheckActive,
+        visibleSystemAvailable: !!autoAim.visibleSystemAvailable, includeBots: !!cfg.autoAimIncludeBots, includeDowned: !!cfg.autoAimIncludeDowned,
+        candidatesValid: autoAim.counts.valid, candidatesVisible: autoAim.counts.visible,
+        candidatesExcludedHidden: autoAim.counts.hidden, candidatesExcludedUnknown: autoAim.counts.unknown,
+        candidatesExcludedDead: autoAim.counts.excludedDead, candidatesExcludedDowned: autoAim.counts.excludedDowned,
+        candidatesExcludedTeam: autoAim.counts.excludedTeam, candidatesExcludedBot: autoAim.counts.excludedBot,
+        candidatesOutside: autoAim.counts.outside, candidatesEntities: autoAim.counts.entities,
+        calibration: {
+            state: calState, samples: autoAim.cal.samples, rejects: autoAim.cal.rejects, zeros: autoAim.cal.zeros,
+            lastAcceptedAt: autoAim.cal.lastAcceptedAt, lastRejectAt: autoAim.cal.lastRejectAt, lastRejectReason: autoAim.cal.lastRejectReason,
+            lastMeasuredYawDegPerPt: autoAim.cal.lastMeasuredYawDegPerPt, lastMeasuredPitchDegPerPt: autoAim.cal.lastMeasuredPitchDegPerPt,
+            gainUpdateCount: autoAim.gainUpdateCount, lastGainUpdateAt: autoAim.lastGainUpdateAt || 0
+        },
+        readOk: !!autoAim.ok, readAgeMs: autoAim.lastReadAt ? Math.max(0, now - autoAim.lastReadAt) : -1, readCount: autoAim.readCount,
+        localConfig: autoAim.localConfig ? '0x' + autoAim.localConfig.toString(16) : '',
+        modules: autoAim.modules ? '0x' + autoAim.modules.toString(16) : '',
+        resolveError: autoAim.resolveError || '', lastError: autoAim.lastError || ''
+    };
 }
 
 var GENV_ATTRS = ['player', 'combat_player', 'space', 'camera'];
@@ -1859,8 +2785,10 @@ var PROP_WANT = [];
 var PROP_WANT_KEY = '';
 function updatePropNeeds() {
     var want = [];
-    if (cfg.showHpBar) want.push('health', 'max_health');
-    if (cfg.showNames) want.push('name', 'ai_config_name', 'role_id', 'head_url', 'is_dying');
+    // Alive/dead/downed state is always tracked (even with HP bars/names OFF): dead players are excluded from
+    // ESP draw/statistics immediately and AutoAim never targets dead (or downed unless enabled) entities.
+    want.push('health', 'max_health', 'is_dying');
+    if (cfg.showNames) want.push('name', 'ai_config_name', 'role_id', 'head_url');
     if (cfg.useTeamPalette) want.push('faction');
     PROP_WANT = want;
     PROP_WANT_KEY = want.join(',');
@@ -2115,29 +3043,24 @@ function applyHealthReading(rec, hp, mhp, nowMs) {
         else rec.hp = 1;
         return;
     }
-    // HP == 0: treat as dead only after it has been stably 0 for 300 ms and the record is at least 1 s old;
-    // a just-spawned entity can report 0/null health for a moment while its properties sync.
+    // HP == 0: treat as dead only after it has been stably 0 for 300 ms and the record is at least 300 ms old;
+    // a just-spawned entity can report 0/null health for a moment while its properties sync. Once confirmed,
+    // ESP/AutoAim exclude the entity immediately (no extra 1 s draw delay).
     if (!rec.zeroHpSince) rec.zeroHpSince = nowMs;
-    var stableZero = (nowMs - rec.zeroHpSince) >= 300 && (nowMs - (rec.initAt || 0)) >= 1000;
+    var stableZero = (nowMs - rec.zeroHpSince) >= 300 && (nowMs - (rec.initAt || 0)) >= 300;
     rec.hasHp = true; rec.hp = 0;
     rec.alive = !stableZero;
+    if (stableZero) rec.deadAt = rec.deadAt || nowMs;
 }
 
 // Called every second from entityStaticUpdate(): refresh the chain, class map and the slow-changing properties.
 function entityPropsUpdate(rec, now) {
-    var wantHp = !!cfg.showHpBar, wantNames = !!cfg.showNames, wantTeam = !!cfg.useTeamPalette;
-    if (!wantHp && !wantNames && !wantTeam) {
-        rec.propChain = null; rec.propMapOk = false; rec.propMapNames = null;
-        rec.hasHp = false; rec.propHealth = null; rec.propMaxHealth = null;
-        rec.propName = ''; rec.name = ''; rec.roleId = ''; rec.headUrl = ''; rec.isDying = false;
-        rec.faction = null; rec.hasTeam = false; rec.team = 0; rec.teamFromFaction = false;
-        return;
-    }
+    var wantNames = !!cfg.showNames, wantTeam = !!cfg.useTeamPalette;
     if (!propEnsureChain(rec, now)) {
         rec.propChain = null; rec.propMapOk = false; rec.propMapNames = null;
         rec.hasHp = false; rec.propHealth = null; rec.propMaxHealth = null;
         rec.propName = ''; rec.name = wantNames ? (rec.oriName || '') : '';
-        rec.roleId = ''; rec.headUrl = ''; rec.isDying = false;
+        rec.roleId = ''; rec.headUrl = ''; rec.isDying = false; rec.downed = false; rec.downedKnown = false;
         rec.faction = null; rec.hasTeam = false; rec.team = 0; rec.teamFromFaction = false;
         return;
     }
@@ -2147,22 +3070,24 @@ function entityPropsUpdate(rec, now) {
     if (!cm.ok) {
         rec.hasHp = false; rec.propHealth = null; rec.propMaxHealth = null;
         rec.propName = ''; rec.name = wantNames ? (rec.oriName || '') : '';
-        rec.roleId = ''; rec.headUrl = ''; rec.isDying = false;
+        rec.roleId = ''; rec.headUrl = ''; rec.isDying = false; rec.downed = false; rec.downedKnown = false;
         rec.faction = null; rec.hasTeam = false; rec.team = 0; rec.teamFromFaction = false;
         return;
     }
     var names = cm.names;
-    if (wantHp) {
-        // health / max_health (double; some classes store int). max_health is optional.
-        var hs = propReadSlot(ch, names['health']);
-        var ms = propReadSlot(ch, names['max_health']);
-        var hp = (hs && typeof hs.value === 'number' && fin(hs.value)) ? hs.value : null;
-        var mhp = (ms && typeof ms.value === 'number' && fin(ms.value)) ? ms.value : null;
-        if (hs) PROP_STATS.healthReads++;
-        applyHealthReading(rec, hp, mhp, now);
-        rec.lastHealthRead = now;
+    // health / max_health / is_dying are always read (state tracking for fast death exclusion + AutoAim).
+    var hs = propReadSlot(ch, names['health']);
+    var ms = propReadSlot(ch, names['max_health']);
+    var hp = (hs && typeof hs.value === 'number' && fin(hs.value)) ? hs.value : null;
+    var mhp = (ms && typeof ms.value === 'number' && fin(ms.value)) ? ms.value : null;
+    if (hs) PROP_STATS.healthReads++;
+    applyHealthReading(rec, hp, mhp, now);
+    rec.lastHealthRead = now;
+    var ds = propReadSlot(ch, names['is_dying']);
+    if (ds && typeof ds.value === 'number' && fin(ds.value)) {
+        rec.isDying = ds.value !== 0; rec.downed = rec.isDying; rec.downedKnown = true;
     } else {
-        rec.hasHp = false; rec.propHealth = null; rec.propMaxHealth = null;
+        rec.isDying = false; rec.downed = false; rec.downedKnown = false;
     }
     if (wantTeam) {
         // faction (int, default -1 = unset): palette key when >= 0; fall back to instance attrs (team/faction)
@@ -2197,17 +3122,14 @@ function entityPropsUpdate(rec, now) {
         rec.roleId = (rs && typeof rs.value === 'string') ? rs.value.slice(0, 64) : '';
         var us = propReadSlot(ch, names['head_url']);
         rec.headUrl = (us && typeof us.value === 'string') ? us.value.slice(0, 128) : '';
-        var ds = propReadSlot(ch, names['is_dying']);
-        rec.isDying = !!(ds && typeof ds.value === 'number' && ds.value !== 0);
     } else {
-        rec.propName = ''; rec.name = ''; rec.roleId = ''; rec.headUrl = ''; rec.isDying = false;
+        rec.propName = ''; rec.name = ''; rec.roleId = ''; rec.headUrl = '';
     }
 }
 
 // Per-tick HP read (2 x 16-byte slot reads; cheap enough for 10-20 Hz). Returns null when the chain/map is not
 // ready or the health slot is missing/unreadable.
 function entityReadHealth(rec, now) {
-    if (!cfg.showHpBar) return null;
     var ch = rec.propChain;
     if (!ch || !rec.propMapOk || !rec.propMapNames) return null;
     var ent = rec.propMapNames['health'];
@@ -2216,13 +3138,19 @@ function entityReadHealth(rec, now) {
     if (!hs || typeof hs.value !== 'number' || !fin(hs.value)) { PROP_STATS.healthFails++; return null; }
     var ms = rec.propMapNames['max_health'] ? propReadSlot(ch, rec.propMapNames['max_health']) : null;
     PROP_STATS.healthReads++;
-    return { hp: hs.value, max: (ms && typeof ms.value === 'number' && fin(ms.value)) ? ms.value : null };
+    var ds = rec.propMapNames['is_dying'] ? propReadSlot(ch, rec.propMapNames['is_dying']) : null;
+    return {
+        hp: hs.value, max: (ms && typeof ms.value === 'number' && fin(ms.value)) ? ms.value : null,
+        downedKnown: !!(ds && typeof ds.value === 'number' && fin(ds.value)),
+        isDying: !!(ds && typeof ds.value === 'number' && fin(ds.value) && ds.value !== 0)
+    };
 }
 
 function refreshEntityHealth(rec) {
-    if (!cfg.showHpBar) return;
     var h = entityReadHealth(rec, 0);
-    if (h) applyHealthReading(rec, h.hp, h.max, Date.now());
+    if (!h) return;
+    applyHealthReading(rec, h.hp, h.max, Date.now());
+    if (h.downedKnown) { rec.isDying = h.isDying; rec.downed = h.isDying; rec.downedKnown = true; }
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -2391,7 +3319,7 @@ function initRecord(cand) {
         isTeammate: false, isEnemy: false, inTeamKnown: false, isInTeam: false,
         hasTeam: false, team: 0, name: '', oriName: '', hasHp: false, hp: 0, alive: true,
         propChain: null, propMapOk: false, propMapNames: null, propHealth: null, propMaxHealth: null,
-        propName: '', faction: null, teamFromFaction: false, roleId: '', headUrl: '', isDying: false, lastHealthRead: 0,
+        propName: '', faction: null, teamFromFaction: false, roleId: '', headUrl: '', isDying: false, downed: false, downedKnown: false, deadAt: 0, lastHealthRead: 0,
         lastPropsRead: 0, propWantKey: '', attrTeam: null, attrFaction: null,
         modelRaw: 0, modelObj: 0, modelSlots: null, modelResolved: false, lastModelTry: 0, lastModelSlots: 0,
         wrapperPtr: 0, native: 0, rot: null,
@@ -3203,22 +4131,19 @@ function buildDemoItems(now, LW, LH) {
     return list;
 }
 
-// Props/HP/name/faction are gated to actual draw candidates only (onScreenMargin + maxDistance + maxEntities,
-// hideBots/showTeam filtered) and to the settings that display them.
+// Props/HP/name/faction are read for draw candidates and AutoAim circle candidates. HP/is_dying state is always
+// read (even with showHpBar/showNames OFF) so confirmed dead entities leave ESP/AutoAim immediately; names/faction
+// are only read when their display/team-palette settings need them.
 function updateDrawCandidateProps(rec, now) {
-    var needProps = !!(cfg.showHpBar || cfg.showNames || cfg.useTeamPalette);
-    if (!needProps) {
-        rec.hasHp = false; rec.propHealth = null; rec.propMaxHealth = null;
-        rec.propName = ''; rec.name = ''; rec.roleId = ''; rec.headUrl = ''; rec.isDying = false;
-        rec.faction = null; rec.hasTeam = false; rec.team = 0; rec.teamFromFaction = false;
-        return;
-    }
     if (rec.propWantKey !== PROP_WANT_KEY || now - (rec.lastPropsRead || 0) >= 1500) {
         rec.propWantKey = PROP_WANT_KEY;
         rec.lastPropsRead = now;
         entityPropsUpdate(rec, now);
     }
-    if (cfg.showHpBar && now - (rec.lastHealthRead || 0) > 500) {
+    // Poll faster once HP=0 is seen so death is confirmed after the 300 ms stable-zero guard (~400 ms total),
+    // instead of waiting for the old 1 s record-age / draw-skip delays.
+    var interval = (rec.zeroHpSince || rec.propHealth === 0) ? 100 : 500;
+    if (now - (rec.lastHealthRead || 0) > interval) {
         rec.lastHealthRead = now;
         refreshEntityHealth(rec);
     }
@@ -3248,6 +4173,7 @@ function buildOps(now) {
         st.detected = st.team + st.enemy + st.bot;
         entityStats = st;
         drawEntitiesOps(demos, ops, LW, LH);
+        autoAimDrawCircleOnly(now, ops, LW, LH);
         addChromeOps(ops, LW, LH, 'ESP: demo data (renderer test) / avatars ' + st.avatars + ' (team ' + st.team + ', enemy ' + st.enemy + ', bot ' + st.bot + ')', now);
         return ops;
     }
@@ -3264,12 +4190,14 @@ function buildOps(now) {
         candidates.push(r);
     });
     candidates.sort(function (a, b) { return a.dist - b.dist; });
-    var maxN = Math.min(candidates.length, cfg.maxEntities);
     var items = [];
-    for (var i = 0; i < maxN; i++) {
+    var excludedDead = 0;
+    for (var i = 0; i < candidates.length && items.length < cfg.maxEntities; i++) {
         var rr = candidates[i];
         updateDrawCandidateProps(rr, now);
-        if (!rr.alive && (now - (rr.initAt || 0) >= 1000)) continue;
+        // Confirmed dead (alive=false is only set after the stable-zero + min-age guard): exclude immediately
+        // from drawing/statistics and do not let it consume one of the maxEntities slots.
+        if (aimEntityDead(rr)) { excludedDead++; continue; }
         var vis = buildEntityVisual(rr, now);
         if (!vis || !vis.box) continue;
         items.push({
@@ -3286,7 +4214,9 @@ function buildOps(now) {
         });
     }
     entityStats.drawn = items.length;
+    entityStats.excludedDead = excludedDead;
     drawEntitiesOps(items, ops, LW, LH);
+    autoAimTick(now, ops, LW, LH);
     var engOk = mem.engineReady() && PID > 0;
     var camOk = cam.valid;
     var avOk = py.ok && spaceState.obj > 0;
@@ -3475,6 +4405,7 @@ function tick() {
                 cam.valid = false; selfState.ok = false;
                 entityStats = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0, unresolved: 0 };
                 lastSceneDrawnOk = false; lastSceneKey = '';
+                try { if (autoAim.touchDown) autoAimReleaseTouch('engine-not-ready'); } catch (eAA) {}
                 try { if (overlay.shown()) overlay.hide(); } catch (eH) {}
                 try { scheduleTimer(); } catch (eT) {}
                 if (!krwWaitLogged) {
@@ -3679,7 +4610,13 @@ function cfgSummary() {
           renderFps: cfg.renderFps, boneHz: cfg.boneHz, lineWidth: cfg.lineWidth, showHeadMarker: cfg.showHeadMarker,
           predictionMs: cfg.predictionMs,
         headFill: cfg.headFill, headColor: cfg.headColor, statsPosition: cfg.statsPosition, captureProtection: cfg.captureProtection,
-        captureProtectionMethod: cfg.captureProtectionMethod, overrides: overrides
+        captureProtectionMethod: cfg.captureProtectionMethod,
+        autoAim: !!cfg.autoAim, autoAimRadius: cfg.autoAimRadius, autoAimShowCircle: !!cfg.autoAimShowCircle,
+        autoAimTargetPoint: cfg.autoAimTargetPoint, autoAimIncludeBots: !!cfg.autoAimIncludeBots, autoAimIncludeDowned: !!cfg.autoAimIncludeDowned,
+        autoAimMaxStepPx: cfg.autoAimMaxStepPx, autoAimDeadzonePt: cfg.autoAimDeadzonePt,
+        autoAimDragX: cfg.autoAimDragX, autoAimDragY: cfg.autoAimDragY,
+        autoAimColor: cfg.autoAimColor, autoAimLockColor: cfg.autoAimLockColor, visibleCheck: !!cfg.visibleCheck,
+        overrides: overrides
     };
 }
 
@@ -3708,7 +4645,7 @@ function buildStatus() {
             propName: r.propName || '', faction: (r.faction === null || r.faction === undefined) ? -1 : r.faction,
             propHealth: (r.propHealth === null || r.propHealth === undefined) ? -1 : r.propHealth,
             propMaxHealth: (r.propMaxHealth === null || r.propMaxHealth === undefined) ? -1 : r.propMaxHealth,
-            roleId: r.roleId || '', headUrl: r.headUrl || '', isDying: !!r.isDying,
+            roleId: r.roleId || '', headUrl: r.headUrl || '', isDying: !!r.isDying, downed: !!r.downed, downedKnown: !!r.downedKnown, dead: aimEntityDead(r),
             modelResolved: !!r.modelResolved, lastSeenAgeMs: r.lastSeen ? Math.max(0, Date.now() - r.lastSeen) : -1,
             resolveDelayMs: r.resolveDelayMs >= 0 ? r.resolveDelayMs : -1,
             firstSeenAgeMs: r.firstSeenAt ? Math.max(0, Date.now() - r.firstSeenAt) : -1,
@@ -3900,6 +4837,7 @@ function buildStatus() {
             recommendedUpdateHz: (engineInfo.carrier === 'ane' || engineInfo.carrier === 'ane+bulk') ? 15 : 30
         },
         errors: lastErrors, lastTickError: lastTickError,
+        autoAim: buildAutoAimStatus(Date.now()),
         config: cfgSummary(), entities: ents
     };
 }
@@ -3908,6 +4846,7 @@ globalThis.espSetConfig = function (obj) {
     if (obj && typeof obj === 'object') {
         for (var k in obj) if (obj.hasOwnProperty(k)) overrides[k] = obj[k];
         loadConfig();
+        if (!cfg.autoAim && autoAim.touchDown) autoAimReleaseTouch('config');
         scheduleTimer();
     }
     return cfgSummary();
@@ -3915,14 +4854,28 @@ globalThis.espSetConfig = function (obj) {
 globalThis.espResetConfig = function () {
     overrides = {};
     loadConfig();
+    if (!cfg.autoAim && autoAim.touchDown) autoAimReleaseTouch('config');
     scheduleTimer();
     return cfgSummary();
 };
 globalThis.espDemo = function (on) {
     overrides.demo = !!on;
     loadConfig();
+    if ((!cfg.autoAim || cfg.demo) && autoAim.touchDown) autoAimReleaseTouch(cfg.demo ? 'demo' : 'config');
     return cfgSummary();
 };
+globalThis.autoAimStatus = function () { try { return buildAutoAimStatus(Date.now()); } catch (e) { return { error: String(e) }; } };
+globalThis.autoAimPickTarget = autoAimPickTarget;
+globalThis.autoAimPlanDrag = autoAimPlanDrag;
+globalThis.autoAimControlPlan = autoAimControlPlan;
+globalThis.autoAimCalSample = autoAimCalSample;
+globalThis.autoAimResetCalibration = autoAimResetCalibration;
+globalThis.autoAimResetPI = autoAimResetPI;
+globalThis.autoAimSetFovMap = autoAimSetFovMap;
+globalThis.autoAimSetInputState = autoAimSetInputState;
+globalThis.aimEntityVisible = aimEntityVisible;
+globalThis.aimEntityDead = aimEntityDead;
+globalThis.aimEntityDowned = aimEntityDowned;
 globalThis.espStatus = function () {
     try { return buildStatus(); } catch (e) { return { script: 'KnivesESP', error: String(e), lastTickError: lastTickError }; }
 };
@@ -3931,11 +4884,18 @@ globalThis.espStatus = function () {
 // Start
 // ---------------------------------------------------------------------------------------------------------
 loadConfig();
-onPrefs(function () { loadConfig(); scheduleTimer(); });
+onPrefs(function () {
+    loadConfig();
+    if (!cfg.autoAim && autoAim.touchDown) autoAimReleaseTouch('disabled');
+    scheduleTimer();
+});
 onSwitch(function (on) {
     lastSceneDrawnOk = false; lastSceneKey = '';
     if (on) { if (cfg.demo || krwIsReady()) { try { overlay.show(); } catch (e) {} } }
-    else { try { overlay.hide(); } catch (e) {} }
+    else {
+        try { if (autoAim.touchDown) autoAimReleaseTouch('switch-off'); } catch (eT) {}
+        try { overlay.hide(); } catch (e) {}
+    }
 });
 // Do not show anything before KRW is started (unless demo mode): the script stays dormant and auto-starts on Start KRW.
 if (!cfg.demo && !krwIsReady()) {

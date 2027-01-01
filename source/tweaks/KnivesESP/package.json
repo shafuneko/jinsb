@@ -1,7 +1,7 @@
 {
  "id": "com.34306.knivesesp",
  "name": "Knives Out ESP",
- "version": "1.1.17",
+ "version": "1.1.18",
  "author": "jinsb",
  "description": "荒野行動用ESP（Canvasオーバーレイ）。jinsbのKRWエンジンで外部メモリを読み取り専用で参照し、ゲームへの注入は行いません。Sources または MCP script_load でIPAを再インストールせずに更新できます。",
  "section": "Tweaks",
@@ -296,6 +296,107 @@
     "layersecure"
    ],
    "default": "自動"
+  },
+  {
+   "kind": "note",
+   "title": "【エイムアシスト】画面中心の円（半径変更可）内で最も中心に近い有効な敵/ボットへ吸い付きます（既定OFF）。円はシアン、ターゲットをロック中は黄色に変わります（色は変更可）。射撃は行わずエイムのみです。可視チェック（既定ON）は可視判定が利用可能な場合のみ不可視・不明の相手を候補から除外し、判定機構が利用不可の時は従来通り全有効対象を狙います。死亡済みは常に除外し、ダウン状態は「ダウン状態の相手も狙う」をONにした時だけ対象になります（判定不能時は通常扱い）。ドラッグは画面に対する割合で指定した安全な空白点（ドラッグ開始位置X/Y）から開始し、ターゲット消失・円外・OFF・ADS/FOV切替・エラー・スクリプト停止時は即up/cancelします。ドラッグ開始位置はゲームのボタン・TouchGuard遮断枠・TapSpamボタンに当たらない点に調整してください。"
+  },
+  {
+   "key": "autoAim",
+   "kind": "switch",
+   "title": "オートエイム（円内の有効な相手へ吸い付く・既定OFF）",
+   "default": false
+  },
+  {
+   "key": "autoAimRadius",
+   "kind": "slider",
+   "title": "オートエイム円の半径 (pt)",
+   "min": 30,
+   "max": 400,
+   "step": 1,
+   "default": 140
+  },
+  {
+   "key": "autoAimShowCircle",
+   "kind": "switch",
+   "title": "オートエイムの円を表示",
+   "default": true
+  },
+  {
+   "key": "autoAimTargetPoint",
+   "kind": "choice",
+   "title": "オートエイムで狙う部位",
+   "options": [
+    "頭",
+    "胴体"
+   ],
+   "default": "頭"
+  },
+  {
+   "key": "autoAimIncludeBots",
+   "kind": "switch",
+   "title": "ボットもオートエイム対象に含める",
+   "default": true
+  },
+  {
+   "key": "autoAimIncludeDowned",
+   "kind": "switch",
+   "title": "ダウン状態の相手も狙う",
+   "default": false
+  },
+  {
+   "key": "autoAimMaxStepPx",
+   "kind": "slider",
+   "title": "1tickの最大移動量 (pt)",
+   "min": 4,
+   "max": 80,
+   "step": 1,
+   "default": 24
+  },
+  {
+   "key": "autoAimDeadzonePt",
+   "kind": "slider",
+   "title": "デッドゾーン (pt)",
+   "min": 1,
+   "max": 30,
+   "step": 1,
+   "default": 6
+  },
+  {
+   "key": "autoAimDragX",
+   "kind": "slider",
+   "title": "ドラッグ開始位置X (画面割合)",
+   "min": 0.02,
+   "max": 0.98,
+   "step": 0.01,
+   "default": 0.62
+  },
+  {
+   "key": "autoAimDragY",
+   "kind": "slider",
+   "title": "ドラッグ開始位置Y (画面割合)",
+   "min": 0.02,
+   "max": 0.98,
+   "step": 0.01,
+   "default": 0.42
+  },
+  {
+   "key": "autoAimColor",
+   "kind": "text",
+   "title": "円の色（通常）",
+   "default": "#00E5FF"
+  },
+  {
+   "key": "autoAimLockColor",
+   "kind": "text",
+   "title": "円の色（ロック中）",
+   "default": "#FFD60A"
+  },
+  {
+   "key": "visibleCheck",
+   "kind": "switch",
+   "title": "可視チェック（壁裏・不可視を除外）",
+   "default": true
   }
  ]
 }

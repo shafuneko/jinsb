@@ -6,6 +6,7 @@
 #import "MemoryEngine.h"
 #import "BackgroundKeeper.h"
 #import "KeepRunning.h"
+#import "Script.h"
 
 extern int g_rl_ready; extern void rl_hooks_remove_all(void);
 extern void app_log(const char *line);
@@ -27,6 +28,7 @@ extern void app_log(const char *line);
     if (jinsb_engine_running()) app_log("[mng] applicationWillTerminate: closing the open persistent KRW session");
     int stop = jinsb_engine_stop();
     if (stop != 0 || jinsb_engine_running()) app_log("[mng] applicationWillTerminate: KRW session close reported a failure");
+    script_touch_release_all();
     if (g_rl_ready) rl_hooks_remove_all();
     app_log_flush();
 }
@@ -43,6 +45,7 @@ extern void app_log(const char *line);
         if (jinsb_engine_running()) app_log("[mng] SIGTERM: closing the open persistent KRW session");
         int stop = jinsb_engine_stop();
         if (stop != 0 || jinsb_engine_running()) app_log("[mng] SIGTERM: KRW session close reported a failure");
+        script_touch_release_all();
         if (g_rl_ready) rl_hooks_remove_all(); app_log_flush(); exit(0);
     }); dispatch_resume(term);
     [[JinsbMCP shared] startIfNeeded];       // LAN MCP server: POST /mcp (URL and per-launch token on the Log tab and in "[mcp] server listening ...")
