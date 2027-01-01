@@ -80,6 +80,8 @@ extern int rl_raw(uint64_t signed_fn, const void *frame, uint32_t framelen, void
 extern void *rl_scratch(size_t n, uint64_t *target_address);
 extern uint64_t rl_block_export(id block);
 extern int rl_block_unuse(uint64_t remote);
+extern uint64_t rl_export(id object, NSMutableArray *owned);
+extern void rl_release_owned(NSMutableArray *owned);
 extern uint64_t (*g_pump_sign)(uint64_t addr);          // Pump.m: sign a target address (arm64e key A, modifier 0)
 
 NSString *const kTouchInjectTweakIdentifier = @"TouchInject";
@@ -183,7 +185,12 @@ static _Atomic int gPhysCount;
 static _Atomic unsigned long long gPhysSeq;
 typedef struct {
     int attempted, started, available, running, failed;
+    int matchingSet, clientCount;
+    long long callbackCount;
+    long long localPhysicalSamples;
+    double localPhysicalLastAt;
     void *client;
+    void *client2;
     char error[192];
     long long events, digitizerEvents, fingerEvents, syntheticIgnored, adds, removes, updates;
     double lastEventAt;
@@ -199,6 +206,26 @@ typedef struct {
 } TiPhysDetect;
 static TiPhysDetect gPhysMon;
 static void (*gEnqOrigFn)(id, SEL, uint64_t);
+
+// SpringBoard IOHID service polling fallback. IOHIDEventSystemClient event callbacks are not guaranteed
+// to be delivered to a normal app (and a SpringBoard UIApplication only sees touches routed to SpringBoard
+// itself, not touches routed to the foreground game). Copying the latest digitizer event from the
+// AppleMultitouchDevice IOHIDServiceClient inside SpringBoard works with the same privileged client used
+// for injection and is polled only when the event monitors have produced no digitizer events.
+typedef struct {
+    int attempted, available, ready, matchingSet, clientDedicated;
+    uint64_t sbpid, client, service, servicesArray;
+    long long services, polls, events, nulls, parsed, digitizerEvents, fingerEvents, syntheticIgnored, errors;
+    long long physicalSamples;
+    double lastPollAt, lastEventAt;
+    int lastType, lastChildren, lastIndex, lastIdentity, lastRange, lastTouch, lastMask;
+    char error[192];
+    uint64_t fnCopyServices, fnArrayCount, fnArrayAt, fnConforms, fnRegistryID, fnCopyEvent;
+    uint64_t fnGetType, fnCreateData, fnDataLen, fnDataPtr, fnMemcpy, fnRelease, fnCFRetain;
+} TiPhysPoll;
+static TiPhysPoll gPhysPoll;
+
+enum { TI_PHYS_SRC_LOCAL = 0, TI_PHYS_SRC_ENQUEUE = 1, TI_PHYS_SRC_SERVICE_POLL = 2 };
 
 // tweak-queue-only state
 static NSString *gLastError;
@@ -243,12 +270,18 @@ static void ti_set_last_error(NSString *message) {
     gLastError = [message copy];
 }
 
-static void ti_phys_note_sample(int index, int identity, int range, int touch, int cancelled, int mask, int fromHook) {
+static void ti_phys_note_sample(int index, int identity, int range, int touch, int cancelled, int mask, int source) {
+    int wasActive = atomic_load(&gPhysActive);
     pthread_mutex_lock(&gLock);
     int r = ti_physical_update(&gPhysTrack, (uint32_t)index, (uint32_t)identity, range, touch, cancelled);
-    if (fromHook) {
+    if (source == TI_PHYS_SRC_ENQUEUE) {
         gPhysMon.hookFingerEvents++;
         if (r == TI_PHYS_IGNORED_SYNTHETIC) gPhysMon.hookSyntheticIgnored++;
+    } else if (source == TI_PHYS_SRC_SERVICE_POLL) {
+        gPhysPoll.fingerEvents++;
+        if (r == TI_PHYS_IGNORED_SYNTHETIC) gPhysPoll.syntheticIgnored++;
+        gPhysPoll.lastIndex = index; gPhysPoll.lastIdentity = identity;
+        gPhysPoll.lastRange = range; gPhysPoll.lastTouch = touch; gPhysPoll.lastMask = mask;
     } else {
         gPhysMon.fingerEvents++;
         if (r == TI_PHYS_IGNORED_SYNTHETIC) gPhysMon.syntheticIgnored++;
@@ -265,8 +298,22 @@ static void ti_phys_note_sample(int index, int identity, int range, int touch, i
     atomic_fetch_add(&gPhysSeq, 1);
     double now = CACurrentMediaTime();
     if (active) gPhysMon.lastEventAt = now;
-    if (fromHook) gPhysMon.hookLastEventAt = now;
+    if (source == TI_PHYS_SRC_LOCAL &&
+        (r == TI_PHYS_ADDED || r == TI_PHYS_UPDATED || r == TI_PHYS_REMOVED)) {
+        gPhysMon.localPhysicalSamples++;
+        gPhysMon.localPhysicalLastAt = now;
+    }
+    if (source == TI_PHYS_SRC_SERVICE_POLL &&
+        (r == TI_PHYS_ADDED || r == TI_PHYS_UPDATED || r == TI_PHYS_REMOVED)) {
+        gPhysPoll.physicalSamples++;
+    }
+    if (source == TI_PHYS_SRC_ENQUEUE) gPhysMon.hookLastEventAt = now;
+    if (source == TI_PHYS_SRC_SERVICE_POLL) gPhysPoll.lastEventAt = now;
     pthread_mutex_unlock(&gLock);
+    if (wasActive != active) {
+        rl_log(@"[touchinject] physicalActive %d -> %d count=%d source=%d index=%d identity=%d range=%d touch=%d mask=0x%x",
+              wasActive ? 1 : 0, active ? 1 : 0, cnt, source, index, identity, range, touch, mask);
+    }
 }
 
 static void ti_phys_clear_all(void) {
@@ -401,6 +448,8 @@ typedef void (*TiAppendFn)(CFTypeRef, CFTypeRef, uint8_t);
 typedef CFTypeRef (*TiCreateDataFn)(CFAllocatorRef, CFTypeRef);
 typedef CFTypeRef (*TiCreateWithBytesFn)(CFAllocatorRef, const void *, CFIndex);
 typedef CFTypeRef (*TiHIDClientCreateFn)(CFAllocatorRef);
+typedef int (*TiHIDSetMatchingFn)(CFTypeRef, CFTypeRef);
+typedef void (*TiHIDSetDispatchQueueFn)(CFTypeRef, dispatch_queue_t);
 typedef void (*TiHIDEventCallbackFn)(void *, void *, uint64_t, uint64_t);
 typedef void (*TiHIDRegisterCallbackFn)(CFTypeRef, TiHIDEventCallbackFn, void *, void *);
 typedef void (*TiHIDScheduleRunLoopFn)(CFTypeRef, CFRunLoopRef, CFStringRef);
@@ -411,6 +460,7 @@ typedef CFTypeRef (*TiHIDGetChildrenFn)(CFTypeRef);
 typedef struct {
     int tried, ok;
     int monitorOk;
+    int registerBlockSymbol;
     void *handle;
     char path[192];
     TiCreateDigitizerEventFn createDigitizerEvent;
@@ -421,8 +471,11 @@ typedef struct {
     TiCreateDataFn createData;
     TiCreateWithBytesFn createWithBytes;
     TiHIDClientCreateFn monitorClientCreate;
+    TiHIDClientCreateFn monitorSimpleClientCreate;
     TiHIDRegisterCallbackFn monitorRegisterCallback;
     TiHIDScheduleRunLoopFn monitorSchedule;
+    TiHIDSetMatchingFn monitorSetMatching;
+    TiHIDSetDispatchQueueFn monitorSetDispatchQueue;
     TiHIDGetTypeFn getType;
     TiHIDGetIntegerFn getIntegerValue;
     TiHIDGetChildrenFn getChildren;
@@ -457,8 +510,12 @@ static void ti_load_local_hid(void) {
         gLocalHID.createData = (TiCreateDataFn)dlsym(handle, "IOHIDEventCreateData");
         gLocalHID.createWithBytes = (TiCreateWithBytesFn)dlsym(handle, "IOHIDEventCreateWithBytes");
         gLocalHID.monitorClientCreate = (TiHIDClientCreateFn)dlsym(handle, "IOHIDEventSystemClientCreate");
+        gLocalHID.monitorSimpleClientCreate = (TiHIDClientCreateFn)dlsym(handle, "IOHIDEventSystemClientCreateSimpleClient");
         gLocalHID.monitorRegisterCallback = (TiHIDRegisterCallbackFn)dlsym(handle, "IOHIDEventSystemClientRegisterEventCallback");
         gLocalHID.monitorSchedule = (TiHIDScheduleRunLoopFn)dlsym(handle, "IOHIDEventSystemClientScheduleWithRunLoop");
+        gLocalHID.monitorSetMatching = (TiHIDSetMatchingFn)dlsym(handle, "IOHIDEventSystemClientSetMatching");
+        gLocalHID.monitorSetDispatchQueue = (TiHIDSetDispatchQueueFn)dlsym(handle, "IOHIDEventSystemClientSetDispatchQueue");
+        gLocalHID.registerBlockSymbol = dlsym(handle, "IOHIDEventSystemClientRegisterEventBlock") != NULL;
         gLocalHID.getType = (TiHIDGetTypeFn)dlsym(handle, "IOHIDEventGetType");
         gLocalHID.getIntegerValue = (TiHIDGetIntegerFn)dlsym(handle, "IOHIDEventGetIntegerValue");
         gLocalHID.getChildren = (TiHIDGetChildrenFn)dlsym(handle, "IOHIDEventGetChildren");
@@ -471,8 +528,12 @@ static void ti_load_local_hid(void) {
         gLocalHID.createData = (TiCreateDataFn)dlsym(RTLD_DEFAULT, "IOHIDEventCreateData");
         gLocalHID.createWithBytes = (TiCreateWithBytesFn)dlsym(RTLD_DEFAULT, "IOHIDEventCreateWithBytes");
         gLocalHID.monitorClientCreate = (TiHIDClientCreateFn)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientCreate");
+        gLocalHID.monitorSimpleClientCreate = (TiHIDClientCreateFn)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientCreateSimpleClient");
         gLocalHID.monitorRegisterCallback = (TiHIDRegisterCallbackFn)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientRegisterEventCallback");
         gLocalHID.monitorSchedule = (TiHIDScheduleRunLoopFn)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientScheduleWithRunLoop");
+        gLocalHID.monitorSetMatching = (TiHIDSetMatchingFn)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientSetMatching");
+        gLocalHID.monitorSetDispatchQueue = (TiHIDSetDispatchQueueFn)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientSetDispatchQueue");
+        gLocalHID.registerBlockSymbol = dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientRegisterEventBlock") != NULL;
         gLocalHID.getType = (TiHIDGetTypeFn)dlsym(RTLD_DEFAULT, "IOHIDEventGetType");
         gLocalHID.getIntegerValue = (TiHIDGetIntegerFn)dlsym(RTLD_DEFAULT, "IOHIDEventGetIntegerValue");
         gLocalHID.getChildren = (TiHIDGetChildrenFn)dlsym(RTLD_DEFAULT, "IOHIDEventGetChildren");
@@ -502,12 +563,17 @@ static void ti_load_local_hid(void) {
 // IOHIDEventTypeDigitizer = 11. A digitizer event carries finger child events (and/or finger fields on
 // the event itself): index (0x000B0005), identity (0x000B0006), eventMask (0x000B0007), range (0x000B0008),
 // touch (0x000B0009), transducer type (0x000B0004; 3 = hand, 2 = finger).
-static void ti_phys_parse_digitizer_local(CFTypeRef event) {
+static void ti_phys_parse_digitizer_local(CFTypeRef event, int source) {
     TiLocalHID *h = &gLocalHID;
     if (!event || !h->getType || !h->getIntegerValue) return;
     CFTypeRef kids = h->getChildren ? h->getChildren(event) : NULL;
     int kidCount = 0;
     if (kids && CFGetTypeID(kids) == CFArrayGetTypeID()) kidCount = (int)CFArrayGetCount((CFArrayRef)kids);
+    if (source == TI_PHYS_SRC_SERVICE_POLL) {
+        pthread_mutex_lock(&gLock);
+        gPhysPoll.lastChildren = kidCount;
+        pthread_mutex_unlock(&gLock);
+    }
     int processed = 0;
     if (kidCount > 0) {
         for (int i = 0; i < kidCount && i < 32; i++) {
@@ -525,7 +591,7 @@ static void ti_phys_parse_digitizer_local(CFTypeRef event) {
             if (!range && !touch && !cancelled && (mask & (int)TI_DIGITIZER_EVENT_RANGE) && (mask & (int)TI_DIGITIZER_EVENT_TOUCH)) {
                 range = 1; touch = 1;                       // field values unavailable: fall back to mask bits
             }
-            ti_phys_note_sample(index, identity, range, touch, cancelled, mask, 0);
+            ti_phys_note_sample(index, identity, range, touch, cancelled, mask, source);
             processed++;
         }
     }
@@ -546,7 +612,7 @@ static void ti_phys_parse_digitizer_local(CFTypeRef event) {
     if (!range && !touch && !cancelled && (mask & (int)TI_DIGITIZER_EVENT_RANGE) && (mask & (int)TI_DIGITIZER_EVENT_TOUCH)) {
         range = 1; touch = 1;
     }
-    ti_phys_note_sample(index, identity, range, touch, cancelled, mask, 0);
+    ti_phys_note_sample(index, identity, range, touch, cancelled, mask, source);
 }
 
 static void ti_phys_hid_callback(void *target, void *refcon, uint64_t service, uint64_t event) {
@@ -554,33 +620,85 @@ static void ti_phys_hid_callback(void *target, void *refcon, uint64_t service, u
     CFTypeRef ev = (CFTypeRef)(uintptr_t)event;
     if (!ev || !gLocalHID.getType) return;
     int type = gLocalHID.getType(ev);
+    long long evCount = 0;
     pthread_mutex_lock(&gLock);
+    gPhysMon.callbackCount++;
     gPhysMon.events++;
+    evCount = gPhysMon.events;
     gPhysMon.lastType = type;
     gPhysMon.lastEventAt = CACurrentMediaTime();
     pthread_mutex_unlock(&gLock);
+    if (evCount == 1) rl_log(@"[touchinject] physical hidMonitor first event type=%d", type);
     if (type != 11) return;                               // kIOHIDEventTypeDigitizer
     pthread_mutex_lock(&gLock);
     gPhysMon.digitizerEvents++;
     pthread_mutex_unlock(&gLock);
-    ti_phys_parse_digitizer_local(ev);
+    ti_phys_parse_digitizer_local(ev, TI_PHYS_SRC_LOCAL);
+}
+
+// Digitizer service matching dictionary for IOHIDEventSystemClientSetMatching. variant 0 = touch screen
+// (PrimaryUsagePage 0x0D / PrimaryUsage 0x04), variant 1 = all digitizers (PrimaryUsagePage only).
+static CFDictionaryRef ti_phys_make_matching(int variant) {
+    CFMutableDictionaryRef d = CFDictionaryCreateMutable(kCFAllocatorDefault, 0,
+                                                         &kCFTypeDictionaryKeyCallBacks,
+                                                         &kCFTypeDictionaryValueCallBacks);
+    if (!d) return NULL;
+    int page = 0x0D;
+    CFNumberRef np = CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &page);
+    if (np) { CFDictionarySetValue(d, CFSTR("PrimaryUsagePage"), np); CFRelease(np); }
+    if (variant == 0) {
+        int usage = 0x04;
+        CFNumberRef nu = CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &usage);
+        if (nu) { CFDictionarySetValue(d, CFSTR("PrimaryUsage"), nu); CFRelease(nu); }
+    }
+    return d;
 }
 
 static void *ti_phys_monitor_thread(void *arg) {
     (void)arg;
     TiLocalHID *h = &gLocalHID;
-    CFTypeRef client = h->monitorClientCreate ? h->monitorClientCreate(NULL) : NULL;
-    if (!client) {
+    CFTypeRef clients[2] = { NULL, NULL };
+    int count = 0, matching = 0;
+    if (h->monitorClientCreate) {
+        CFTypeRef c = h->monitorClientCreate(NULL);
+        if (c) {
+            if (h->monitorSetMatching) {
+                CFDictionaryRef d = ti_phys_make_matching(0);
+                if (d) { (void)h->monitorSetMatching(c, d); CFRelease(d); matching = 1; }
+            }
+            clients[count++] = c;
+        }
+    }
+    if (h->monitorSimpleClientCreate) {
+        CFTypeRef c = h->monitorSimpleClientCreate(NULL);
+        if (c) clients[count++] = c;
+    } else if (h->monitorClientCreate) {
+        CFTypeRef c = h->monitorClientCreate(NULL);
+        if (c) {
+            if (h->monitorSetMatching) {
+                CFDictionaryRef d = ti_phys_make_matching(1);
+                if (d) { (void)h->monitorSetMatching(c, d); CFRelease(d); matching = 1; }
+            }
+            clients[count++] = c;
+        }
+    }
+    if (count <= 0) {
         pthread_mutex_lock(&gLock);
         gPhysMon.failed = 1;
-        snprintf(gPhysMon.error, sizeof gPhysMon.error, "IOHIDEventSystemClientCreate returned NULL");
+        snprintf(gPhysMon.error, sizeof gPhysMon.error, "IOHIDEventSystemClientCreate/CreateSimpleClient returned NULL");
         pthread_mutex_unlock(&gLock);
         return NULL;
     }
-    h->monitorRegisterCallback(client, ti_phys_hid_callback, NULL, NULL);
-    h->monitorSchedule(client, CFRunLoopGetCurrent(), kCFRunLoopDefaultMode);
+    for (int i = 0; i < count; i++) {
+        h->monitorRegisterCallback(clients[i], ti_phys_hid_callback, NULL, NULL);
+        if (h->monitorSchedule) h->monitorSchedule(clients[i], CFRunLoopGetCurrent(), kCFRunLoopDefaultMode);
+        else if (h->monitorSetDispatchQueue) h->monitorSetDispatchQueue(clients[i], dispatch_get_global_queue(0, 0));
+    }
     pthread_mutex_lock(&gLock);
-    gPhysMon.client = (void *)client;
+    gPhysMon.client = (void *)clients[0];
+    gPhysMon.client2 = count > 1 ? (void *)clients[1] : NULL;
+    gPhysMon.clientCount = count;
+    gPhysMon.matchingSet = matching;
     gPhysMon.running = 1;
     gPhysMon.started = 1;
     pthread_mutex_unlock(&gLock);
@@ -595,20 +713,29 @@ static void ti_phys_monitor_start_local(void) {
     pthread_mutex_unlock(&gLock);
     ti_load_local_hid();
     TiLocalHID *h = &gLocalHID;
-    BOOL ok = (h->monitorClientCreate && h->monitorRegisterCallback && h->monitorSchedule && h->getType && h->getIntegerValue) ? YES : NO;
+    BOOL canCreate = (h->monitorClientCreate || h->monitorSimpleClientCreate) ? YES : NO;
+    BOOL canSchedule = (h->monitorSchedule || h->monitorSetDispatchQueue) ? YES : NO;
+    BOOL ok = (canCreate && h->monitorRegisterCallback && canSchedule && h->getType && h->getIntegerValue) ? YES : NO;
     pthread_mutex_lock(&gLock);
     gPhysMon.available = ok ? 1 : 0;
     if (!ok) {
         gPhysMon.failed = 1;
         snprintf(gPhysMon.error, sizeof gPhysMon.error,
-                 "monitor symbols missing: client=%d register=%d schedule=%d getType=%d getInteger=%d",
-                 h->monitorClientCreate ? 1 : 0, h->monitorRegisterCallback ? 1 : 0, h->monitorSchedule ? 1 : 0,
+                 "monitor symbols missing: client=%d simple=%d register=%d schedule=%d setQueue=%d getType=%d getInteger=%d",
+                 h->monitorClientCreate ? 1 : 0, h->monitorSimpleClientCreate ? 1 : 0,
+                 h->monitorRegisterCallback ? 1 : 0, h->monitorSchedule ? 1 : 0,
+                 h->monitorSetDispatchQueue ? 1 : 0,
                  h->getType ? 1 : 0, h->getIntegerValue ? 1 : 0);
         pthread_mutex_unlock(&gLock);
         return;
     }
     gPhysMon.started = 1;                               // thread launch in progress
+    gPhysMon.matchingSet = h->monitorSetMatching ? 1 : 0;
     pthread_mutex_unlock(&gLock);
+    rl_log(@"[touchinject] physical monitor start: client=%d simple=%d setMatching=%d schedule=%d setQueue=%d registerBlockSymbol=%d",
+          h->monitorClientCreate ? 1 : 0, h->monitorSimpleClientCreate ? 1 : 0,
+          h->monitorSetMatching ? 1 : 0, h->monitorSchedule ? 1 : 0,
+          h->monitorSetDispatchQueue ? 1 : 0, h->registerBlockSymbol ? 1 : 0);
     pthread_t th;
     pthread_attr_t attr;
     pthread_attr_init(&attr);
@@ -706,6 +833,25 @@ static uint64_t ti_sb_call(uint64_t fn, uint64_t a0, uint64_t a1, uint64_t a2, i
     return r;
 }
 
+static uint64_t ti_sb_call4(uint64_t fn, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, BOOL *ok) {
+    if (ok) *ok = NO;
+    if (!fn) return 0;
+    fn = ti_fn_for_target(fn);
+    uint8_t frame[TI_FRAME_SIZE];
+    memset(frame, 0, sizeof frame);
+    uint64_t args[4] = { a0, a1, a2, a3 };
+    for (int i = 0; i < 4; i++) memcpy(frame + 8 * i, &args[i], 8);
+    uint8_t ret[TI_FRAME_SIZE];
+    memset(ret, 0, sizeof ret);
+    int e = -1;
+    @try { e = rl_raw(fn, frame, TI_FRAME_SIZE, ret, 0); } @catch (id ex) { e = -1; }
+    if (e != 0) return 0;
+    if (ok) *ok = YES;
+    uint64_t r = 0;
+    memcpy(&r, ret, 8);
+    return r;
+}
+
 static uint64_t ti_call_frame(uint64_t fn, const uint8_t *frame, uint32_t len, BOOL *ok) {
     if (ok) *ok = NO;
     if (!fn) return 0;
@@ -726,26 +872,60 @@ static uint64_t ti_call_frame(uint64_t fn, const uint8_t *frame, uint32_t len, B
 // local IOKit functions (the same parser as the local monitor). Synthetic reserved finger pairs are ignored.
 static uint64_t gEnqFnGetType, gEnqFnCreateData, gEnqFnDataLen, gEnqFnDataPtr, gEnqFnMemcpy, gEnqFnRelease;
 
-static void ti_phys_hook_parse_remote(uint64_t event) {
-    if (!event || !gEnqFnGetType) return;
+static int ti_phys_resolve_remote_parse_symbols(void) {
+    if (!gEnqFnGetType) gEnqFnGetType = ti_sb_sym("IOHIDEventGetType", TI_FW_IOKIT);
+    if (!gEnqFnCreateData) gEnqFnCreateData = ti_sb_sym("IOHIDEventCreateData", TI_FW_IOKIT);
+    if (!gEnqFnDataLen) gEnqFnDataLen = ti_sb_sym("CFDataGetLength", TI_FW_DEFAULT);
+    if (!gEnqFnDataPtr) gEnqFnDataPtr = ti_sb_sym("CFDataGetBytePtr", TI_FW_DEFAULT);
+    if (!gEnqFnMemcpy) gEnqFnMemcpy = ti_sb_sym("memcpy", TI_FW_DEFAULT);
+    if (!gEnqFnRelease) gEnqFnRelease = ti_sb_sym("CFRelease", TI_FW_DEFAULT);
+    return (gEnqFnGetType && gEnqFnCreateData && gEnqFnDataLen && gEnqFnDataPtr && gEnqFnMemcpy && gEnqFnRelease) ? 1 : 0;
+}
+
+// source: TI_PHYS_SRC_ENQUEUE or TI_PHYS_SRC_SERVICE_POLL. Copies the event bytes to local memory and
+// feeds the same local digitizer parser (which excludes the reserved synthetic finger pairs).
+static int ti_phys_parse_remote_event(uint64_t event, int source) {
+    if (!event) return 0;
+    ti_phys_resolve_remote_parse_symbols();
+    if (!gEnqFnGetType) return 0;
     BOOL ok = NO;
     int type = (int)ti_sb_call(gEnqFnGetType, event, 0, 0, 1, &ok);
+    long long evCount = 0;
     pthread_mutex_lock(&gLock);
-    gPhysMon.hookEvents++;
+    if (source == TI_PHYS_SRC_SERVICE_POLL) gPhysPoll.events++;
+    else gPhysMon.hookEvents++;
+    evCount = (source == TI_PHYS_SRC_SERVICE_POLL) ? gPhysPoll.events : gPhysMon.hookEvents;
     pthread_mutex_unlock(&gLock);
-    if (!ok || type != 11) return;
+    if (evCount == 1) {
+        rl_log(@"[touchinject] physical %s first event type=%d ok=%d",
+              source == TI_PHYS_SRC_SERVICE_POLL ? "servicePoll" : "enqueueHook", type, ok ? 1 : 0);
+    }
+    if (!ok) return 0;
+    if (type != 11) {
+        pthread_mutex_lock(&gLock);
+        if (source == TI_PHYS_SRC_SERVICE_POLL) gPhysPoll.lastType = type;
+        pthread_mutex_unlock(&gLock);
+        return 0;
+    }
     pthread_mutex_lock(&gLock);
-    gPhysMon.hookDigitizerEvents++;
+    if (source == TI_PHYS_SRC_SERVICE_POLL) gPhysPoll.lastType = type;
+    else gPhysMon.hookDigitizerEvents++;
+    if (source == TI_PHYS_SRC_SERVICE_POLL) gPhysPoll.digitizerEvents++;
     pthread_mutex_unlock(&gLock);
-    if (!gEnqFnCreateData || !gEnqFnDataLen || !gEnqFnDataPtr || !gEnqFnMemcpy || !gEnqFnRelease) return;
+    if (!gEnqFnCreateData || !gEnqFnDataLen || !gEnqFnDataPtr || !gEnqFnMemcpy || !gEnqFnRelease) return 0;
     if (!gLocalHID.createWithBytes) {
-        gPhysMon.hookErrorCode = 1;
-        strlcpy(gPhysMon.hookError, "local IOHIDEventCreateWithBytes unavailable", sizeof gPhysMon.hookError);
-        return;
+        if (source == TI_PHYS_SRC_SERVICE_POLL) {
+            strlcpy(gPhysPoll.error, "local IOHIDEventCreateWithBytes unavailable", sizeof gPhysPoll.error);
+        } else {
+            gPhysMon.hookErrorCode = 1;
+            strlcpy(gPhysMon.hookError, "local IOHIDEventCreateWithBytes unavailable", sizeof gPhysMon.hookError);
+        }
+        return 0;
     }
     BOOL okd = NO;
     uint64_t data = ti_sb_call(gEnqFnCreateData, 0, event, 0, 2, &okd);
-    if (!okd || !data) return;
+    if (!okd || !data) return 0;
+    int parsed = 0;
     int64_t len = (int64_t)ti_sb_call(gEnqFnDataLen, data, 0, 0, 1, NULL);
     if (len > 0 && len <= 0x10000) {
         uint64_t ptr = ti_sb_call(gEnqFnDataPtr, data, 0, 0, 1, NULL);
@@ -758,19 +938,26 @@ static void ti_phys_hook_parse_remote(uint64_t event) {
                 if (okc) {
                     CFTypeRef ev = gLocalHID.createWithBytes(NULL, local, (CFIndex)len);
                     if (ev) {
-                        ti_phys_parse_digitizer_local(ev);
+                        ti_phys_parse_digitizer_local(ev, source);
                         CFRelease(ev);
+                        parsed = 1;
                     }
                 }
             }
         }
     }
     ti_sb_call(gEnqFnRelease, data, 0, 0, 1, NULL);
+    if (source == TI_PHYS_SRC_SERVICE_POLL) {
+        pthread_mutex_lock(&gLock);
+        if (parsed) gPhysPoll.parsed++;
+        pthread_mutex_unlock(&gLock);
+    }
+    return parsed;
 }
 
 static void ti_enqueue_hid_hook(id self, SEL _cmd, uint64_t event) {
     if (gEnqOrigFn) gEnqOrigFn(self, _cmd, event);
-    @try { ti_phys_hook_parse_remote(event); } @catch (id e) {}
+    @try { ti_phys_parse_remote_event(event, TI_PHYS_SRC_ENQUEUE); } @catch (id e) {}
 }
 
 static void ti_phys_enqueue_hook_start(void) {
@@ -789,17 +976,11 @@ static void ti_phys_enqueue_hook_start(void) {
             strlcpy(gPhysMon.hookError, "SpringBoard UIApplication/_enqueueHIDEvent: not found", sizeof gPhysMon.hookError);
             return;
         }
-        gEnqFnGetType = ti_sb_sym("IOHIDEventGetType", TI_FW_IOKIT);
-        gEnqFnCreateData = ti_sb_sym("IOHIDEventCreateData", TI_FW_IOKIT);
-        gEnqFnDataLen = ti_sb_sym("CFDataGetLength", TI_FW_DEFAULT);
-        gEnqFnDataPtr = ti_sb_sym("CFDataGetBytePtr", TI_FW_DEFAULT);
-        gEnqFnMemcpy = ti_sb_sym("memcpy", TI_FW_DEFAULT);
-        gEnqFnRelease = ti_sb_sym("CFRelease", TI_FW_DEFAULT);
-        if (!gEnqFnGetType || !gEnqFnCreateData || !gEnqFnDataLen || !gEnqFnDataPtr || !gEnqFnMemcpy) {
+        if (!ti_phys_resolve_remote_parse_symbols()) {
             snprintf(gPhysMon.hookError, sizeof gPhysMon.hookError,
-                     "hook symbols missing: getType=%d createData=%d dataLen=%d dataPtr=%d memcpy=%d",
+                     "hook symbols missing: getType=%d createData=%d dataLen=%d dataPtr=%d memcpy=%d release=%d",
                      gEnqFnGetType ? 1 : 0, gEnqFnCreateData ? 1 : 0, gEnqFnDataLen ? 1 : 0,
-                     gEnqFnDataPtr ? 1 : 0, gEnqFnMemcpy ? 1 : 0);
+                     gEnqFnDataPtr ? 1 : 0, gEnqFnMemcpy ? 1 : 0, gEnqFnRelease ? 1 : 0);
             return;
         }
         uint64_t m = rl_c("class_getInstanceMethod", 2, appCls, sel);
@@ -938,6 +1119,176 @@ static uint64_t ti_effective_sender_id(NSString **sourceOut) {
     rl_log(@"[touchinject] senderId resolved: 0x%llx source=%@", (unsigned long long)found, source ?: @"?");
     if (sourceOut) *sourceOut = source ?: @"";
     return found;
+}
+
+// ---------------- physical touch detection: SpringBoard IOHID service polling fallback ----------------
+// iOS delivers touches for the foreground game directly to the game process; SpringBoard's UIApplication
+// hooks and a sandboxed app's own IOHIDEventSystemClient event callback can therefore stay at zero events.
+// The SpringBoard IOHID client can still enumerate the AppleMultitouchDevice IOHIDServiceClient
+// (IOHIDEventSystemClientCopyServices + IOHIDServiceClientConformsTo 0x0D/0x04 + GetRegistryID == senderId)
+// and copy its latest digitizer event with IOHIDServiceClientCopyEvent. The event bytes are serialized and
+// fed through the same local digitizer parser (reserved synthetic pairs excluded).
+static uint64_t ti_phys_make_remote_matching(int variant) {
+    (void)variant;
+    @try {
+        NSMutableArray *owned = [NSMutableArray array];
+        uint64_t key = rl_export(@"PrimaryUsagePage", owned);
+        uint64_t val = rl_export(@(0x0D), owned);
+        uint64_t dict = 0;
+        if (key && val) dict = rl_m(rl_class("NSDictionary"), "dictionaryWithObjectsAndKeys:", 2, val, key);
+        rl_release_owned(owned);
+        if (!dict) return 0;
+        uint64_t retainFn = ti_sb_sym("CFRetain", TI_FW_DEFAULT);
+        if (retainFn) {
+            BOOL ok = NO;
+            uint64_t retained = ti_sb_call(retainFn, dict, 0, 0, 1, &ok);
+            if (ok && retained) return retained;
+        }
+        return 0;
+    } @catch (id e) { return 0; }
+}
+
+static void ti_phys_poll_init(void) {
+    if (!gInstalled || g_rl_ready == 0 || g_inj_ready == 0) return;
+    if (gPhysPoll.sbpid == g_inj_sbpid && gPhysPoll.attempted) return;
+    memset(&gPhysPoll, 0, sizeof gPhysPoll);
+    gPhysPoll.sbpid = g_inj_sbpid;
+    gPhysPoll.attempted = 1;
+    ti_sb_cache_check();
+    if (!ti_phys_resolve_remote_parse_symbols()) {
+        snprintf(gPhysPoll.error, sizeof gPhysPoll.error,
+                 "remote parse symbols missing: getType=%d createData=%d dataLen=%d dataPtr=%d memcpy=%d release=%d",
+                 gEnqFnGetType ? 1 : 0, gEnqFnCreateData ? 1 : 0, gEnqFnDataLen ? 1 : 0,
+                 gEnqFnDataPtr ? 1 : 0, gEnqFnMemcpy ? 1 : 0, gEnqFnRelease ? 1 : 0);
+        return;
+    }
+    gPhysPoll.fnCopyServices = ti_sb_sym("IOHIDEventSystemClientCopyServices", TI_FW_IOKIT);
+    gPhysPoll.fnArrayCount = ti_sb_sym("CFArrayGetCount", TI_FW_DEFAULT);
+    gPhysPoll.fnArrayAt = ti_sb_sym("CFArrayGetValueAtIndex", TI_FW_DEFAULT);
+    gPhysPoll.fnConforms = ti_sb_sym("IOHIDServiceClientConformsTo", TI_FW_IOKIT);
+    gPhysPoll.fnRegistryID = ti_sb_sym("IOHIDServiceClientGetRegistryID", TI_FW_IOKIT);
+    gPhysPoll.fnCopyEvent = ti_sb_sym("IOHIDServiceClientCopyEvent", TI_FW_IOKIT);
+    gPhysPoll.fnGetType = gEnqFnGetType;
+    gPhysPoll.fnCreateData = gEnqFnCreateData;
+    gPhysPoll.fnDataLen = gEnqFnDataLen;
+    gPhysPoll.fnDataPtr = gEnqFnDataPtr;
+    gPhysPoll.fnMemcpy = gEnqFnMemcpy;
+    gPhysPoll.fnRelease = gEnqFnRelease;
+    gPhysPoll.fnCFRetain = ti_sb_sym("CFRetain", TI_FW_DEFAULT);
+    if (!gPhysPoll.fnCopyServices || !gPhysPoll.fnArrayCount || !gPhysPoll.fnArrayAt ||
+        !gPhysPoll.fnConforms || !gPhysPoll.fnCopyEvent) {
+        snprintf(gPhysPoll.error, sizeof gPhysPoll.error,
+                 "service poll symbols missing: copyServices=%d arrayCount=%d arrayAt=%d conforms=%d registryID=%d copyEvent=%d",
+                 gPhysPoll.fnCopyServices ? 1 : 0, gPhysPoll.fnArrayCount ? 1 : 0,
+                 gPhysPoll.fnArrayAt ? 1 : 0, gPhysPoll.fnConforms ? 1 : 0,
+                 gPhysPoll.fnRegistryID ? 1 : 0, gPhysPoll.fnCopyEvent ? 1 : 0);
+        return;
+    }
+    BOOL okClient = NO;
+    uint64_t client = 0;
+    uint64_t fnClientCreate = ti_sb_sym("IOHIDEventSystemClientCreate", TI_FW_IOKIT);
+    uint64_t fnSetMatching = ti_sb_sym("IOHIDEventSystemClientSetMatching", TI_FW_IOKIT);
+    if (fnClientCreate) {
+        BOOL okCreate = NO;
+        client = ti_sb_call(fnClientCreate, 0, 0, 0, 1, &okCreate);
+        if (!okCreate) client = 0;
+    }
+    if (client) {
+        gPhysPoll.clientDedicated = 1;
+        if (fnSetMatching) {
+            uint64_t dict = ti_phys_make_remote_matching(0);
+            if (dict) {
+                BOOL okMatch = NO;
+                (void)ti_sb_call(fnSetMatching, client, dict, 0, 2, &okMatch);
+                if (okMatch) gPhysPoll.matchingSet = 1;
+            }
+        }
+    }
+    if (!client) {
+        okClient = NO;
+        client = ti_sb_client(&okClient);
+        if (!okClient) client = 0;
+    }
+    if (!client) {
+        strlcpy(gPhysPoll.error, "SpringBoard IOHIDEventSystemClientCreate failed", sizeof gPhysPoll.error);
+        return;
+    }
+    gPhysPoll.client = client;
+    BOOL okArr = NO;
+    uint64_t services = ti_sb_call(gPhysPoll.fnCopyServices, client, 0, 0, 1, &okArr);
+    if (!okArr || !services) {
+        strlcpy(gPhysPoll.error, "IOHIDEventSystemClientCopyServices failed/NULL", sizeof gPhysPoll.error);
+        return;
+    }
+    gPhysPoll.servicesArray = services;
+    int n = (int)ti_sb_call(gPhysPoll.fnArrayCount, services, 0, 0, 1, NULL);
+    gPhysPoll.services = n;
+    uint64_t sender = ti_effective_sender_id(NULL);
+    uint64_t firstTouch = 0, matched = 0;
+    for (int i = 0; i < n && i < 200; i++) {
+        uint64_t s = ti_sb_call(gPhysPoll.fnArrayAt, services, (uint64_t)i, 0, 2, NULL);
+        if (!s) continue;
+        uint64_t con = ti_sb_call(gPhysPoll.fnConforms, s, 13, 4, 3, NULL);
+        if (!(con & 1)) continue;
+        uint64_t rid = gPhysPoll.fnRegistryID ? ti_sb_call(gPhysPoll.fnRegistryID, s, 0, 0, 1, NULL) : 0;
+        if (!firstTouch) firstTouch = s;
+        if (sender && rid == sender) { matched = s; break; }
+    }
+    if (!matched) matched = firstTouch;
+    gPhysPoll.service = matched;
+    if (!matched) {
+        snprintf(gPhysPoll.error, sizeof gPhysPoll.error,
+                 "no digitizer touchscreen service (services=%d sender=0x%llx)", n, (unsigned long long)sender);
+        return;
+    }
+    gPhysPoll.available = 1;
+    gPhysPoll.ready = 1;
+    rl_log(@"[touchinject] physical service poll ready: services=%d service=0x%llx sender=0x%llx copyEvent=%d registryIDFn=%d",
+          n, (unsigned long long)matched, (unsigned long long)sender,
+          gPhysPoll.fnCopyEvent ? 1 : 0, gPhysPoll.fnRegistryID ? 1 : 0);
+}
+
+static int ti_phys_poll_once(BOOL force) {
+    if (!gInstalled || g_rl_ready == 0 || g_inj_ready == 0) return 0;
+    ti_phys_poll_init();
+    if (!gPhysPoll.ready) return 0;
+    double now = CACurrentMediaTime();
+    if (!force && gPhysPoll.lastPollAt > 0.0 && (now - gPhysPoll.lastPollAt) < 0.008) return 0;
+    gPhysPoll.lastPollAt = now;
+    pthread_mutex_lock(&gLock);
+    gPhysPoll.polls++;
+    pthread_mutex_unlock(&gLock);
+    BOOL ok = NO;
+    uint64_t event = ti_sb_call4(gPhysPoll.fnCopyEvent, gPhysPoll.service, 11, 0, 0, &ok);
+    if (!ok) {
+        pthread_mutex_lock(&gLock);
+        gPhysPoll.errors++;
+        strlcpy(gPhysPoll.error, "IOHIDServiceClientCopyEvent call failed", sizeof gPhysPoll.error);
+        pthread_mutex_unlock(&gLock);
+        return 0;
+    }
+    if (!event) {
+        pthread_mutex_lock(&gLock);
+        gPhysPoll.nulls++;
+        pthread_mutex_unlock(&gLock);
+        return 0;
+    }
+    int parsed = 0;
+    @try { parsed = ti_phys_parse_remote_event(event, TI_PHYS_SRC_SERVICE_POLL); } @catch (id e) { parsed = 0; }
+    if (gEnqFnRelease) ti_sb_call(gEnqFnRelease, event, 0, 0, 1, NULL);
+    return parsed;
+}
+
+static void ti_phys_poll_pulse(void) {
+    if (!gInstalled || g_rl_ready == 0 || g_inj_ready == 0) return;
+    pthread_mutex_lock(&gLock);
+    double localPhysicalLastAt = gPhysMon.localPhysicalLastAt;
+    pthread_mutex_unlock(&gLock);
+    // Poll only while the local monitor has not demonstrated physical (non-synthetic) digitizer samples
+    // recently. A local monitor that only sees synthetic events must not suppress the polling fallback.
+    if (localPhysicalLastAt <= 0.0 || CACurrentMediaTime() - localPhysicalLastAt >= 1.0) {
+        (void)ti_phys_poll_once(NO);
+    }
 }
 
 // ---------------- capability probe ----------------
@@ -1879,11 +2230,13 @@ static BOOL ti_test_show(BOOL show, NSString **errorOut) {
 static NSDictionary *ti_physical_snapshot_dict(void) {
     TiPhysicalTracker track;
     TiPhysDetect mon;
+    TiPhysPoll poll;
     uint32_t idx[TI_PHYS_MAX_FINGERS], ident[TI_PHYS_MAX_FINGERS];
     int n = 0;
     pthread_mutex_lock(&gLock);
     track = gPhysTrack;
     mon = gPhysMon;
+    poll = gPhysPoll;
     n = ti_physical_snapshot(&track, idx, ident, TI_PHYS_MAX_FINGERS);
     pthread_mutex_unlock(&gLock);
     int count = n;
@@ -1895,22 +2248,38 @@ static NSDictionary *ti_physical_snapshot_dict(void) {
         [fingers addObject:@{@"index": @(idx[i]), @"identity": @(ident[i])}];
     }
     NSString *source = @"none";
-    if (mon.digitizerEvents > 0) source = @"hid_monitor";
+    if (mon.localPhysicalSamples > 0 && (poll.physicalSamples == 0 || mon.localPhysicalLastAt >= poll.lastEventAt)) source = @"hid_monitor";
+    else if (poll.physicalSamples > 0) source = @"service_poll";
+    else if (mon.digitizerEvents > 0) source = @"hid_monitor";
+    else if (poll.digitizerEvents > 0) source = @"service_poll";
     else if (mon.hookDigitizerEvents > 0) source = @"enqueue_hook";
-    double lastAt = mon.lastEventAt > mon.hookLastEventAt ? mon.lastEventAt : mon.hookLastEventAt;
+    double lastAt = mon.lastEventAt;
+    if (mon.hookLastEventAt > lastAt) lastAt = mon.hookLastEventAt;
+    if (poll.lastEventAt > lastAt) lastAt = poll.lastEventAt;
     NSDictionary *hidMon = @{
         @"attempted": @(mon.attempted ? YES : NO), @"started": @(mon.started ? YES : NO),
         @"available": @(mon.available ? YES : NO), @"running": @(mon.running ? YES : NO),
-        @"failed": @(mon.failed ? YES : NO), @"client": @((unsigned long long)(uintptr_t)mon.client),
+        @"failed": @(mon.failed ? YES : NO),
+        @"client": @((unsigned long long)(uintptr_t)mon.client),
+        @"client2": @((unsigned long long)(uintptr_t)mon.client2),
+        @"clientCount": @(mon.clientCount), @"matchingSet": @(mon.matchingSet ? YES : NO),
+        @"callbackCount": @(mon.callbackCount),
+        @"localPhysicalSamples": @(mon.localPhysicalSamples),
+        @"localPhysicalLastAt": @(mon.localPhysicalLastAt),
         @"events": @(mon.events), @"digitizerEvents": @(mon.digitizerEvents), @"fingerEvents": @(mon.fingerEvents),
         @"syntheticIgnored": @(mon.syntheticIgnored),
         @"adds": @(mon.adds), @"removes": @(mon.removes), @"updates": @(mon.updates),
         @"lastEventAt": @(mon.lastEventAt), @"lastType": @(mon.lastType),
         @"lastIndex": @(mon.lastIndex), @"lastIdentity": @(mon.lastIdentity),
         @"lastRange": @(mon.lastRange), @"lastTouch": @(mon.lastTouch), @"lastMask": @(mon.lastMask),
+        @"errors": @(mon.failed ? 1 : 0),
         @"symbols": @{@"clientCreate": @(gLocalHID.monitorClientCreate != NULL),
                       @"registerCallback": @(gLocalHID.monitorRegisterCallback != NULL),
                       @"scheduleRunLoop": @(gLocalHID.monitorSchedule != NULL),
+                      @"createSimpleClient": @(gLocalHID.monitorSimpleClientCreate != NULL),
+                      @"setMatching": @(gLocalHID.monitorSetMatching != NULL),
+                      @"setDispatchQueue": @(gLocalHID.monitorSetDispatchQueue != NULL),
+                      @"registerEventBlock": @(gLocalHID.registerBlockSymbol != 0),
                       @"getType": @(gLocalHID.getType != NULL),
                       @"getIntegerValue": @(gLocalHID.getIntegerValue != NULL),
                       @"getChildren": @(gLocalHID.getChildren != NULL),
@@ -1925,6 +2294,27 @@ static NSDictionary *ti_physical_snapshot_dict(void) {
         @"lastEventAt": @(mon.hookLastEventAt), @"errorCode": @(mon.hookErrorCode),
         @"error": ([NSString stringWithUTF8String:mon.hookError] ?: @""),
     };
+    NSDictionary *servicePoll = @{
+        @"attempted": @(poll.attempted ? YES : NO), @"available": @(poll.available ? YES : NO),
+        @"ready": @(poll.ready ? YES : NO), @"matchingSet": @(poll.matchingSet ? YES : NO),
+        @"clientDedicated": @(poll.clientDedicated ? YES : NO),
+        @"client": @((unsigned long long)poll.client), @"service": @((unsigned long long)poll.service),
+        @"services": @(poll.services), @"serviceMatched": @(poll.service != 0 ? YES : NO),
+        @"symbols": @{@"copyServices": @(poll.fnCopyServices != 0), @"arrayCount": @(poll.fnArrayCount != 0),
+                      @"arrayAt": @(poll.fnArrayAt != 0), @"conforms": @(poll.fnConforms != 0),
+                      @"registryID": @(poll.fnRegistryID != 0), @"copyEvent": @(poll.fnCopyEvent != 0),
+                      @"getType": @(poll.fnGetType != 0), @"createData": @(poll.fnCreateData != 0),
+                      @"cfRetain": @(poll.fnCFRetain != 0)},
+        @"polls": @(poll.polls), @"events": @(poll.events), @"nulls": @(poll.nulls), @"parsed": @(poll.parsed),
+        @"digitizerEvents": @(poll.digitizerEvents), @"fingerEvents": @(poll.fingerEvents),
+        @"physicalSamples": @(poll.physicalSamples),
+        @"syntheticIgnored": @(poll.syntheticIgnored), @"errors": @(poll.errors),
+        @"lastPollAt": @(poll.lastPollAt), @"lastEventAt": @(poll.lastEventAt),
+        @"lastType": @(poll.lastType), @"lastChildren": @(poll.lastChildren),
+        @"lastIndex": @(poll.lastIndex), @"lastIdentity": @(poll.lastIdentity),
+        @"lastRange": @(poll.lastRange), @"lastTouch": @(poll.lastTouch), @"lastMask": @(poll.lastMask),
+        @"error": ([NSString stringWithUTF8String:poll.error] ?: @""),
+    };
     NSDictionary *tracker = @{
         @"count": @(track.count), @"adds": @(track.adds), @"removes": @(track.removes),
         @"updates": @(track.updates), @"ignoredSynthetic": @(track.ignoredSynthetic),
@@ -1932,9 +2322,14 @@ static NSDictionary *ti_physical_snapshot_dict(void) {
     };
     NSDictionary *detect = @{
         @"source": source, @"active": @(active), @"touchCount": @(count),
-        @"hidMonitor": hidMon, @"enqueueHook": enq, @"tracker": tracker,
+        @"hidMonitor": hidMon, @"servicePoll": servicePoll, @"enqueueHook": enq, @"tracker": tracker,
+        @"sources": @{@"hidMonitor": @(mon.digitizerEvents), @"hidMonitorPhysicalSamples": @(mon.localPhysicalSamples),
+                      @"servicePoll": @(poll.digitizerEvents), @"servicePollPhysicalSamples": @(poll.physicalSamples),
+                      @"enqueueHook": @(mon.hookDigitizerEvents)},
         @"lastActivityAt": @(lastAt),
-        @"error": (mon.hookError[0] ? ([NSString stringWithUTF8String:mon.hookError] ?: @"") : @""),
+        @"error": (mon.error[0] ? ([NSString stringWithUTF8String:mon.error] ?: @"") :
+                   (poll.error[0] ? ([NSString stringWithUTF8String:poll.error] ?: @"") :
+                    (mon.hookError[0] ? ([NSString stringWithUTF8String:mon.hookError] ?: @"") : @""))),
     };
     return @{@"physicalActive": @(active), @"physicalTouchCount": @(count),
              @"physicalFingerIds": ids, @"physicalFingers": fingers, @"physicalDetect": detect};
@@ -1943,11 +2338,12 @@ static NSDictionary *ti_physical_snapshot_dict(void) {
 __attribute__((used)) int touchinject_physical_active(void) {
     if (!gInstalled) return 0;
     ti_phys_monitor_start();
+    ti_phys_poll_pulse();
     return atomic_load(&gPhysActive) ? 1 : 0;
 }
 
 __attribute__((used)) NSDictionary *touchinject_physical_status(void) {
-    if (gInstalled) ti_phys_monitor_start();
+    if (gInstalled) { ti_phys_monitor_start(); ti_phys_poll_pulse(); }
     NSMutableDictionary *out = [ti_physical_snapshot_dict() mutableCopy];
     out[@"ok"] = @YES;
     out[@"tweak"] = kTITweak;
@@ -1964,7 +2360,7 @@ __attribute__((used)) NSDictionary *touchinject_status(void) {
             (void)ti_refresh_geometry();
             if (gTestWin) ti_test_layout();
         }
-        if (gInstalled) ti_phys_monitor_start();
+        if (gInstalled) { ti_phys_monitor_start(); ti_phys_poll_pulse(); }
         NSDictionary *probe = (g_rl_ready && g_inj_ready) ? ti_probe_capabilities(NO)
                                                            : @{@"ok": @NO, @"error": @"not injected", @"available": @{}, @"availableApis": @[],
                                                                @"experimentalApis": @[], @"autoApis": @[@"iohid_local", @"iohid_sb"]};
@@ -2714,6 +3110,7 @@ static void ti_reset_runtime(void) {
     int keepAvailable = gPhysMon.available;
     void *keepClient = gPhysMon.client;
     memset(&gPhysMon, 0, sizeof gPhysMon);
+    memset(&gPhysPoll, 0, sizeof gPhysPoll);
     if (keepMonitor) {
         gPhysMon.attempted = keepAttempted; gPhysMon.started = keepStarted;
         gPhysMon.available = keepAvailable; gPhysMon.running = 1; gPhysMon.client = keepClient;

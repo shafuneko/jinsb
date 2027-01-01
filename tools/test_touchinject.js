@@ -210,10 +210,29 @@ function runTouchInjectTests(check, root) {
         /ti_phys_parse_digitizer_local/.test(tweak) && /TI_FIELD_DIGITIZER_INDEX/.test(tweak) &&
         /TI_FIELD_DIGITIZER_IDENTITY/.test(tweak) && /TI_FIELD_DIGITIZER_RANGE/.test(tweak) && /TI_FIELD_DIGITIZER_TOUCH/.test(tweak) &&
         /ti_phys_enqueue_hook_start/.test(tweak) && /ti_enqueue_hid_hook/.test(tweak) &&
-        /rl_sel\("_enqueueHIDEvent:"\)/.test(tweak) && /ti_phys_hook_parse_remote/.test(tweak) &&
+        /rl_sel\("_enqueueHIDEvent:"\)/.test(tweak) && /ti_phys_parse_remote_event/.test(tweak) &&
         /ti_phys_note_sample\(/.test(tweak) && /ti_physical_update\(&gPhysTrack/.test(tweak) &&
-        /int fromHook/.test(tweak) && /_enqueueHIDEvent: hook IMP unchanged/.test(tweak) &&
+        /int source/.test(tweak) && /_enqueueHIDEvent: hook IMP unchanged/.test(tweak) &&
         /"hid_monitor"/.test(tweak) && /"enqueue_hook"/.test(tweak) && /gPhysActive/.test(tweak));
+    check('TouchInject tweak: physical detection recovery — local monitor SetMatching + CreateSimpleClient clients, SpringBoard IOHIDServiceClientCopyEvent polling fallback, debug counters/logs',
+        /dlsym\(handle, "IOHIDEventSystemClientCreateSimpleClient"\)/.test(tweak) &&
+        /dlsym\(handle, "IOHIDEventSystemClientSetMatching"\)/.test(tweak) &&
+        /ti_phys_make_matching/.test(tweak) && /PrimaryUsagePage/.test(tweak) && /PrimaryUsage/.test(tweak) &&
+        /monitorSetMatching/.test(tweak) && /monitorSimpleClientCreate/.test(tweak) &&
+        /gPhysMon.matchingSet/.test(tweak) && /gPhysMon.clientCount/.test(tweak) &&
+        /gPhysMon.callbackCount\+\+/.test(tweak) &&
+        /ti_phys_poll_init/.test(tweak) && /ti_phys_poll_once/.test(tweak) && /ti_phys_poll_pulse/.test(tweak) &&
+        /ti_phys_poll_init\(\)/.test(tweak) && /ti_phys_poll_pulse\(\);/.test(tweak) &&
+        /ti_phys_make_remote_matching/.test(tweak) && /gPhysMon\.localPhysicalLastAt/.test(tweak) &&
+        /IOHIDEventSystemClientCopyServices/.test(tweak) && /IOHIDServiceClientConformsTo/.test(tweak) &&
+        /IOHIDServiceClientGetRegistryID/.test(tweak) && /IOHIDServiceClientCopyEvent/.test(tweak) &&
+        /ti_sb_call4\(gPhysPoll\.fnCopyEvent, gPhysPoll\.service, 11, 0, 0, &ok\)/.test(tweak) &&
+        /"service_poll"/.test(tweak) && /@"servicePoll"/.test(tweak) && /@"sources"/.test(tweak) &&
+        /@"matchingSet"/.test(tweak) && /@"callbackCount"/.test(tweak) && /@"polls"/.test(tweak) &&
+        /@"nulls"/.test(tweak) && /@"parsed"/.test(tweak) && /@"lastChildren"/.test(tweak) &&
+        /@"localPhysicalSamples"/.test(tweak) && /@"physicalSamples"/.test(tweak) && /@"clientDedicated"/.test(tweak) &&
+        /physicalActive %d -> %d/.test(tweak) && /physical %s first event type=%d/.test(tweak) &&
+        /physical monitor start:/.test(tweak) && /physical service poll ready:/.test(tweak));
     check('TouchInject tweak: 本命 IOHID API — IOHIDEventSystemClientCreate/DispatchEvent + DigitizerEvent/FingerEvent + fields + senderID',
         /ti_attempt_iohid_local/.test(tweak) && /ti_attempt_iohid_sb/.test(tweak) &&
         /IOHIDEventSystemClientCreate/.test(tweak) && /IOHIDEventSystemClientDispatchEvent/.test(tweak) &&
@@ -380,7 +399,8 @@ function runTouchInjectTests(check, root) {
         /ti_phys_monitor_start\(\);/.test(tweak) &&
         /int touchinject_physical_active\(void\)/.test(tweak) && /NSDictionary \*touchinject_physical_status\(void\)/.test(tweak) &&
         /touchinject_physical_active/.test(scriptM) && /touch\[@"physicalActive"\]/.test(scriptM) &&
-        /touch\[@"physicalStatus"\]/.test(scriptM) && /touchinject_physical_status/.test(scriptM));
+        /touch\[@"physicalStatus"\]/.test(scriptM) && /touchinject_physical_status/.test(scriptM) &&
+        /touchinject_physical_active/.test(scriptM));
     check('TouchInject tweak: standalone (no ESP/ScriptCanvas/TouchGuard/Game-process dependency, no prefs required)',
         !/script_canvas_(show|hide|reset|setCaptureProtection|setRecordMode)\s*\(/.test(tweak) &&
         !/overlay_hud_/.test(tweak) && !/esp_demo_/.test(tweak) && !/"com\.34306\.knivesesp"/.test(tweak) &&
@@ -481,6 +501,10 @@ function runTouchInjectTests(check, root) {
         /reservedIds|fingerMap/.test(docs) && /physicalActive/.test(docs) && /physicalFingerIds/.test(docs) &&
         /physicalDetect/.test(docs) && /_enqueueHIDEvent/.test(docs) && /TapSpam splash|TapSpam spam|TapSpam 連打|TapSpam/.test(docs) &&
         /AutoAim/.test(docs) && /SHA256|SHA-256/.test(docs) && /CI|ビルド結果/.test(docs));
+    check('TOUCHINJECT.md documents physical detection fixes (SetMatching/CreateSimpleClient, SpringBoard IOHIDServiceClientCopyEvent poll, servicePoll diagnostics, iPhone17 iOS27.2.1 verification steps)',
+        /SetMatching/.test(docs) && /CreateSimpleClient/.test(docs) && /IOHIDServiceClientCopyEvent/.test(docs) &&
+        /servicePoll/.test(docs) && /CopyServices/.test(docs) && /iPhone17|iOS27\.2\.1/.test(docs) &&
+        /physicalActive %d -> %d|physical service poll ready|physical monitor start/.test(docs));
     check('Existing host test suite invokes the TouchInject tests (tools/test_knivesesp.js requires test_touchinject.js)',
         /require\('\.\/test_touchinject\.js'\)\.runTouchInjectTests\(check, root\)/.test(read(root, 'tools/test_knivesesp.js')));
 
@@ -503,6 +527,10 @@ function runTouchInjectTests(check, root) {
             /_ti_physical_update/.test(asm) && /_ti_physical_active/.test(asm) && /_ti_physical_count/.test(asm) && /_ti_physical_snapshot/.test(asm) &&
             /IOHIDEventSystemClientRegisterEventCallback/.test(asm) && /IOHIDEventSystemClientScheduleWithRunLoop/.test(asm) &&
             /IOHIDEventGetChildren/.test(asm) &&
+            /IOHIDEventSystemClientCreateSimpleClient/.test(asm) && /IOHIDEventSystemClientSetMatching/.test(asm) &&
+            /IOHIDEventSystemClientCopyServices/.test(asm) && /IOHIDServiceClientConformsTo/.test(asm) &&
+            /IOHIDServiceClientGetRegistryID/.test(asm) && /IOHIDServiceClientCopyEvent/.test(asm) &&
+            /PrimaryUsagePage/.test(asm) &&
             /IOHIDEventCreateDigitizerFingerEvent/.test(asm) && /IOHIDEventSystemClientDispatchEvent/.test(asm) &&
             /AppleMultitouchDevice/.test(asm) && /_enqueueHIDEvent:/.test(asm) &&
             !/BackBoardServices/.test(asm) && !/_ti_attempt_bks_send/.test(asm) && !/_ti_sb_sym.*BKSHID/.test(asm) &&

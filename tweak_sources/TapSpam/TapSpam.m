@@ -269,6 +269,9 @@ static NSDictionary *gLastPoint;
 static NSString *gLastError, *gLastAction, *gLastStopReason;
 static double gLastStartAt, gLastStopAt;
 static NSDictionary *gInitCleanup;
+static NSDictionary *gLastSessionSummary;    // tweak queue only: last ended session (failure diagnostics)
+static NSMutableArray *gRecentSessions;      // tweak queue only: last 8 ended sessions
+static _Atomic long long gTouchBeganTotal, gTouchEndedTotal, gTouchCancelledTotal;
 
 // SpringBoard-level remote hit-test pass-through (tweak queue only). While a finger is held (physical or
 // simulated) the twin window/view -hitTest:withEvent:/-pointInside:withEvent: are forced to a nil/NO stub
@@ -287,6 +290,14 @@ static NSString *gRemoteWinClassName, *gRemoteViewClassName, *gRemoteWinSuperNam
 static BOOL gRemoteWinHasIgnoresHitTestIvar, gRemoteViewHasIgnoresHitTestIvar;
 static BOOL gWindowInteractionDisabled, gPassThroughWindowHidden, gWindowRelocated;
 static NSString *gRemotePassThroughError;
+
+static void tsp_push_session_summary(NSDictionary *summary) {
+    if (!summary) return;
+    if (!gRecentSessions) gRecentSessions = [NSMutableArray array];
+    [gRecentSessions addObject:summary];
+    while (gRecentSessions.count > 8) [gRecentSessions removeObjectAtIndex:0];
+    gLastSessionSummary = [summary copy];
+}
 
 // ---------------- helpers ----------------
 static double tsp_clampd(double v, double lo, double hi) {
@@ -1164,6 +1175,9 @@ static UITouch *tsp_select_touch(NSSet *touches, uint64_t activeId, uint64_t *ou
 
 static void tsp_handle_touches(NSSet *touches, int phase) {
     @try {
+        if (phase == 0) atomic_fetch_add(&gTouchBeganTotal, 1);
+        else if (phase == 2) atomic_fetch_add(&gTouchEndedTotal, 1);
+        else if (phase == 3) atomic_fetch_add(&gTouchCancelledTotal, 1);
         uint64_t activeId = 0;
         if (phase != 0) {
             pthread_mutex_lock(&gLock);
@@ -1462,8 +1476,9 @@ static void tsp_finish_spam(NSString *reason) {
     // synthetic taps cannot hit the button while the finger is held); simulated/ended sessions turn it off.
     if (!stillHeld) tsp_sync_pass_through(NO, reason ?: @"finish_spam");
     tsp_apply_button_style();
-    rl_log(@"[tapspam] spam stopped: reason=%@ taps=%lld downs=%lld ups=%lld fault=%d",
-          reason ?: @"", gTaps, gDowns, gUps, gSpamFault ? 1 : 0);
+    rl_log(@"[tapspam] spam stopped: reason=%@ taps=%lld downs=%lld ups=%lld fault=%d stillHeld=%d windowRelocated=%d windowNonInteractive=%d windowHidden=%d",
+          reason ?: @"", gTaps, gDowns, gUps, gSpamFault ? 1 : 0, stillHeld ? 1 : 0,
+          gWindowRelocated ? 1 : 0, gWindowInteractionDisabled ? 1 : 0, gPassThroughWindowHidden ? 1 : 0);
     if (gSimulated) {
         int gen = 0;
         pthread_mutex_lock(&gLock); gen = gShared.sessionGen; pthread_mutex_unlock(&gLock);
@@ -1539,6 +1554,13 @@ static void tsp_end_session(int gen, NSString *reason) {
     if (!gInstalled) return;
     BOOL wasDragging = NO, wasSpam = NO, wasSimulated = NO;
     int curGen = 0;
+    BOOL relocatedAtStop = gWindowRelocated;
+    BOOL nonInteractiveAtStop = gWindowInteractionDisabled;
+    BOOL hiddenAtStop = gPassThroughWindowHidden;
+    BOOL remotePassAtStop = gRemotePassThroughOn;
+    const char *strategyAtStop = tsp_pass_through_strategy_name(
+        relocatedAtStop ? TSP_PT_STRATEGY_PHYSICAL_RELOCATE :
+        (hiddenAtStop ? TSP_PT_STRATEGY_SIMULATE_HIDDEN : TSP_PT_STRATEGY_IDLE));
     pthread_mutex_lock(&gLock);
     curGen = gShared.sessionGen;
     if (gen != 0 && curGen != gen) { pthread_mutex_unlock(&gLock); return; }
@@ -1572,8 +1594,37 @@ static void tsp_end_session(int gen, NSString *reason) {
     gLastStopReason = reason.length ? [reason copy] : @"";
     gLastAction = @"end";
     tsp_apply_button_style();
-    rl_log(@"[tapspam] session end: gen=%d reason=%@ taps=%lld downs=%lld ups=%lld cancels=%lld pending=%d drag=%d",
-          gen, reason ?: @"", gTaps, gDowns, gUps, gCancels, pendingMachine ? 1 : 0, wasDragging ? 1 : 0);
+    long long downDelta = gMachine.downCount - gSessionStartDowns;
+    long long upDelta = gMachine.upCount - gSessionStartUps;
+    double durationMs = (gLastStartAt > 0.0 && gLastStopAt >= gLastStartAt) ? (gLastStopAt - gLastStartAt) * 1000.0 : 0.0;
+    NSDictionary *summary = @{
+        @"at": @(gLastStopAt), @"gen": @(gen), @"reason": reason.length ? reason : @"",
+        @"simulated": @(wasSimulated ? YES : NO), @"drag": @(wasDragging ? YES : NO),
+        @"spam": @(wasSpam ? YES : NO), @"hadSpam": @(hadSpamInSession ? YES : NO),
+        @"strategyAtStop": @(strategyAtStop),
+        @"windowRelocatedAtStop": @(relocatedAtStop ? YES : NO),
+        @"windowNonInteractiveAtStop": @(nonInteractiveAtStop ? YES : NO),
+        @"windowHiddenAtStop": @(hiddenAtStop ? YES : NO),
+        @"remotePassThroughAtStop": @(remotePassAtStop ? YES : NO),
+        @"windowRelocatedAfter": @(gWindowRelocated ? YES : NO),
+        @"windowNonInteractiveAfter": @(gWindowInteractionDisabled ? YES : NO),
+        @"windowHiddenAfter": @(gPassThroughWindowHidden ? YES : NO),
+        @"taps": @(gTaps), @"downs": @(gDowns), @"ups": @(gUps), @"cancels": @(gCancels),
+        @"downDelta": @(downDelta), @"upDelta": @(upDelta),
+        @"pending": @(pendingMachine ? YES : NO), @"pendingDown": @(gPendingDown ? YES : NO),
+        @"fault": @(gSpamFault ? YES : NO), @"durationMs": @(durationMs),
+        @"buttonUx": @(gButtonUx), @"buttonUy": @(gButtonUy),
+        @"touchBegan": @(atomic_load(&gTouchBeganTotal)), @"touchEnded": @(atomic_load(&gTouchEndedTotal)),
+        @"touchCancelled": @(atomic_load(&gTouchCancelledTotal)),
+        @"lastError": gLastError ?: @"",
+    };
+    tsp_push_session_summary(summary);
+    rl_log(@"[tapspam] session end: gen=%d reason=%@ strategy=%s relocatedAtStop=%d nonInteractiveAtStop=%d hiddenAtStop=%d remotePassAtStop=%d windowRelocatedAfter=%d taps=%lld downs=%lld ups=%lld downDelta=%lld upDelta=%lld cancels=%lld pending=%d pendingDown=%d drag=%d spam=%d sim=%d fault=%d durationMs=%.0f touchCancelled=%lld error=%@",
+          gen, reason ?: @"", strategyAtStop, relocatedAtStop ? 1 : 0, nonInteractiveAtStop ? 1 : 0,
+          hiddenAtStop ? 1 : 0, remotePassAtStop ? 1 : 0, gWindowRelocated ? 1 : 0,
+          gTaps, gDowns, gUps, downDelta, upDelta, gCancels, pendingMachine ? 1 : 0, gPendingDown ? 1 : 0,
+          wasDragging ? 1 : 0, wasSpam ? 1 : 0, wasSimulated ? 1 : 0, gSpamFault ? 1 : 0, durationMs,
+          atomic_load(&gTouchCancelledTotal), gLastError ?: @"");
     if (gEnabledPref && !gIdleTimer) tsp_idle_timer_start();
 }
 
@@ -1932,6 +1983,11 @@ __attribute__((used)) NSDictionary *tapspam_status(void) {
         out[@"lastStopReason"] = gLastStopReason ?: @"";
         out[@"lastStartAt"] = @(gLastStartAt);
         out[@"lastStopAt"] = @(gLastStopAt);
+        out[@"lastSession"] = gLastSessionSummary ?: @{};
+        out[@"recentSessions"] = gRecentSessions ? [gRecentSessions copy] : @[];
+        out[@"touchPhases"] = @{@"began": @(atomic_load(&gTouchBeganTotal)),
+                                @"ended": @(atomic_load(&gTouchEndedTotal)),
+                                @"cancelled": @(atomic_load(&gTouchCancelledTotal))};
         out[@"initCleanup"] = gInitCleanup ?: @{@"done": @NO};
         out[@"orientation"] = @{@"rotation": @(gRotation), @"source": gRotationSource ?: @"none",
                                 @"naturalWidth": @(gNatW), @"naturalHeight": @(gNatH),
@@ -2237,6 +2293,11 @@ static void tsp_reset_runtime(void) {
     gIntervalSampleCount = 0; gHoldSampleCount = 0; gPointSampleCount = 0;
     gLastPoints = nil; gLastRecord = nil; gLastPoint = nil; gPointSeq = 0;
     gLastError = nil; gLastAction = nil; gLastStopReason = nil; gLastStartAt = 0.0; gLastStopAt = 0.0;
+    gLastSessionSummary = nil;
+    [gRecentSessions removeAllObjects];
+    atomic_store(&gTouchBeganTotal, 0);
+    atomic_store(&gTouchEndedTotal, 0);
+    atomic_store(&gTouchCancelledTotal, 0);
     gInitCleanup = nil;
     gButtonNatX = gButtonNatY = 0.0; gButtonUx = gButtonUy = 0.0;
     tsp_config_defaults(&gCfg);
