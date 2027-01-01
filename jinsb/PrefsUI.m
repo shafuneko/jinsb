@@ -6,6 +6,7 @@
 #import "Script.h"
 #import "AppInject.h"
 #import "Resident.h"
+#import "TouchGuardUI.h"
 
 // ---------------- one tweak's settings ----------------
 @interface TweakPrefsViewController () <UITextFieldDelegate>
@@ -169,7 +170,7 @@ static NSString *const kWereOn = @"tweaksWereOn";
         arrow.tintColor = UIColor.tertiaryLabelColor; cell.accessoryView = arrow; cell.accessibilityTraits |= UIAccessibilityTraitButton; cell.accessibilityValue = [NSString stringWithFormat:@"%lu, %@", (unsigned long)_off.count, open ? T(@"expanded") : T(@"collapsed")]; return cell; }
     NSDictionary *package = [self package:name]; BOOL settings = prefs_schema(name).count > 0;
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
-    cell.textLabel.text = package ? (package[@"name"] ?: name) : name;
+    cell.textLabel.text = package ? (package[@"name"] ?: name) : ([name isEqualToString:@"TouchGuard"] ? @"タッチバグ遮断" : name);
     cell.detailTextLabel.text = [NSString stringWithFormat:@"%@%@", package ? package[@"version"] ?: @"" : T(@"Built in"), settings ? [@" · " stringByAppendingString:T(@"Settings")] : @""]; cell.detailTextLabel.textColor = UIColor.secondaryLabelColor; cell.imageView.image = tweak_icon(nil);
     cell.selectionStyle = settings ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
     if (package) { __weak UITableViewCell *weak = cell; sources_icon(package, ^(UIImage *image) { if (image) weak.imageView.image = tweak_icon(image); }); }
@@ -190,6 +191,10 @@ static NSString *const kWereOn = @"tweaksWereOn";
     [tv deselectRowAtIndexPath:ip animated:YES]; NSString *name = [self tweakAt:ip];
     if (!name) { if (!ip.section || !_on.count || _query) return; [NSUserDefaults.standardUserDefaults setBool:![self open] forKey:kShowOff]; [tv reloadSections:[NSIndexSet indexSetWithIndex:1] withRowAnimation:UITableViewRowAnimationFade]; return; }
     if (!prefs_schema(name).count) return;
+    if ([name isEqualToString:@"TouchGuard"]) {
+        [self.navigationController pushViewController:[[TouchGuardPrefsViewController alloc] init] animated:YES];
+        return;
+    }
     TweakPrefsViewController *page = [[TweakPrefsViewController alloc] initWithTweak:name]; page.title = [self title:name];
     [self.navigationController pushViewController:page animated:YES];
 }

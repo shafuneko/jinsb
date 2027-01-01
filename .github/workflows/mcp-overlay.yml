@@ -6,7 +6,7 @@ name: mcp-overlay-build
 # `mcp-overlay-latest` (IPA + SHA256 + generated tweak assembly).
 on:
   push:
-    branches: [mcp-overlay, esp]
+    branches: [mcp-overlay, esp, "shafuneko/touchguard"]
     paths-ignore:
       - 'MCP.md'
       - 'README.md'
@@ -31,6 +31,7 @@ on:
       - 'ESP_FIXES18.md'
       - 'JETSAM_INVESTIGATION.md'
       - 'TOUCH_PASSTHROUGH.md'
+      - 'TOUCHGUARD.md'
       - 'jinsb/Tweaks/EspDemo/EspDemo_EspDemo.s'
   workflow_dispatch:
     inputs:
@@ -98,7 +99,7 @@ jobs:
           echo "deploy=$DEPLOY" >> "$GITHUB_OUTPUT"
           echo "runner=${RUNNER_NAME:-unknown}"
 
-      - name: Generate built-in source and tweak assembly (OverlayHUD, EspDemo, ScriptCanvas)
+      - name: Generate built-in source and tweak assembly (OverlayHUD, EspDemo, ScriptCanvas, TouchGuard)
         run: |
           set -e
           python3 tools/make_source.py source --inline jinsb/default_source.json
@@ -123,10 +124,17 @@ jobs:
           else
             echo "tweak_sources/ScriptCanvas not present yet"
           fi
+          if [ -d tweak_sources/TouchGuard ]; then
+            tools/add_tweak.sh tweak_sources/TouchGuard TouchGuard
+          else
+            echo "tweak_sources/TouchGuard not present yet"
+          fi
           mkdir -p build-artifacts
-          tar -czf build-artifacts/generated-tweaks.tar.gz jinsb/Tweaks/OverlayHUD jinsb/Tweaks/EspDemo jinsb/Tweaks/ScriptCanvas 2>/dev/null || true
+          TAR_PATHS="jinsb/Tweaks/OverlayHUD jinsb/Tweaks/EspDemo jinsb/Tweaks/ScriptCanvas"
+          if [ -d jinsb/Tweaks/TouchGuard ]; then TAR_PATHS="$TAR_PATHS jinsb/Tweaks/TouchGuard"; fi
+          tar -czf build-artifacts/generated-tweaks.tar.gz $TAR_PATHS 2>/dev/null || true
 
-      - name: Host tests (generated sources, KnivesESP script, renderer HTML)
+      - name: Host tests (generated sources, KnivesESP script, renderer HTML, TouchGuard core)
         run: |
           set -e
           git diff --exit-code -- jinsb/default_source.json esp-repo jinsb/stay.json || { echo "generated sources are out of date: run tools/make_source.py / tools/make_stay.py"; exit 1; }
@@ -185,7 +193,7 @@ jobs:
           PY
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/Build/Products/Release-iphoneos/jinsb.app/Info.plist | tee build-artifacts/bundle-id.txt
           cat build-artifacts/jinsb-mcp-overlay-unsigned.ipa.sha256
-          python3 tools/check_symbols.py "$EXE" _overlay_hud_show _overlay_hud_commit _esp_demo_handle _esp_demo_status _script_canvas_show _script_canvas_draw_json _script_canvas_orientation _script_canvas_status _script_canvas_reset _script_control_load _script_control_eval _script_control_status _script_control_stop | tee build-artifacts/symbols-check.txt
+          python3 tools/check_symbols.py "$EXE" _overlay_hud_show _overlay_hud_commit _esp_demo_handle _esp_demo_status _script_canvas_show _script_canvas_draw_json _script_canvas_orientation _script_canvas_status _script_canvas_reset _script_control_load _script_control_eval _script_control_status _script_control_stop _touchguard_status _touchguard_start_recording _touchguard_stop_recording _touchguard_add_circle _tg_cluster_points _tg_hit_any | tee build-artifacts/symbols-check.txt
           rm -rf build-artifacts/ipa-check
 
       - name: Write job summary
@@ -213,16 +221,22 @@ jobs:
             jinsb/Tweaks/OverlayHUD/*
             jinsb/Tweaks/EspDemo/*
             jinsb/Tweaks/ScriptCanvas/*
+            jinsb/Tweaks/TouchGuard/*
           if-no-files-found: ignore
           retention-days: 30
 
-      - name: Publish release (mcp-overlay-latest)
+      - name: Publish release (mcp-overlay-latest / touchguard-latest)
         if: success() && (github.event_name == 'push' || inputs.publish)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
           TAG=mcp-overlay-latest
+          TITLE="jinsb MCP overlay (unsigned)"
+          if [ "${GITHUB_REF_NAME}" = "shafuneko/touchguard" ]; then
+            TAG=touchguard-latest
+            TITLE="jinsb TouchGuard + MCP overlay (unsigned)"
+          fi
           IPA=jinsb-mcp-overlay-unsigned.ipa
           SHA=$(awk '{print $1}' build-artifacts/$IPA.sha256)
           ARCHS=$(cat build-artifacts/lipo-archs.txt)
@@ -264,6 +278,7 @@ jobs:
             "- Fixes18 critical stale-frame fix (KnivesESP v1.1.16 via esp-repo/Sources; native present fix requires this IPA): the overlay no longer reuses a persistent CGImage per slot (CA cached the same contents pointer and showed frames from seconds earlier). Every frame now presents a NEW CGImage pointer: default zeroCopyNewImage creates a remote CGImageCreate image from the persistent shared-memory CGDataProvider, setContents:, CGImageRelease (3 remote calls, no pixel copy); legacyCGBitmapCopy per-frame CGBitmapContextCreateImage remains as automatic fallback and runtime switch (overlay.setPresentMode auto|zeroCopyNewImage|legacy). overlay.status().native adds presentMode/presentModeRequested/presentFallbackCount/providersReady/remoteCallsPerFrame with presentCalls/legacyPresentCalls/presentMs/drawMs breakdown; 5s JS log adds present=. KnivesESP v1.1.16. Host tests 316 PASS." \
             "- Version: jinsb 2.6.0 base (upstream 34306/jinsb 2.6.0, 388ee8c) + fork fixes17 (KnivesESP v1.1.15, native ScriptCanvas, KRW/MCP)." \
             "- Includes upstream jinsb 2.6.0: search in sources/installed tweaks, Updates / Update All, 64 MB source index, setPref() + Shortcuts Change Tweak Setting, SpringBoard-resident stay.js engine (2nd/NetHUD/ClipLog/RealActionButton/Themes), KeepRunning (stay without jinsb, relaunch after exit/respring, card protection), LastCall crash attribution, MilkyWay keyboard window. Fork policy: KnivesESP and source/MCP scripts (script_load/eval/status/stop, mem.*, overlay.*/ScriptCanvas) stay in jinsb's persistent engine, never resident.js." \
+            "- TouchGuard (タッチバグ遮断, compiled tweak TouchGuard, default ON at Inject, prefs pref.TouchGuard.*, logs [touchguard]): dedicated SpringBoard TouchGuardWindow (UIWindow, level Alert + 12 above the ESP overlay at Alert + 5) absorbs touches inside the configured circles (natural portrait pt, rotation-converted when needed) and returns nil outside (pass-through); capture-all recording + C core clustering (jinsb/TouchGuardCore.c, host-tested) auto-creates deduplicated candidate circles; Tweaks page タッチバグ遮断 (recording start/stop, detected candidates, circle add/edit/delete/clear, debug rings, sliders) + MCP touchguard tool; failsafe falls back to pass-through, dead-man hides the window." \
             "- Includes upstream jinsb 2.2.2 + 2.3.0 (31eaece): layout-constraint calls iOS would refuse are left out (rl_refused), Fonts and KeyboardStyle tweaks (Sources: tweak_sources/Fonts, tweak_sources/KeyboardStyle), keyboard (InputUI) live-target support; fork ESP/MCP/ScriptCanvas/logging kept." \
             "- Logging is batched/async by default (log.level 0 quiet / 1 info default / 2 debug; per-read and per-MCP-call logs are suppressed unless debug); use run_action {action:loglevel, level:debug} for verbose logs." \
             "- Sign with a signing tool that keeps arm64e / arm64e.x1 and install directly. Do NOT use LiveContainer." \
@@ -273,8 +288,8 @@ jobs:
             "  panic the kernel (sbflush). Stop the session first: \"Stop KRW\" on the Log tab, or MCP run_action/stop_exploit." \
             "- See README.md and MCP.md in the repository for the tool list, owner steps and limitations.")
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release edit "$TAG" --notes "$NOTE" --title "jinsb MCP overlay (unsigned)" --latest=false
+            gh release edit "$TAG" --notes "$NOTE" --title "$TITLE" --latest=false
           else
-            gh release create "$TAG" --target "$GITHUB_SHA" --title "jinsb MCP overlay (unsigned)" --notes "$NOTE" --latest=false
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "$TITLE" --notes "$NOTE" --latest=false
           fi
           gh release upload "$TAG" build-artifacts/$IPA build-artifacts/$IPA.sha256 build-artifacts/generated-tweaks.tar.gz --clobber

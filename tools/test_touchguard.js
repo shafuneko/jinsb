@@ -1,0 +1,300 @@
+#!/usr/bin/env node
+// Host-side tests for the TouchGuard ("タッチバグ遮断") ghost-touch blocker tweak (no device needed).
+// Run directly: node tools/test_touchguard.js
+// Also imported by tools/test_knivesesp.js so the CI host-test step covers it.
+//
+// It compiles and runs the portable C core (jinsb/TouchGuardCore.c) with the host C compiler (clang/cc/gcc, or
+// MSVC cl.exe through vcvars64.bat on Windows) against tools/test_touchguard_core.c (coordinate conversion /
+// orientation independence / hit test inside-outside / clustering), and statically checks the tweak, UI, prefs,
+// MCP, workflow and ESP non-interference wiring.
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const cp = require('child_process');
+
+function read(root, rel) {
+    try { return fs.readFileSync(path.join(root, rel), 'utf8'); } catch (e) { return ''; }
+}
+
+function which(cmd) {
+    try {
+        const r = cp.spawnSync(cmd, ['--version'], { encoding: 'utf8', timeout: 5000 });
+        return !r.error && r.status === 0;
+    } catch (e) { return false; }
+}
+
+function findCompiler(root) {
+    if (process.env.CC) return { kind: 'cc', cmd: process.env.CC };
+    if (process.platform !== 'win32') {
+        for (const c of ['cc', 'clang', 'gcc']) if (which(c)) return { kind: 'cc', cmd: c };
+        return null;
+    }
+    const vswhere = path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft Visual Studio', 'Installer', 'vswhere.exe');
+    if (fs.existsSync(vswhere)) {
+        const r = cp.spawnSync(vswhere, ['-latest', '-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath'], { encoding: 'utf8', timeout: 15000 });
+        const vs = (r.stdout || '').trim().split(/\r?\n/).filter(Boolean).pop();
+        if (vs) {
+            const vcvars = path.join(vs, 'VC', 'Auxiliary', 'Build', 'vcvars64.bat');
+            if (fs.existsSync(vcvars)) return { kind: 'msvc', vcvars };
+        }
+    }
+    for (const c of ['cl', 'clang', 'gcc', 'cc']) if (which(c)) return { kind: 'cc', cmd: c };
+    return null;
+}
+
+function runCCoreTests(root, check) {
+    const csrc = path.join(root, 'tools', 'test_touchguard_core.c');
+    const ccore = path.join(root, 'jinsb', 'TouchGuardCore.c');
+    if (!fs.existsSync(csrc) || !fs.existsSync(ccore)) {
+        check('TouchGuard core C sources exist', false);
+        return;
+    }
+    const compiler = findCompiler(root);
+    if (!compiler) {
+        check('TouchGuard core C tests: host C compiler available', false, 'no cc/clang/gcc/cl found');
+        return;
+    }
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tg-core-'));
+    const exe = path.join(tmpDir, process.platform === 'win32' ? 'tg_core_test.exe' : 'tg_core_test');
+    const inc = path.join(root, 'jinsb');
+    let compile = null;
+    try {
+        if (compiler.kind === 'msvc') {
+            const bat = path.join(tmpDir, 'build.bat');
+            const batText = [
+                '@echo off',
+                'call "' + compiler.vcvars + '" >nul',
+                'if errorlevel 1 exit /b 1',
+                'cd /d "' + tmpDir + '"',
+                'cl /nologo /std:c11 /O2 /W3 /utf-8 /I "' + inc + '" /Fe:"' + exe + '" "' + csrc + '" "' + ccore + '"',
+                'exit /b %ERRORLEVEL%',
+                '',
+            ].join('\r\n');
+            fs.writeFileSync(bat, batText);
+            compile = cp.spawnSync('cmd.exe', ['/d', '/c', bat], { encoding: 'utf8', timeout: 120000, cwd: tmpDir });
+        } else {
+            compile = cp.spawnSync(compiler.cmd, ['-std=c99', '-O2', '-Wall', '-Wextra', '-I', inc, '-o', exe, csrc, ccore, '-lm'], { encoding: 'utf8', timeout: 120000, cwd: tmpDir });
+        }
+        const compileOk = !compile.error && compile.status === 0 && fs.existsSync(exe);
+        if (!compileOk) {
+            console.log((compile.stdout || '') + (compile.stderr || ''));
+            check('TouchGuard core C tests compile', false, 'compiler=' + (compiler.kind === 'msvc' ? 'cl' : compiler.cmd));
+            return;
+        }
+        check('TouchGuard core C tests compile', true, 'compiler=' + (compiler.kind === 'msvc' ? 'cl' : compiler.cmd));
+        const run = cp.spawnSync(exe, [], { encoding: 'utf8', timeout: 60000, cwd: tmpDir });
+        const out = (run.stdout || '').replace(/\r\n/g, '\n');
+        const lines = out.split('\n');
+        let parsed = 0;
+        for (const line of lines) {
+            const m = line.match(/^(PASS|FAIL) (.+)$/);
+            if (!m) continue;
+            parsed++;
+            check('TouchGuard core: ' + m[2], m[1] === 'PASS');
+        }
+        if (parsed === 0) {
+            console.log(out + (run.stderr || ''));
+            check('TouchGuard core C tests produced PASS/FAIL lines', false);
+        }
+        check('TouchGuard core C test binary exits 0', run.status === 0, 'status=' + run.status);
+    } finally {
+        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (e) {}
+    }
+}
+
+function runTouchGuardTests(check, root) {
+    root = root || path.resolve(__dirname, '..');
+    const tweak = read(root, 'tweak_sources/TouchGuard/TouchGuard.m');
+    const coreH = read(root, 'jinsb/TouchGuardCore.h');
+    const coreC = read(root, 'jinsb/TouchGuardCore.c');
+    const apiH = read(root, 'jinsb/TouchGuard.h');
+    const uiH = read(root, 'jinsb/TouchGuardUI.h');
+    const uiM = read(root, 'jinsb/TouchGuardUI.m');
+    const prefsM = read(root, 'jinsb/Prefs.m');
+    const prefsUI = read(root, 'jinsb/PrefsUI.m');
+    const tweakRT = read(root, 'jinsb/TweakRT.m');
+    const mcpM = read(root, 'jinsb/MCP.m');
+    const workflow = read(root, '.github/workflows/mcp-overlay.yml');
+    const canvasM = read(root, 'tweak_sources/ScriptCanvas/ScriptCanvas.m');
+    const knivesJS = read(root, 'source/tweaks/KnivesESP/tweak.js');
+    const pbx = read(root, 'jinsb.xcodeproj/project.pbxproj');
+
+    // ---- 1. C core is real, portable and host tested ----
+    check('TouchGuard core: C header/impl exist with coordinate, hit-test and clustering API',
+        /tg_logical_to_natural/.test(coreH) && /tg_natural_to_logical/.test(coreH) && /tg_window_mode/.test(coreH) &&
+        /tg_window_to_natural/.test(coreH) && /tg_hit_any/.test(coreH) && /tg_circle_contains/.test(coreH) &&
+        /tg_cluster_points/.test(coreH) && /tg_candidate_radius/.test(coreH) &&
+        /#include "TouchGuardCore\.h"/.test(coreC) && /int tg_cluster_points\(/.test(coreC) && /int tg_hit_any\(/.test(coreC));
+    check('TouchGuard core: rotation table matches ScriptCanvas convention (90 = (W-ly, lx), 270 = (ly, H-lx))',
+        /case 90:\s+x = naturalW - ly; y = lx; break;/.test(coreC) && /case 270:\s+x = ly; y = naturalH - lx; break;/.test(coreC) &&
+        /case 180:\s+x = naturalW - lx; y = naturalH - ly; break;/.test(coreC));
+    check('TouchGuard core: native window identity + rotated window conversion + orientation-independent hit test',
+        /if \(mode == TGWindowModeRotated\) \{\s*tg_logical_to_natural\(rotation, naturalW, naturalH, wx, wy, nx, ny\);/.test(coreC) &&
+        /TGWindowMode tg_window_mode\(double winW, double winH, double naturalW, double naturalH\)/.test(coreC));
+    check('TouchGuard core: clustering is greedy leader + merge pass + nearest-centroid reassignment + spread + count sort',
+        /greedy leader clustering/.test(coreC) && /merge clusters whose centroids are close/.test(coreC) &&
+        /two nearest-centroid assignment passes/.test(coreC) && /work\[j\]\.maxd2/.test(coreC) &&
+        /qsort\(tmp, \(size_t\)n, sizeof\(TGCluster\), tg_cluster_cmp\)/.test(coreC) &&
+        /a->count > b->count \? -1 : 1/.test(coreC));
+    check('TouchGuard core: invalid circles/points are ignored and boundary counts as inside',
+        /circle->r <= 0\.0\) return 0;/.test(coreC) && /tg_point_valid\(nx, ny\)/.test(coreC) &&
+        /dx \* dx \+ dy \* dy\) <= \(circle->r \* circle->r \+ 1e-9\)/.test(coreC));
+
+    // Actually compile + run the C core tests on the host (clang/cc on CI, MSVC on Windows).
+    runCCoreTests(root, check);
+
+    // ---- 2. Tweak source: window classes, hit test, recording, persistence, failsafe ----
+    check('TouchGuard tweak: dedicated window/root classes (no AXUIPassiveWindow, no ESP classes)',
+        /@interface TouchGuardWindow : UIWindow/.test(tweak) && /@interface TouchGuardRootView : UIView/.test(tweak) &&
+        /@implementation TouchGuardWindow/.test(tweak) && /@implementation TouchGuardRootView/.test(tweak) &&
+        !/AXUIPassiveWindow/.test(tweak) && !/@interface ScriptCanvasWindow/.test(tweak) && !/EspDemoWindow/.test(tweak));
+    check('TouchGuard tweak: window level Alert + 12 (above ESP ScriptCanvas Alert + 5) and unique identifier/log prefix',
+        /kTGWindowLevelOffset = 12\.0/.test(tweak) && /UIWindowLevelAlert \+ kTGWindowLevelOffset/.test(tweak) &&
+        /window\.windowLevel = UIWindowLevelAlert \+ kTGWindowLevelOffset;/.test(tweak) &&
+        /\[touchguard\]/.test(tweak) && /kTouchGuardTweakIdentifier = @"TouchGuard"/.test(tweak) &&
+        /prefs_get\(kTGTweak, key\)/.test(tweak) && /prefs_set\(kTGTweak, @"circles"/.test(tweak) && /kTGTweak = @"TouchGuard"/.test(tweak));
+    check('TouchGuard tweak: ESP overlay keeps its independent level/class (ScriptCanvas still Alert + 5 and passive)',
+        /window\.windowLevel = UIWindowLevelAlert \+ 5;/.test(canvasM) && /AXUIPassiveWindow/.test(canvasM) &&
+        /gWinForcedHitTestNil/.test(canvasM) && /sc_disable_interaction_recursive/.test(canvasM) &&
+        /_ignoresHitTest/.test(canvasM) && !/touchguard/i.test(canvasM) && !/TouchGuard/.test(canvasM));
+    check('TouchGuard tweak: hitTest returns nil outside circles (pass-through) and root inside (absorb); local hot path',
+        /- \(UIView \*\)hitTest:\(CGPoint\)point withEvent:\(UIEvent \*\)event \{[\s\S]*?tg_hit_test_point\(point\.x, point\.y\)[\s\S]*?if \(!hit\) return nil;[\s\S]*?return root;/.test(tweak) &&
+        /static int tg_hit_test_point\(double wx, double wy\)/.test(tweak) &&
+        /pthread_mutex_trylock\(&gLock\) != 0\) return 0;/.test(tweak) &&
+        /tg_window_to_natural\(\(TGWindowMode\)gState\.windowMode, gState\.rotation, gState\.naturalW, gState\.naturalH, wx, wy, &nx, &ny\);/.test(tweak) &&
+        /hit = tg_hit_any\(gState\.circles, gState\.circleCount, nx, ny\);/.test(tweak));
+    check('TouchGuard tweak: when off/no circles/failsafe the hit test answers pass and the window is hidden',
+        /if \(mode == 2\) \{[\s\S]*?hit = 1;[\s\S]*?\} else if \(mode == 1\) \{/.test(tweak) &&
+        /int mode = 0;[\s\S]*?if \(!gState\.failsafe\) \{[\s\S]*?if \(gState\.recording\) mode = 2;[\s\S]*?else if \(enabled && gState\.circleCount > 0\) mode = 1;/.test(tweak) &&
+        /if \(mode == 0 \|\| g_rl_ready == 0 \|\| g_inj_ready == 0\) \{\s*tg_window_show\(NO\);/.test(tweak) &&
+        /gWin\.hidden = YES;/.test(tweak) && /gWin\.userInteractionEnabled = NO;/.test(tweak));
+    check('TouchGuard tweak: recording captures every touch via touchesBegan locationInView and window coordinates -> natural points',
+        /- \(void\)touchesBegan:\(NSSet<UITouch \*> \*\)touches withEvent:\(UIEvent \*\)event \{[\s\S]*?tg_handle_touches_began\(touches\);/.test(tweak) &&
+        /CGPoint p = \[t locationInView:nil\];/.test(tweak) && /tg_record_window_point\(p\.x, p\.y\);/.test(tweak) &&
+        /tg_window_to_natural\(\(TGWindowMode\)gState\.windowMode, gState\.rotation, gState\.naturalW, gState\.naturalH, wx, wy, &nx, &ny\);/.test(tweak) &&
+        /gPointCount < TG_MAX_RECORD_POINTS/.test(tweak) && /gState\.recordDropped \+= 1\.0;/.test(tweak));
+    check('TouchGuard tweak: recording auto-stops after recordSeconds (dispatch_after + timer deadline) and can stop manually',
+        /BOOL touchguard_start_recording\(NSString \*\*error\)/.test(tweak) &&
+        /gState\.recordDeadline = gState\.recordStart \+ secs;/.test(tweak) &&
+        /dispatch_after\(dispatch_time\(DISPATCH_TIME_NOW, \(int64_t\)\(secs \* NSEC_PER_SEC\)\), rl_tweak_queue\(\), \^\{/.test(tweak) &&
+        /touchguard_stop_recording\(YES\);/.test(tweak) && /if \(now >= deadline \+ 0\.25\)/.test(tweak));
+    check('TouchGuard tweak: stop clusters recorded points, stores count-sorted detection and auto-adds candidates (dedupe)',
+        /cn = tg_cluster_points\(pts, npts, radius, \(int\)minCount, TG_MAX_CLUSTERS, clusters, TG_MAX_CLUSTERS\);/.test(tweak) &&
+        /clusters\[i\]\.r = tg_candidate_radius\(clusters\[i\]\.spread, baseRadius, 6\.0, 160\.0\);/.test(tweak) &&
+        /tg_merge_candidates_locked\(clusters, cn, baseRadius, clusterRadius, gState\.clusterAdded, gState\.clusterExists\)/.test(tweak) &&
+        /prefs_set\(kTGTweak, @"lastDetect"/.test(tweak) && /prefs_set\(kTGTweak, @"circles"/.test(tweak) &&
+        /tg_dist2\(cand\.x, cand\.y, gState\.circles\[j\]\.x, gState\.circles\[j\]\.y\) <= dedupe \* dedupe/.test(tweak));
+    check('TouchGuard tweak: circle management API (add/update/remove/clear/apply detection) exported and validated',
+        /BOOL touchguard_add_circle\(double x, double y, double r, NSString \*\*error\)/.test(tweak) &&
+        /BOOL touchguard_update_circle\(NSInteger index, double x, double y, double r, NSString \*\*error\)/.test(tweak) &&
+        /BOOL touchguard_remove_circle\(NSInteger index\)/.test(tweak) &&
+        /NSInteger touchguard_clear_circles\(void\)/.test(tweak) &&
+        /NSInteger touchguard_apply_detection_to_circles\(void\)/.test(tweak) &&
+        /tg_validate_circle\(&updated, w, h\);/.test(tweak) && /gState\.circleCount >= TG_MAX_CIRCLES/.test(tweak));
+    check('TouchGuard tweak: debug rings are optional (default OFF via prefs) and drawn as CAShapeLayers',
+        /BOOL debugRings = tg_pref_bool\(@"debugRings", NO\);/.test(tweak) &&
+        /if \(!gWindowShown \|\| !debug \|\| n == 0 \|\| gRingBroken \|\| mode == 0\)/.test(tweak) &&
+        /CAShapeLayer \*layer = nil;[\s\S]*?layer = \[CAShapeLayer layer\];/.test(tweak) &&
+        /bezierPathWithOvalInRect:CGRectMake\(wx - r, wy - r, 2\.0 \* r, 2\.0 \* r\)/.test(tweak) &&
+        /layer\.strokeColor = gRingColor\.CGColor;/.test(tweak) && /gRingBroken = YES;/.test(tweak));
+    check('TouchGuard tweak: failsafe sets mode 0 / hides window / pass-through on hit or touch exception',
+        /static void tg_note_hit_failure\(void\)/.test(tweak) && /static void tg_enter_failsafe\(NSString \*reason\)/.test(tweak) &&
+        /gState\.failsafe = YES;[\s\S]*?gState\.mode = 0;/.test(tweak) &&
+        /tg_enter_failsafe\(@?"hit-test\/touch handler failure/.test(tweak) || /hit-test\/touch handler failure \(failures=%d\)/.test(tweak) &&
+        /tg_window_show\(NO\);/.test(tweak) && /catch \(id e\) \{[\s\S]*?tg_note_hit_failure\(\);/.test(tweak));
+    check('TouchGuard tweak: never steals key window; dead-man hides tweak windows; no makeKeyWindow/keyWindow calls',
+        !/makeKeyWindow|makeKeyAndVisible|becomeFirstResponder/.test(tweak) &&
+        /@interface TouchGuardWindow : UIWindow/.test(tweak) && /\[window addSubview:root\];/.test(tweak));
+    check('TouchGuard tweak: respring/new Inject recovery drops stale window proxies and re-applies persisted state',
+        /static void tg_drop_stale_window_if_needed\(void\)/.test(tweak) && /gWindowSBpid != g_inj_sbpid/.test(tweak) &&
+        /gAppliedSBpid != g_inj_sbpid/.test(tweak) && /tg_apply_state\(YES\);/.test(tweak) && /g_inj_sbpid/.test(tweak));
+    check('TouchGuard tweak: works standalone (no dependency on ScriptCanvas/ESP symbols or prefs)',
+        !/script_canvas_/.test(tweak) && !/overlay_hud_/.test(tweak) && !/esp_demo_/.test(tweak) &&
+        !/"com\.34306\.knivesesp"/.test(tweak) && /#import "TouchGuardCore\.h"/.test(tweak) && /#import "Prefs\.h"/.test(tweak));
+
+    // ---- 3. Public API / UI / prefs wiring ----
+    check('TouchGuard API header declares status/recording/circle/detection entry points',
+        /NSDictionary \*touchguard_status\(void\);/.test(apiH) && /BOOL touchguard_start_recording\(/.test(apiH) &&
+        /NSDictionary \*touchguard_stop_recording\(BOOL analyze\);/.test(apiH) && /BOOL touchguard_add_circle\(/.test(apiH) &&
+        /BOOL touchguard_update_circle\(/.test(apiH) && /BOOL touchguard_remove_circle\(/.test(apiH) &&
+        /NSInteger touchguard_clear_circles\(void\);/.test(apiH) && /NSInteger touchguard_apply_detection_to_circles\(void\);/.test(apiH));
+    check('TouchGuard prefs schema registered independently (enabled/debugRings/autoAdd/recordSeconds/clusterRadius/minCount/circleRadius/circles/lastDetect)',
+        /@"TouchGuard": @\[/.test(prefsM) && /SW\(@"enabled", @"遮断を有効", NO\)/.test(prefsM) &&
+        /SW\(@"debugRings", @"デバッグ枠を表示", NO\)/.test(prefsM) && /SW\(@"autoAdd", @"検出候補を自動追加", YES\)/.test(prefsM) &&
+        /SL\(@"recordSeconds", @"レコーディング時間 \(秒\)", 45, 10, 120, 5\)/.test(prefsM) &&
+        /SL\(@"clusterRadius", @"クラスタリング半径 \(pt\)", 24, 6, 80, 1\)/.test(prefsM) &&
+        /SL\(@"minCount", @"最小検出件数", 3, 1, 30, 1\)/.test(prefsM) &&
+        /SL\(@"circleRadius", @"候補円の半径 \(pt\)", 24, 6, 120, 1\)/.test(prefsM) &&
+        /TX\(@"circles", @"遮断円 \(JSON\)", @"\[\]"\)/.test(prefsM) && /TX\(@"lastDetect", @"検出結果 \(JSON\)", @""\)/.test(prefsM) &&
+        /hasPrefix:@"pref\."/.test(prefsM));
+    check('TouchGuard Tweaks UI: independent page タッチバグ遮断 routed from Tweaks list',
+        /@interface TouchGuardPrefsViewController : UITableViewController/.test(uiH) &&
+        /#import "TouchGuardUI\.h"/.test(prefsUI) && /@"タッチバグ遮断"/.test(prefsUI) &&
+        /\[name isEqualToString:@"TouchGuard"\]/.test(prefsUI) && /TouchGuardPrefsViewController alloc\] init\]/.test(prefsUI) &&
+        /self\.title = @"タッチバグ遮断";/.test(uiM));
+    check('TouchGuard Tweaks UI: on/off, recording start/stop, detection results, circles add/edit/delete/clear, debug rings, parameter sliders',
+        /@"遮断を有効（遮断円の内側のタッチを吸収）"/.test(uiM) && /レコーディング開始/.test(uiM) && /レコーディング停止/.test(uiM) &&
+        /touchguard_start_recording\(&err\)/.test(uiM) && /touchguard_stop_recording\(YES\)/.test(uiM) &&
+        /@"検出結果（件数順）"/.test(uiM) && /@"検出候補を遮断円に追加"/.test(uiM) && /touchguard_apply_detection_to_circles\(\)/.test(uiM) &&
+        /@"＋ 手動追加（画面中央に円を追加）"/.test(uiM) && /@"全消去"/.test(uiM) && /touchguard_add_circle\(/.test(uiM) &&
+        /touchguard_clear_circles\(\)/.test(uiM) && /touchguard_remove_circle\(/.test(uiM) && /touchguard_update_circle\(/.test(uiM) &&
+        /@"デバッグ枠を表示（遮断円の輪郭・既定 OFF）"/.test(uiM) &&
+        /@"レコーディング時間 \(秒\)"/.test(uiM) && /@"クラスタリング半径 \(pt\)"/.test(uiM) &&
+        /@"最小検出件数 \(件\)"/.test(uiM) && /@"候補円の半径 \(pt\)"/.test(uiM) &&
+        /@interface TouchGuardCircleViewController : UITableViewController/.test(uiM) && /@"この遮断円を削除"/.test(uiM) &&
+        /UIContextualAction/.test(uiM));
+    check('TouchGuard Tweaks UI: coordinates shown as natural portrait points and orientation independent',
+        /"X（自然座標 pt）"/.test(uiM) && /"Y（自然座標 pt）"/.test(uiM) && /自然向き/.test(uiM) && /画面を回転しても同じ液晶/.test(uiM));
+    check('TouchGuard compiled tweak is on by default at Inject (outer switch remains available) while feature pref defaults OFF',
+        /kTweaksOnByDefault = @" 2nd NetHUD MilkyWay TouchGuard ";/.test(tweakRT) && /SW\(@"enabled", @"遮断を有効", NO\)/.test(prefsM));
+    check('TouchGuard project wiring: new app sources live in the synchronized jinsb folder (TouchGuardUI/TouchGuardCore)',
+        /PBXFileSystemSynchronizedRootGroup/.test(pbx) && /path = "jinsb";/.test(pbx) &&
+        fs.existsSync(path.join(root, 'jinsb/TouchGuardUI.m')) && fs.existsSync(path.join(root, 'jinsb/TouchGuardCore.c')) &&
+        fs.existsSync(path.join(root, 'jinsb/TouchGuardUI.h')));
+    check('TouchGuard MCP tool registered (status/start/stop/circles/detection) and jinsb_status includes touchguard',
+        /#import "TouchGuard\.h"/.test(mcpM) && /#import "Prefs\.h"/.test(mcpM) && /MCPRegisterTool\(@"touchguard"/.test(mcpM) &&
+        /MCPToolTouchGuard/.test(mcpM) && /touchguard_status\(\)/.test(mcpM) && /touchguard_start_recording\(&err\)/.test(mcpM) &&
+        /touchguard_stop_recording\(YES\)/.test(mcpM) && /touchguard_add_circle\(x, y, r, &err\)/.test(mcpM) &&
+        /touchguard_apply_detection_to_circles\(\)/.test(mcpM) && /@"touchguard": touchguard_status\(\)/.test(mcpM) &&
+        /prefs_set\(@"TouchGuard", @"enabled"/.test(mcpM));
+    check('TouchGuard CI workflow: builds tweak assembly, packs/upload artifact, checks symbols, publishes branch release tag',
+        /branches: \[mcp-overlay, esp, "shafuneko\/touchguard"\]/.test(workflow) &&
+        /tools\/add_tweak\.sh tweak_sources\/TouchGuard TouchGuard/.test(workflow) &&
+        /jinsb\/Tweaks\/TouchGuard/.test(workflow) &&
+        /_touchguard_status _touchguard_start_recording _touchguard_stop_recording _touchguard_add_circle _tg_cluster_points _tg_hit_any/.test(workflow) &&
+        /TAG=touchguard-latest/.test(workflow) && /GITHUB_REF_NAME.*shafuneko\/touchguard/.test(workflow) &&
+        /TOUCHGUARD\.md/.test(workflow));
+    check('KnivesESP script is untouched by TouchGuard (no TouchGuard references; overlay/script_load path intact)',
+        !/touchguard/i.test(knivesJS) && /overlay\.show\(/.test(knivesJS) && !/TouchGuard/.test(canvasM));
+    check('Existing host test suite invokes the TouchGuard tests (tools/test_knivesesp.js requires test_touchguard.js)',
+        /require\('\.\/test_touchguard\.js'\)\.runTouchGuardTests\(check, root\)/.test(read(root, 'tools/test_knivesesp.js')));
+
+    // ---- 4. Generated assembly (present after CI assembly sync / generated in CI before host tests) ----
+    const asmPath = path.join(root, 'jinsb/Tweaks/TouchGuard/TouchGuard_TouchGuard.s');
+    if (fs.existsSync(asmPath)) {
+        const asm = fs.readFileSync(asmPath, 'utf8');
+        check('TouchGuard generated assembly: twin classes registered and key symbols/strings present',
+            /__DATA,__rl_classes/.test(asm) && /TouchGuardWindow/.test(asm) && /TouchGuardRootView/.test(asm) &&
+            /__DATA,__rl_ctors/.test(asm) && /\[touchguard\] window created/.test(asm) &&
+            /_touchguard_status/.test(asm) && /_touchguard_start_recording/.test(asm) &&
+            /_OBJC_CLASS_\$_RLProxy/.test(asm) && /_tg_hit_any/.test(asm));
+    } else if (process.env.CI) {
+        check('TouchGuard generated assembly exists after CI tweak generation', false);
+    } else {
+        console.log('SKIP TouchGuard generated assembly checks (jinsb/Tweaks/TouchGuard/TouchGuard_TouchGuard.s not generated locally yet)');
+    }
+}
+
+module.exports = { runTouchGuardTests };
+
+if (require.main === module) {
+    let failed = 0;
+    const check = (name, cond, extra) => {
+        if (cond) console.log('PASS ' + name + (extra ? ' (' + extra + ')' : ''));
+        else { console.log('FAIL ' + name + (extra ? ' (' + extra + ')' : '')); failed++; }
+    };
+    runTouchGuardTests(check, path.resolve(__dirname, '..'));
+    if (failed) { console.log(failed + ' TouchGuard test(s) FAILED'); process.exit(1); }
+    console.log('ALL TOUCHGUARD HOST TESTS PASSED');
+}
