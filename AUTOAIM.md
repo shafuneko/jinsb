@@ -292,5 +292,11 @@ OFF になった場合は即解放。`espStatus().config` に全項目を出す�
   `source/tweaks/KnivesESP/tweak.js`（AutoAim / 状態読み / 診断）、`source/tweaks/KnivesESP/package.json`（1.1.18 + prefs）、
   `jinsb/default_source.json` / `esp-repo`（1.1.18 再生成）、`tools/test_knivesesp.js` / `tools/test_knivesesp_mem.js`、`AUTOAIM.md`、
   `AUTOAIM_RESEARCH.md`、`.github/workflows/mcp-overlay.yml`（release note / check_symbols）。
-- CI: （最終 push 後追記）
-- Release: （CI publish 後 size / SHA256 追記）
+- **CI**: GitHub Actions run `53171403563`（mcp-overlay-build, branch esp, commit `929620a` / tree は本変更を含む `ca85256` と同一）が **success**。
+  Host tests **755 PASS**（`ALL KNIVESESP HOST TESTS PASSED`）、`check_symbols.py` に `_script_touch_release_all` を追加して通過、
+  生成 tweak assembly・IPA roundtrip 検査も通過。
+- **Release**: `mcp-overlay-latest` を 1 回更新（2027-01-01T17:14:30Z、AutoAim v1.1.18 + touch JS bridge + TouchInject/TouchGuard +
+  TapSpam pass-through layer 1/2 を同梱した 1 IPA）。
+  - `jinsb-mcp-overlay-unsigned.ipa`: **4,478,050 bytes**
+  - SHA256: `14944ca381628c81e8cddbe28173193fa1a3afcf599c031b3a36701c8ab50016`
+  - artifacts: `jinsb-mcp-overlay-unsigned.ipa`, `jinsb-mcp-overlay-unsigned.ipa.sha256`, `generated-tweaks.tar.gz` (688,731 bytes)

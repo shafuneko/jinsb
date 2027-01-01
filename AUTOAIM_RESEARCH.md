@@ -1057,3 +1057,10 @@ script_eval {"name":"com.34306.knivesesp","code":"__aaDelta(__aaBefore.matrix, _
 
 以上の実機結果により §11.1 の「要 probe」項目は解消済み。残る実機確認は AUTOAIM.md §10 のとおり
 （左右符号、ADS FOV マップ、`is_dying` の意味、VisibleCheck 実体、連続 move の実機追随）。
+
+### CI / Release（v1.1.18）
+
+- CI run `53171403563`（mcp-overlay-build, esp, commit `929620a` / tree は `ca85256` と同一）: **success**、host tests **755 PASS**、
+  `check_symbols.py` に `_script_touch_release_all` 追加で通過。
+- `mcp-overlay-latest` を 1 回更新: IPA **4,478,050 bytes**、SHA256
+  `14944ca381628c81e8cddbe28173193fa1a3afcf599c031b3a36701c8ab50016`（TouchInject/TouchGuard/TapSpam pass-through layer 1/2 込み）。
