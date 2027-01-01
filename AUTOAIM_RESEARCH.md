@@ -1,6 +1,6 @@
 # AUTOAIM_RESEARCH — AutoAim 用 感度・設定値の外部読み取りと px↔回転角の動的算出/キャリブレーション調査
 
-作成: 2027-01-02 / 担当: AutoAim 感度・入力変換調査ワーカー
+作成: 2027-01-02 / 追記: 2027-01-02（実機プローブ結果・深掘り調査 §11） / 担当: AutoAim 感度・入力変換調査ワーカー
 対象: `shafuneko/jinsb` ブランチ `esp`（基点 `a775014`、KnivesESP v1.1.17 + TouchInject 安全化版）、荒野行動 iOS v20.0（`com.netease.ko`、build 238）
 関連: [ESP.md](ESP.md) / [TOUCHINJECT.md](TOUCHINJECT.md) / [VISIBLECHECK.md](VISIBLECHECK.md) / [ESP_FIXES19.md](ESP_FIXES19.md) / [MCP.md](MCP.md)
 
@@ -14,12 +14,13 @@
 | 問い | 結論 | 確度 |
 |---|---|---|
 | 感度設定はメモリ上に存在するか | **存在する（Python 側のユーザー設定）**。`gclient.config.LocalConfig.<key>` と `genv.player.setting.<key>` の 2 系統のアクセス経路を確認。設定キーは 32 個（`sight_sensitivity*` / `fire_sensitivity*` / `left_fire_sensitivity*` / `gyroscope_sensitivity*` / `gyroscope_shoot_sensitivity*` / `new_lookaround_sensitivity` ほか）。 | `[確認済み]`（キーとコード経路） |
-| KnivesESP の外部 read-only から読めるか | `builtins['genv']` → `genv.player`（`PlayerAvatar`）は既に辿れる。`genv.player.setting` は Python コード上で 28 箇所から参照される実在オブジェクト。**ただし `setting` が PlayerAvatar の instance dict に実体を持つか、Cython/native の cdef フィールド/descriptor かの実メモリ配置は未検証**。`config.LocalConfig`（`gclient.config` モジュール）は `sys.modules` 到達が未実装。 | `[高確度]`（経路） / `[未検証]`（値の外部読み取り） |
+| KnivesESP の外部 read-only から読めるか | `builtins['genv']` → `genv.player`（`PlayerAvatar`）は既に辿れる。**実機では PlayerAvatar の instance dict（1303 キー）に `setting` は無く**、`setting_cache`（`DataCache`）と `local_myconfig_sensitivity`（当時 `None`）のみ確認。`setting` はクラス/MRO の descriptor 候補で、MRO 走査用プローブを §11.6 に追加。`config.LocalConfig` へは `xdebugpy` ヘッダの `sys.modules` オフセット（`rt+0x60`）経由の到達プローブを §11.4/§11.6 に追加（実機未検証）。 | `[高確度]`（経路） / `[未検証]`（値の外部読み取り） |
 | 感度値から px/rad を計算する理論式・定数は静的解析で判明したか | **定数は未回収**。カメラ操作は native `Messiah.ClientPlayer.TouchDown/TouchMove/TouchUp/TouchCancel` 側。関係する `gclient/util/touch_smoother.py` 等は B 形式 9,019 モジュール（関数本体が復号ファイルに無い Cython xline スタブ）で、`CalcSightSensitivity` の実装・`cconst` の数値は取れていない。 | `[確認済み]`（取得できなかった事実） |
 | 実測アンカー | オーナー実測「240 pt 横スワイプで約 82°」→ **0.3417 °/pt = 5.963e-3 rad/pt**（既定感度・非 ADS 想定）。1° ≈ 2.927 pt、10° ≈ 29.3 pt。 | `[確認済み]`（実測値の換算） |
 | FOV/ADS はカメラから取れるか | `ICamera +0x46C` の fov（度）と `+0x434` 行列は既存 KnivesESP が毎 tick 取得済み。ADS/スコープで fov が変化する（`CameraEasing.ZoomFov*` 等の FOV イージング実在）。fov の変化と `sight_sensitivity_*` の対応倍率そのものは未測定。 | `[確認済み]`（fov フィールド） / `[高確度]`（FOV 変化検知） / `[未検証]`（倍率関係） |
 | 推奨方式 | **直接読み取り（可能なら）+ 実測キャリブレーションの併用**。直接読み取りで感度変更・ADS 切替の倍率を即時反映し、実測キャリブレーションで比例係数 k と非線形性（加速/平滑/フレーム依存）を補正する。直接読み取り不能でも、FOV/サイト状態別のオンライン自動キャリブレーションで成立する。 | 設計提案 |
-| 今回のコード変更 | **docs-only（本レポート追加のみ）**。`espStatus()` への診断ヘルパー追加は、実行時メモリ配置が未検証のため見送り、`script_eval` でそのまま実行できるプローブスニペットを本レポートに記載（§6）。 | — |
+| 実機ドラッグ実測の追記 | 初回実機プローブではドラッグ結果が不安定（+40pt→-2.19°、-40pt/±120pt→0°、縦ドラッグで yaw -24.38°等）。同一セッションのスクリーンショットでは失敗点に可視 HUD ボタンは無く、インベントリ/メニュー等パネル状態、TouchGuard 遮断枠/TapSpam 等オーバーレイ、ADS/FPS 状態、`iohid_local` 配送・steps/待ち時間（実測スクリプトは steps=2/待ち 0.35s だった）、`espStatus().cam` キャッシュ読取、計測手順が原因候補。既知の成功点 `(500,250)→(740,250)` 再現と生メモリ直接読み＋安全領域スイープの再測定プロトコルを §11.7–§11.9 に追加。 | `[確認済み]`（実機観測） / `[未検証]`（原因確定） |
+| 今回のコード変更 | **docs-only（本レポート追加のみ）**。`espStatus()` への診断ヘルパー追加は、実行時メモリ配置が未検証のため見送り、`script_eval` でそのまま実行できるプローブスニペットを本レポートに記載（§6、更新版は §11.6）。 | — |
 
 **最重要の注意**: `player.setting` / `LocalConfig` の値が「カメラ入力が実際に使う値」と同一か（クラウド設定との優先順位・固定/増幅モード・ADS サイト種別）は実機で A/B 確認するまで確定しない。また、感度値が読めても加速・平滑・フレームレート依存があり得るため、**直接読み取りだけに依存せず、カメラ matrix からの実測ゲイン更新を常時併走させる**設計を推奨する。
 
@@ -146,8 +147,8 @@ Runtime read (UI/ゲーム側):
 
 | 経路 | 内容 | 現状の確度 |
 |---|---|---|
-| A. `genv.player.setting` | `py.slots['player']` → `PlayerAvatar` インスタンス → 属性 `setting` → 感度キー属性（`new_lookaround_sensitivity` 等）を読む。 | `[高確度]`（オブジェクト存在） / `[未検証]`（instance dict か native cdef/descriptor か） |
-| B. `config.LocalConfig` | `gclient.config` モジュール dict の `LocalConfig` オブジェクト（`_LocalConfig` インスタンス）から `getattr` 相当の属性を読む。 | `[高確度]`（存在） / `[未検証]`（`sys.modules` 到達。ESP 未実装） |
+| A. `genv.player.setting` | `py.slots['player']` → `PlayerAvatar` インスタンス → 属性 `setting` → 感度キー属性を読む。**実機では instance dict に `setting` 無し（§11.1）**。MRO/クラス descriptor または PlayerAvatar の C フィールド（+0x18/+0x20）経由の取得を §11.2/§11.6 で検証する。 | `[高確度]`（オブジェクト存在） / `[未検証]`（値の取得経路） |
+| B. `config.LocalConfig` | `gclient.config` モジュール dict の `LocalConfig` オブジェクト（`_LocalConfig` インスタンス）から `getattr` 相当の属性を読む。`sys.modules` への CPython 3.14 オフセット経路を §11.4 で特定。 | `[高確度]`（存在・到達経路） / `[未検証]`（実機値） |
 | C. クラッシュ耐性のある列挙/スキャン | `genv.player` の型 dict（`typeInfo(p).tpDict`）や `setting` インスタンスの `__dict__` を `dictEntries` で列挙し、キー名で値を見つける。 | プローブ次第（§6） |
 
 #### 未確認の重要点（実機で潰す）
@@ -502,6 +503,8 @@ globalThis.__aaSnap = function () {
 
 ### 6.2 `genv.player.setting` / 感度値の読み取りプローブ（最重要）
 
+> **実機結果（§11.1）**: このプローブの `instanceCollect(p, ['setting'])` は実機で 0 件だった（`setting` は PlayerAvatar の instance dict に無い）。動作確認済みの更新版プローブ（MRO/descriptor、`setting_cache`、`sys.modules`→`LocalConfig`、生カメラ読み）は **§11.6** を使用すること。
+
 ```js
 (function () {
   try {
@@ -721,3 +724,288 @@ globalThis.__aaSnap = function () {
 - **S_eff**: アクティブな感度設定（% / 100）。
 - **F(fov)**: FOV によるスケール係数。
 - **A(speed)**: 加速/平滑による速度依存係数。
+
+---
+
+## 11. 追記（2027-01-02）: 実機プローブ結果の評価・深掘り静的調査・再測定設計
+
+> 本章はオーナー/Breaker から共有された実機プローブ結果（iPad13,4 / iOS 27.2.1、射撃場、KnivesESP v1.1.17、TouchInject 安全版）に対する追加調査と設計更新。実機 MCP は今回も触っていない。本章のスニペットは `tools/autoaim_probes.js` に完全版を置いた（構文チェック済み、実機未実行）。
+
+### 11.1 共有された実機結果の整理と評価
+
+#### (1) 設定経路プローブ
+
+| 観測 | 評価 |
+|---|---|
+| `genv.player` = `PlayerAvatar@0x70ae6d9f40`、typeInfo `flags=22016 (0x5600), basicsize=40, dictoffset=16, tpDict=0x167c78b80, htKeys=0` | `[確認済み]` 通常のヒープ型 Cython 拡張クラス。`tp_dictoffset=16` なので `__dict__` ポインタは `player+0x10`。managed dict / inline values ではない（`0x5600` に `0x04/0x10` ビットなし）。 |
+| instance dict（`player+16 → 0x168b19680`）= **1303 キー**、`setting` なし、`instanceCollect(p,['setting'])` も 0 | `[確認済み]` `setting` はインスタンス属性ではない。`PlayerAvatar` の**クラス dict（または MRO 上の基底クラス）の descriptor**、もしくは Cython フィールド `+0x18/+0x20` 経由の動的プロパティと判断。旧レポート §6.2 の instance 属性前提は実機で否定された。 |
+| 関連インスタンス属性: `local_myconfig_sensitivity=NoneType`、`setting_cache=DataCache@0x165650eb0`、`local_myconfig_pickup=str` | `[確認済み]` `setting_cache` は実在。`local_myconfig_sensitivity` は `None`。 |
+| `setting_cache` (DataCache): `flags=22044 (0x561C), basicsize=16, dictoffset=-1, tpDict=0x1632d9240, htKeys=0x165a52100` | `[確認済み]` フラグ `0x561C = HAVE_GC|READY|BASETYPE|HEAPTYPE|MANAGED_DICT(0x10)|MANAGED_WEAKREF(0x08)|INLINE_VALUES(0x04)`。**通常の Python ヒープクラス**（`class DataCache:` 相当）で、属性は managed dict（`obj-0x18` のポインタ）または **inline values（`obj+16` の `PyDictValues`、キーは `ht_cached_keys`）** に格納される。`instanceCollect` で `_data/data/cache/...` が 0 だったのは、単に**推測した属性名が実在しない**ため（または managed dict 未実体化時の inline 列挙名の不一致）。読めない構造ではない。 |
+| `config.LocalConfig` 未到達 | `[確認済み]` 未実装。到達経路を §11.4 で特定（`xdebugpy` ヘッダの `sys.modules` オフセット）。 |
+
+#### (2) カメラ生フィールド
+
+- `camPtr=0x15f686800`, `fov=39.4`, `+0x464 f32=1.0`, `+0x468 u8=1`, `+0x430=0`, `+0x431=0`, `+0x428 owner=5269539840`。`__aaSnap()` は `yawDeg=-94.7, pitchDeg=-1.32, origin=[-3739,-89,145]` を正常取得。
+- `[評価]` `fov=39.4` はコンストラクタ既定値 60.0 とは異なるが、**ゲームプレイ時の通常（hip）FOV が 39.4 である可能性が高い**（第三者視点の縦 FOV として妥当。`w/h=1374/960` の横 FOV 換算で約 54°）。ADS/スコープ中はさらに低下するはずなので、hip/ADS の FOV を実測して基準化する。`fov` が一定なら「ドラッグ中に ADS に入った」証拠にはならないが、**テスト前から ADS/スコープ/FPS モードだった**可能性はある（`__aaGenvState()` と ADS 解除で確認）。
+- `+0x464=1.0`, `+0x468=1` は既定値のまま。ADS 前後で変化するか確認する（変化すれば ADS/ズーム指標として使える）。
+
+#### (3) ドラッグ実測（不安定）の数値評価
+
+以前の成功実測（forward ベクトルから再計算）:
+
+- before `(0.141,0.078,0.987)` → yaw `atan2(0.141,0.987)=8.13°`, pitch `asin(0.078)=4.47°`
+- after `(0.999,0.003,0.032)` → yaw `atan2(0.999,0.032)=88.17°`, pitch `asin(0.003)=0.17°`
+- **Δyaw ≈ +80.0° / 240 pt = 0.3335°/pt (5.82e-3 rad/pt)**、Δpitch ≈ -4.30°（横スワイプなのに pitch が 4.3° 変化＝クロス軸 5.4%）。「約 82°」なら 0.3417°/pt (5.963e-3 rad/pt)。以降の期待値計算は 0.3335〜0.3417°/pt を使う。
+
+今回の実測（既定感度と仮定した場合の期待値は 0.3335°/pt 基準）:
+
+| 操作 (upright pt) | 観測 Δyaw / Δpitch | 期待（100% hip, 0.3335°/pt） | 評価 |
+|---|---|---|---|
+| `(600,230)→(640,230)` +40 pt | -2.194° / +0.253° | 約 ±13.3° / 0° | 大きさが期待の約 16%。部分配送、UI 消費、別感度キー（ADS 等）、またはキャッシュ読みのいずれか。 |
+| `(640,230)→(600,230)` -40 pt | 0.0° / — | 約 ∓13.3° | カメラ未回転。UI/オーバーレイに吸収 or move 未処理。 |
+| `(600,230)→(600,260)` +30 pt 縦 | 0.0° | pitch 約 ±（縦ゲイン依存） | 同上。 |
+| `(600,260)→(600,230)` -30 pt 縦 | **-24.376° / -0.232°** | yaw ≈ 0 | **物理モデルに反する大クロス軸**。UI スライダー/ジョイスティック等への誤タッチ、遅延した別ジェスチャの反映、またはカメラ状態変化。**無効サンプルとして棄却必須**。 |
+| `(450,300)→(570,300)` +120 pt | 0.0° / — | 約 +40° | UI/オーバーレイ消費の強い証拠。 |
+| `(570,300)→(450,300)` -120 pt | 0.0° / — | 約 -40° | 同上。 |
+| `(500,350)→(500,430)` +80 pt 縦 | Δyaw -0.0° / **Δpitch -8.756°** | 縦ゲイン次第 | **有効らしい唯一の縦ドラッグ**。Δyaw クロス軸 ≈ 0。`g_pitch ≈ 0.1095°/pt (1.91e-3 rad/pt)` の候補（1 サンプルのみ）。横ゲインとの比 ≈ 0.33 で、上下感度比 1/3 程度の可能性。 |
+
+所見: `downs/ups/moves/failures` は TouchInject の**送信**カウンタであり、ゲームが move を処理した保証ではない。START 位置によって 0° になる点と、既知の成功点 `(500,250)`・今回動いた `(500,350)` があることから、**空間依存（HUD/透明ボタン/遮断窓）**が最有力。`-24.376°` のようなクロス軸異常は「縦ドラッグが yaw を回した」のではなく、UI 操作・遅延・カメラ状態変化を疑う。
+
+### 11.2 PlayerAvatar / `setting` / CSetting の構造深掘り（静的）
+
+#### 確認済みの構造
+
+- `gclient/entities/avatar.pyc`（B 形式スタブ）は `gclient.avatarmembers`、`AVATARMEMBER_BASE_COMPONENTS`、`AvatarBase`、`Avatar`、`PlayerAvatar` を定義。`gclient/avatarmembers/__init__.pyc` は `avatar_super`、`player_avatar_super`、`import_avatar_members`、`importall` を持ち、`cimp_setting` を含む多数の `PlayerAvatarMember` 実装を `PlayerAvatar` に合成する。**したがって `setting` はインスタンス dict ではなく、合成後のクラス dict / 基底クラスに追加された descriptor である可能性が高い** `[高確度]`。
+- `gclient/avatarmembers/cimp_setting.pyc` は `GetClientSetting` / `OnPlayerClientSettingChanged`（`gclient.util.avatar_property_callbacks`）、`CSetting`（`gclient.util.setting_util`）、`UserSettingKey`（`gclient.cconst`）、`config`、`MConfig`、`PlayerAvatarMember` を参照。文字列 `normal_setting` / `panel_lookaround` も持つ。
+- `gclient/avatarmembers/cachemembers/cimp_cache_setting.pyc` は `DataCache`（`gshare.data_cache`）、`Cache`、`PlayerAvatarMember`、RPC デコレータを参照。`setting_cache` はこの member が `PlayerAvatar` に付与する。
+- `PlayerAvatar` の `tp_basicsize=40`。`PyObject_HEAD`(0x10) + `__dict__` ポインタ(0x10..0x17) の後、**`+0x18` と `+0x20` に 8 バイト×2 の C フィールド**がある（weakref または Cython の cdef フィールド）。`setting` をキャッシュした CSetting ポインタがここに入っている可能性があるため、`__aaPlayerSet()` の `extraFields` で型名を確認する。
+- `CSetting` は `gclient/util/setting_util.pyc`（B 形式、Cython）で `ISetting`（`gshare.logic.isetting`）・`MConfig`・`UserSettingKey` とともに定義。**クラス本体は復号ファイルに無い**が、Cython の通常クラスならインスタンスは Python の dict/inline values を持ち得る。`CSetting` インスタンスを掴めれば `__aaObj()` で値を列挙できる可能性がある。
+
+#### `setting` の descriptor 別の次の一手
+
+`__aaPlayerSet()` の `mroHits` で `setting` が見つかった場合、`descriptor.type` で分岐する:
+
+| descriptor 型 | 読み方 / 次アクション |
+|---|---|
+| `member_descriptor` | `PyMemberDescrObject +0x28 → PyMemberDef*`。`PyMemberDef`: `name@+0x00`, `type(int)@+0x08`, `offset@+0x10`, `flags@+0x18`, `doc@+0x20`（CPython 3.14）。`flags & 8 (Py_RELATIVE_OFFSET)` でなければ `u64(player + offset)` が値。`__aaDesc()` が `offset`/`memberType` を返す。 |
+| `getset_descriptor` | `PyGetSetDescrObject +0x28 → PyGetSetDef*`（`name@0, get@8, set@0x10, doc@0x18, closure@0x20`）。`__aaDesc()` は `get`/`set`/`closure` と `getRva = get - BASE` を返す。getter が `/Game` 内（RVA < 118,864,240）なら**次回その RVA を静的逆アセンブル**し、`[x0+offset]` で返す C フィールドや singleton を特定する。read-only 外部からは呼び出せないので、値取得は getter が返す cached object のフィールドを読む形になる。 |
+| `property` | `PyPropertyObject`: `prop_get@+0x10`, `prop_set@+0x18`。getter が PyFunctionObject なら `func_code`/`func_globals` を辿れるが、Cython 合成クラスの property なら getset 相当で C 関数。`__aaDesc()` は `getType`/`setType` を返す。 |
+| descriptor ではない（hit なし） | `PlayerAvatar` の `__getattr__` 実装か、MRO ではない `player_avatar_super` 側の動的付与。`PlayerAvatar` クラス dict 全キーの列挙（`__aaDict` を regex なしで 1 回、結果は重いので上位のみ）や、`cimp_setting` のクラスをモジュール dict から探して `setting` 有無を確認する。 |
+
+### 11.3 `setting_cache` (DataCache) と `local_myconfig_sensitivity` の深掘り
+
+- `gshare/data_cache.pyc`（B 形式）: `DataCache`、`DataWorker`、`DataUploader`、`DataZip`、`SequenceTask`、`GLOBAL_CACHE`。`pickle` / `zlib` / `OrderedDict` / `deque` を import。Cython コンパイルされた通常の Python クラスで、実機の `DataCache` は flags `0x561C`・basicsize 16・dictoffset -1・`ht_cached_keys` あり＝**通常クラスと同じ managed dict + inline values レイアウト**。推測名ではなく `__aaObj(sc, null)` で**実在する全属性名**を列挙する（`tools/autoaim_probes.js` の `__aaPlayerSet()` に組込み済み）。
+- `setting_cache` は `setting` の設定値そのものではなく、**設定系データのキャッシュ**（クラウド設定/アカウントデータの取得結果）と推定される。属性名・値型・中身（dict/list/str/pickle bytes）を列挙して判断する。感度値がここに入っている保証はない。
+- `local_myconfig_sensitivity` は完全復号 `setting_advance_ui.py` の `SettingAdvanceCtrlOld.CheckCloudConfig`（line 553）で `genv.player.setting(cur_sensitivity_key)` と比較されるだけ。`NoticeCloudConfig`（line 545）→ `player.QueryMyConfig(cur_sensitivity_key)` → `OnPlayerQuerySensitivityConfig`（line 625）→ `UpdateLocalSensitivitySetting` のフローで、`CalLocalConfigKey` が計算した**ローカル設定比較キー**（値そのものではない）と考えられる `[高確度]`。
+  - 実機で `None` だったのは、射撃場/ロビーでクラウド感度設定の照会・感度設定画面の初期化が走っていないためと推定。**ゲーム内で Settings → 灵敏度パネルを開く（物理タッチ）→ 戻る**と、`local_myconfig_sensitivity` や `setting_cache` が更新される可能性がある。次回プローブでは Settings UI を開いた前後で `__aaPlayerSet()` を比較する。
+  - ただし `local_myconfig_sensitivity` は数値感度ではないので、これだけでは px/rad の計算に使えない。数値は `config.LocalConfig` / `CSetting` 側を探す。
+
+### 11.4 `config.LocalConfig` への到達経路（CPython 3.14 オフセット）
+
+#### 判明したオフセット
+
+ローカルの CPython 3.14.0（`tools/python314-win/python.exe`）で ctypes を使い実測し、CPython 3.14.0 ヘッダ（`Include/internal/pycore_interp_structs.h`, `pycore_object.h`, `pycore_dict.h`, `object.h`, `descrobject.h`, `pycore_moduleobject.h`）と照合した:
+
+- `PyInterpreterState`（Windows GIL ビルド実測）: `sysdict=+0x1dd8`, `builtins=+0x1de0`, `imports.modules=+0x1de8`。
+- Game の `_PyRuntime`（`base+0x6CDB9C0`, `"xdebugpy"`, version `0x030E00F0`）先頭はデバッグ用の**オフセット表**（QWORD 配列）で、実測値は:
+  - `rt+0x28 = 0x328`（`interpreters.head` のオフセット。既存 JS が使用）
+  - `rt+0x60 = 0x1df0` → **`imports.modules`（sys.modules dict）** 候補
+  - `rt+0x68 = 0x1de0` → **`sysdict`（sys.__dict__ dict）**
+  - `rt+0x70 = 0x1de8` → **`builtins` dict**（既存 JS が使用し動作確認済み）
+  - ローカル実測との差は builtins 系 3 フィールドとも +8（Game ビルド固有。`_PyEval_GetBuiltins` の `[tstate+0x10]+0x1de8` とも一致: knivesout-ios report 14）。
+- したがって `sys.modules` は:
+  ```
+  rt = BASE + 0x6CDB9C0
+  interp = u64(rt + u64(rt + 0x28))
+  builtins = u64(interp + u64(rt + 0x70))      // 0x1de8
+  modules  = u64(interp + u64(rt + 0x60))      // 0x1df0（builtins+8）
+  sysdict  = u64(interp + u64(rt + 0x68))      // 0x1de0（builtins-8）
+  ```
+  自己検証: `typeName(modules)==='dict'`、`typeName(sysdict)==='dict'`、`dictFind(sysdict,'modules')` が `modules` と同一、`modules` に `'gclient.config'`（または `'gclient'` パッケージ）が存在。`__aaSysLocalConfig()` はこの検証と、テーブル値が想定外だった場合の `builtinsOff±8` フォールバックを実装している。`[高確度]`（実機未検証）。
+- `PyModuleObject`: `md_dict = u64(module + 0x10)`（ローカル ctypes で確認）。
+- `PyTypeObject`（CPython 3.14、ローカル実測）: `tp_basicsize=+0x20`, `tp_flags=+0xA8`, `tp_dict=+0x108`（実 dict へのポインタ）, `tp_dictoffset=+0x120`, `tp_mro=+0x158`（tuple）。`PyHeapTypeObject.ht_cached_keys = tp+0x370`（managed dict / inline values 用の共有キー。**クラス dict ではない**）。
+- `PyDictObject`: `ma_used=+0x10`, `ma_version_tag=+0x18`, `ma_keys=+0x20`, `ma_values=+0x28`。`PyDictKeysObject`: `dk_log2_size@+0x08`, `dk_log2_index_bytes@+0x09`, `dk_kind@+0x0A`, `dk_version@+0x0C`, `dk_usable@+0x10`, `dk_nentries@+0x18`, `dk_indices@+0x20`; entries は `keys+0x20+(1<<log2_index_bytes)`、stride は kind 0=24 / それ以外=16。
+
+#### `LocalConfig` の読み出し
+
+`modules['gclient.config']` の module dict から `LocalConfig` オブジェクトを取得し、`__aaObj(lc, 'sensitivity|sight|lookaround|option|setting')` と `__aaMro(typeInfo(lc).tp, ...)` を実行する。`_LocalConfig`（`gclient/config.py` xline 25299/28952）が Python の instance dict / inline values に値を保持していれば数値が取れる。Cython の getset descriptor のみで native `MConfig` 等を読む実装なら、descriptor の getter RVA が得られるので次回 `/Game` の静的逆アセンブルで C フィールドを特定する（`__aaDesc` は `getRva` を返す）。
+
+### 11.5 現行 Python ヒープヘルパーの問題点と修正提案
+
+実機で `PlayerAvatar` の class dict が 0 件になった件を含め、`source/tweaks/KnivesESP/tweak.js` のヘルパーには以下の制約がある（今回はコード未変更、`tools/autoaim_probes.js` に修正版を実装）:
+
+| 項目 | 現行実装 | 問題 / 修正案 |
+|---|---|---|
+| class dict の場所 | `typeInfoAt` は `tpDict=+0x108` と `htKeys=+0x370` の両方を返す | **クラス dict は常に `tp_dict`（実 dict）**。`ht_cached_keys` は managed dict/inline values の共有キーでありクラス dict ではない。`mro` は `tp+0x158` の tuple を辿る（`pyVec3` の tuple 読みと同様に注意）。 |
+| `dictEntries` の上限 | `nentries <= 4096` でなければ `out.entries=[]`、さらに走査は `Math.min(nentries, 2048)` | `PlayerAvatar` の class dict は 3973 キー（worker-e 証跡。実際は 4000 上限で打ち切られた可能性）で、dummy entry を含むと `dk_nentries > 4096` になり得る。→ **`ma_used` 基準の健全性判定＋chunked 走査（128 entries=2–3KB ずつ）**。`__aaDict()` で修正。 |
+| `scanDictEntries` の一括読み | entries 配列全体を 1 回の `blob` で読む（3973×16 ≒ 63.6KB） | socket carrier は 1 recv ≤ 8 bytes のため数千 recv になり遅延/失敗の原因。→ chunked 読みに変更。 |
+| tuple の要素位置 | `pyVec3` は tuple を `ptr+0x18` から読む | CPython 3.14 の `PyTupleObject` は `+0x10 ob_size`, `+0x18 ob_hash`, **`+0x20 ob_item[0]`**（ヘッダで確認）。tuple は `ptr+0x20` に修正。 |
+| managed dict / inline values | `obj-0x18` の dict ポインタ → なければ `(flags&0x04)` で `scanDictEntries(htKeys, obj+basicsize, ...)` | レイアウトは正しい（`MANAGED_DICT_OFFSET=-0x18`、`PyDictValues` ヘッダは `obj+basicsize`、values 配列は `+8`）。ただし `htKeys` のキー名を推測名だけで探さず、`__aaObj()` で全列挙する。 |
+| `htKeys` 抽出条件 | `(flags & 0x10) && (flags & 0x200)` | 実機 DataCache/ClientEnv は `flags=0x561C` で条件を満たす。`0x10=MANAGED_DICT`, `0x04=INLINE_VALUES`, `0x200=HEAPTYPE` は CPython 3.14 `object.h` と一致。 |
+| descriptor 読み | 無し | `PyMemberDef` / `PyGetSetDef` / `property` の読み取りを `__aaDesc()` に追加。 |
+
+### 11.6 実機再プローブ用スニペット（`tools/autoaim_probes.js`）
+
+完全版はリポジトリの **`tools/autoaim_probes.js`**（278 行、Node 構文チェック済み）に置いた。KnivesESP の永続 JSContext に次の順で読み込む（`script_eval` の code にファイル内容を渡す。1 回で長すぎる場合は A と B〜E の 2 回に分ける）:
+
+1. **A**: `__aaDict`, `__aaInline`, `__aaObj`, `__aaMro`, `__aaDesc`（CPython 3.14 ヘルパー）
+2. **B〜E**: `__aaPlayerSet`, `__aaSysLocalConfig`, `__aaRawSnap`, `__aaDelta`, `__aaGenvState`
+
+実行コマンド例:
+
+```text
+script_eval {"name":"com.34306.knivesesp","code":"__aaPlayerSet()"}
+script_eval {"name":"com.34306.knivesesp","code":"__aaSysLocalConfig()"}
+script_eval {"name":"com.34306.knivesesp","code":"__aaGenvState()"}
+script_eval {"name":"com.34306.knivesesp","code":"__aaRawSnap()"}
+```
+
+差分計測（before の matrix をグローバルに保持してからドラッグ後）:
+
+```text
+script_eval {"name":"com.34306.knivesesp","code":"globalThis.__aaBefore = __aaRawSnap(); 0"}
+... touch_inject down/move.../up ...
+script_eval {"name":"com.34306.knivesesp","code":"__aaDelta(__aaBefore.matrix, __aaRawSnap().matrix)"}
+```
+
+#### 読み方・成功条件・フォールバック
+
+| プローブ | 見る項目 | 成功条件 / 判断 | 失敗時 |
+|---|---|---|---|
+| `__aaPlayerSet()` | `mroClasses`, `mroHits`（特に `k:"setting"` の `descriptor.type`/`offset`/`get`/`getRva`）, `attrs.entries`（`setting_cache` 等）, `extraFields`（`+0x18`, `+0x20` の raw/type）, `settingCacheAttrs.entries` | `setting` descriptor が `member_descriptor` なら `offset` から直接値。`getset_descriptor` は `getRva` を記録（次回静的解析）。`extraFields` に `CSetting`/`dict`/`_LocalConfig` があれば `__aaObj(ptr, ...)` を追加実行。`settingCacheAttrs` に感度キーや設定 dict があれば値取得。 | descriptor が property/native で値が Python dict に無い → 直接読み取り保留、キャリブレーション方式。 |
+| `__aaSysLocalConfig()` | `modulesType`, `moduleUsed`, `localConfig`（型）, `configModuleName`/`moduleFallbackCandidates`, `localConfigAttrs.source/entries`, `localConfigMro`（descriptor 型/RVA 付き）, `localConfigValues` | `localConfigValues` に数値（例 `sight_sensitivity:100`）が入る、または `localConfigAttrs.entries` に感度キーが見つかる → 直接読み取り成功。 | `modules` が見つからない場合は `sysdict.modules` 経路の結果を確認。`gclient.config` キーが違う場合も `gclient`/`config` を含む module から `LocalConfig` を持つ dict を自動探索する。`LocalConfig` は取れても attrs が `no-python-dict` なら `localConfigMro` の descriptor 型/RVA を記録。 |
+| `__aaGenvState()` | `is_fps_mode`, `fps_mode`, `gyroscope`, `player_input` | FPS モード/ADS 状態の切り分け。`is_fps_mode` が真なら FPS 用の感度挙動を疑う。 | — |
+| `__aaRawSnap()` / `__aaDelta()` | 最新の `fov`, `yawDeg`, `pitchDeg`, `fwd`, `matrix`, `flag430`, `f464`, `f468`, `flag431` | ドラッグ前後で値を比較。`flag430=0`、`fov` の変化（ADS）、`|dPitch|/|dYaw|` のクロス軸比を確認。 | `camPtr` 未解決なら `espStatus().cam` を使うが、その場合はキャッシュ遅延に注意。 |
+
+追加の確認（Settings UI を開いた状態）: ゲーム内で **Settings → 灵敏度** を物理タッチで開いて閉じた後に `__aaPlayerSet()` を再実行し、`local_myconfig_sensitivity` と `setting_cache` の変化を比較する（`QueryMyConfig`/`SaveSensitivityConfig` の副作用確認）。
+
+### 11.7 ドラッグ実測が不安定な原因候補と切り分け
+
+#### 原因候補（優先度順）
+
+1. **タッチを消費するゲーム UI / メニュー / オーバーレイ状態** `[有力]`
+   - 同一端末・同一起動セッションで取得されたローカルスクリーンショット（`%TEMP%\ts_closed.png`, `ts_spam.png`, `spam_after.png`：いずれも後続の TapSpam 検証時、射撃場・通常 HUD）を確認した範囲では、**失敗点 `(600,230)`, `(640,230)`, `(450..570,300)` に可視の HUD ボタンは無い**（射撃場の通常 HUD は上端中央 y≈34 に「感度設置/装備配置/射撃場設定/スキン設定」、左中央 `(146,319)` 付近に大きな左射撃ボタン、左下 `(80,737)` 付近に TapSpam/移動系、右上 x≈870–1010 にチャット/設定/ミニマップ、左端 x≤≈55 に TouchGuard の遮蔽枠）。したがって「失敗点が可視ボタンに当たった」とは断定できない。
+   - ただし (a) `ts_direct.png` では**インベントリ/バックパック画面が開いている**状態が実際に記録されており、テスト時にパネル/メニューが開いていれば画面中央のドラッグは全て UI に消費される（0° の説明がつく）。(b) `TAPSPAM.md` の左射撃ボタン例 `(136,298)` と実際のスクリーンショットの左射撃ボタン `(≈146,319)` が一致するように、**カスタム配置次第で透明ボタンは任意の場所に存在し得る**（スクリーンショットは AA テスト時と同一レイアウトとは限らない）。(c) TouchGuard の遮断枠（スクリーンショットでは左端に表示）は `UIWindow`（Alert+12）でタッチを吸収し、TapSpam ボタン（Alert+15）・TouchInject テストビュー（Alert+20）も表示中はタッチを奪う。
+   - 検証: AA テスト時点の画面状態（インベントリ/メニュー/ADS/タッチ UI 表示）をスクリーンショットまたは `touchguard status` / `tapspam status` / `touch_inject status` で記録する。計測中は **TouchGuard OFF（遮断枠 0・非録画）、TapSpam 非表示、TouchInject テストビュー非表示、インベントリ/メニューを閉じる**。開始点は可視 UI だけでなく状態込みでスイープする（§11.8）。
+2. **TouchInject の配送・タイミング・ステップ数（`aa_drag_cal.py` の条件）** `[有力]`
+   - ローカルに残っていた実測スクリプト（`%TEMP%\aa_drag_cal.py` / `aa_drag_cal2.py`）を確認すると、最初の 4 テスト（+40/-40/+30y/-30y）は **`steps=2`（20pt ずつ）、move 間 30ms、up 後 0.35 秒待ち、`espStatus().cam` のキャッシュ値を読み**、次の 3 テスト（±120x, +80y）は **`steps=4`、move 間 40ms、up 後 0.7 秒待ち**だった。`+80y`（(500,350)→(500,430)）だけが有効な pitch 変化（-8.756°）を出したのは、steps/待ち時間が増えた条件である点に注意。
+   - `counts` は送信カウンタで、ゲームが `touchesMoved` を処理した保証はない。`steps=2` の大移動は加速・平滑・イベント間引きの影響を受けやすい。`down` 直後の move、MCP 往復の間隔変動、finger id 0 の再利用によるゲーム側タッチ状態のずれもあり得る。
+   - 検証: `api:"iohid_sb"` と `"iohid_local"` を同一安全点で比較。各トライアル前に `touch_inject {"action":"cancel_all"}`、`down` 後 30–50ms 待ってから move、steps 8–12、up 後 1s 待ち。finger id 0 で失敗する場合は id 1/2 も試す。TouchInject レスポンスの `coords.uprightX/Y` が意図座標と一致するか確認。
+3. **ゲーム状態（ADS/スコープ/FPS モード/武器/メニュー）** `[有力]`
+   - `fov=39.4` は通常 FOV の可能性が高いが、テスト開始時から ADS/スコープ/FPS モードだった場合、感度キー（`sight_sensitivity_*`）・UI 配置・タッチ挙動が変わる。`genv.is_fps_mode`/`fps_mode` を確認し、ADS を解除した hip 状態で FOV を再サンプルして基準化する（ADS で FOV が下がることを確認）。
+   - 検証: `__aaGenvState()`、ADS 前後の `__aaRawSnap().fov`、射撃/リロード/メニューが閉じていること、キャラクターが生きていること。
+4. **カメラスナップショットの読み方・タイミング** `[中]`
+   - `espStatus().cam` は ESP ループのキャッシュであり、ループ停止/低 Hz/カメラ読取失敗の tick では古い値のことがある。固定 350–700ms 待ちではカメラのイージング/慣性が収束していない・逆に遅延して回転が後から来るケースを取りこぼす。→ **`__aaRawSnap()` で生メモリを直接読み、200ms 間隔の 2 サンプルが yaw/pitch/fov とも安定（<0.05°）してから差分を取る**。up 後 0/150/300/600/1000ms の時系列も記録する。
+5. **差分計算・符号・クロス軸の見落とし** `[低〜中]`
+   - yaw は ±180° 折り返しがある。`forward.x/z` のみの yaw/pitch はロールやピッチ ±90° 付近で不安定。→ `__aaDelta()` で回転ベクトル 3 軸も確認し、横ドラッグで `|Δpitch|`/`|roll|` が大きい、縦ドラッグで `|Δyaw|` が大きいサンプルは**物理的に無効**として棄却する。
+6. **カメラ状態変化（flag430/テレポート/カメラ切替）** `[低]`
+   - `flag430==1`、カメラポインタ変更、観戦/車両/シネマ等。生スナップの `flag430` と前後で `camPtr`/origin が不変か確認。
+
+#### 最初にやる切り分け（重要な順）
+
+1. **既知の成功手順の再現**: かつて 240 pt → 約 80° が出た `(500,250)→(740,250)` を、同じ条件（TouchGuard/TapSpam/テストビュー OFF、hip、感度既定、`cancel_all` 後）で再実行する。steps は 8–12（20–30pt ずつ）、間隔 30–50ms、up 後 1s 待ち、`__aaRawSnap()` 差分。ここで Δyaw ≈ +80°（または少なくとも 60–90°）が出れば、**ツール自体は動作しており、今回の失敗は開始点/状態/手順依存**と確定できる。出ない場合は 2〜6 を順に潰す。
+2. 既知点が動く場合: `(600,230)` / `(450..570,300)` 付近を避け、**安全点マップ**を作る（§11.8）。同様に縦は `(500,350)→(500,430)` で 80pt を 3 回再現し、`g_pitch` を検証する。
+3. 既知点が動かない場合: TouchGuard/TapSpam/TouchInject テストビュー/ESP の順に OFF にして比較 → `iohid_sb` に変更 → finger id 変更 → ADS 解除/FPS モード確認 → ゲーム再起動（合成タッチ状態リセット）→ jinsb 再 Inject。それでも動かなければ `__aaRawSnap()` と `touch_inject` のレスポンスログを突き合わせる。
+
+### 11.8 再現性の高い rad/pt 測定プロトコル（改訂版）
+
+前提: 射撃場またはロビー（キャラクター表示）、ゲーム前面、hip（非 ADS）、既定感度 100%、TouchGuard OFF/遮断枠 0、TapSpam 非表示、TouchInject テストビュー非表示、ESP 有効（比較のため ESP OFF も 1 回）。jinsb Inject 直後に `touch_inject cancel_all`。腕時計/通知等の割り込みを避ける。
+
+#### Step 1: ベースライン状態の記録
+
+1. `__aaRawSnap()` を 2 回（200ms 以上空けて）実行し、`fov`, `yawDeg`, `pitchDeg`, `flag430`, `f464`, `f468`, `flag431` が安定していることを確認。
+2. `__aaGenvState()` で `is_fps_mode` / `fps_mode` を確認（FPS モードなら通常サードパーソンに戻す）。
+3. ADS を入れて `fov` が変化するか確認（例: hip 39.4° → ADS でより小さい値）。差があれば `fov` が ADS 検出に使える。差が無ければ別の ADS 指標（`__aaPlayerSet` で `setting` キーや mode 等）を探す。
+4. `touch_inject status` の `orientation`（rotation, uprightWidth/Height）と、`game` の向きを記録。以降の座標はすべて `space:"upright"`（既定）で指定する。
+
+#### Step 2: 既知点での再現テスト
+
+1. 既知点 A: `(500,250)→(740,250)`、240pt、**steps=10（24pt ずつ）**、各 move 間 30–50ms、down 後 40ms で最初の move、up 後 1s 待ち。before/after は `__aaRawSnap()` 2 回ずつ。
+   - 期待: 既定 100% hip なら `Δyaw ≈ +80°`（符号は設定/向きで確認）、`|Δpitch|` は yaw の 10% 未満、`roll` も小さい。`Δyaw > 30°` なら配送成功とみなす。
+2. 逆方向 `(740,250)→(500,250)` も 1 回。Δyaw が符号反転して同程度なら対称性 OK。
+3. 既知点 B（縦）: `(500,350)→(500,430)` 80pt、steps=4（20pt ずつ）。期待: `Δpitch` が支配的（前回 -8.76°）、`|Δyaw|` は `|Δpitch|` の 15% 未満。3 回繰り返し中央値を取る。
+4. どちらかが大きく外れる場合: `__aaBefore` / after の `matrix`, `fov`, `flag430`, `f464`, `f468` と、各 `touch_inject` レスポンス（`api`, `coords`, `counts`）を保存し、§11.7 の切り分けへ。
+
+#### Step 3: 安全領域（safe zone）スイープ
+
+1. 候補グリッド（iPad13,4 ランドスケープ 1194×834 の例）: x ∈ {350, 450, 550, 650}, y ∈ {250, 330, 410, 490} の 16 点。各点で「60pt 横ドラッグ（3 steps×20pt, 間隔 30–50ms, up 後 1s）」を 2 回ずつ実施。
+   - 画面端・左上ミニマップ/設定、左下ジョイスティック、右下射撃/照準/ジャンプ、右上ボタン群は候補から除外（カスタム配置のため絶対ではない）。
+   - 各 trial で「Δyaw が 0.15–0.45°/pt の線形域に入る」「Δyaw の符号が一致」「`|Δpitch|/|Δyaw| < 0.15`」「`fov` 不変」「UI 状態不変（弾/ADS/ボタン反応なし）」「`touch_inject` の全レスポンス ok、residualRisk=false」を満たす点だけを安全点として採用。
+   - 2 回の |Δyaw| の差が 20% 未満でなければその点は不安定として除外。
+2. 採用点のうち画面中央寄りで移動余裕のある点（例: `(500,250)` や `(500,350)` が通ればそれ）を**キャリブレーション基準点**、別の 1 点を**制御用安全点**として記録。ドラッグの終点も画面内かつ他ボタンに被らないこと。
+3. 失敗点・異常クロス軸点（例: 縦ドラッグで yaw -24°）は危険領域リストに記録し、AutoAim では使わない。
+
+#### Step 4: API・ステップ・タイミングの再現性比較
+
+基準安全点で以下を各 3 回:
+
+- API: `iohid_local` vs `iohid_sb`。`ok` 率、Δyaw の中央値・ばらつき、residual を比較し、安定な API を採用。
+- steps: 80pt を 1/2/4/8 moves（move 間隔 30–50ms）。`g` が steps 数で大きく変わらない分割数を採用（推奨 4–10）。
+- 速度/間隔: move 間隔 16 / 33 / 50ms（MCP 呼び出し間隔で近似。実際の間隔はレスポンスの時刻/ログで記録）。間隔依存が小さければ 30–50ms を標準に。
+- 垂直: `(500,350)→(500,430)` を 20/40/80pt で各 2–3 回、`g_pitch` の線形性とクロス軸を確認。
+- up 後時系列: 1 回の 80pt ドラッグで up 後 0/150/300/600/1000ms に `__aaRawSnap()` を記録し、回転がいつ収束するか確認（固定待ち時間ではなく安定判定を使う）。
+
+#### Step 5: 感度・ADS A/B（安全点確立後）
+
+1. hip 感度（不开镜 `sight_sensitivity`）を 50% / 100% / 200%（可能な範囲で）に変更 → 各々で `__aaPlayerSet()` / `__aaSysLocalConfig()` の読み値（読める場合）と、80pt 横ドラッグ 3 回の `g_yaw` を記録。
+2. ADS で reddot / 2x / 4x / 8x / 12x を切替え、各 FOV（`__aaRawSnap().fov`）と `g_yaw`、プローブの `sight_sensitivity_*` 値を記録。
+3. 射撃中/左射撃中の `g_yaw` と `fire_sensitivity*` / `left_fire_sensitivity*` の関係を確認（射撃場で壁撃ち）。
+4. 各 trial で記録する項目:
+
+| 項目 | 内容 |
+|---|---|
+| 状態 | hip / ADS(sight) / fire / left-fire、FPS モード有無、`is_fps_mode` |
+| 感度読み値 | `sight_sensitivity`, `sight_sensitivity_<sight>` 等（プローブ値。読めない場合は UI 表示値） |
+| カメラ | `fov`, `flag430`, `f464`, `f468`, `flag431`, `origin` |
+| 入力 | 開始/終了点、dx/dy(pt)、steps、実測間隔(ms)、api、finger id、レスポンス counts/residual |
+| 結果 | before/after の `yawDeg`/`pitchDeg`、`dYawDeg`/`dPitchDeg`、`rvecDeg`（roll 含む）、`g_yaw`/`g_pitch` (rad/pt と °/pt) |
+
+#### 判定
+
+- 横 `g_yaw` が 0.33–0.35°/pt（既定 100% hip）付近で再現し、感度 50/200% で 0.5/2.0 倍になれば、**感度 % は線形倍率**として直接読み取り計算が成立する。
+- ADS で `g_yaw` が変わらず FOV だけ変わるならサイト別キー方式（`F=1`）。`tan(fov/2)` 比に比例するなら FOV スケール方式。どちらも実測で `F(fov)` を確定する。
+- 縦 `g_pitch` は別軸として実測（前回 -8.756°/80pt = 0.1095°/pt は候補値。横との比 ≈ 0.33）。線形性・符号・クロス軸を確認して採用。
+- 直接読み取りが成功したら、`S_eff = 読み値/100` の予測 `g = k * S_eff * F(fov)` と実測 `g` の比をモード別（固定/増幅）に確認する。
+
+### 11.9 キャリブレーション設計の更新（状態判定・外れ値棄却・安全領域）
+
+§5.3 の設計に以下を追加する。
+
+#### (1) 初期キャリブレーション（安全点確立後）
+
+- 基準安全点で、水平 200 pt を 8 moves（25pt ずつ、30–50ms 間隔）→ up → 安定待ち（2 サンプルが yaw/pitch/fov とも <0.05° 変化、最大 1.5s）。これを正方向・負方向 2 回ずつ、垂直は 80 pt を 4 moves で 2 回ずつ。
+- 各 try の `Δ` は `__aaDelta()` の回転ベクトルから `dYawLeft` / `dPitchUp` / `dRoll` を取得。水平 try は `|dRoll|` と `|dPitchUp|` が `|dYawLeft|` の 15% 未満、垂直 try は `|dYawLeft|` と `|dRoll|` が `|dPitchUp|` の 15% 未満でなければ棄却。
+- 受理サンプルの中央値（左右/上下ペアの符号反転を揃えた `Δangle/Δpt`）を `g_yaw0`, `g_pitch0` とする。3 サンプル中 2 サンプル以上が一致しない場合は安全点候補を変更。
+
+#### (2) オンライン自動キャリブレーション（AutoAim 制御中）
+
+- **事前条件**: `py.ok`（直接読み取り時）、カメラ生スナップ有効、`flag430 != 1`、fov が 300ms 以上安定（<0.2°）、角速度 < 0.02 rad/s、`touch_inject status.downFingers=[]`・`residualDown=false`、ゲーム前面、現在の安全点が有効リストに存在。
+- **テストドラッグ**: 20–40 pt（2–4 moves、20pt 以下/回）。安全点から開始し、終点も安全領域内。1 回の down 時間は 250ms 以内、必ず up。
+- **受理条件（すべて満たす）**:
+  1. 全 `touch_inject` レスポンス `ok:true`, `api` が想定どおり、`residualRisk:false`、up 後 `downFingers=[]`。
+  2. before/after の `__aaRawSnap()` が安定（2 サンプル <0.05°）で、`flag430` 不変、`fov` 差 <0.3°、origin のテレポート無し。
+  3. `|Δangle|` が下限（0.15°）以上、上限（120°）以下。
+  4. クロス軸比 < 15%（水平テストで `|dPitch|,|roll| < 0.15|dYaw|`、垂直で `|dYaw|,|roll| < 0.15|dPitch|`）。
+  5. 符号が既知の符号（初回は実測で確定）と一致。
+  6. UI 状態不変（fov/ADS 切替なし、弾数減なし、メニュー開閉なし）。
+- **更新**: 受理サンプル `g_meas = Δangle/Δpx` を中央値/MAD で外れ値除去（|x − median| > 3×MAD×1.4826 を棄却）。`g ← (1−α)g + α·g_meas`（α=0.25–0.4）。3 サンプル以上連続で不一致なら安全点を無効化し再スイープ。
+- **ゲインスケジュール**: 直接読み取り無しの場合は `(sightKey or fovBucket, axis)` をキーに `{g, n, lastAt, valid}` を保持。初見バケットは初期キャリブレーション相当のテストを実施。FOV 変化 >2°（沈静後）で別バケットへ。直接読み取り時は `S_eff` 変更を検知したら `g` を `S_new/S_old` で即時スケールし、次の受理サンプルで補正。
+- **制御ループのゲート**: `valid` なゲインと現在の状態（fov/モード/感度キー/安全点）が一致しない場合は AutoAim のドラッグ指令を出さない。残差が deadband 未満で停止。down 中の異常（fov 変化、flag430、origin jump、large cross-axis、timeout）で即 `up`/`cancel`。
+- **予測値**: 初期 `k_yaw ≈ 5.82e-3〜5.963e-3 rad/pt`（既定 100% hip の実測アンカー）、`k_pitch` は縦実測で更新（初期候補 1.91e-3 rad/pt、1 サンプルのみ）。`S_eff` が読めれば `dragPx = Δangle / (k * S_eff/100 * F(fov))`。
+
+#### (3) 安全・検知面
+
+- TouchGuard 遮断枠・TapSpam ボタン・TouchInject テストビュー・システムダイアログが安全点を覆わないことを制御開始前と定期（例 1–2 秒毎）に確認する。覆われた場合はドラッグせず一時停止。
+- 安全点は固定しすぎず、複数候補からローテーション/検証する。画面向き変更・UI レイアウト変更・試合/射撃場切替で再スイープ。
+- ランク戦・実戦での常用は避け、検証は射撃場/ロビーで行う（§8 と同じ）。
+
+### 11.10 次アクション（Breaker / 開発）
+
+1. **Breaker 再プローブ（最優先）**: `tools/autoaim_probes.js` を読み込み、`__aaPlayerSet()` / `__aaSysLocalConfig()` / `__aaGenvState()` を実行して JSON を共有する。特に:
+   - `mroHits` の `setting`（descriptor 型・offset・getter の RVA）と `extraFields`（`+0x18/+0x20` の型）;
+   - `settingCacheAttrs.entries` の全属性名・型・値（感度関連の有無）;
+   - `localConfig` の型・`localConfigAttrs.source`・`localConfigValues`・`localConfigMro`。
+   これらが返れば、直接読み取り実装（`espStatus().autoAim`）か、getter RVA の静的逆アセンブルかの次手が決まる。
+2. **Breaker ドラッグ再測定**: §11.7 の切り分け → §11.8 の Step 1–5。まず既知点 `(500,250)→(740,250)` 240pt/10 steps の再現を確認し、安全点スイープで `g_yaw` / `g_pitch` を取得。`touchguard status` / `tapspam status` / `touch_inject status` / `__aaRawSnap()` の生データを併記する。
+3. **開発（静的）**: descriptor getter RVA が `/Game` 内なら `dumps/Game` を逆アセンブルし、`setting` が返す C フィールド（CSetting ポインタ等）のオフセットを特定。`LocalConfig` の getset も同様。値が Python dict/inline に取れれば KnivesESP の `GENV_ATTRS`/`instanceCollect` パターンで 1–2 秒毎に読み、`espStatus().autoAim` に設定値・アクティブキー・`g` を出す。
+4. **フォールバック**: 直接読み取りが native 依存で外部から不可能なら、§11.9 のキャリブレーションのみで AutoAim を構成する（安全点 + 200pt 初期校正 + 20–40pt オンライン校正 + FOV/サイト別バケット）。この場合も得られた `g_yaw`/`g_pitch` と FOV マップは `espStatus()` に出力可能。
