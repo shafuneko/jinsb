@@ -8,6 +8,7 @@
 - **マージコミット**: `2f96aa472a24a50cc6680599cd5f5c9a3f2d1035`（parents: `95b7b3d` + `388ee8c`、`--no-ff`、履歴保持）
 - push: `origin/esp` `95b7b3d` → `2f96aa4`（force push なし）
 - **後続コミット（他ワーカーによる fixes18）**: `b2a5cbd` が `2f96aa4` の直上に push された（`fixes18: present a NEW CGImage per frame ... KnivesESP v1.1.16`）。本レポートのマージ内容は `2f96aa4` に含まれ、現在の `origin/esp` は `b2a5cbd`。fixes18 自体は本タスクの変更ではない。
+- **マージコミット単体の CI**: 一時 branch `shafuneko/esp-260-merge`（`2f96aa4`）を push し、`workflow_dispatch`（`publish=false`、`macos-26-intel`）を実行 → **run `53142712050` success（1m40s、BUILD SUCCEEDED / FAT CHECK OK / SYMBOL CHECK OK、Host tests 314 PASS）**。merge-only IPA artifact は **4,081,024 bytes**、SHA256 **`b4a9d56c156a3fa6cd402d7e20c92d3b59c3d46dc7d33bf1df7f12f944ae9288`**（一時 branch は実行後に削除、Release は上書きしていない）。
 - 実機 MCP は未使用（オフライン改修・ホストテスト・CI のみ）。
 
 ## 取り込んだ上流コミット範囲（`31eaece..388ee8c`、25 commits）
@@ -146,8 +147,9 @@ bfe1645 Merge #103: a crash names the tweak, also for scripts that live in Sprin
 5. **バージョン/Release**
    - App の `MARKETING_VERSION` は上流に合わせて `2.6.0`。`jinsb_status.app` に `base` / `fork` を追加し、起動ログにも `base: upstream jinsb 2.6.0 (388ee8c) + fork fixes17 (KnivesESP v1.1.15)` を出す（fixes18 以降は KnivesESP 1.1.16 が同梱）。Release ノートも `Version: jinsb 2.6.0 base + fork fixes17` を明記。
 6. **CI / 並行 push**
-   - マージコミット `2f96aa4` の CI run `53141680869` は、fixes18 (`b2a5cbd`) が `esp` に push されたため concurrency で cancel された。ただし cancel 時点の artifact `xcodebuild.log` は `** BUILD SUCCEEDED **` に到達しており、Generate/Host tests も成功していた（パッケージ/Release 前に cancel）。
-   - fixes18 を含む `b2a5cbd` の CI run `53141980335` が success し、Release `mcp-overlay-latest` を更新した。したがって **merge-only の IPA は Release に存在しない**（現在の Release は merge + fixes18 の IPA）。
+   - マージコミット `2f96aa4` の push 時 CI run `53141680869` は、fixes18 (`b2a5cbd`) が `esp` に push されたため concurrency で cancel された。ただし cancel 時点の artifact `xcodebuild.log` は `** BUILD SUCCEEDED **` に到達しており、Generate/Host tests も成功していた（パッケージ/Release 前に cancel）。
+   - 改めて一時 branch を `2f96aa4` に切って `workflow_dispatch`（`publish=false`）を実行し、**merge-only CI run `53142712050` が success**（パッケージ・シンボル検査まで完了、merge-only IPA artifact 4,081,024 bytes / SHA256 `b4a9d56c156a3fa6cd402d7e20c92d3b59c3d46dc7d33bf1df7f12f944ae9288`）。一時 branch は削除済み。
+   - fixes18 を含む `b2a5cbd` の CI run `53141980335` が success し、Release `mcp-overlay-latest` を更新した。したがって **Release にあるのは merge + fixes18 の IPA**（merge-only IPA は CI artifact のみで Release には置いていない）。
 
 ## 検証結果
 
@@ -155,6 +157,7 @@ bfe1645 Merge #103: a crash names the tweak, also for scripts that live in Sprin
 - `python tools/make_app_engine.py`: 3 engines / 258 names（fixes18 の `script_canvas_present_mode` / `script_canvas_set_present_mode` を反映して再生成）。
 - `python tools/make_source.py source --inline jinsb/default_source.json` / `--only com.34306.knivesesp -o esp-repo` / `python tools/make_stay.py`: 実行後の差分なし（CI の `git diff --exit-code -- jinsb/default_source.json esp-repo jinsb/stay.json` も成功）。
 - `git grep` による競合マーカー残りなし。`git diff --check` は上流由来の `tweak_sources/Atria/src/Hooks/IconView.xm` の既存 whitespace のみ。
+- **マージコミット単体 CI run `53142712050`**（head `2f96aa4`、`workflow_dispatch` / `publish=false` / `macos-26-intel`）: **success**（1m40s）— Generate / Host tests（314 PASS）/ Build `BUILD SUCCEEDED` / FAT CHECK OK / SYMBOL CHECK OK。merge-only IPA artifact: **4,081,024 bytes**、SHA256 **`b4a9d56c156a3fa6cd402d7e20c92d3b59c3d46dc7d33bf1df7f12f944ae9288`**。
 - CI run `53141980335`（head `b2a5cbd`、fixes18 on top of merge）: **success**（3m17s、`macos-26-intel` / Xcode SDK 26.5）
   - Generate（make_source / make_stay / add_tweak 3 tweaks）: 成功
   - Host tests（生成物一致 + `node tools/test_knivesesp.js`）: 成功

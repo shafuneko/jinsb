@@ -681,6 +681,7 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   競合防止）。MCP `run_action inject` / `respring` も KeepRunning の record / `last_call_stop` を更新する。
 - `jinsb_status.app` に `base` / `fork` を追加（起動ログにも `base: upstream jinsb 2.6.0 (388ee8c) + fork fixes17 ...`）。
 - 詳細（ファイル別競合解消、採用/不採用理由、リスク、夜の実機チェックリスト、TouchGuard 等他ブランチとの整合）は
-  [ESP_UPSTREAM_260.md](ESP_UPSTREAM_260.md)。CI は fixes18 込みの
+  [ESP_UPSTREAM_260.md](ESP_UPSTREAM_260.md)。CI は merge-only の
+  <https://github.com/shafuneko/jinsb/actions/runs/53142712050> および fixes18 込みの
   <https://github.com/shafuneko/jinsb/actions/runs/53141980335> が `success`、Release `mcp-overlay-latest` の IPA は
   4,085,156 bytes / SHA256 `ee0d7925a429e9700dd20162d10e239ef7f8aa7b842451251c2a623465e5e99d`。

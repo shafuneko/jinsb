@@ -863,8 +863,10 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   script は `mem.*` / `overlay.*` / ScriptCanvas と MCP `script_*` / live reload のため jinsb の永続スクリプトエンジン
   に残す（`start()` は resident を試さない、`script_adopt` は built-in のみ adopt）。`kernel_busy()` は永続 KRW も busy
   扱いにして KeepRunning の exit/再起動と socket carrier が競合しないようにした。詳細・ファイル別競合解消・リスク・
-  夜の実機チェックリストは [ESP_UPSTREAM_260.md](ESP_UPSTREAM_260.md)。マージコミットの CI run `53141680869` は
-  直後に push された fixes18 (`b2a5cbd`) により concurrency cancel（cancel 時点の xcodebuild は `BUILD SUCCEEDED`）。
+  夜の実機チェックリストは [ESP_UPSTREAM_260.md](ESP_UPSTREAM_260.md)。マージコミットの push 時 CI run `53141680869` は
+  直後に push された fixes18 (`b2a5cbd`) により concurrency cancel（cancel 時点の xcodebuild は `BUILD SUCCEEDED`）だが、
+  一時 branch + `workflow_dispatch` (`publish=false`) の merge-only CI run `53142712050` は **success**（merge-only IPA
+  4,081,024 bytes / SHA256 `b4a9d56c156a3fa6cd402d7e20c92d3b59c3d46dc7d33bf1df7f12f944ae9288`）。
   fixes18 を含む CI run <https://github.com/shafuneko/jinsb/actions/runs/53141980335> は `success`（Host tests 316 PASS、
   `FAT CHECK OK` / `SYMBOL CHECK OK`）、Release `mcp-overlay-latest` 更新済み（`b2a5cbd` ビルド: `jinsb-mcp-overlay-unsigned.ipa`
   **4,085,156 bytes**、SHA256 **`ee0d7925a429e9700dd20162d10e239ef7f8aa7b842451251c2a623465e5e99d`**）。
