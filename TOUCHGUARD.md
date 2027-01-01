@@ -1,6 +1,7 @@
 # TouchGuard（タッチバグ遮断）— ゴーストタッチ遮断 tweak
 
-対象: `shafuneko/jinsb` 作業ブランチ `shafuneko/touchguard`（基点 `origin/esp` = `b2a5cbd`、fixes18 + upstream 2.6.0 反映後）。
+対象: `shafuneko/jinsb` 作業ブランチ `shafuneko/touchguard`（基点 `origin/esp` = `b2a5cbd`、fixes18 + upstream 2.6.0 反映後。
+その後 `origin/esp` に docs のみの `da64550` が追加されたがコードは同一）。
 jinsb fork の compiled tweak として、iPad の液晶不良で特定の物理位置に頻発するゴーストタッチ（タップ）を
 端末全体（SpringBoard / 全アプリ / ゲーム前面）で吸収する。**実機 MCP は未使用**。設計・実装・ホストテスト・CI・
 IPA ビルドまでを端末なしで完遂し、実機確認項目は §8 のチェックリストにまとめた。
@@ -374,22 +375,31 @@ MCP の `script_load` / `script_eval` / `script_status` / `script_stop` / `esp_d
 ## 9. ビルド / CI / IPA
 
 - ブランチ: `shafuneko/touchguard`
-- 基点: `origin/esp` `95b7b3d`（fixes17 直後。コード commit `8ade944` を rebase）
-- CI run: https://github.com/shafuneko/jinsb/actions/runs/53141623745 （success、macos-26-intel / Xcode 26.6 / iOS 26.5 SDK、job build 3m41s）
+- 基点: `origin/esp` `b2a5cbd`（fixes18 + upstream 2.6.0 マージ直後）
+- CI run: https://github.com/shafuneko/jinsb/actions/runs/53142424472 （success、macos-26-intel / Xcode 26.6 / iOS 26.5 SDK、job build 1m58s、head `4b69cbf`）
+  ※ fixes17 基点（`95b7b3d`）の初回 CI 53141623745 も成功（全 PASS）だったが、作業中に `esp` へ
+  fixes18 + upstream 2.6.0 がマージされたため `origin/esp` 最新へ rebase し、`PrefsUI.m`（2.6.0 の Tweaks On/Off
+  UI と TouchGuard 専用ページの分岐）と `.github/workflows/mcp-overlay.yml`（fixes17/18 の短縮ノート + TouchGuard
+  行）の衝突を解消して再実行した。初回の CI/IPA（`f87bd399...`）は旧基点のため破棄。
 - Release: https://github.com/shafuneko/jinsb/releases/tag/touchguard-latest
   （title `jinsb TouchGuard + MCP overlay (unsigned)`、asset `jinsb-mcp-overlay-unsigned.ipa`、
   URL: https://github.com/shafuneko/jinsb/releases/download/touchguard-latest/jinsb-mcp-overlay-unsigned.ipa）
-- IPA: `jinsb-mcp-overlay-unsigned.ipa`、**3,906,994 bytes**、SHA256
-  **`f87bd3997c907178d20305e4b9a422a4771c4702364d63391e1b88ddbe1757e4`**
-  （`.sha256` asset も Release にあり。fat arm64e + arm64e.x1 = cpusubtypes 2 and 12、bundle id `com.shafuneko.jinsb.mcp`）
+- IPA: `jinsb-mcp-overlay-unsigned.ipa`、**4,181,683 bytes**、SHA256
+  **`d7f03d30e3e7594e862ba18a4d35f6af830d0f3367efed108855b29b856e6761`**
+  （`.sha256` asset も Release にあり、`digest` 一致を確認。fat `arm64e + arm64e.x1` = cpusubtypes 2 and 12、
+  bundle id `com.shafuneko.jinsb.mcp`、`FAT CHECK OK`）
+- 注意: 作業中に `origin/esp` が進んだ場合は §10 の rebase 手順で取り込み、CI を再実行してから
+  `mcp-overlay-latest` へマージする（`touchguard-latest` は本ブランチ用の別タグで、`mcp-overlay-latest` は
+  上書きしていない）。
 - シンボル確認: `SYMBOL CHECK OK`（2 slices、`_touchguard_status` / `_touchguard_start_recording` /
   `_touchguard_stop_recording` / `_touchguard_add_circle` / `_tg_cluster_points` / `_tg_hit_any` を含む。
   既存の `_overlay_hud_*` / `_esp_demo_*` / `_script_canvas_*` / `_script_control_*` もすべて present）
-- ホストテスト: `node tools/test_knivesesp.js` **380 PASS / 0 FAIL**（TouchGuard の C コア 40 テスト + 静的検査、
-  既存 KnivesESP/fixes17 テストを含む。CI の Host tests ステップも green）
+- ホストテスト: `node tools/test_knivesesp.js` **389 PASS / 0 FAIL**（TouchGuard の C コア 40 テスト + 静的検査、
+  既存 KnivesESP/fixes17/fixes18 テストを含む。CI の Host tests ステップも green）
 - アセンブリ同期: CI artifact `generated-tweaks.tar.gz` の `jinsb/Tweaks/TouchGuard/TouchGuard_TouchGuard.s`
-  （606,667 bytes）をコミット済み。TouchGuard 以外の生成物（`jinsb/Tweaks/ScriptCanvas` など）は fixes17 の
-  まま（上書きしていない）。
+  （606,667 bytes、SHA256 `88977bbf06ef95843165871aeff91c79366e35403a9d42a545c5cc36368cd0c9`）をコミット済み。
+  fixes17 基点で生成したものとバイト一致しており、TouchGuard 以外の生成物（`jinsb/Tweaks/ScriptCanvas` など）は
+  esp 側（fixes18）のまま上書きしていない。
 - 未実施: 実機インストール・実機検証（§8 チェックリスト）、`esp` へのマージ・push。
 
 ---
