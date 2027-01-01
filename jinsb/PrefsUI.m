@@ -11,7 +11,19 @@
 // ---------------- one tweak's settings ----------------
 @interface TweakPrefsViewController () <UITextFieldDelegate>
 @property (nonatomic, copy) NSString *tweak;
+@property (nonatomic, strong) id defaultsObserver;
+@property (nonatomic, strong) NSTimer *externalReloadTimer;
+@property (nonatomic) BOOL dirty;
 @end
+
+// A control the user is holding (slider / switch) or a text field being edited: leave the page alone until it ends.
+static BOOL tg_control_active(UIView *v) {
+    if (!v) return NO;
+    if ([v isKindOfClass:UIControl.class] && ((UIControl *)v).isTracking) return YES;
+    if ([v isKindOfClass:UITextField.class] && ((UITextField *)v).isFirstResponder) return YES;
+    for (UIView *s in v.subviews) if (tg_control_active(s)) return YES;
+    return NO;
+}
 
 @implementation TweakPrefsViewController { NSArray<NSDictionary *> *_rows; }
 - (instancetype)initWithTweak:(NSString *)tweak {
@@ -27,6 +39,35 @@
     [self.view endEditing:YES]; UIAlertController *a = [UIAlertController alertControllerWithTitle:T(@"Reset all settings of this tweak?") message:nil preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:T(@"Reset") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *x) { prefs_reset(self->_tweak); [self.tableView reloadData]; }]];
     [a addAction:[UIAlertAction actionWithTitle:T(@"Cancel") style:UIAlertActionStyleCancel handler:nil]]; [self presentViewController:a animated:YES completion:nil];
+}
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    self.dirty = NO;
+    if (!self.defaultsObserver) {
+        __weak typeof(self) me = self;
+        self.defaultsObserver = [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
+            TweakPrefsViewController *s = me; if (s) s.dirty = YES;         // (a script changed a setting, e.g. TouchGuard JS status/circles)
+        }];
+    }
+    if (!self.externalReloadTimer) {
+        __weak typeof(self) me = self;
+        self.externalReloadTimer = [NSTimer scheduledTimerWithTimeInterval:0.35 repeats:YES block:^(NSTimer *t) {
+            TweakPrefsViewController *s = me;
+            if (!s || !s.isViewLoaded || s.view.window == nil || !s.dirty) return;
+            if (tg_control_active(s.view)) return;                            // do not reload under the user's finger
+            s.dirty = NO;
+            [s.tableView reloadData];
+        }];
+    }
+}
+- (void)viewWillDisappear:(BOOL)animated {
+    [super viewWillDisappear:animated];
+    if (self.defaultsObserver) { [NSNotificationCenter.defaultCenter removeObserver:self.defaultsObserver]; self.defaultsObserver = nil; }
+    [self.externalReloadTimer invalidate]; self.externalReloadTimer = nil;
+}
+- (void)dealloc {
+    if (_defaultsObserver) [NSNotificationCenter.defaultCenter removeObserver:_defaultsObserver];
+    [_externalReloadTimer invalidate];
 }
 - (NSArray<NSDictionary *> *)settings { return [_rows filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *r, id b) { return [r[@"kind"] integerValue] != PrefNote; }]]; }
 - (NSString *)notes { NSMutableArray *a = [NSMutableArray array]; for (NSDictionary *r in _rows) if ([r[@"kind"] integerValue] == PrefNote) [a addObject:T(r[@"title"])]; return [a componentsJoinedByString:@"\n"]; }

@@ -169,11 +169,38 @@ function runTouchGuardTests(check, root) {
         /int mode = 0;[\s\S]*?if \(!gState\.failsafe\) \{[\s\S]*?if \(gState\.recording\) mode = 2;[\s\S]*?else if \(enabled && gState\.circleCount > 0\) mode = 1;/.test(tweak) &&
         /if \(mode == 0 \|\| g_rl_ready == 0 \|\| g_inj_ready == 0\) \{\s*tg_window_show\(NO\);/.test(tweak) &&
         /gWin\.hidden = YES;/.test(tweak) && /gWin\.userInteractionEnabled = NO;/.test(tweak));
-    check('TouchGuard tweak: recording captures every touch via touchesBegan locationInView and window coordinates -> natural points',
+    check('TouchGuard tweak: recording captures touches via touchesBegan (locationInView + precise fallback), hit test and sendEvent -> natural points',
         /- \(void\)touchesBegan:\(NSSet<UITouch \*> \*\)touches withEvent:\(UIEvent \*\)event \{[\s\S]*?tg_handle_touches_began\(touches\);/.test(tweak) &&
-        /CGPoint p = \[t locationInView:nil\];/.test(tweak) && /tg_record_window_point\(p\.x, p\.y\);/.test(tweak) &&
+        /static void tg_handle_touches_began\(NSSet \*touches\)/.test(tweak) && /tg_touch_window_point\(t, &ok\)/.test(tweak) &&
+        /p = \[touch locationInView:nil\];/.test(tweak) && /p = \[touch preciseLocationInView:nil\];/.test(tweak) &&
+        /tg_record_window_point\(p\.x, p\.y, TG_SRC_TOUCHES\);/.test(tweak) &&
+        /tg_record_locked\(wx, wy, TG_SRC_HITTEST\)/.test(tweak) &&
+        /tg_record_window_point\(p\.x, p\.y, TG_SRC_SENDEVENT\);/.test(tweak) &&
+        /tg_is_duplicate_point\(gState\.lastRecordX, gState\.lastRecordY, gState\.lastRecordAt, now, nx, ny, 0\.05, 3\.0\)/.test(tweak) &&
         /tg_window_to_natural\(\(TGWindowMode\)gState\.windowMode, gState\.rotation, gState\.naturalW, gState\.naturalH, wx, wy, &nx, &ny\);/.test(tweak) &&
-        /gPointCount < TG_MAX_RECORD_POINTS/.test(tweak) && /gState\.recordDropped \+= 1\.0;/.test(tweak));
+        /gPointCount >= TG_MAX_RECORD_POINTS/.test(tweak) && /gState\.recordDropped \+= 1\.0;/.test(tweak));
+    check('TouchGuard tweak: SpringBoard UIApplication sendEvent: hook captures touch-began touches and swallows touch events while recording',
+        /MSHookMessageEx\(appClsLocal, @selector\(sendEvent:\), \(IMP\)tg_send_event_hook, &origStub\)/.test(tweak) &&
+        /static void tg_send_event_hook\(id self, SEL _cmd, UIEvent \*event\)/.test(tweak) &&
+        /if \(type == 0\) \{[\s\S]*?tg_capture_event_touches\(event\);[\s\S]*?return;/.test(tweak) &&
+        /\[event allTouches\]/.test(tweak) && /if \(phase != 0\) continue;/.test(tweak) &&
+        /gSendEventOrigFn\(self, _cmd, event\)/.test(tweak) && /atomic_load\(&gSendEventActive\)/.test(tweak));
+    check('TouchGuard tweak: sendEvent hook is installed lazily, toggled with class_replaceMethod (original IMP restored when idle) and reset with a new SpringBoard',
+        /static void tg_send_event_set_active\(BOOL active\)/.test(tweak) &&
+        /rl_c\("class_replaceMethod", 4, gSendEventAppClass, gSendEventSelRemote, target, rl_cstr\("v24@0:8@16"\)\)/.test(tweak) &&
+        /rl_c\("class_replaceMethod", 4, gSendEventAppClass, gSendEventSelRemote, gSendEventOrigIMP, rl_cstr\("v24@0:8@16"\)\)/.test(tweak) &&
+        /gSendEventConfirmed = \(cur == target\) \? YES : NO;/.test(tweak) &&
+        /tg_send_event_set_active\(YES\);/.test(tweak) && /tg_send_event_set_active\(NO\);/.test(tweak) &&
+        /static void tg_send_event_reset\(void\)/.test(tweak) &&
+        /static void tg_forget_window\(void\) \{[\s\S]*?tg_send_event_reset\(\);/.test(tweak) &&
+        /if \(mode != 2 && atomic_load\(&gSendEventActive\)\) tg_send_event_set_active\(NO\);/.test(tweak));
+    check('TouchGuard tweak: recording diagnostics expose per-source counters, window state and hook state in status',
+        /out\[@"hitRecorded"\]/.test(tweak) && /out\[@"touchCallbacks"\]/.test(tweak) && /out\[@"touchRecorded"\]/.test(tweak) &&
+        /out\[@"sendEventEvents"\]/.test(tweak) && /out\[@"sendEventRecorded"\]/.test(tweak) && /out\[@"recordedDuplicates"\]/.test(tweak) &&
+        /out\[@"sendEventHookInstalled"\]/.test(tweak) && /out\[@"sendEventHookActive"\]/.test(tweak) &&
+        /out\[@"windowHidden"\]/.test(tweak) && /out\[@"windowUserInteractionEnabled"\]/.test(tweak) && /out\[@"rootUserInteractionEnabled"\]/.test(tweak) &&
+        /first touch recorded: source=hitTest/.test(tweak) && /first touch recorded: source=%s/.test(tweak) &&
+        /recording stop: points=%d dropped=%d duplicates=%d/.test(tweak) && /script capture stop: points=%d dropped=%d duplicates=%d/.test(tweak));
     check('TouchGuard tweak: recording auto-stops after recordSeconds (dispatch_after + timer deadline) and can stop manually',
         /BOOL touchguard_start_recording\(NSString \*\*error\)/.test(tweak) &&
         /gState\.recordDeadline = gState\.recordStart \+ secs;/.test(tweak) &&
@@ -203,6 +230,10 @@ function runTouchGuardTests(check, root) {
         /gState\.failsafe = YES;[\s\S]*?gState\.mode = 0;/.test(tweak) &&
         /tg_enter_failsafe\(@?"hit-test\/touch handler failure/.test(tweak) || /hit-test\/touch handler failure \(failures=%d\)/.test(tweak) &&
         /tg_window_show\(NO\);/.test(tweak) && /catch \(id e\) \{[\s\S]*?tg_note_hit_failure\(\);/.test(tweak));
+    check('TouchGuard UI: status shows capture breakdown and the script prefs page reloads external (script-driven) changes safely',
+        /捕捉内訳: hitTest/.test(read(root, 'jinsb/TouchGuardUI.m')) &&
+        /NSUserDefaultsDidChangeNotification/.test(prefsUI) && /tg_control_active/.test(prefsUI) &&
+        /externalReloadTimer/.test(prefsUI) && /reloadData/.test(prefsUI));
     check('TouchGuard tweak: never steals key window; dead-man hides tweak windows; no makeKeyWindow/keyWindow calls',
         !/makeKeyWindow|makeKeyAndVisible|becomeFirstResponder/.test(tweak) &&
         /@interface TouchGuardWindow : UIWindow/.test(tweak) && /\[window addSubview:root\];/.test(tweak));

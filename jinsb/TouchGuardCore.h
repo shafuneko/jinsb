@@ -108,6 +108,12 @@ void tg_validate_circle(TGCircle *circle, double naturalW, double naturalH);
 // radius: max(baseRadius, spread + padding), clamped to [minRadius, maxRadius]. Padding is 6 pt.
 double tg_candidate_radius(double spread, double baseRadius, double minRadius, double maxRadius);
 
+// Recording de-duplication: 1 when (nx, ny) is the same touch reported again within windowSeconds of lastAt and
+// within radius points of (lastX, lastY) (e.g. the window hit test, a touchesBegan callback and an event hook all
+// seeing one tap). Non-finite last values or a non-positive window never match.
+int tg_is_duplicate_point(double lastX, double lastY, double lastAt, double now,
+                          double nx, double ny, double windowSeconds, double radius);
+
 // Cluster recorded points into frequent positions:
 //   1. greedy leader clustering in time order: a point joins the nearest existing cluster whose center is within
 //      `radius` points, otherwise it starts a new cluster (at most 1024 temporary clusters; further points join the

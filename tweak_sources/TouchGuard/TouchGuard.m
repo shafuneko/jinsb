@@ -79,6 +79,8 @@ static int tg_hit_test_point(double wx, double wy);
 static id tg_root_view_for_hit(void);
 static void tg_note_hit_failure(void);
 static void tg_handle_touches_began(NSSet *touches);
+static void tg_send_event_set_active(BOOL active);
+static void tg_send_event_hook(id self, SEL _cmd, UIEvent *event);
 
 @implementation TouchGuardWindow
 // Blocking: absorb only points inside a circle (return the root view); everything else returns nil and UIKit
@@ -179,6 +181,12 @@ typedef struct {
     double windowW, windowH;
     /* counters */
     double hitTests, hitAbsorb, hitPass, blockedTouches;
+    double hitRecorded, touchRecorded, sendEventRecorded, sendEventEvents, recordDuplicates;
+    double touchCallbacks;
+    double lastRecordX, lastRecordY, lastRecordAt;
+    BOOL lastRecordValid;
+    BOOL firstTouchLogged;
+    BOOL firstTouchErrorLogged;
     BOOL failsafe;
 } TGState;
 
@@ -188,6 +196,11 @@ static int gPointCount;                                     // guarded by gLock
 static pthread_mutex_t gLock = PTHREAD_MUTEX_INITIALIZER;
 static _Atomic int gHitFailures;
 static _Atomic int gHitFailureFlag;
+static _Atomic int gSendEventActive;                         // 1 while the sendEvent: observation hook is capturing/swallowing
+static BOOL gSendEventInstalled;                            // MSHookMessageEx entry installed (may be bypassed when inactive)
+static BOOL gSendEventConfirmed;                            // class_replaceMethod verification after the last toggle
+static uint64_t gSendEventAppClass, gSendEventSelRemote, gSendEventOrigIMP, gSendEventHookIMP;
+static void (*gSendEventOrigFn)(id, SEL, UIEvent *);        // %orig trampoline for SpringBoard's UIApplication sendEvent:
 
 // tweak-queue-only state (never touched by the hit test / touch callbacks)
 static BOOL gInstalled;
@@ -262,8 +275,58 @@ static void tg_note_hit_failure(void) {
     atomic_store(&gHitFailureFlag, 1);
 }
 
+// Recording sources (diagnostics + de-duplication accounting).
+enum { TG_SRC_HITTEST = 1, TG_SRC_TOUCHES = 2, TG_SRC_SENDEVENT = 3 };
+
+static const char *tg_source_name(int source) {
+    switch (source) {
+        case TG_SRC_HITTEST: return "hitTest";
+        case TG_SRC_TOUCHES: return "touchesBegan";
+        case TG_SRC_SENDEVENT: return "sendEvent";
+        default: return "?";
+    }
+}
+
+// Records a touch point in window coordinates when a recording session is active. Caller holds gLock.
+// Returns 1 = appended, 0 = dropped, -1 = duplicate, -2 = not recording. The same physical tap can reach several
+// capture sources (window hit test, touchesBegan, SpringBoard's UIApplication sendEvent: observation); points
+// within 50 ms and 3 pt of the last recorded point collapse into one. Sets firstTouchLogged on the first append.
+static int tg_record_locked(double wx, double wy, int source) {
+    if (!gState.recording || gState.mode != 2 || !gPoints) return -2;
+    double nx = wx, ny = wy;
+    tg_window_to_natural((TGWindowMode)gState.windowMode, gState.rotation, gState.naturalW, gState.naturalH, wx, wy, &nx, &ny);
+    if (!tg_point_valid(nx, ny)) { gState.recordDropped += 1.0; return 0; }
+    if (gState.geometryKnown && gState.naturalW > 1.0 && gState.naturalH > 1.0) {
+        if (nx < -1.0 || ny < -1.0 || nx > gState.naturalW + 1.0 || ny > gState.naturalH + 1.0) {
+            gState.recordDropped += 1.0;
+            return 0;
+        }
+        nx = tg_clamp(nx, 0.0, gState.naturalW);
+        ny = tg_clamp(ny, 0.0, gState.naturalH);
+    }
+    double now = CACurrentMediaTime();
+    if (gState.lastRecordValid &&
+        tg_is_duplicate_point(gState.lastRecordX, gState.lastRecordY, gState.lastRecordAt, now, nx, ny, 0.05, 3.0)) {
+        gState.recordDuplicates += 1.0;
+        return -1;
+    }
+    if (gPointCount >= TG_MAX_RECORD_POINTS) { gState.recordDropped += 1.0; return 0; }
+    gPoints[gPointCount].x = nx;
+    gPoints[gPointCount].y = ny;
+    gPointCount++;
+    gState.recordTotal += 1.0;
+    gState.lastRecordX = nx; gState.lastRecordY = ny; gState.lastRecordAt = now; gState.lastRecordValid = YES;
+    if (source == TG_SRC_HITTEST) gState.hitRecorded += 1.0;
+    else if (source == TG_SRC_TOUCHES) gState.touchRecorded += 1.0;
+    else if (source == TG_SRC_SENDEVENT) gState.sendEventRecorded += 1.0;
+    if (!gState.firstTouchLogged) gState.firstTouchLogged = YES;
+    return 1;
+}
+
 static int tg_hit_test_point(double wx, double wy) {
     int hit = 0;
+    int logFirst = 0;
+    double logNX = 0, logNY = 0;
     // trylock: if the tweak queue holds the state lock, pass the touch through instead of blocking SpringBoard.
     if (pthread_mutex_trylock(&gLock) != 0) return 0;
     @try {
@@ -271,6 +334,13 @@ static int tg_hit_test_point(double wx, double wy) {
         gState.hitTests += 1.0;
         if (mode == 2) {
             hit = 1;                                        // recording: capture every touch
+            if (gState.recording) {
+                // Capture at hit-test time as well: UIKit calls this for every new touch even if the root view's
+                // touchesBegan callback never runs. Duplicates (window + root hit test) collapse in tg_record_locked.
+                BOOL before = gState.firstTouchLogged;
+                int r = tg_record_locked(wx, wy, TG_SRC_HITTEST);
+                if (r == 1 && !before) { logFirst = 1; logNX = gState.lastRecordX; logNY = gState.lastRecordY; }
+            }
         } else if (mode == 1) {
             double nx = wx, ny = wy;
             tg_window_to_natural((TGWindowMode)gState.windowMode, gState.rotation, gState.naturalW, gState.naturalH, wx, wy, &nx, &ny);
@@ -281,6 +351,7 @@ static int tg_hit_test_point(double wx, double wy) {
         hit = 0;
     }
     pthread_mutex_unlock(&gLock);
+    if (logFirst) rl_log(@"[touchguard] first touch recorded: source=hitTest window=(%.1f,%.1f) natural=(%.1f,%.1f)", wx, wy, logNX, logNY);
     return hit;
 }
 
@@ -290,69 +361,210 @@ static id tg_root_view_for_hit(void) {
     return (id)root;
 }
 
-// Recording: touched inside the root view (or anywhere while recording). Window coordinates -> natural points.
-static void tg_record_window_point(double wx, double wy) {
+// Recording: window coordinates -> natural point (bounded, de-duplicated).
+static void tg_record_window_point(double wx, double wy, int source) {
     if (pthread_mutex_trylock(&gLock) != 0) return;
+    int logFirst = 0;
+    double logNX = 0, logNY = 0;
     @try {
-        if (!gState.recording || gState.mode != 2 || !gPoints) {
-            pthread_mutex_unlock(&gLock);
-            return;
-        }
-        double nx = wx, ny = wy;
-        tg_window_to_natural((TGWindowMode)gState.windowMode, gState.rotation, gState.naturalW, gState.naturalH, wx, wy, &nx, &ny);
-        if (!tg_point_valid(nx, ny)) {
-            gState.recordDropped += 1.0;
-            pthread_mutex_unlock(&gLock);
-            return;
-        }
-        if (gState.geometryKnown && gState.naturalW > 1.0 && gState.naturalH > 1.0) {
-            if (nx < -1.0 || ny < -1.0 || nx > gState.naturalW + 1.0 || ny > gState.naturalH + 1.0) {
-                gState.recordDropped += 1.0;
-                pthread_mutex_unlock(&gLock);
-                return;
-            }
-            nx = tg_clamp(nx, 0.0, gState.naturalW);
-            ny = tg_clamp(ny, 0.0, gState.naturalH);
-        }
-        if (gPointCount < TG_MAX_RECORD_POINTS) {
-            gPoints[gPointCount].x = nx;
-            gPoints[gPointCount].y = ny;
-            gPointCount++;
-        } else {
-            gState.recordDropped += 1.0;
-        }
-        gState.recordTotal += 1.0;
+        BOOL before = gState.firstTouchLogged;
+        int r = tg_record_locked(wx, wy, source);
+        if (r == 1 && !before) { logFirst = 1; logNX = gState.lastRecordX; logNY = gState.lastRecordY; }
     } @catch (id e) {
-        tg_note_hit_failure();
+        gState.recordDropped += 1.0;
     }
     pthread_mutex_unlock(&gLock);
+    if (logFirst) rl_log(@"[touchguard] first touch recorded: source=%s window=(%.1f,%.1f) natural=(%.1f,%.1f)", tg_source_name(source), wx, wy, logNX, logNY);
+}
+
+// Coordinates of a remote UITouch: locationInView:nil (window coordinates), with preciseLocationInView:nil as a
+// fallback. The coordinate is in the touch's window; SpringBoard windows share the natural portrait screen
+// coordinates.
+static CGPoint tg_touch_window_point(UITouch *touch, BOOL *okOut) {
+    CGPoint p = CGPointZero;
+    BOOL ok = NO;
+    @try {
+        p = [touch locationInView:nil];
+        if (isfinite(p.x) && isfinite(p.y)) ok = YES;
+    } @catch (id e) { ok = NO; }
+    if (!ok) {
+        @try {
+            p = [touch preciseLocationInView:nil];
+            if (isfinite(p.x) && isfinite(p.y)) ok = YES;
+        } @catch (id e) { ok = NO; }
+    }
+    if (okOut) *okOut = ok;
+    return p;
 }
 
 // Called from the TouchGuardRootView twin (runs with SpringBoard's main thread parked in the hook). Remote calls
 // on the UITouch proxies are routed to that parked thread by the bridge.
 static void tg_handle_touches_began(NSSet *touches) {
     BOOL rec = NO;
-    long ntouch = 1;
     if (pthread_mutex_trylock(&gLock) == 0) {
         rec = gState.recording && gState.mode == 2 && gPoints != NULL;
         if (!rec) gState.blockedTouches += 1.0;             // touches swallowed inside a circle
+        else gState.touchCallbacks += 1.0;
         pthread_mutex_unlock(&gLock);
     } else {
         return;                                             // state lock busy: the touch is still swallowed by the root view
     }
     if (!rec) return;
     if (![touches isKindOfClass:NSSet.class] && ![touches isKindOfClass:NSArray.class]) return;
-    ntouch = (long)touches.count;
+    long ntouch = (long)touches.count;
     if (ntouch <= 0) return;
     for (id obj in touches) {
         @try {
             UITouch *t = (UITouch *)obj;
-            CGPoint p = [t locationInView:nil];             // window coordinates
-            tg_record_window_point(p.x, p.y);
+            BOOL ok = NO;
+            CGPoint p = tg_touch_window_point(t, &ok);
+            if (!ok) {
+                BOOL firstBad = NO;
+                pthread_mutex_lock(&gLock);
+                gState.recordDropped += 1.0;
+                if (!gState.firstTouchErrorLogged) { gState.firstTouchErrorLogged = YES; firstBad = YES; }
+                pthread_mutex_unlock(&gLock);
+                if (firstBad) rl_log(@"[touchguard] touch coordinate unavailable (locationInView/preciseLocationInView failed)");
+                continue;
+            }
+            tg_record_window_point(p.x, p.y, TG_SRC_TOUCHES);
         } @catch (id e) {
-            tg_note_hit_failure();
+            pthread_mutex_lock(&gLock); gState.recordDropped += 1.0; pthread_mutex_unlock(&gLock);
             break;
         }
+    }
+}
+
+// SpringBoard's own touch events (UIApplication sendEvent: hook). While a recording session is active, every
+// touch event delivered to SpringBoard is inspected for UITouchPhaseBegan touches and swallowed (capture-all),
+// so recording no longer depends on TouchGuardWindow's hitTest/touchesBegan callbacks alone. The hook is installed
+// lazily on the first recording and bypassed (original IMP restored) whenever no recording is running.
+static void tg_capture_event_touches(UIEvent *event) {
+    if (!event) return;
+    NSSet *all = nil;
+    @try { all = [event allTouches]; } @catch (id e) { all = nil; }
+    if (!all) {
+        pthread_mutex_lock(&gLock); gState.recordDropped += 1.0; pthread_mutex_unlock(&gLock);
+        return;
+    }
+    NSArray *list = nil;
+    if ([all isKindOfClass:NSSet.class]) list = [(NSSet *)all allObjects];
+    else if ([all isKindOfClass:NSArray.class]) list = (NSArray *)all;
+    if (!list) {
+        pthread_mutex_lock(&gLock); gState.recordDropped += 1.0; pthread_mutex_unlock(&gLock);
+        return;
+    }
+    for (id obj in list) {
+        @try {
+            UITouch *t = (UITouch *)obj;
+            NSInteger phase = (NSInteger)[t phase];
+            if (phase != 0) continue;                       // UITouchPhaseBegan only (taps; moves/ends are not recorded)
+            BOOL ok = NO;
+            CGPoint p = tg_touch_window_point(t, &ok);
+            if (!ok) {
+                pthread_mutex_lock(&gLock); gState.recordDropped += 1.0; pthread_mutex_unlock(&gLock);
+                continue;
+            }
+            tg_record_window_point(p.x, p.y, TG_SRC_SENDEVENT);
+        } @catch (id e) { break; }
+    }
+}
+
+static void tg_send_event_hook(id self, SEL _cmd, UIEvent *event) {
+    if (atomic_load(&gSendEventActive)) {
+        NSInteger type = -1;
+        @try { if (event) type = (NSInteger)[event type]; } @catch (id e) { type = -1; }
+        if (type == 0) {                                    // UIEventTypeTouches
+            pthread_mutex_lock(&gLock); gState.sendEventEvents += 1.0; pthread_mutex_unlock(&gLock);
+            @try { tg_capture_event_touches(event); } @catch (id e) {
+                pthread_mutex_lock(&gLock); gState.recordDropped += 1.0; pthread_mutex_unlock(&gLock);
+            }
+            return;                                         // recording: swallow the touch event (capture-all)
+        }
+    }
+    if (gSendEventOrigFn) gSendEventOrigFn(self, _cmd, event);
+}
+
+// Enable/disable the sendEvent: observation hook (tweak queue). Installed lazily once; when inactive the
+// original IMP is put back in SpringBoard so events pay no hook cost outside recording.
+static void tg_send_event_reset(void) {
+    atomic_store(&gSendEventActive, 0);
+    gSendEventInstalled = NO;
+    gSendEventConfirmed = NO;
+    gSendEventAppClass = 0; gSendEventSelRemote = 0; gSendEventOrigIMP = 0; gSendEventHookIMP = 0;
+    gSendEventOrigFn = NULL;
+}
+
+static void tg_send_event_set_active(BOOL active) {
+    if (!gInstalled) return;
+    if (g_rl_ready == 0 || g_inj_ready == 0) {
+        if (!active && gSendEventInstalled) tg_send_event_reset();
+        return;
+    }
+    @try {
+        if (active) {
+            if (!gSendEventInstalled) {
+                Class appClsLocal = NSClassFromString(@"UIApplication");
+                uint64_t appCls = rl_class("UIApplication"), sel = rl_sel("sendEvent:");
+                if (!appClsLocal || !appCls || !sel) {
+                    rl_log(@"[touchguard] sendEvent hook unavailable (UIApplication/sendEvent: not found)");
+                    return;
+                }
+                gSendEventAppClass = appCls;
+                gSendEventSelRemote = sel;
+                uint64_t m = rl_c("class_getInstanceMethod", 2, appCls, sel);
+                if (m) gSendEventOrigIMP = rl_c("method_getImplementation", 1, m);
+                if (!gSendEventOrigIMP) {
+                    rl_log(@"[touchguard] sendEvent hook unavailable (no original IMP)");
+                    return;
+                }
+                IMP origStub = NULL;
+                MSHookMessageEx(appClsLocal, @selector(sendEvent:), (IMP)tg_send_event_hook, &origStub);
+                if (!origStub) {
+                    rl_log(@"[touchguard] sendEvent hook install failed (MSHookMessageEx returned no original)");
+                    return;
+                }
+                gSendEventOrigFn = (void (*)(id, SEL, UIEvent *))origStub;
+                uint64_t m2 = rl_c("class_getInstanceMethod", 2, appCls, sel);
+                gSendEventHookIMP = m2 ? rl_c("method_getImplementation", 1, m2) : 0;
+                if (!gSendEventHookIMP) {
+                    rl_log(@"[touchguard] sendEvent hook install produced no gate IMP");
+                    return;
+                }
+                gSendEventInstalled = YES;
+                rl_log(@"[touchguard] SpringBoard UIApplication sendEvent: observation hook installed (orig=0x%llx gate=0x%llx)",
+                      (unsigned long long)gSendEventOrigIMP, (unsigned long long)gSendEventHookIMP);
+            }
+            if (!gSendEventInstalled) return;
+            atomic_store(&gSendEventActive, 1);
+            uint64_t target = gSendEventHookIMP;
+            uint64_t prev = rl_c("class_replaceMethod", 4, gSendEventAppClass, gSendEventSelRemote, target, rl_cstr("v24@0:8@16"));
+            uint64_t m3 = rl_c("class_getInstanceMethod", 2, gSendEventAppClass, gSendEventSelRemote);
+            uint64_t cur = m3 ? rl_c("method_getImplementation", 1, m3) : 0;
+            gSendEventConfirmed = (cur == target) ? YES : NO;
+            if (!gSendEventConfirmed) {
+                atomic_store(&gSendEventActive, 0);
+                gLastError = @"sendEvent hook could not be enabled (class_replaceMethod verification failed)";
+                rl_log(@"[touchguard] sendEvent hook enable failed: prev=0x%llx cur=0x%llx target=0x%llx",
+                      (unsigned long long)prev, (unsigned long long)cur, (unsigned long long)target);
+            } else {
+                rl_log(@"[touchguard] sendEvent observation enabled for recording (events are swallowed until stop)");
+            }
+        } else {
+            if (!gSendEventInstalled) { atomic_store(&gSendEventActive, 0); return; }
+            atomic_store(&gSendEventActive, 0);
+            uint64_t prev = rl_c("class_replaceMethod", 4, gSendEventAppClass, gSendEventSelRemote, gSendEventOrigIMP, rl_cstr("v24@0:8@16"));
+            uint64_t m = rl_c("class_getInstanceMethod", 2, gSendEventAppClass, gSendEventSelRemote);
+            uint64_t cur = m ? rl_c("method_getImplementation", 1, m) : 0;
+            gSendEventConfirmed = (cur == gSendEventOrigIMP) ? YES : NO;
+            if (!gSendEventConfirmed) rl_log(@"[touchguard] sendEvent hook disable verification failed: prev=0x%llx cur=0x%llx orig=0x%llx",
+                                             (unsigned long long)prev, (unsigned long long)cur, (unsigned long long)gSendEventOrigIMP);
+            else rl_log(@"[touchguard] sendEvent observation disabled (original IMP restored)");
+        }
+    } @catch (id e) {
+        atomic_store(&gSendEventActive, 0);
+        gLastError = [NSString stringWithFormat:@"sendEvent hook: %@", e];
+        rl_log(@"[touchguard] sendEvent hook error: %@", e);
     }
 }
 
@@ -753,9 +965,11 @@ static void tg_enter_failsafe(NSString *reason) {
     if (!was) rl_log(@"[touchguard] FAILSAFE: %@ -> blocking window disabled (pass-through)", reason ?: @"error");
     if (g_rl_ready != 0 && g_inj_ready != 0) {
         @try { tg_window_show(NO); } @catch (id e) {}
+        if (gSendEventInstalled) @try { tg_send_event_set_active(NO); } @catch (id e2) {}
     } else {
         tg_retire_window_objects();
         gWin = nil; gRoot = nil; gRingLayers = nil; gWindowShown = NO; gRingBroken = NO; gRingUpdatePending = NO; gWindowSBpid = 0;
+        tg_send_event_reset();
     }
 }
 
@@ -815,6 +1029,7 @@ static void tg_retire_window_objects(void) {
 
 // Forget the SpringBoard window references without any remote call (the bridge or SpringBoard is gone).
 static void tg_forget_window(void) {
+    tg_send_event_reset();
     tg_retire_window_objects();
     gWin = nil; gRoot = nil; gRingLayers = nil; gClearColor = nil; gRingColor = nil;
     gWindowShown = NO; gRingUpdatePending = NO; gRingBroken = NO;
@@ -862,6 +1077,7 @@ static void tg_apply_effective_state(void) {
     gState.mode = mode;
     rec = gState.recording;
     pthread_mutex_unlock(&gLock);
+    if (mode != 2 && atomic_load(&gSendEventActive)) tg_send_event_set_active(NO);
     tg_sync_window(mode, rec);
     tg_schedule_rings();
     gAppliedSBpid = g_inj_sbpid;
@@ -1085,6 +1301,10 @@ BOOL touchguard_start_recording(NSString **error) {
         if (gPoints) {
             gPointCount = 0;
             gState.recordTotal = 0.0; gState.recordDropped = 0.0;
+            gState.hitTests = 0.0; gState.hitAbsorb = 0.0; gState.hitPass = 0.0; gState.blockedTouches = 0.0;
+            gState.hitRecorded = 0.0; gState.touchRecorded = 0.0; gState.sendEventRecorded = 0.0; gState.sendEventEvents = 0.0;
+            gState.recordDuplicates = 0.0; gState.touchCallbacks = 0.0;
+            gState.lastRecordValid = NO; gState.firstTouchLogged = NO; gState.firstTouchErrorLogged = NO;
             gState.recording = YES;
             gState.recordStart = CACurrentMediaTime();
             gState.recordDeadline = gState.recordStart + secs;
@@ -1109,10 +1329,13 @@ BOOL touchguard_start_recording(NSString **error) {
         tg_window_show(YES);
         tg_start_timer();
         tg_schedule_rings();
+        tg_send_event_set_active(YES);                      // observe SpringBoard touch events while recording
         double natW = 0, natH = 0; int rot = 0, wmode = 0;
         pthread_mutex_lock(&gLock); natW = gState.naturalW; natH = gState.naturalH; rot = gState.rotation; wmode = gState.windowMode; pthread_mutex_unlock(&gLock);
-        rl_log(@"[touchguard] recording start: seconds=%.0f natural=%.0fx%.0f rotation=%d windowMode=%@",
-              secs, natW, natH, rot, wmode == (int)TGWindowModeRotated ? @"rotated" : @"natural");
+        rl_log(@"[touchguard] recording start: seconds=%.0f natural=%.0fx%.0f rotation=%d windowMode=%@ windowShown=%d windowBounds=%.0fx%.0f sendEventHook=%d/%d",
+              secs, natW, natH, rot, wmode == (int)TGWindowModeRotated ? @"rotated" : @"natural",
+              gWindowShown ? 1 : 0, (double)gBounds.size.width, (double)gBounds.size.height,
+              gSendEventInstalled ? 1 : 0, atomic_load(&gSendEventActive) ? 1 : 0);
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(secs * NSEC_PER_SEC)), rl_tweak_queue(), ^{
             @try {
                 BOOL fire = NO;
@@ -1143,10 +1366,13 @@ NSDictionary *touchguard_stop_recording(BOOL analyze) {
     @try {
         tg_check_failures();
         tg_drop_stale_window_if_needed();
+        tg_send_event_set_active(NO);                       // restore SpringBoard's sendEvent: before analysis
         TGPoint *pts = NULL;
         int npts = 0, dropped = 0;
         BOOL wasRecording = NO;
         double total = 0;
+        double statHitTests = 0, statHitAbsorb = 0, statHitPass = 0, statBlocked = 0;
+        double statHitRec = 0, statTouchRec = 0, statSendRec = 0, statSendEvents = 0, statDup = 0, statTouchCb = 0;
         pthread_mutex_lock(&gLock);
         gPrimitiveRecording = NO;
         wasRecording = gState.recording;
@@ -1156,6 +1382,9 @@ NSDictionary *touchguard_stop_recording(BOOL analyze) {
         npts = gPointCount;
         dropped = (int)gState.recordDropped;
         total = gState.recordTotal;
+        statHitTests = gState.hitTests; statHitAbsorb = gState.hitAbsorb; statHitPass = gState.hitPass; statBlocked = gState.blockedTouches;
+        statHitRec = gState.hitRecorded; statTouchRec = gState.touchRecorded; statSendRec = gState.sendEventRecorded;
+        statSendEvents = gState.sendEventEvents; statDup = gState.recordDuplicates; statTouchCb = gState.touchCallbacks;
         if (npts > 0 && gPoints) {
             pts = (TGPoint *)malloc(sizeof(TGPoint) * (size_t)npts);
             if (pts) memcpy(pts, gPoints, sizeof(TGPoint) * (size_t)npts);
@@ -1226,8 +1455,9 @@ NSDictionary *touchguard_stop_recording(BOOL analyze) {
                 rl_log(@"[touchguard] detect #%d count=%d x=%.1f y=%.1f r=%.1f spread=%.1f added=%d%s",
                       i + 1, dc[i].count, dc[i].x, dc[i].y, dc[i].r, dc[i].spread, da[i], de[i] ? " (existing circle)" : "");
             }
-            rl_log(@"[touchguard] recording stop: points=%d dropped=%d clusters=%d added=%d totalCircles=%d autoAdd=%d",
-                  npts, dropped, dcn, dadd, ccn, autoAdd ? 1 : 0);
+            rl_log(@"[touchguard] recording stop: points=%d dropped=%d duplicates=%d clusters=%d added=%d totalCircles=%d autoAdd=%d hitTests=%.0f hitAbsorb=%.0f blocked=%.0f hitRec=%.0f touchCb=%.0f touchRec=%.0f sendEvents=%.0f sendRec=%.0f",
+                  npts, dropped, (int)statDup, dcn, dadd, ccn, autoAdd ? 1 : 0,
+                  statHitTests, statHitAbsorb, statBlocked, statHitRec, statTouchCb, statTouchRec, statSendEvents, statSendRec);
         } else if (wasRecording) {
             rl_log(@"[touchguard] recording stopped without analysis: points=%d dropped=%d", npts, dropped);
         }
@@ -1497,6 +1727,9 @@ NSDictionary *touchguard_status(void) {
         NSDictionary *detection = @{@"at": @(s.detectAt), @"points": @(s.detectPoints), @"added": @(s.detectAdded), @"clusters": clusterRows};
         NSString *winModeStr = (s.windowMode == (int)TGWindowModeRotated) ? @"rotated" : @"natural";
         NSInteger ringCount = gRingLayers ? (NSInteger)gRingLayers.count : 0;
+        BOOL winHidden = YES, winUI = NO, rootUI = NO;
+        if (gWin) { @try { winHidden = gWin.hidden ? YES : NO; winUI = gWin.userInteractionEnabled ? YES : NO; } @catch (id e) {} }
+        if (gRoot) { @try { rootUI = gRoot.userInteractionEnabled ? YES : NO; } @catch (id e) {} }
         NSMutableDictionary *out = [NSMutableDictionary dictionary];
         out[@"ok"] = @YES;
         out[@"tweak"] = kTGTweak;
@@ -1517,6 +1750,7 @@ NSDictionary *touchguard_status(void) {
         out[@"recordRemaining"] = @(remaining);
         out[@"recordedTouches"] = @((long long)s.recordTotal);
         out[@"recordedDropped"] = @((long long)s.recordDropped);
+        out[@"recordedDuplicates"] = @((long long)s.recordDuplicates);
         out[@"recordBuffered"] = @(bufCount);
         out[@"windowShown"] = @(gWindowShown);
         out[@"windowExists"] = @(gWin != nil);
@@ -1534,6 +1768,17 @@ NSDictionary *touchguard_status(void) {
         out[@"hitAbsorb"] = @((long long)s.hitAbsorb);
         out[@"hitPass"] = @((long long)s.hitPass);
         out[@"blockedTouches"] = @((long long)s.blockedTouches);
+        out[@"hitRecorded"] = @((long long)s.hitRecorded);
+        out[@"touchCallbacks"] = @((long long)s.touchCallbacks);
+        out[@"touchRecorded"] = @((long long)s.touchRecorded);
+        out[@"sendEventEvents"] = @((long long)s.sendEventEvents);
+        out[@"sendEventRecorded"] = @((long long)s.sendEventRecorded);
+        out[@"sendEventHookInstalled"] = @(gSendEventInstalled);
+        out[@"sendEventHookActive"] = @(atomic_load(&gSendEventActive) != 0);
+        out[@"sendEventHookConfirmed"] = @(gSendEventConfirmed);
+        out[@"windowHidden"] = @(winHidden);
+        out[@"windowUserInteractionEnabled"] = @(winUI);
+        out[@"rootUserInteractionEnabled"] = @(rootUI);
         out[@"circles"] = circleRows;
         out[@"circleCount"] = @(cCount);
         out[@"detection"] = detection;
@@ -1625,6 +1870,10 @@ NSDictionary *touchguard_primitive_start_recording(double maxSeconds) {
         if (gPoints) {
             gPointCount = 0;
             gState.recordTotal = 0.0; gState.recordDropped = 0.0;
+            gState.hitTests = 0.0; gState.hitAbsorb = 0.0; gState.hitPass = 0.0; gState.blockedTouches = 0.0;
+            gState.hitRecorded = 0.0; gState.touchRecorded = 0.0; gState.sendEventRecorded = 0.0; gState.sendEventEvents = 0.0;
+            gState.recordDuplicates = 0.0; gState.touchCallbacks = 0.0;
+            gState.lastRecordValid = NO; gState.firstTouchLogged = NO; gState.firstTouchErrorLogged = NO;
             gState.recording = YES;
             gState.recordStart = CACurrentMediaTime();
             gState.recordDeadline = gState.recordStart + secs;
@@ -1652,7 +1901,10 @@ NSDictionary *touchguard_primitive_start_recording(double maxSeconds) {
         tg_window_show(YES);
         tg_start_timer();
         tg_schedule_rings();
-        rl_log(@"[touchguard] script capture start: seconds=%.0f owner=%@", secs, gScriptOwner ?: @"");
+        tg_send_event_set_active(YES);                      // observe SpringBoard touch events while recording
+        rl_log(@"[touchguard] script capture start: seconds=%.0f owner=%@ windowShown=%d windowBounds=%.0fx%.0f sendEventHook=%d/%d",
+              secs, gScriptOwner ?: @"", gWindowShown ? 1 : 0, (double)gBounds.size.width, (double)gBounds.size.height,
+              gSendEventInstalled ? 1 : 0, atomic_load(&gSendEventActive) ? 1 : 0);
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(secs * NSEC_PER_SEC)), rl_tweak_queue(), ^{
             @try {
                 BOOL fire = NO;
@@ -1680,9 +1932,11 @@ NSDictionary *touchguard_primitive_stop_recording(void) {
     @try {
         tg_check_failures();
         tg_drop_stale_window_if_needed();
+        tg_send_event_set_active(NO);
         BOOL was = NO;
         int n = 0, dropped = 0;
         double total = 0;
+        double statHitTests = 0, statHitAbsorb = 0, statBlocked = 0, statHitRec = 0, statTouchRec = 0, statSendRec = 0, statSendEvents = 0, statDup = 0, statTouchCb = 0, statDropped = 0;
         pthread_mutex_lock(&gLock);
         was = gState.recording;
         gState.recording = NO;
@@ -1691,9 +1945,17 @@ NSDictionary *touchguard_primitive_stop_recording(void) {
         n = gPointCount;
         dropped = (int)gState.recordDropped;
         total = gState.recordTotal;
+        statHitTests = gState.hitTests; statHitAbsorb = gState.hitAbsorb; statBlocked = gState.blockedTouches;
+        statHitRec = gState.hitRecorded; statTouchRec = gState.touchRecorded; statSendRec = gState.sendEventRecorded;
+        statSendEvents = gState.sendEventEvents; statDup = gState.recordDuplicates; statTouchCb = gState.touchCallbacks; statDropped = gState.recordDropped;
         pthread_mutex_unlock(&gLock);
+        rl_log(@"[touchguard] script capture stop: points=%d dropped=%d duplicates=%d hitTests=%.0f hitAbsorb=%.0f blocked=%.0f hitRec=%.0f touchCb=%.0f touchRec=%.0f sendEvents=%.0f sendRec=%.0f",
+              n, (int)statDropped, (int)statDup, statHitTests, statHitAbsorb, statBlocked, statHitRec, statTouchCb, statTouchRec, statSendEvents, statSendRec);
         tg_apply_effective_state();
-        return @{@"ok": @YES, @"wasRecording": @(was), @"points": @(n), @"dropped": @(dropped), @"total": @((long long)total)};
+        return @{@"ok": @YES, @"wasRecording": @(was), @"points": @(n), @"dropped": @(dropped), @"total": @((long long)total),
+                 @"duplicates": @((long long)statDup), @"hitTests": @((long long)statHitTests), @"hitAbsorb": @((long long)statHitAbsorb),
+                 @"blocked": @((long long)statBlocked), @"hitRecorded": @((long long)statHitRec), @"touchCallbacks": @((long long)statTouchCb),
+                 @"touchRecorded": @((long long)statTouchRec), @"sendEventEvents": @((long long)statSendEvents), @"sendEventRecorded": @((long long)statSendRec)};
     } @catch (id e) {
         tg_enter_failsafe([NSString stringWithFormat:@"script stop recording: %@", e]);
         return @{@"ok": @NO, @"error": [NSString stringWithFormat:@"%@", e]};
@@ -1746,6 +2008,7 @@ void touchguard_primitive_release(NSString *owner) {
         gState.recording = NO;
         gState.recordGen += 1;
         pthread_mutex_unlock(&gLock);
+        if (atomic_load(&gSendEventActive)) tg_send_event_set_active(NO);
         rl_log(@"[touchguard] script primitive released by %@", owner ?: @"?");
         tg_apply_state(YES);                                // back to native prefs (normally disabled -> pass-through)
     } @catch (id e) {
@@ -1757,6 +2020,7 @@ void touchguard_primitive_release(NSString *owner) {
 static void tg_reset_runtime(void) {
     gTimerStarted = NO;
     if (gTimer) { dispatch_source_cancel(gTimer); gTimer = nil; }
+    tg_send_event_reset();
     gWin = nil; gRoot = nil; gRingLayers = nil; gClearColor = nil; gRingColor = nil;
     gRingBroken = NO; gRingUpdatePending = NO; gWindowShown = NO; gBounds = CGRectZero;
     gOrientNotifStarted = NO; gHaveRotation = NO; gLastOrientPoll = 0;
@@ -1771,6 +2035,10 @@ static void tg_reset_runtime(void) {
     gState.mode = 0; gState.recording = NO; gState.recordGen += 1; gState.failsafe = NO;
     gState.recordTotal = 0.0; gState.recordDropped = 0.0;
     gState.hitTests = 0.0; gState.hitAbsorb = 0.0; gState.hitPass = 0.0; gState.blockedTouches = 0.0;
+    gState.hitRecorded = 0.0; gState.touchRecorded = 0.0; gState.sendEventRecorded = 0.0; gState.sendEventEvents = 0.0;
+    gState.recordDuplicates = 0.0; gState.touchCallbacks = 0.0;
+    gState.lastRecordX = 0.0; gState.lastRecordY = 0.0; gState.lastRecordAt = 0.0; gState.lastRecordValid = NO;
+    gState.firstTouchLogged = NO; gState.firstTouchErrorLogged = NO;
     gPointCount = 0;
     pthread_mutex_unlock(&gLock);
 }

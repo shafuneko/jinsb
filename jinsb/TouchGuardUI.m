@@ -383,8 +383,15 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
     [lines addObject:[NSString stringWithFormat:@"遮断円: %ld 個 ・ ウィンドウ: %@（%@, level %.0f）", (long)n, shown ? @"表示中" : @"非表示", st[@"windowClass"] ?: @"TouchGuardWindow", [st[@"windowLevel"] doubleValue]]];
     [lines addObject:[NSString stringWithFormat:@"座標: 自然 %.0f×%.0f pt ・ 画面回転 %ld° ・ 変換 %@", nw, nh, (long)rot, winMode]];
     [lines addObject:[NSString stringWithFormat:@"検出: クラスタ %ld 個 ・ 円内吸収 %ld / 円外貫通 %ld / 遮断タッチ %ld", (long)clusters, (long)absorbed, (long)passed, (long)blocked]];
+    [lines addObject:[NSString stringWithFormat:@"捕捉内訳: hitTest %lld / touchesBegan %lld (cb %lld) / sendEvent %lld ・ ドロップ %lld / 重複 %lld ・ ヒットテスト %lld ・ 送信イベント %lld ・ フック %@",
+                           [st[@"hitRecorded"] longLongValue], [st[@"touchRecorded"] longLongValue], [st[@"touchCallbacks"] longLongValue],
+                           [st[@"sendEventRecorded"] longLongValue], [st[@"recordedDropped"] longLongValue], [st[@"recordedDuplicates"] longLongValue],
+                           [st[@"hitTests"] longLongValue], [st[@"sendEventEvents"] longLongValue],
+                           [st[@"sendEventHookActive"] boolValue] ? @"ON" : ([st[@"sendEventHookInstalled"] boolValue] ? @"待機" : @"未使用")]];
     if ([st[@"recording"] boolValue]) {
-        [lines addObject:[NSString stringWithFormat:@"レコーディング残り %.0f 秒 ・ 捕捉 %lld 件", [st[@"recordRemaining"] doubleValue], [st[@"recordedTouches"] longLongValue]]];
+        [lines addObject:[NSString stringWithFormat:@"レコーディング残り %.0f 秒 ・ 捕捉 %lld 件 (バッファ %lld / ドロップ %lld / 重複 %lld)",
+                               [st[@"recordRemaining"] doubleValue], [st[@"recordedTouches"] longLongValue], [st[@"recordBuffered"] longLongValue],
+                               [st[@"recordedDropped"] longLongValue], [st[@"recordedDuplicates"] longLongValue]]];
     }
     NSString *err = [st[@"lastError"] isKindOfClass:NSString.class] ? st[@"lastError"] : @"";
     if (err.length) [lines addObject:[NSString stringWithFormat:@"エラー: %@", err]];

@@ -16,7 +16,8 @@ function makeHarness(root, code, pvals, shared) {
     const schemaKeys = new Set(pkg.prefs.filter(r => r.key).map(r => r.key));
     const defaults = {};
     for (const r of pkg.prefs) if (r.key) defaults[r.key] = r.default;
-    const state = shared || { nativeAvailable: true, recording: false, points: [], recordedTotal: 0, configured: null, calls: [], released: false, startedSecs: 0, failsafe: false };
+    const state = shared || { nativeAvailable: true, recording: false, points: [], recordedTotal: 0, configured: null, calls: [], released: false, startedSecs: 0, failsafe: false, stats: {} };
+    if (!state.stats) state.stats = {};
     const logs = [];
     const pendingPrefs = [];
     const prefsCallbacks = [];
@@ -33,16 +34,29 @@ function makeHarness(root, code, pvals, shared) {
         pendingPrefs.push(key);
     }
     function clone(o) { return JSON.parse(JSON.stringify(o)); }
+    function zeroStats() {
+        state.stats = { hitTests: 0, hitAbsorb: 0, hitPass: 0, blockedTouches: 0, hitRecorded: 0, touchRecorded: 0, sendEventRecorded: 0, sendEventEvents: 0, touchCallbacks: 0, recordedDropped: 0, recordedDuplicates: 0 };
+    }
     function statusObj() {
         const cfg = state.configured;
         const enabled = !!(cfg && cfg.enabled);
         const n = cfg && cfg.circles ? cfg.circles.length : 0;
         const mode = state.recording ? 'recording' : ((enabled && n > 0) ? 'blocking' : 'off');
+        const st = state.stats || {};
         return {
             ok: true, installed: true, injected: true, mode: mode, active: mode !== 'off', recording: state.recording,
             failsafe: !!state.failsafe, windowShown: !!(cfg && (state.recording || (enabled && n > 0))),
+            windowHidden: !(cfg && (state.recording || (enabled && n > 0))),
+            windowUserInteractionEnabled: !!(cfg && (state.recording || (enabled && n > 0))),
+            rootUserInteractionEnabled: !!(cfg && (state.recording || (enabled && n > 0))),
             circleCount: n, naturalWidth: 810, naturalHeight: 1080, windowMode: 'natural', rotation: 0,
             recordBuffered: state.points.length / 2, recordedTouches: state.recordedTotal || 0,
+            recordedDropped: st.recordedDropped || 0, recordedDuplicates: st.recordedDuplicates || 0,
+            hitTests: st.hitTests || 0, hitAbsorb: st.hitAbsorb || 0, hitPass: st.hitPass || 0, blockedTouches: st.blockedTouches || 0,
+            hitRecorded: st.hitRecorded || 0, touchCallbacks: st.touchCallbacks || 0, touchRecorded: st.touchRecorded || 0,
+            sendEventEvents: st.sendEventEvents || 0, sendEventRecorded: st.sendEventRecorded || 0,
+            sendEventHookInstalled: !!state.hookInstalled, sendEventHookActive: !!state.recording,
+            windowWidth: 810, windowHeight: 1080,
             debugRings: !!(cfg && cfg.debugRings), enabled: enabled, lastError: state.lastError || ''
         };
     }
@@ -62,19 +76,24 @@ function makeHarness(root, code, pvals, shared) {
             state.startedSecs = secs;
             state.points = [];
             state.recordedTotal = 0;
+            zeroStats();
             return { ok: true, seconds: secs };
         },
         stop: () => {
             state.calls.push(['stop']);
             const was = state.recording;
             state.recording = false;
-            return { ok: true, wasRecording: was, points: state.points.length / 2, dropped: 0, total: state.recordedTotal || 0 };
+            const st = state.stats || {};
+            return { ok: true, wasRecording: was, points: state.points.length / 2, dropped: st.recordedDropped || 0, total: state.recordedTotal || 0,
+                     duplicates: st.recordedDuplicates || 0, hitTests: st.hitTests || 0, hitAbsorb: st.hitAbsorb || 0, blocked: st.blockedTouches || 0,
+                     hitRecorded: st.hitRecorded || 0, touchCallbacks: st.touchCallbacks || 0, touchRecorded: st.touchRecorded || 0,
+                     sendEventEvents: st.sendEventEvents || 0, sendEventRecorded: st.sendEventRecorded || 0 };
         },
         takePoints: () => {
             state.calls.push(['takePoints']);
             const pts = state.points.slice();
             state.points = [];
-            return { ok: true, count: pts.length / 2, dropped: 0, total: state.recordedTotal || 0, points: pts };
+            return { ok: true, count: pts.length / 2, dropped: (state.stats && state.stats.recordedDropped) || 0, total: state.recordedTotal || 0, points: pts };
         },
         release: () => {
             state.calls.push(['release']);
@@ -156,17 +175,27 @@ function runTouchGuardJsTests(check, root) {
         check('TouchGuard JS: initial state waits with no circles configured',
             h.state.configured && h.state.configured.enabled === false && h.state.configured.circles.length === 0 &&
             String(h.pref('status')).indexOf('待機') >= 0 && h.unknownPrefs.length === 0);
+        const cfgCallsBefore = h.state.calls.filter(c => c[0] === 'configure').length;
         h.setPref('recording', true);
         h.drain();
+        const cfgCallsAfter = h.state.calls.filter(c => c[0] === 'configure').length;
         check('TouchGuard JS: recording pref ON starts a native capture session (recordSeconds)',
             h.state.recording === true && h.state.startedSecs === 45 && h.ctx.capturing === true &&
             String(h.pref('status')).indexOf('レコーディング中') >= 0 && String(h.pref('status')).indexOf('残り') >= 0);
+        check('TouchGuard JS: start configures once (enabled=false/circles=[] still starts capture) and status updates do not reconfigure during recording',
+            cfgCallsAfter === cfgCallsBefore + 1 && h.logs.some(l => l.indexOf('recording start: seconds=45') >= 0) &&
+            h.logs.some(l => l.indexOf('capture window: mode=recording shown=1') >= 0));
         // 8 taps near (345, 789), 4 taps near (100, 100)
         const pts = [345, 789, 347, 786, 342, 791, 349, 790, 344, 793, 346, 784, 341, 788, 348, 792, 100, 100, 102, 99, 98, 101, 101, 102];
         h.state.points = pts.slice();
         h.state.recordedTotal = 12;
+        h.state.stats = { hitTests: 6, hitAbsorb: 6, hitPass: 0, blockedTouches: 0, hitRecorded: 2, touchRecorded: 3, sendEventRecorded: 5, sendEventEvents: 5, touchCallbacks: 1, recordedDropped: 0, recordedDuplicates: 1 };
         h.tick();
-        check('TouchGuard JS: watchdog keeps capturing while native reports recording', h.ctx.capturing === true && h.state.recording === true);
+        const statusDuring = String(h.pref('status'));
+        check('TouchGuard JS: watchdog keeps capturing while native reports recording and status shows capture breakdown/sources/hook',
+            h.ctx.capturing === true && h.state.recording === true && statusDuring.indexOf('捕捉内訳') >= 0 &&
+            statusDuring.indexOf('記録 12') >= 0 && statusDuring.indexOf('hitTest=2') >= 0 && statusDuring.indexOf('touchesBegan=3') >= 0 &&
+            statusDuring.indexOf('sendEvent=5') >= 0 && statusDuring.indexOf('hook=ON') >= 0);
         h.setPref('recording', false);
         h.drain();
         const c1on = h.pref('c1On'), c2on = h.pref('c2On'), c3on = h.pref('c3On');
@@ -261,6 +290,20 @@ function runTouchGuardJsTests(check, root) {
         check('TouchGuard JS: switch off releases the native primitive (window returns to pass-through)', h.state.released === true && h.state.configured === null);
         h.switchCallbacks.forEach(fn => fn(true));
         check('TouchGuard JS: switch on reconfigures the native primitive from prefs', h.state.configured && h.state.configured.enabled === true && h.state.configured.circles.length === 1);
+        // start failure paths must log the error and put the recording switch back OFF (page refreshes from prefs)
+        h.state.failConfigure = true;
+        h.setPref('recording', true);
+        h.drain();
+        check('TouchGuard JS: configure failure on recording start logs an error and resets the recording pref',
+            h.ctx.capturing === false && h.pref('recording') === false && h.logs.some(l => l.indexOf('configure failed') >= 0));
+        h.state.failConfigure = false;
+        h.state.nativeAvailable = false;
+        h.setPref('recording', true);
+        h.drain();
+        check('TouchGuard JS: unavailable native primitive on recording start logs and resets the recording pref',
+            h.ctx.capturing === false && h.pref('recording') === false);
+        h.state.nativeAvailable = true;
+        h.tick();
     }
 
     // ---- 4. persistence: a fresh script context reads the same prefs (respring / app restart) ----

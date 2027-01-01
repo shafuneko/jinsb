@@ -33,6 +33,7 @@ var lastStatusText = '';
 var lastStatusAt = 0;
 var warnedUnavailable = 0;
 var handling = false;
+var lastErrorText = '';
 
 // ---------------------------------------------------------------------------------------------------------
 // prefs helpers
@@ -276,7 +277,8 @@ function startRecordingSession() {
     var r = null;
     try { r = touchguard.start(secs); } catch (e) { r = { ok: false, error: String(e) }; }
     if (!r || !r.ok) {
-        log(TGJS + ' recording start failed: ' + ((r && r.error) || 'unknown'));
+        lastErrorText = 'recording start failed: ' + ((r && r.error) || 'unknown');
+        log(TGJS + ' ' + lastErrorText);
         setPref('recording', false);
         updateStatus();
         return;
@@ -285,8 +287,16 @@ function startRecordingSession() {
     recordStart = Date.now();
     lastClusters = [];
     lastPoints = 0;
-    lastConfiguredSig = '';
+    lastErrorText = '';
     log(TGJS + ' recording start: seconds=' + secs);
+    var st0 = nativeStatusQuiet();
+    if (st0) {
+        lastGuard = st0;
+        log(TGJS + ' capture window: mode=' + st0.mode + ' shown=' + (st0.windowShown ? 1 : 0) + ' hidden=' + (st0.windowHidden ? 1 : 0) +
+            ' userInteraction=' + (st0.windowUserInteractionEnabled ? 1 : 0) + '/' + (st0.rootUserInteractionEnabled ? 1 : 0) +
+            ' sendEventHook=' + (st0.sendEventHookActive ? 1 : 0) + '/' + (st0.sendEventHookInstalled ? 1 : 0) +
+            ' bounds=' + (st0.windowWidth || 0) + 'x' + (st0.windowHeight || 0));
+    }
     updateStatus();
 }
 
@@ -296,8 +306,8 @@ function finishRecording(auto) {
     var stop = null, taken = null;
     try { stop = touchguard.stop(); } catch (e) { stop = { ok: false, error: String(e) }; }
     try { taken = touchguard.takePoints(); } catch (e) { taken = { ok: false, error: String(e) }; }
-    if (stop && stop.ok === false) log(TGJS + ' stop failed: ' + (stop.error || 'unknown'));
-    if (taken && taken.ok === false) log(TGJS + ' takePoints failed: ' + (taken.error || 'unknown'));
+    if (stop && stop.ok === false) { lastErrorText = 'stop failed: ' + (stop.error || 'unknown'); log(TGJS + ' ' + lastErrorText); }
+    if (taken && taken.ok === false) { lastErrorText = 'takePoints failed: ' + (taken.error || 'unknown'); log(TGJS + ' ' + lastErrorText); }
     var flat = (taken && taken.points) ? taken.points : [];
     var pts = [];
     for (var i = 0; i + 1 < flat.length; i += 2) {
@@ -318,6 +328,12 @@ function finishRecording(auto) {
         log(TGJS + ' detect #' + (k + 1) + ' count=' + cl.count + ' x=' + round1(cl.x) + ' y=' + round1(cl.y) + ' r=' + round1(cl.r) + ' spread=' + round1(cl.spread) + ' added=' + (cl.added ? 1 : 0) + (cl.exists ? ' (existing circle)' : ''));
     }
     log(TGJS + ' recording stop' + (auto ? ' (auto)' : '') + ': points=' + lastPoints + ' clusters=' + clusters.length + ' added=' + added);
+    if (stop && stop.ok) {
+        log(TGJS + ' capture stats: dropped=' + (stop.dropped || (taken && taken.dropped) || 0) + ' duplicates=' + (stop.duplicates || 0) +
+            ' hitTests=' + (stop.hitTests || 0) + ' hitAbsorb=' + (stop.hitAbsorb || 0) + ' blocked=' + (stop.blocked || 0) +
+            ' hitRec=' + (stop.hitRecorded || 0) + ' touchCb=' + (stop.touchCallbacks || 0) + ' touchRec=' + (stop.touchRecorded || 0) +
+            ' sendEvents=' + (stop.sendEventEvents || 0) + ' sendRec=' + (stop.sendEventRecorded || 0));
+    }
     if (safeBool('recording', false)) setPref('recording', false);
     lastConfiguredSig = '';
     applyConfigIfChanged(true);
@@ -361,7 +377,12 @@ function updateStatus() {
         lines.push('検出結果: なし');
     }
     lines.push('座標: 自然 ' + (st.naturalWidth || '?') + '×' + (st.naturalHeight || '?') + ' pt / ' + (st.windowMode || 'natural') + ' / 回転 ' + (st.rotation || 0) + '° / 窓 ' + (st.windowShown ? '表示中' : '非表示'));
-    if (st.lastError) lines.push('エラー: ' + st.lastError);
+    lines.push('捕捉内訳: 記録 ' + (st.recordedTouches || 0) + ' / バッファ ' + (st.recordBuffered || 0) + ' / ドロップ ' + (st.recordedDropped || 0) + ' / 重複 ' + (st.recordedDuplicates || 0) +
+        ' / 入力 hitTest=' + (st.hitRecorded || 0) + ' touchesBegan=' + (st.touchRecorded || 0) + ' sendEvent=' + (st.sendEventRecorded || 0) +
+        ' / hitTests=' + (st.hitTests || 0) + ' absorb=' + (st.hitAbsorb || 0) + ' blocked=' + (st.blockedTouches || 0) +
+        ' / sendEventEvents=' + (st.sendEventEvents || 0) + ' hook=' + (st.sendEventHookActive ? 'ON' : (st.sendEventHookInstalled ? '待機' : '未使用')));
+    if (lastErrorText) lines.push('スクリプトエラー: ' + lastErrorText);
+    if (st.lastError) lines.push('ネイティブエラー: ' + st.lastError);
     var text = lines.join('\n');
     if (text !== lastStatusText) {
         lastStatusText = text;

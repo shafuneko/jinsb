@@ -215,10 +215,34 @@ static void test_clustering(void) {
     CHECK("clustering: the same physical taps cluster identically in all 4 orientations", orientOk);
 }
 
+static void test_recording(void) {
+    // Same tap seen by hitTest and touchesBegan / sendEvent hook within a few ms at the same spot: de-duplicated.
+    CHECK("recording: same point within 50 ms and 3 pt is a duplicate",
+          tg_is_duplicate_point(345.0, 789.0, 100.000, 100.010, 346.0, 789.5, 0.05, 3.0) == 1);
+    CHECK("recording: duplicate window expires (a later tap at the same spot is a new point)",
+          tg_is_duplicate_point(345.0, 789.0, 100.000, 100.060, 345.0, 789.0, 0.05, 3.0) == 0 &&
+          tg_is_duplicate_point(345.0, 789.0, 100.000, 100.051, 345.0, 789.0, 0.05, 3.0) == 0);
+    CHECK("recording: another spot is never merged even within the window",
+          tg_is_duplicate_point(345.0, 789.0, 100.000, 100.010, 350.0, 789.0, 0.05, 3.0) == 0 &&
+          tg_is_duplicate_point(345.0, 789.0, 100.000, 100.010, 345.0, 800.0, 0.05, 3.0) == 0);
+    CHECK("recording: last point in the future / invalid values / zero window never match",
+          tg_is_duplicate_point(345.0, 789.0, 100.000, 99.990, 345.0, 789.0, 0.05, 3.0) == 0 &&
+          tg_is_duplicate_point(NAN, 789.0, 100.000, 100.010, 345.0, 789.0, 0.05, 3.0) == 0 &&
+          tg_is_duplicate_point(345.0, 789.0, 100.000, 100.010, 345.0, 789.0, 0.0, 3.0) == 0);
+    // Window -> natural -> dedupe: the same tap reported in two different window coordinate systems (e.g. a
+    // rotated recording window and a natural event) still maps to one natural point.
+    double ax = 0, ay = 0, bx = 0, by = 0;
+    tg_natural_to_logical(90, 810, 1080, 345.0, 789.0, &ax, &ay);
+    tg_window_to_natural(TGWindowModeRotated, 90, 810, 1080, ax, ay, &bx, &by);
+    CHECK("recording: window-converted point matches the natural point so duplicates collapse",
+          near(bx, 345.0, 1e-9) && near(by, 789.0, 1e-9) && tg_is_duplicate_point(345.0, 789.0, 10.0, 10.02, bx, by, 0.05, 3.0) == 1);
+}
+
 int main(void) {
     test_rotation();
     test_hit();
     test_clustering();
+    test_recording();
     printf("TouchGuard core host tests: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

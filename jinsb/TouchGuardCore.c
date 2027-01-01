@@ -147,6 +147,16 @@ double tg_candidate_radius(double spread, double baseRadius, double minRadius, d
     return r;
 }
 
+int tg_is_duplicate_point(double lastX, double lastY, double lastAt, double now,
+                          double nx, double ny, double windowSeconds, double radius) {
+    if (!tg_finite(lastX) || !tg_finite(lastY) || !tg_finite(lastAt) || !tg_finite(now)) return 0;
+    if (!tg_finite(nx) || !tg_finite(ny) || !tg_finite(windowSeconds) || !tg_finite(radius)) return 0;
+    if (windowSeconds <= 0.0 || radius <= 0.0) return 0;
+    double dt = now - lastAt;
+    if (dt < 0.0 || dt >= windowSeconds) return 0;
+    return tg_dist2(lastX, lastY, nx, ny) <= radius * radius ? 1 : 0;
+}
+
 static int tg_cluster_cmp(const void *pa, const void *pb) {
     const TGCluster *a = (const TGCluster *)pa;
     const TGCluster *b = (const TGCluster *)pb;
