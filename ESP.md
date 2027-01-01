@@ -855,6 +855,21 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   `default_source.json` を 1.1.16 に更新（`packages/com.34306.knivesesp-1.1.16.json`、native present 修正は新 IPA が必要）。
   ホストテスト **316 checks PASS**。CI run / IPA size / SHA256 は [ESP_FIXES18.md](ESP_FIXES18.md) を参照。
   詳細・実機確認手順も同ファイル。
+- **上流 jinsb 2.6.0 取り込み（fixes17 ベース + fixes18 続く）**: merge commit `2f96aa4`（parents `95b7b3d` + upstream
+  tag `2.6.0` `388ee8c`、`31eaece` 2.3.0 から 25 commits / 77 files）。上流の Sources 検索・Updates / Update All・64MB
+  index、`setPref()` + Shortcuts「Change Tweak Setting」、Tweaks 画面整理、LastCall、KeepRunning（既定 OFF）、
+  SpringBoard resident script engine（`resident.js` / `stay.json`）を取り込み。**fork 方針**: resident は built-in の
+  `stay.js` 持ち tweak（2nd / NetHUD / ClipLog / RealActionButton / Themes）のみ。KnivesESP と Sources/MCP の source
+  script は `mem.*` / `overlay.*` / ScriptCanvas と MCP `script_*` / live reload のため jinsb の永続スクリプトエンジン
+  に残す（`start()` は resident を試さない、`script_adopt` は built-in のみ adopt）。`kernel_busy()` は永続 KRW も busy
+  扱いにして KeepRunning の exit/再起動と socket carrier が競合しないようにした。詳細・ファイル別競合解消・リスク・
+  夜の実機チェックリストは [ESP_UPSTREAM_260.md](ESP_UPSTREAM_260.md)。マージコミットの push 時 CI run `53141680869` は
+  直後に push された fixes18 (`b2a5cbd`) により concurrency cancel（cancel 時点の xcodebuild は `BUILD SUCCEEDED`）だが、
+  一時 branch + `workflow_dispatch` (`publish=false`) の merge-only CI run `53142712050` は **success**（merge-only IPA
+  4,081,024 bytes / SHA256 `b4a9d56c156a3fa6cd402d7e20c92d3b59c3d46dc7d33bf1df7f12f944ae9288`）。
+  fixes18 を含む CI run <https://github.com/shafuneko/jinsb/actions/runs/53141980335> は `success`（Host tests 316 PASS、
+  `FAT CHECK OK` / `SYMBOL CHECK OK`）、Release `mcp-overlay-latest` 更新済み（`b2a5cbd` ビルド: `jinsb-mcp-overlay-unsigned.ipa`
+  **4,085,156 bytes**、SHA256 **`ee0d7925a429e9700dd20162d10e239ef7f8aa7b842451251c2a623465e5e99d`**）。
 - **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
   `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`）と、監査前 `80848aa`
   （run 52985513834、SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`）。
