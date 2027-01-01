@@ -67,7 +67,7 @@
 
 ## 5. Host tests
 
-`node tools/test_knivesesp.js` → **260 PASS / 0 FAIL**。
+`node tools/test_knivesesp.js` → **263 PASS / 0 FAIL**。
 追加検証:
 - ScriptCanvas: UIScreen scale → gRenderScale/バッファ/CTM/contentsScale/dpr、固定 1.0 の不在、persistent CGDataProvider+CGImage と 1 remote call/frame、legacy fallback、clear/render/present/JS timing 診断、text cache、native/status キー。
 - captureProtection: 候補 probe 拡張（FBScene/UIApplication/disableUpdateMask/snapshot 等）、secure UITextField 全画面/empty inputView、layerReparent、filters、method override forwarding、status キー、旧 `_setSecure:` のみで終わらせないこと。
@@ -75,9 +75,9 @@
 
 ## 6. CI / Release
 
-- CI run: <https://github.com/shafuneko/jinsb/actions/runs/53058670087>（`success`、2m08s、`macos-26-intel` / Xcode SDK 26.5、ホストテスト **260 checks PASS**、commit `95670fd`）。
-- Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は **3,760,465 bytes**、SHA256
-  **`3c410aa15a7f36f6b963eea56489530d0d97442cbbc7e21703bf993d9c6b5113`**
+- CI run: <https://github.com/shafuneko/jinsb/actions/runs/53059579950>（`success`、3m07s、`macos-26-intel` / Xcode SDK 26.5、ホストテスト **263 checks PASS**、commit `23bc0a7`）。
+- Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は **3,765,314 bytes**、SHA256
+  **`ba3f3f553ce89ce3e10fa624a3eb0fc41929af72d60606d0ca7fab1e8de66b83`**
   （fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。
 - 生成 assembly `jinsb/Tweaks/ScriptCanvas/ScriptCanvas_ScriptCanvas.s` は CI artifact と一致させて同期済み
   （`ScriptCanvas_ScriptCanvasHtml.s` は変更なし）。

@@ -69,15 +69,23 @@ reinstalling the IPA via Sources or MCP) and **batched/quiet logging** (log leve
 `run_action {"action":"loglevel",...}`). Fixes11 replaces the ScriptCanvas WebView renderer with a native
 CoreGraphics -> triple-buffered shared-memory bitmap -> SpringBoard CALayer renderer driven by a SpringBoard
 CADisplayLink (public `preferredFrameRateRange` only, app-side 60 Hz timer fallback; status reports
-`mode/renderer=native`, `driver`, fps/drawFps/targetFps). KnivesESP v1.1.9 has Japanese settings with result-preview
-notes, `showHeadMarker`/`headFill`/`headColor`/`lineWidth` prefs, head markers independent of bones, `showBones`
-defaulting to OFF with a lightweight head-only path (early-stop head bone index scan cached per rig, 15-20 Hz
-single head-local reads, entity-height fallback box, neck+0.22 m only when headless), read gating so props/HP/names/
-faction and bones are only read when their pref is ON and for actual draw candidates (no prop chain/class map/name or
-head reads when disabled), and `captureProtection` (通常（スクショ・録画に映る） default / 保護（スクショ・画面録画に
-映らない）) with runtime probing/logging of secure window/layer/`secure UITextField` candidates and safe fallback to
-normal rendering (see [ESP_FIXES11.md](ESP_FIXES11.md), [ESP_FIXES3.md](ESP_FIXES3.md), [ESP_FIXES4.md](ESP_FIXES4.md),
-[ESP_FIXES6.md](ESP_FIXES6.md) and [ESP_FIXES7.md](ESP_FIXES7.md)). The KRW
+`mode/renderer=native`, `driver`, fps/drawFps/targetFps). Fixes12 adds Retina rendering at UIScreen scale (2x/3x),
+zero-copy persistent shared-memory CGImages with one remote `setContents:` per frame, CTLine/font caches and draw
+timing diagnostics, 250 ms new/unresolved entity polling + transient HP=0 grace, and an always-applied secure
+UITextField + secure-layer reparent in `captureProtection` (通常（スクショ・録画に映る） default / 保護（スクショ・
+画面録画に映らない）, optional `captureProtectionMethod` override). KnivesESP **v1.1.10** has Japanese settings
+with 9 NOTE sections (概要/基本表示/頭・ボーン/HP・名前・距離/対象/色/統計・進捗/性能/キャプチャ), all 30 keys kept,
+`showHeadMarker`/`headFill`/`headColor`/`lineWidth` prefs, head markers independent of bones, `showBones` defaulting to
+OFF with a lightweight head-only path (early-stop head bone index scan cached per rig, 15-20 Hz single head-local
+reads, entity-height fallback box, neck+0.22 m only when headless), and read gating so props/HP/names/faction and bones
+are only read when their pref is ON and for actual draw candidates. `script_load` now syncs the Sources installed
+package (prefs/version/name) from explicit arguments, a package JSON URL, or the sibling `package.json` of a downloaded
+`tweak.js`, and `esp-repo` is kept current at v1.1.10 so adding
+`https://raw.githubusercontent.com/shafuneko/jinsb/esp/esp-repo` (or jsDelivr
+`https://cdn.jsdelivr.net/gh/shafuneko/jinsb@esp/esp-repo`) as a Source updates script + Tweaks settings without
+reinstalling the IPA (see [ESP_FIXES12.md](ESP_FIXES12.md), [ESP_FIXES11.md](ESP_FIXES11.md),
+[ESP_FIXES3.md](ESP_FIXES3.md), [ESP_FIXES4.md](ESP_FIXES4.md), [ESP_FIXES6.md](ESP_FIXES6.md) and
+[ESP_FIXES7.md](ESP_FIXES7.md)). The KRW
 engine detects 42-bit pointer tagging from `hw.optional.arm.FEAT_MTE` / machine family (fixes M1 iPad Inject panic),
 canonicalizes PAC pointers before carriers (read/write EFAULT fix), and protects the socket carrier on 42-bit iPads with
 a SpringBoard **CarrierGuardian** (file-backed shared carrier page, SCM_RIGHTS duplicate fds, dead-man exit restore) so a

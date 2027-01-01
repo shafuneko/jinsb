@@ -681,6 +681,30 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   commit `6f577f3`）。Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は **3,745,982 bytes**、SHA256
   **`1d94be0779ecf5fb5d35f86211bb06acca0a712d525da3efaa76913065756f15`**（fat `arm64e + arm64e.x1`、
   `SYMBOL CHECK OK`）。生成 assembly は CI artifact と一致。**実機確認は Breaker / オーナーが実施（未検証）**。
+- **Fixes12（Retina/描画高速化/新規検知/captureProtection 実効化/KnivesESP v1.1.10 prefs 整理・esp-repo 即時更新）**:
+  ScriptCanvas は `UIScreen.mainScreen.scale`（iPad 2.0 / iPhone 3.0）で描画し、各 slot の共有メモリを
+  `CGDataProviderCreateWithData` + `CGImageCreate` の永続ゼロコピー CGImage にして毎フレーム `setContents:` 1 回の
+  remote 呼び出しのみ（legacy copy fallback あり）、CTFont/CTLine キャッシュ、memset clear、描画内訳
+  (`overlay.status().native`: renderScale/pixelWidth/Height/presentMode/remoteCallsPerFrame/drawMs/clearMs/renderMs/
+  presentMs/sceneParseMs/textCache、`espStatus().render.native/jsBuildMs/jsDrawMs`) を追加。新規/未解決エンティティは
+  slot 再収集 250ms・model 再試行 250ms に短縮し、`detect {pending,unresolved,resolved,delayAvgMs,delayMaxMs,
+  lastDelayMs}` と per-entity `resolveDelayMs` を追加。一時 HP=0 は 300ms 安定 0 かつ age>=1s まで alive/drawn。
+  captureProtection は `auto` で全画面 secure UITextField（isSecureTextEntry + 空 inputView + firstResponder +
+  タッチ無効）を追加し overlay root layer を secure field canvas layer 配下へ再構成（解除時復元）、
+  `captureProtectionMethod`（auto/window/layersecure/textfield/filters/all）と `CALayer.filters=[@"secure"]`、
+  UIWindow/UIView/UIWindowScene/CALayer/UIApplication/UIViewController/FBScene の広範 runtime probe、ステップログ、
+  status `captureMethodHint/captureReparented/captureTextField/captureCandidates` を追加。**KnivesESP v1.1.10** は
+  prefs を 9 セクション（概要/基本表示/頭・ボーン/HP・名前・距離/対象/色/統計・進捗/性能/キャプチャ）に整理して
+  NOTE を短文化（30 キー・既定値は維持）。`script_load` は Sources の installed package の
+  prefs/version/name/description/author を明示引数・`package`/`meta`・パッケージ JSON URL・`.js` URL の同ディレクトリ
+  `package.json` から同期保存し、Tweaks に新設定が即反映される（`[JS <id>] script_load synced Sources package ... prefs=N`、
+  `[SOURCES] stored ... prefs=N`）。`esp-repo`/`default_source.json` を 1.1.10 に更新し、Remote Sources URL
+  `https://raw.githubusercontent.com/shafuneko/jinsb/esp/esp-repo`（代替 jsDelivr
+  `https://cdn.jsdelivr.net/gh/shafuneko/jinsb@esp/esp-repo`）を追加して UPDATE すれば script＋設定 UI が同時に最新。
+  ホストテスト **263 checks PASS**。CI run <https://github.com/shafuneko/jinsb/actions/runs/53059579950>（`success`、3m07s、
+  commit `23bc0a7`）。Release `mcp-overlay-latest` IPA **3,765,314 bytes**、SHA256
+  **`ba3f3f553ce89ce3e10fa624a3eb0fc41929af72d60606d0ca7fab1e8de66b83`**。詳細・実機確認手順は
+  [ESP_FIXES12.md](ESP_FIXES12.md) を参照。**実機確認は Breaker / オーナーが実施（未検証）**。
 - **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
   `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`）と、監査前 `80848aa`
   （run 52985513834、SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`）。

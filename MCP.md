@@ -529,3 +529,30 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   録画中の自動非表示（旧 recordMode 案）は prefs/JS からは使用しない（native API と `recording` 診断のみ残置）。
 - **確認コマンド**: `node tools/test_knivesesp.js`（249 PASS）、`espStatus()` / `overlay.status()` で
   `capture`, `diag`, `config`, `render` を確認。詳細は [ESP_FIXES11.md](ESP_FIXES11.md)。
+
+## 追加（Fixes12, 2026-12-31）: Retina/高速化/検知修正/captureProtection 実効化/KnivesESP v1.1.10 prefs 整理
+
+- **画質・速度**: ScriptCanvas は `UIScreen.mainScreen.scale`（iPad 2.0 / iPhone 3.0）で描画（`gRenderScale`、buffer/CTM、
+  `CALayer.contentsScale`、`viewport.dpr=2.00`）。共有メモリ各 slot を永続ゼロコピー CGImage
+  (`CGDataProviderCreateWithData` + `CGImageCreate`) にし、毎フレームは `setContents:` 1 回の remote 呼び出しに削減
+  （legacy copy fallback あり）。CTFont/CTLine キャッシュ、memset clear、`overlay.status().native` に
+  `renderScale/pixelWidth/Height/presentMode/remoteCallsPerFrame/drawMs/clearMs/renderMs/presentMs/sceneParseMs/textCache`、
+  `espStatus().render.native/jsBuildMs/jsDrawMs` を追加。
+- **新規敵検知**: `entityStaticUpdate` は未解決/新規（初回 3 秒）を 250ms 間隔、`entityResolveModel` も 250ms 再試行。
+  `espStatus().detect {pending,unresolved,resolved,delayAvgMs,delayMaxMs,lastDelayMs}` と各 entity の `resolveDelayMs`。
+  一時 HP=0 は 300ms 安定 0 かつ age>=1s まで alive/drawn、HP 正で復帰。
+- **captureProtection**: `auto` は `_setSecure:` 等に加えて必ず全画面 secure UITextField（isSecureTextEntry + 空 inputView +
+  firstResponder + タッチ無効）を追加し overlay root layer を secure field canvas layer 配下へ再構成。
+  `captureProtectionMethod` (auto/window/layersecure/textfield/filters/all) を
+  `espSetConfig({captureProtectionMethod:'filters'})` で切替可、`filters` は `CALayer.filters=[@"secure"]`。
+  runtime probe は UIWindow/UIView/UIWindowScene/CALayer/UIApplication/UIViewController/FBScene に拡張し
+  `captureCandidates`/ステップログへ出力。status に `captureMethodHint/captureReparented/captureTextField`。
+- **KnivesESP v1.1.10**: prefs を 9 セクション（【概要】【基本表示】【頭・ボーン】【HP・名前・距離】【対象】【色】
+  【統計・進捗】【性能】【キャプチャ】）に整理し NOTE を圧縮。30 キー・既定値は維持。`esp-repo` と
+  `default_source.json` を 1.1.10 に更新。
+- **Sources/script_load 即時反映**: `script_load` は installed package の prefs/version/name/description/author を同期
+  （明示 `prefs`/`package`/`meta`、パッケージ JSON URL、または `.js` URL の同ディレクトリ `package.json` を自動取得）。
+  ログ `[JS <id>] script_load synced Sources package ... prefs=N`、`[SOURCES] stored ... prefs=N`。
+  Remote Source: `https://raw.githubusercontent.com/shafuneko/jinsb/esp/esp-repo`（または jsDelivr
+  `https://cdn.jsdelivr.net/gh/shafuneko/jinsb@esp/esp-repo`）を Sources に追加 → KnivesESP を UPDATE すると
+  script と設定 UI が同時に最新になる。詳細は [ESP_FIXES12.md](ESP_FIXES12.md)。
