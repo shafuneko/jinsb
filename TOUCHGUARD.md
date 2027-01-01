@@ -776,46 +776,53 @@ MCP の `script_load` / `script_eval` / `script_status` / `script_stop` / `esp_d
       C コア `tg_blocker_rect` / `tg_block_local_hit`、JS 1.0.2、テスト/ドキュメント初期版
     - `7e722a5`: `_tg_hit_any` を app バイナリに残す（`used`）＋生成 assembly の静的検査を遮断シンボルに更新
     - `6ce6a0f`: `TG_USED` の MSVC ガード（Windows ホストテストと clang のシンボル維持を両立）
-  - **最終 CI head**: `6ce6a0f26bb8c0ce310a097f53cb0af593add71d`（この後に本文書 + 最新 assembly の
+  - TouchInject（`af88300` / `6d43a89` + docs `0b59f0e`）の上に、オーナー指示の**四角への統一**を rebase して
+    `esp` に fast-forward push:
+    - `0c3b494`: 吸収範囲と表示を同じ正方形 `[x-r,x+r] × [y-r,y+r]` に統一（余白 margin 廃止、矩形 fill/outline、
+      `oval` 描画廃止）、C コアを正方形判定へ（`tg_circle_contains`/`tg_hit_any` は互換名で正方形、
+      `tg_blocker_rect` は `halfSize` の正方形 frame、`tg_block_local_hit` は矩形境界含む）、
+      UI/状態表示/prefs/MCP の表記を四角・枠に統一、JS パッケージ 1.0.3、ホストテスト/ドキュメント更新
+  - **最終 CI head**: `0c3b494bb654c805e1414756fb5538842381d474`（この後に本文書 + 最新 assembly の
     `[skip ci]` 同期コミットを重ねる）
-- 最終 CI run: https://github.com/shafuneko/jinsb/actions/runs/53153723610 （success、macos-26-intel /
-  Xcode 26.6 / iOS 26.5 SDK、build job 2m18s）。Host tests・Generate assembly・Build・Package・
+- 最終 CI run: https://github.com/shafuneko/jinsb/actions/runs/53156576296 （success、macos-26-intel /
+  Xcode 26.6 / iOS 26.5 SDK、build job 2m34s）。Host tests・Generate assembly・Build・Package・
   Publish release すべて green。
 - Release（最終）: https://github.com/shafuneko/jinsb/releases/tag/mcp-overlay-latest
   （asset `jinsb-mcp-overlay-unsigned.ipa`、
   URL: https://github.com/shafuneko/jinsb/releases/download/mcp-overlay-latest/jinsb-mcp-overlay-unsigned.ipa）
-- 最終 IPA: `jinsb-mcp-overlay-unsigned.ipa`、**4,256,208 bytes**、SHA256
-  **`ca0c219125aae7b0a6e1647e6360b2245cc66c2b0184d9a5cbdaf414c13c84af`**
+- 最終 IPA: `jinsb-mcp-overlay-unsigned.ipa`、**4,324,947 bytes**、SHA256
+  **`9b036073ff8f43373efcf768923d607fb12ef23ab53bc20a7aaa62676b2e35ba`**
   （`.sha256` asset / Release digest 一致。fat `arm64e + arm64e.x1` = cpusubtypes 2 and 12、
-  bundle id `com.shafuneko.jinsb.mcp`、`FAT CHECK OK`。ESP Canvas fixes19 latency/prediction + TouchGuard
-  native 塗りつぶし遮断 + JS プリミティブ + JS 1.0.2 同梱の 1 本）
+  bundle id `com.shafuneko.jinsb.mcp`、`FAT CHECK OK`。ESP Canvas fixes19 latency/prediction + TouchInject +
+  TouchGuard native 正方形塗りつぶし遮断 + JS プリミティブ + JS 1.0.3 同梱の 1 本）
 - シンボル確認: `SYMBOL CHECK OK`（2 slices、`_touchguard_status` / `_touchguard_start_recording` /
   `_touchguard_stop_recording` / `_touchguard_add_circle` / `_tg_cluster_points` / `_tg_hit_any` /
   `_touchguard_primitive_configure` / `_touchguard_primitive_take_points` を含む。既存の `_overlay_hud_*` /
-  `_esp_demo_*` / `_script_canvas_*` / `_script_control_*` もすべて present）
-- ホストテスト: `node tools/test_knivesesp.js` **474 PASS / 0 FAIL**（TouchGuard C コア 55 + JS パッケージ
-  テスト 40 + tweak/UI/静的検査 20 + 既存 KnivesESP/fixes19/Canvas テスト。CI の Host tests ステップも green）
+  `_esp_demo_*` / `_script_canvas_*` / `_script_control_*` / `_touchinject_*` もすべて present）
+- ホストテスト: `node tools/test_knivesesp.js` **554 PASS / 0 FAIL**（TouchGuard C コア 56 + JS パッケージ
+  テスト 40 + tweak/UI/静的検査 20 + 既存 KnivesESP/fixes19/Canvas/TouchInject テスト。CI の Host tests も green）
 - アセンブリ同期: 最終 CI artifact `generated-tweaks.tar.gz` の
-  `jinsb/Tweaks/TouchGuard/TouchGuard_TouchGuard.s`（**949,866 bytes**、SHA256
-  **`7ace1bc7e11df1fa8ee470e1c41f3bd3e6ec6cedc046d3ec423df22f3609a2c6`**）をコミット済み。
+  `jinsb/Tweaks/TouchGuard/TouchGuard_TouchGuard.s`（**951,976 bytes**、SHA256
+  **`c3dd16fc61ecfb9868dece9fae8b917ab5e0d6228c9fef827b84e8ce8bf16dec`**）をコミット済み。
   `TouchGuardBlockWindow` / `TouchGuardFillView` / `_tg_blocker_rect` / `_tg_block_local_hit` /
-  `MSHookMessageEx` / `_tg_is_duplicate_point` を含む。
-  `ScriptCanvas` の assembly は fixes19 側のまま上書きしていない。
-- 配布 repo: `esp-repo/repo.json` に `com.shafuneko.touchguard` **1.0.2** を追加済み（旧 1.0.0 / 1.0.1
+  `bezierPathWithRect:` / `filled-square` を含み、`bezierPathWithOvalInRect:` を含まない。
+  `ScriptCanvas` / `TouchInject` の assembly は上流のまま上書きしていない。
+- 配布 repo: `esp-repo/repo.json` に `com.shafuneko.touchguard` **1.0.3** を追加済み（旧 1.0.0 / 1.0.1 / 1.0.2
   ファイルは削除、最新 KnivesESP 1.1.17 と併記。`esp` ブランチにコミット済み）。
   raw URL: `https://raw.githubusercontent.com/shafuneko/jinsb/esp/esp-repo`
   （CDN キャッシュの注意は §0 参照）。
-- 未実施: 実機インストール・実機検証（§8 チェックリスト。特に**ゲーム前面での塗りつぶし遮断**
-  （枠内吸収・枠外貫通・複数枠・4 向き）、状態欄の `塗りつぶし遮断窓: N/N 表示` / `blockerActive=true`、
-  デバッグ枠 ON/OFF の見え方、レコーディング 3 経路捕捉と録画後の `sendEvent` フック復元。
+- 未実施: 実機インストール・実機検証（§8 チェックリスト。特に**ゲーム前面での正方形遮断**と
+  **デバッグ表示＝吸収範囲の一致**（塗りつぶし＋緑枠が同じ正方形、四隅も吸収、辺の外は貫通）、
+  複数枠・4 向き、状態欄の `filled-square` / `遮断窓: N/N 表示` / `blockerActive=true`、
+  レコーディング 3 経路捕捉と録画後の `sendEvent` フック復元。
   JS 版の実機確認は §8 の JS 版項目も参照）。
 
 ---
 
 ## 10. `esp` へのマージ手順と今回の結果（今回 `esp` へ合流済み）
 
-今回の TouchGuard 本体は 2027-01-01 に `esp` へ合流済み。最新の**塗りつぶし遮断方式への変更**は
-fixes19 latency/prediction の上に rebase して `esp` へ push 済み（CI head `6ce6a0f`、CI 53153723610 green）。
+今回の TouchGuard 本体は 2027-01-01 に `esp` へ合流済み。最新の**四角への統一**は TouchInject の上に
+rebase して `esp` へ push 済み（CI head `0c3b494`、CI 53156576296 green）。
 以下は今後追加変更を `esp` に取り込む場合の手順。
 
 1. `git fetch origin esp` し、`origin/esp` に fixes17（cormorant）以降が入っていれば
