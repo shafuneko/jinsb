@@ -1,6 +1,6 @@
 # TouchGuard（タッチバグ遮断）— ゴーストタッチ遮断 tweak
 
-対象: `shafuneko/jinsb` 作業ブランチ `shafuneko/touchguard`（基点 `origin/esp` = `b40b33d`、fixes16 直後）。
+対象: `shafuneko/jinsb` 作業ブランチ `shafuneko/touchguard`（基点 `origin/esp` = `b2a5cbd`、fixes18 + upstream 2.6.0 反映後）。
 jinsb fork の compiled tweak として、iPad の液晶不良で特定の物理位置に頻発するゴーストタッチ（タップ）を
 端末全体（SpringBoard / 全アプリ / ゲーム前面）で吸収する。**実機 MCP は未使用**。設計・実装・ホストテスト・CI・
 IPA ビルドまでを端末なしで完遂し、実機確認項目は §8 のチェックリストにまとめた。
@@ -373,16 +373,24 @@ MCP の `script_load` / `script_eval` / `script_status` / `script_stop` / `esp_d
 
 ## 9. ビルド / CI / IPA
 
-（CI 完了後に記入。下記は自動記入予定）
-
 - ブランチ: `shafuneko/touchguard`
-- 基点: `origin/esp` `b40b33d`
-- CI run: （記入）
-- Release: `touchguard-latest`（asset `jinsb-mcp-overlay-unsigned.ipa`）URL: （記入）
-- IPA SHA256: （記入）、サイズ: （記入）
-- シンボル確認: `_touchguard_status` / `_touchguard_start_recording` / `_touchguard_stop_recording` /
-  `_touchguard_add_circle` / `_tg_cluster_points` / `_tg_hit_any`（CI の `symbols-check.txt`）
-- ホストテスト: `node tools/test_knivesesp.js` 全 PASS（TouchGuard 分を含む）
+- 基点: `origin/esp` `95b7b3d`（fixes17 直後。コード commit `8ade944` を rebase）
+- CI run: https://github.com/shafuneko/jinsb/actions/runs/53141623745 （success、macos-26-intel / Xcode 26.6 / iOS 26.5 SDK、job build 3m41s）
+- Release: https://github.com/shafuneko/jinsb/releases/tag/touchguard-latest
+  （title `jinsb TouchGuard + MCP overlay (unsigned)`、asset `jinsb-mcp-overlay-unsigned.ipa`、
+  URL: https://github.com/shafuneko/jinsb/releases/download/touchguard-latest/jinsb-mcp-overlay-unsigned.ipa）
+- IPA: `jinsb-mcp-overlay-unsigned.ipa`、**3,906,994 bytes**、SHA256
+  **`f87bd3997c907178d20305e4b9a422a4771c4702364d63391e1b88ddbe1757e4`**
+  （`.sha256` asset も Release にあり。fat arm64e + arm64e.x1 = cpusubtypes 2 and 12、bundle id `com.shafuneko.jinsb.mcp`）
+- シンボル確認: `SYMBOL CHECK OK`（2 slices、`_touchguard_status` / `_touchguard_start_recording` /
+  `_touchguard_stop_recording` / `_touchguard_add_circle` / `_tg_cluster_points` / `_tg_hit_any` を含む。
+  既存の `_overlay_hud_*` / `_esp_demo_*` / `_script_canvas_*` / `_script_control_*` もすべて present）
+- ホストテスト: `node tools/test_knivesesp.js` **380 PASS / 0 FAIL**（TouchGuard の C コア 40 テスト + 静的検査、
+  既存 KnivesESP/fixes17 テストを含む。CI の Host tests ステップも green）
+- アセンブリ同期: CI artifact `generated-tweaks.tar.gz` の `jinsb/Tweaks/TouchGuard/TouchGuard_TouchGuard.s`
+  （606,667 bytes）をコミット済み。TouchGuard 以外の生成物（`jinsb/Tweaks/ScriptCanvas` など）は fixes17 の
+  まま（上書きしていない）。
+- 未実施: 実機インストール・実機検証（§8 チェックリスト）、`esp` へのマージ・push。
 
 ---
 
