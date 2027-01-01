@@ -405,6 +405,19 @@ script_stop    {"name":"com.34306.knivesesp"}
   `espStatus().render` に `nativeStarted`, `displayLinkTicks`, `displayLinkProbe`, `displayLinkSilentRecreates`,
   `driverFallbackCount`, `driverRunloop`, `lastLinkTickAgeMs`、`espStatus().draw` に `recoverStreak`, `recoverBackoffMs`、
   5 秒ログに `dlTicks=/fb=/probe=` を追加。詳細・実機手順は [ESP_FIXES17.md](ESP_FIXES17.md)。
+- **表示フレーム更新の修正（Fixes18 / KnivesESP v1.1.16）**: fixes12 以降の zero-copy present は slot ごとの永続 CGImage を
+  同じポインタのまま毎フレーム `setContents:` していたため、CA が同一 contents をキャッシュして表示だけが古いフレームの
+  まま残ることがあった（fixes17 実機で「位置が更新されない／出たり消えたり」）。setup では `CGDataProviderCreateWithData`
+  のみを永続化し、`sc_render_scene` は毎フレーム `sc_remote_create_cgimage(... gSlotProvider[slot])` で**新しい remote
+  CGImage を CGImageCreate** → `setContents:` → `CGImageRelease` する（`zeroCopyNewImage`、3 remote calls/frame、
+  ピクセルコピーなし）。provider 不在・CGImageCreate 失敗時は従来の `legacyCGBitmapCopy`（`CGBitmapContextCreate` →
+  `CGBitmapContextCreateImage` → `setContents:` → release、5 remote calls/frame）へ自動フォールバックする。
+  `overlay.setPresentMode('auto'|'zeroCopyNewImage'|'legacy')` / `overlay.presentMode()` で実行時切替・検証可能
+  （`ScriptCanvas.h` / `Script.m`）。`overlay.status().native` は `presentMode`（実効:
+  `zeroCopyNewImage` / `legacyCGBitmapCopy` / `none`）、`presentModeRequested`（`auto`/`zeroCopyNewImage`/`legacy`）、
+  `presentFallbackCount`、`providersReady`、`presentCalls`、`legacyPresentCalls`、`presentMs`、`remoteCallsPerFrame`
+  （3 or 5）、`drawMs` 内訳（clear/render/present/overhead）を返す。5 秒ログに `present=` を追加。
+  詳細・実機手順は [ESP_FIXES18.md](ESP_FIXES18.md)。
 
 ### 4.3 Tweaks 設定（KnivesESP の package.json prefs → スクリプト設定画面）
 
@@ -829,6 +842,19 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   **`a7c3df4fd2115c33cd3f4616ff6dcfc0f0b4065dca1ce33d106dfbbe484820e9`**（fat `arm64e + arm64e.x1`、`FAT CHECK OK` /
   `SYMBOL CHECK OK`）。生成 ScriptCanvas assembly は CI artifact と同期済み。詳細・実機確認手順は
   [ESP_FIXES17.md](ESP_FIXES17.md) を参照。**実機確認は Breaker / オーナーが夜に実施（未検証）**。
+- **Fixes18（表示レイヤーが古いフレームのままになる重大バグ修正 / KnivesESP v1.1.16）**: fixes17 IPA 実機で
+  `espStatus()`/`overlay.title()` は最新（avatars 18, fps 60, dfps 29）なのに MCP スクリーンショットの表示だけが数秒〜
+  数十秒前の古いシーンのまま（stats `0 players` / progress `avatars 1` 等）になる問題を修正。原因は fixes12 の
+  zero-copy present が永続 CGImage の同じポインタを毎フレーム `setContents:` しており CA にキャッシュされたこと。
+  毎フレーム新規に remote `CGImageCreate` した CGImage を `setContents:` → `CGImageRelease` する `zeroCopyNewImage`
+  方式を既定化（プロバイダは共有メモリを指す永続 `CGDataProviderCreateWithData` を再利用、ピクセルコピーなし、
+  3 remote calls/frame）。失敗時・provider 不在時は legacy per-frame copy（5 remote calls/frame）へ自動フォールバック。
+  `overlay.setPresentMode` / `overlay.presentMode` で auto/zeroCopyNewImage/legacy を切替可能。status native に
+  `presentMode`/`presentModeRequested`/`presentFallbackCount`/`providersReady`/`presentCalls`/`legacyPresentCalls`/
+  `presentMs`/`remoteCallsPerFrame` を出し、5 秒ログに `present=` を追加。KnivesESP **v1.1.16**、`esp-repo`/
+  `default_source.json` を 1.1.16 に更新（`packages/com.34306.knivesesp-1.1.16.json`、native present 修正は新 IPA が必要）。
+  ホストテスト **316 checks PASS**。CI run / IPA size / SHA256 は [ESP_FIXES18.md](ESP_FIXES18.md) を参照。
+  詳細・実機確認手順も同ファイル。
 - **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
   `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`）と、監査前 `80848aa`
   （run 52985513834、SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`）。

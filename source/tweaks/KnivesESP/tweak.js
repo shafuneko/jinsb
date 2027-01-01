@@ -3175,7 +3175,7 @@ function tick() {
                 + ' pending=' + entityStats.pending + ' unresolved=' + (entityStats.unresolved || 0) + ' fps=' + (renderInfo.fps || 0).toFixed(1)
                 + ' loop=' + loopFps.toFixed(1) + ' reqHz=' + cfg.updateHz + ' reads=' + readStats.lastReads + ' skel=' + readStats.lastSkelReads
                 + ' headAvg=' + (Math.round(readStats.headOnlyReadsAvg * 10) / 10) + ' headOnly=' + (cfg.showBones ? 0 : 1)
-                + (renderInfo.native ? (' drawMs=' + (Math.round((renderInfo.native.drawMs || 0) * 100) / 100) + ' drawRender=' + (Math.round((renderInfo.native.renderMs || 0) * 100) / 100) + ' drawClear=' + (Math.round((renderInfo.native.clearMs || 0) * 100) / 100) + ' drawPresent=' + (Math.round((renderInfo.native.presentMs || 0) * 100) / 100)) : '')
+                + (renderInfo.native ? (' drawMs=' + (Math.round((renderInfo.native.drawMs || 0) * 100) / 100) + ' drawRender=' + (Math.round((renderInfo.native.renderMs || 0) * 100) / 100) + ' drawClear=' + (Math.round((renderInfo.native.clearMs || 0) * 100) / 100) + ' drawPresent=' + (Math.round((renderInfo.native.presentMs || 0) * 100) / 100) + ' present=' + (renderInfo.native.presentMode || '?')) : '')
                 + ' drv=' + (recordInfo.driver || '?') + ' dl=' + (recordInfo.displayLinkValid ? 1 : 0)
                 + ' dlTicks=' + (recordInfo.displayLinkTicks || 0) + ' fb=' + (recordInfo.driverFallbackCount || 0) + ' probe=' + (recordInfo.displayLinkProbe ? 1 : 0)
                 + (recordInfo.driverReason ? (' drvWhy=' + recordInfo.driverReason) : '')

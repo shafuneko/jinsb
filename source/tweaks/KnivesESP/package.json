@@ -1,7 +1,7 @@
 {
  "id": "com.34306.knivesesp",
  "name": "Knives Out ESP",
- "version": "1.1.15",
+ "version": "1.1.16",
  "author": "jinsb",
  "description": "荒野行動用ESP（Canvasオーバーレイ）。jinsbのKRWエンジンで外部メモリを読み取り専用で参照し、ゲームへの注入は行いません。Sources または MCP script_load でIPAを再インストールせずに更新できます。",
  "section": "Tweaks",
@@ -227,7 +227,7 @@
   },
   {
    "kind": "note",
-   "title": "【性能】描画FPS（既定は60、60〜120、iPad ProMotionは最大リフレッシュレートまで）と更新レート(Hz)（5〜120、30推奨）。描画FPSを120にしてもデータ更新Hzは別です。ANE接続では15〜20Hz推奨（ANE carrier 頭打ち）。新しいsceneが来ていないフレームは描画をスキップ。120にすると発熱に注意。loop fpsは実測ループ速度です。バックグラウンド（ゲーム前面）ではCADisplayLinkが発火しない場合があるため、自動で専用レンダーキューのタイマー描画へ切り替わります（CADisplayLinkは定期probeし、実際にtickした時だけtimerを止めて戻ります）。\n"
+   "title": "【性能】描画FPS（既定は60、60〜120、iPad ProMotionは最大リフレッシュレートまで）と更新レート(Hz)（5〜120、30推奨）。描画FPSを120にしてもデータ更新Hzは別です。ANE接続では15〜20Hz推奨（ANE carrier 頭打ち）。新しいsceneが来ていないフレームは描画をスキップ。120にすると発熱に注意。loop fpsは実測ループ速度です。バックグラウンド（ゲーム前面）ではCADisplayLinkが発火しない場合があるため、自動で専用レンダーキューのタイマー描画へ切り替わります（CADisplayLinkは定期probeし、実際にtickした時だけtimerを止めて戻ります）。描画の提示は毎フレーム新しいCGImageを生成して更新します（zero-copy共有メモリのままCGImageのみ新規、失敗時はlegacyコピーへ自動フォールバック）。\n"
   },
   {
    "key": "renderFps",

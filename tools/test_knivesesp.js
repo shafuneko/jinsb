@@ -706,8 +706,8 @@ const prefDef = (k) => { const r = pkg.prefs.find((x) => x.key === k); return r 
 const updPref = pkg.prefs.find((x) => x.key === 'updateHz');
 const lwPref = pkg.prefs.find((x) => x.key === 'lineWidth');
 const capPref = pkg.prefs.find((x) => x.key === 'captureProtection');
-check('package v1.1.15 prefs defaults: botColor #FF2D95, palette without green, updateHz 30 (slider 5-120), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動',
-    pkg.version === '1.1.15' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
+check('package v1.1.16 prefs defaults: botColor #FF2D95, palette without green, updateHz 30 (slider 5-120), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動',
+    pkg.version === '1.1.16' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
     prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' && prefDef('renderFps') === '60' &&
     !!lwPref && lwPref.min === 0.5 && lwPref.max === 3 && lwPref.step === 0.25 && lwPref.default === 1 &&
     prefDef('showHeadMarker') === true && prefDef('headFill') === false && prefDef('headColor') === '#FF3B30' && prefDef('showBones') === false &&
@@ -786,6 +786,10 @@ check('fixes17 NOTE explains background CADisplayLink -> dedicated render-queue 
     noteWith('バックグラウンド（ゲーム前面）ではCADisplayLink').length >= 1 &&
     noteWith('専用レンダーキューのタイマー描画').length >= 1 &&
     noteWith('実際にtickした時だけtimerを止めて戻ります').length >= 1);
+check('fixes18 NOTE explains per-frame new CGImage present (zero-copy shared memory, legacy fallback)',
+    noteWith('描画の提示は毎フレーム新しいCGImageを生成して更新します').length >= 1 &&
+    noteWith('zero-copy共有メモリのままCGImageのみ新規').length >= 1 &&
+    noteWith('legacyコピーへ自動フォールバック').length >= 1);
 check('prefs defaults unchanged for core display/perf/capture keys',
     prefDef('demo') === false && prefDef('showBox') === true && prefDef('showSnapline') === true &&
     prefDef('showHpBar') === true && prefDef('showNames') === false && prefDef('showDistance') === false &&
@@ -873,12 +877,34 @@ check('ScriptCanvas fixes12 Retina scale: device UIScreen scale drives gRenderSc
     /gDpr = gRenderScale/.test(canvasM) && /@"rendererScale": @\(scaleSnap\)/.test(canvasM) &&
     /@"renderScale": @\(scaleSnap\)/.test(canvasM) && /@"pixelWidth": @\(bufWSnap\)/.test(canvasM) &&
     /@"pixelHeight": @\(bufHSnap\)/.test(canvasM) && !/SC_RENDER_SCALE/.test(canvasM));
-check('ScriptCanvas fixes12 zero-copy present: persistent CGDataProvider + CGImage per slot, one setContents per frame + legacy fallback',
-    /CGDataProviderCreateWithData/.test(canvasM) && /sc_remote_create_cgimage/.test(canvasM) && /CGImageCreate/.test(canvasM) &&
-    /gSlotProvider\[SC_SLOTS\], gSlotImage\[SC_SLOTS\]/.test(canvasM) && /gSlotHasImages/.test(canvasM) &&
-    /rl_m\(gLayerRemote, "setContents:", 1, gSlotImage\[slot\]\)/.test(canvasM) &&
-    /zeroCopySharedCGImage/.test(canvasM) && /legacyCGBitmapCopy/.test(canvasM) &&
-    /remoteCallsPerFrame/.test(canvasM) && /CGImageRelease/.test(canvasM) && /CGDataProviderRelease/.test(canvasM));
+const renderSceneFn = sliceBetween(canvasM, 'static BOOL sc_render_scene(NSDictionary *scene)', 'static NSString *sc_build_title_locked');
+check('ScriptCanvas fixes18 present: no persistent CGImage reuse; every frame creates a NEW remote CGImage from the shared-memory provider (CGImageCreate -> setContents -> CGImageRelease) with legacy per-frame fallback',
+    /CGDataProviderCreateWithData/.test(canvasM) && /gSlotProvider\[SC_SLOTS\]/.test(canvasM) &&
+    !/gSlotImage/.test(canvasM) && !/gSlotHasImages/.test(canvasM) && !/zeroCopySharedCGImage/.test(canvasM) &&
+    /uint64_t imgT = sc_remote_create_cgimage\(\(uint64_t\)gBufW, \(uint64_t\)gBufH, \(uint64_t\)gBufStride,\s*gShmColorSpace, SC_BITMAP_INFO, gSlotProvider\[slot\]\);/.test(renderSceneFn) &&
+    /rl_m\(gLayerRemote, "setContents:", 1, imgT\);/.test(renderSceneFn) && /rl_c\("CGImageRelease", 1, imgT\);/.test(renderSceneFn) &&
+    /gPresentModeRequested != 2 && gSlotProvidersReady && gSlotProvider\[slot\]/.test(renderSceneFn) &&
+    /CGBitmapContextCreate/.test(renderSceneFn) && /CGBitmapContextCreateImage/.test(renderSceneFn) &&
+    /gLegacyPresentCalls\+\+/.test(renderSceneFn) && /gPresentCalls\+\+/.test(renderSceneFn) &&
+    /gPresentFallbackCount\+\+/.test(renderSceneFn) &&
+    /rl_log\(@"\[scriptcanvas\] zeroCopyNewImage CGImageCreate failed; falling back to legacy per-frame bitmap copy/.test(renderSceneFn) &&
+    /zeroCopyNewImage/.test(canvasM) && /legacyCGBitmapCopy/.test(canvasM) && /remoteCallsPerFrame/.test(canvasM) &&
+    /CGImageRelease/.test(canvasM) && /CGDataProviderRelease/.test(canvasM));
+check('ScriptCanvas fixes18 present diagnostics + runtime switch: presentMode/presentModeRequested/presentFallbackCount/providersReady and setPresentMode binding (auto/zeroCopyNewImage/legacy)',
+    /@"presentMode": presentEffSnapStr/.test(canvasM) && /@"presentModeRequested": presentReqSnapStr/.test(canvasM) &&
+    /@"presentFallbackCount": @\(\(double\)presentFallbackSnap\)/.test(canvasM) && /@"providersReady": @\(slotProvidersSnap \? YES : NO\)/.test(canvasM) &&
+    /@"zeroCopyNewImage"/.test(canvasM) && /@"legacyCGBitmapCopy"/.test(canvasM) && /@"none"/.test(canvasM) &&
+    /"zeroCopyNewImage"/.test(canvasM) && /"legacyCGBitmapCopy"/.test(canvasM) && /"auto"/.test(canvasM) &&
+    /void script_canvas_set_present_mode\(NSString \*mode\)/.test(canvasM) && /NSString \*script_canvas_present_mode\(void\)/.test(canvasM) &&
+    /sc_present_mode_parse/.test(canvasM) && /presentMode=%@ \(effective=%@\)/.test(canvasM) &&
+    /script_canvas_set_present_mode/.test(fs.readFileSync(path.join(root, 'jinsb/ScriptCanvas.h'), 'utf8')) &&
+    /script_canvas_present_mode/.test(fs.readFileSync(path.join(root, 'jinsb/ScriptCanvas.h'), 'utf8')) &&
+    /overlay\[@"setPresentMode"\]/.test(fs.readFileSync(path.join(root, 'jinsb/Script.m'), 'utf8')) &&
+    /script_canvas_set_present_mode\(mode\)/.test(fs.readFileSync(path.join(root, 'jinsb/Script.m'), 'utf8')) &&
+    /overlay\[@"presentMode"\]/.test(fs.readFileSync(path.join(root, 'jinsb/Script.m'), 'utf8')) &&
+    /script_canvas_present_mode\(\)/.test(fs.readFileSync(path.join(root, 'jinsb/Script.m'), 'utf8')) &&
+    /gPresentModeEffective = \(gSlotProvidersReady && gPresentModeRequested != 2\) \? 1 : 2;/.test(canvasM) &&
+    /gPresentModeEffective == 1 \? @"zeroCopyNewImage\(3 remote calls\/frame\)" : @"legacyCGBitmapCopy\(5 remote calls\/frame\)"/.test(canvasM));
 check('ScriptCanvas fixes12 draw timing breakdown + text caches (font/CTLine) + native diagnostics',
     /gDrawClearMs/.test(canvasM) && /gDrawRenderMs/.test(canvasM) && /gDrawPresentMs/.test(canvasM) &&
     /gLastClearMs = \(tc1 - tc0\) \* 1000\.0/.test(canvasM) && /gLastPresentMs/.test(canvasM) &&
@@ -1369,10 +1395,10 @@ check('upstream 2.6.0 AppEngine regenerated with new symbols; workflow regenerat
     /python3 tools\/make_stay\.py/.test(workflowM) && /git diff --exit-code -- jinsb\/default_source\.json esp-repo jinsb\/stay\.json/.test(workflowM) &&
     /Version: jinsb 2\.6\.0 base \(upstream 34306\/jinsb 2\.6\.0, 388ee8c\) \+ fork fixes17/.test(workflowM) &&
     /KnivesESP and source\/MCP scripts/.test(workflowM));
-check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.15 auto:true kept, LabelFade updated, 8 built-ins',
-    builtin.packages.length === 8 && builtinPkg.version === '1.1.15' && builtinPkg.auto === true &&
+check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.16 auto:true kept, LabelFade updated, 8 built-ins',
+    builtin.packages.length === 8 && builtinPkg.version === '1.1.16' && builtinPkg.auto === true &&
     /function targetScale/.test(builtin.packages.find(p => p.id === 'com.34306.labelfade').script) &&
-    repoPkgFile && repoPkgFile.version === '1.1.15' && repoPkg && repoPkg.version === '1.1.15');
+    repoPkgFile && repoPkgFile.version === '1.1.16' && repoPkg && repoPkg.version === '1.1.16');
 
 // 6. Synthetic memory-image fixture test of the KnivesESP Python-heap / camera / IEntity / skeleton chains.
 require('./test_knivesesp_mem.js').runMemoryTests(tweakCode, check);

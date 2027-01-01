@@ -639,3 +639,27 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   5 秒ログに `dlTicks=/fb=/probe=` を追加。version 1.1.15、`esp-repo` は
   `packages/com.34306.knivesesp-1.1.15.json` を配信。ホストテスト **307 checks PASS**。詳細・実機確認手順は
   [ESP_FIXES17.md](ESP_FIXES17.md)。
+
+## 追加（Fixes18, 2026-12-31）: 毎フレーム新 CGImage present — 表示レイヤーの古いフレーム残留を修正（KnivesESP v1.1.16）
+
+- **原因**: fixes12 の zero-copy present は slot ごとの永続 CGImage (`gSlotImage[slot]`) を同じポインタのまま毎フレーム
+  `setContents:` していた。共有メモリの中身が変わっても CALayer/CA は同一 contents ポインタの再設定をキャッシュし、
+  fixes17 IPA 実機で `espStatus()`/`overlay.title()` は最新（fps 60, dfps 29, avatars 18）なのに画面表示だけが
+  数秒〜数十秒前の古いシーンのまま（stats `0 players`、progress `avatars 1` 等）になり、箱・頭・スネア線の位置が
+  更新されない／出たり消えたりする症状になっていた。
+- **native（新 IPA が必要）**: setup では `CGDataProviderCreateWithData`（共有メモリを指す provider）のみを永続化し、
+  present は毎フレーム新しい remote CGImage を作る:
+  `sc_remote_create_cgimage(..., gSlotProvider[slot])`（CGImageCreate、ピクセルコピーなし）→ `setContents:` →
+  `CGImageRelease` = **zeroCopyNewImage（3 remote calls/frame、既定 auto）**。provider 不在・CGImageCreate 失敗時は
+  **legacyCGBitmapCopy（CGBitmapContextCreate → CGBitmapContextCreateImage → setContents: → release、5 remote calls/frame）**
+  へ自動フォールバック。`overlay.setPresentMode('auto'|'zeroCopyNewImage'|'legacy')` / `overlay.presentMode()` を追加。
+  `overlay.status().native` は `presentMode`（`zeroCopyNewImage` / `legacyCGBitmapCopy` / `none`）、
+  `presentModeRequested`, `presentFallbackCount`, `providersReady`, `presentCalls`, `legacyPresentCalls`, `presentMs`,
+  `remoteCallsPerFrame`（3 or 5）, `drawMs/clearMs/renderMs/overheadMs` を返す。ログは
+  `[scriptcanvas] per-frame zero-copy CGImage ready: slots=3 provider=CGDataProviderCreateWithData (CGImageCreate+setContents+CGImageRelease every frame)`、
+  `presentMode=... (effective=...)`、`zeroCopyNewImage CGImageCreate failed; falling back to legacy per-frame bitmap copy` 等。
+- **KnivesESP v1.1.16（JS・Sources/script_load でも反映可）**: version 1.1.16（prefs 31 キー維持）、【性能】NOTE に毎フレーム
+  新 CGImage 提示と legacy fallback を追記、5 秒ログに `present=` を追加。`espStatus().render.native` で上記 native 診断を
+  透過取得可能。fixes17 の driver/JS recovery と fixes16 の capture/detect は維持。`esp-repo` は
+  `packages/com.34306.knivesesp-1.1.16.json` を配信。ホストテスト **316 checks PASS**。詳細・実機確認手順は
+  [ESP_FIXES18.md](ESP_FIXES18.md)。

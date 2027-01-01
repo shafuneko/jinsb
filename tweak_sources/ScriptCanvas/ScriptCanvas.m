@@ -126,8 +126,10 @@ static CGColorSpaceRef gLocalColorSpace;
 static CGContextRef gSlotCtx[SC_SLOTS];
 static int gSlotIndex;
 static double gRenderScale = 1.0;
-static uint64_t gSlotProvider[SC_SLOTS], gSlotImage[SC_SLOTS];
-static BOOL gSlotHasImages;
+static uint64_t gSlotProvider[SC_SLOTS];
+static BOOL gSlotProvidersReady;
+static int gPresentModeRequested, gPresentModeEffective;   // 0 auto/unknown, 1 zeroCopyNewImage, 2 legacyCGBitmapCopy
+static unsigned long gPresentFallbackCount;
 static double gDrawClearMs, gDrawRenderMs, gDrawPresentMs, gDrawOverheadMs;
 static double gLastClearMs, gLastRenderMs, gLastPresentMs;
 static uint64_t gPresentCalls, gLegacyPresentCalls;
@@ -539,6 +541,21 @@ static uint64_t sc_remote_create_cgimage(uint64_t w, uint64_t h, uint64_t stride
     return ((uint64_t *)ret)[0];
 }
 
+static const char *sc_present_mode_name(int mode) {
+    if (mode == 1) return "zeroCopyNewImage";
+    if (mode == 2) return "legacyCGBitmapCopy";
+    return "auto";
+}
+
+static int sc_present_mode_parse(NSString *mode) {
+    if (![mode isKindOfClass:NSString.class] || !mode.length) return 0;
+    NSString *l = [[mode lowercaseString] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if ([l isEqualToString:@"legacy"] || [l isEqualToString:@"legacycbitmapcopy"] || [l isEqualToString:@"cbitmapcopy"] || [l isEqualToString:@"copy"]) return 2;
+    if ([l isEqualToString:@"zerocopynewimage"] || [l isEqualToString:@"zero_copy_new_image"] || [l isEqualToString:@"newimage"] ||
+        [l isEqualToString:@"zerocopy"] || [l isEqualToString:@"shared"]) return 1;
+    return 0;
+}
+
 static BOOL sc_render_scene(NSDictionary *scene) {
     if (!scene || !gNativeReady || !gSlotCtx[0]) return NO;
     int slot = (gSlotIndex + 1) % SC_SLOTS;
@@ -578,13 +595,31 @@ static BOOL sc_render_scene(NSDictionary *scene) {
     __sync_synchronize();
     if (!gShmRemoteBase || !gLayerRemote) return NO;
     double tp0 = CACurrentMediaTime();
-    if (gSlotHasImages && gSlotImage[slot]) {
-        // Fast path: the SpringBoard layer displays one of SC_SLOTS persistent zero-copy CGImages whose provider
-        // points directly at this shared-memory slot. Only ONE remote call per frame (setContents:).
-        rl_m(gLayerRemote, "setContents:", 1, gSlotImage[slot]);
-        gPresentCalls++;
-    } else {
-        // Safe fallback (if zero-copy CGImage creation failed): legacy per-frame CGBitmapContextCreateImage copy.
+    // fixes18: CA/CALayer caches contents when the same CGImage pointer is set again, so a persistent per-slot
+    // CGImage made the overlay show stale frames. Every present now uses a NEW CGImage pointer:
+    //  - zeroCopyNewImage (default): the per-slot CGDataProvider still points at the shared-memory slot (no pixel
+    //    copy); a fresh remote CGImageCreate image is presented and released after setContents: (3 remote calls).
+    //  - legacyCGBitmapCopy (fallback / runtime selectable): per-frame CGBitmapContextCreate ->
+    //    CGBitmapContextCreateImage -> setContents: -> release (5 remote calls).
+    BOOL presented = NO;
+    if (gPresentModeRequested != 2 && gSlotProvidersReady && gSlotProvider[slot]) {
+        uint64_t imgT = sc_remote_create_cgimage((uint64_t)gBufW, (uint64_t)gBufH, (uint64_t)gBufStride,
+                                                 gShmColorSpace, SC_BITMAP_INFO, gSlotProvider[slot]);
+        if (imgT) {
+            rl_m(gLayerRemote, "setContents:", 1, imgT);
+            rl_c("CGImageRelease", 1, imgT);
+            gPresentCalls++;
+            gPresentModeEffective = 1;
+            presented = YES;
+        } else {
+            gPresentFallbackCount++;
+            if (gPresentFallbackCount <= 2 || (gPresentFallbackCount % 100) == 0) {
+                rl_log(@"[scriptcanvas] zeroCopyNewImage CGImageCreate failed; falling back to legacy per-frame bitmap copy (fallbacks=%lu)", gPresentFallbackCount);
+            }
+        }
+    }
+    if (!presented) {
+        // Safe fallback: legacy per-frame CGBitmapContextCreateImage copy (new CGImage pointer every frame).
         if (!gShmColorSpace) return NO;
         uint64_t baseT = gShmRemoteBase + (uint64_t)slot * (uint64_t)gSlotSize;
         uint64_t ctxT = rl_c("CGBitmapContextCreate", 7, baseT, (uint64_t)gBufW, (uint64_t)gBufH, 8ull,
@@ -596,6 +631,8 @@ static BOOL sc_render_scene(NSDictionary *scene) {
         rl_m(gLayerRemote, "setContents:", 1, imgT);
         rl_c("CGImageRelease", 1, imgT);
         gLegacyPresentCalls++;
+        gPresentModeEffective = 2;
+        presented = YES;
     }
     gLastPresentMs = (CACurrentMediaTime() - tp0) * 1000.0;
     return YES;
@@ -2043,10 +2080,10 @@ static void sc_teardown_native(void) {
     gScreenRemote = 0; gCaptured = NO; gHiddenForRecording = NO;
     if (gLayerRemote) { @try { rl_m(gLayerRemote, "setContents:", 1, 0ull); } @catch (id e) {} }
     for (int i = 0; i < SC_SLOTS; i++) {
-        if (gSlotImage[i]) { @try { rl_c("CGImageRelease", 1, gSlotImage[i]); } @catch (id e) {} gSlotImage[i] = 0; }
         if (gSlotProvider[i]) { @try { rl_c("CGDataProviderRelease", 1, gSlotProvider[i]); } @catch (id e) {} gSlotProvider[i] = 0; }
     }
-    gSlotHasImages = NO;
+    gSlotProvidersReady = NO;
+    gPresentModeEffective = 0;
     gDisplayLinkValid = NO; gDisplayLinkPaused = NO; gDisplayLinkProbe = NO; gDriverReason[0] = 0;
     gLinkTicksSinceCreate = 0; gLastLinkTickTime = 0; gLinkCreatedAt = 0; gSilentRecreates = 0; gDriverRunloop[0] = 0;
     sc_text_cache_clear();
@@ -2145,24 +2182,24 @@ static BOOL sc_setup_native(NSString **error) {
             CGContextSetAllowsAntialiasing(gSlotCtx[i], true);
         }
         sc_text_cache_clear();
-        // Persistent SpringBoard-side zero-copy CGImages: each slot's CGImage has a CGDataProvider pointing at the
-        // shared-memory mapping in SpringBoard. Per frame only setContents: (one remote call) is needed; no 4-16 MB
-        // copy or per-frame CGBitmapContextCreate/CreateImage/release.
-        for (int i = 0; i < SC_SLOTS; i++) { gSlotProvider[i] = 0; gSlotImage[i] = 0; }
-        gSlotHasImages = YES;
+        // fixes18 per-frame zero-copy present: keep one CGDataProvider per slot pointing at the shared-memory mapping
+        // in SpringBoard, but create a NEW remote CGImage from that provider on every frame (CGImageCreate →
+        // setContents: → CGImageRelease). A persistent per-slot CGImage set again and again stayed cached in CA and
+        // showed stale frames; a fresh CGImage object per frame forces the update without copying pixels.
+        for (int i = 0; i < SC_SLOTS; i++) gSlotProvider[i] = 0;
+        gSlotProvidersReady = YES;
         for (int i = 0; i < SC_SLOTS; i++) {
             uint64_t baseT = gShmRemoteBase + (uint64_t)i * (uint64_t)gSlotSize;
             gSlotProvider[i] = rl_c("CGDataProviderCreateWithData", 4, 0ull, baseT, (uint64_t)gSlotSize, 0ull);
-            if (!gSlotProvider[i]) { gSlotHasImages = NO; break; }
-            gSlotImage[i] = sc_remote_create_cgimage((uint64_t)gBufW, (uint64_t)gBufH, (uint64_t)gBufStride,
-                                                     gShmColorSpace, SC_BITMAP_INFO, gSlotProvider[i]);
-            if (!gSlotImage[i]) { gSlotHasImages = NO; break; }
+            if (!gSlotProvider[i]) { gSlotProvidersReady = NO; break; }
         }
-        if (!gSlotHasImages) {
-            rl_log(@"[scriptcanvas] zero-copy shared CGImage unavailable; using legacy per-frame bitmap copy");
+        if (!gSlotProvidersReady) {
+            rl_log(@"[scriptcanvas] zero-copy providers unavailable; using legacy per-frame bitmap copy");
         } else {
-            rl_log(@"[scriptcanvas] zero-copy shared CGImage ready: slots=%d provider=CGDataProviderCreateWithData image=CGImageCreate", SC_SLOTS);
+            rl_log(@"[scriptcanvas] per-frame zero-copy CGImage ready: slots=%d provider=CGDataProviderCreateWithData (CGImageCreate+setContents+CGImageRelease every frame)", SC_SLOTS);
         }
+        gPresentModeEffective = (gSlotProvidersReady && gPresentModeRequested != 2) ? 1 : 2;
+        gPresentFallbackCount = 0;
         // SpringBoard-side CALayer displaying the shared-memory frames (contents updated with CGImage).
         gLayer = [CALayer layer];
         if (!gLayer) { if (error) *error = @"SpringBoard CALayer could not be created"; sc_teardown_native(); return NO; }
@@ -2223,7 +2260,7 @@ static BOOL sc_setup_native(NSString **error) {
         }
         rl_log(@"[scriptcanvas] native renderer ready: mode=native layer=0x%llx bounds=%.0fx%.0f scale=%.2f buffer=%dx%d slots=%d stride=%d present=%@ shared=%@ driver=%@ deviceMax=%d",
               (unsigned long long)gLayerRemote, w, h, gRenderScale, gBufW, gBufH, SC_SLOTS, gBufStride,
-              gSlotHasImages ? @"zeroCopySharedCGImage(1 remote call/frame)" : @"legacyCGBitmapCopy(5 remote calls/frame)",
+              gPresentModeEffective == 1 ? @"zeroCopyNewImage(3 remote calls/frame)" : @"legacyCGBitmapCopy(5 remote calls/frame)",
               [NSString stringWithUTF8String:gShmPath], gUseTimerDriver ? @"timer" : @"CADisplayLink", gDeviceMaxFps);
         return YES;
     } @catch (id e) {
@@ -2315,6 +2352,20 @@ static void sc_display_tick(void) {
 
 // ---------------- public API ----------------
 void script_canvas_set_owner(NSString *owner) { gOwner = [owner copy]; }
+void script_canvas_set_present_mode(NSString *mode) {
+    int m = sc_present_mode_parse(mode);
+    if (m == gPresentModeRequested) return;
+    gPresentModeRequested = m;
+    if (m == 2) gPresentModeEffective = 2;
+    else if (gSlotProvidersReady) gPresentModeEffective = 1;
+    else gPresentModeEffective = 2;
+    rl_log(@"[scriptcanvas] presentMode=%@ (effective=%@)",
+          [NSString stringWithUTF8String:sc_present_mode_name(m)],
+          [NSString stringWithUTF8String:sc_present_mode_name(gPresentModeEffective)]);
+}
+NSString *script_canvas_present_mode(void) {
+    return [NSString stringWithUTF8String:sc_present_mode_name(gPresentModeRequested)];
+}
 NSString *script_canvas_owner(void) { return gOwner ?: @""; }
 
 BOOL script_canvas_show(NSString **error) {
@@ -2543,7 +2594,11 @@ NSDictionary *script_canvas_status(void) {
     BOOL recordingSnap = gCaptured, hiddenRecSnap = gHiddenForRecording;
     BOOL capProtectedSnap = gCaptureProtectedActive;
     double clearMsSnap = gDrawClearMs, renderMsSnap = gDrawRenderMs, presentMsSnap = gDrawPresentMs, overheadMsSnap = gDrawOverheadMs;
-    BOOL slotImagesSnap = gSlotHasImages;
+    BOOL slotProvidersSnap = gSlotProvidersReady;
+    int presentReqSnap = gPresentModeRequested, presentEffSnap = gPresentModeEffective;
+    unsigned long presentFallbackSnap = gPresentFallbackCount;
+    NSString *presentReqSnapStr = [NSString stringWithUTF8String:sc_present_mode_name(presentReqSnap)];
+    NSString *presentEffSnapStr = presentEffSnap == 1 ? @"zeroCopyNewImage" : (presentEffSnap == 2 ? @"legacyCGBitmapCopy" : @"none");
     BOOL dlinkValidSnap = gDisplayLinkValid, dlinkPausedSnap = gDisplayLinkPaused;
     int dlinkCreatesSnap = gDisplayLinkCreates, dlinkRecreatesSnap = gDisplayLinkRecreates, dlinkFailuresSnap = gDisplayLinkFailures;
     int linkTicksSnap = gLinkTicksSinceCreate, silentRecreatesSnap = gSilentRecreates, driverFallbackSnap = gDriverFallbackCount;
@@ -2664,8 +2719,11 @@ NSDictionary *script_canvas_status(void) {
             @"renderScale": @(scaleSnap),
             @"pixelWidth": @(bufWSnap), @"pixelHeight": @(bufHSnap), @"stride": @(gBufStride),
             @"slotCount": @(SC_SLOTS),
-            @"presentMode": slotImagesSnap ? @"zeroCopySharedCGImage" : @"legacyCGBitmapCopy",
-            @"remoteCallsPerFrame": @(slotImagesSnap ? 1 : 5),
+            @"presentMode": presentEffSnapStr,
+            @"presentModeRequested": presentReqSnapStr,
+            @"presentFallbackCount": @((double)presentFallbackSnap),
+            @"providersReady": @(slotProvidersSnap ? YES : NO),
+            @"remoteCallsPerFrame": @(presentEffSnap == 1 ? 3 : (presentEffSnap == 2 ? 5 : 0)),
             @"presentCalls": @((double)presentCallsSnap), @"legacyPresentCalls": @((double)legacyCallsSnap),
             @"drawMs": @(drawMs), @"clearMs": @(clearMsSnap), @"renderMs": @(renderMsSnap),
             @"presentMs": @(presentMsSnap), @"overheadMs": @(overheadMsSnap),

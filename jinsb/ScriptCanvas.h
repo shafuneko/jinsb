@@ -55,6 +55,8 @@ BOOL script_canvas_load_html(NSString * _Nullable html, NSString * _Nullable * _
 BOOL script_canvas_eval(NSString *js, NSString * _Nullable * _Nullable error);
 void script_canvas_set_record_mode(NSString * _Nullable mode);
 NSString *script_canvas_record_mode(void);
+void script_canvas_set_present_mode(NSString * _Nullable mode);   // auto / zeroCopyNewImage / legacy
+NSString *script_canvas_present_mode(void);
 void script_canvas_set_capture_protection(NSString * _Nullable mode);
 NSString *script_canvas_capture_protection(void);
 void script_canvas_set_capture_protection_method(NSString * _Nullable method);
