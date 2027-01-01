@@ -1402,12 +1402,11 @@ function runMemoryTests(tweakCode, check) {
         logs.slice(decayLog).some((l) => l.indexOf('[KnivesESP] candidate collapse: avatars 6 -> 2, forcing space/dict rescan') === 0),
         JSON.stringify({ decay: stDecay.stats, rec: stDecayRec.stats, detect: stDecayRec.detect, logs: logs.slice(decayLog).filter((l) => l.indexOf('candidate') >= 0) }));
 
-    // ---- Fixes18: async read loop (updateHz 120) vs <=60Hz latest-scene publish ----
+    // ---- Fixes18/19: async read loop (updateHz 120) publishes the newest scene every read tick (no 15 ms thinning) ----
     // Demo scenes change every tick, so every publish calls overlay.draw. With updateHz=120 (8.5 ms ticks) the read
-    // loop runs 12 ticks (builtScenes 12) while publish is thinned to ~60 Hz (6 draws) and the skipped scenes overwrite
-    // the single pending scene (publishCoalesced 6); the read loop itself is never blocked by drawing.
-    sandbox.overlay._statusOverride = { shown: true, mode: 'webview', renderer: 'webview', driver: 'rAF', titleSeen: true,
-        sendEngine: 'latest-60hz-nil-completion', engine: 'latest-scene-coalesce',
+    // loop runs 12 ticks and builds/publishes 12 scenes immediately (latest overwrite; JS publishCoalesced stays 0);
+    // the read loop itself is never blocked by drawing. Native/WebView still coalesce/send latest-only at their side.
+    sandbox.overlay._statusOverride = { shown: true, mode: 'native', renderer: 'native', driver: 'CADisplayLink', titleSeen: true,
         fps: 59.8, drawFps: 59.5, targetFps: 60, ops: 40, lastTickAgeMs: -1, renderRotation: 90 };
     sandbox.espDemo(true);
     sandbox.espSetConfig({ updateHz: 120, showProgress: false });
@@ -1418,27 +1417,25 @@ function runMemoryTests(tweakCode, check) {
     const pubSt = status();
     const pubDraws = draws.length - drawsPub0;
     const pubScene = draws[draws.length - 1];
-    check('mem fixture fixes18: updateHz=120 read loop runs every tick (12 built scenes) while overlay.draw publish is capped at <=60Hz (6 draws, 6 coalesced) and scenes carry loopHz',
-        pubDraws === 6 && pubSt.draw.builtScenes - pubBase.draw.builtScenes === 12 &&
-        pubSt.draw.publishedScenes - pubBase.draw.publishedScenes === 6 &&
-        pubSt.draw.publishCoalesced - pubBase.draw.publishCoalesced === 6 &&
+    check('mem fixture fixes19: updateHz=120 read loop publishes every tick (12 built and 12 published scenes, 0 JS coalesce, publish interval 0) and scenes carry loopHz',
+        pubDraws === 12 && pubSt.draw.builtScenes - pubBase.draw.builtScenes === 12 &&
+        pubSt.draw.publishedScenes - pubBase.draw.publishedScenes === 12 &&
+        pubSt.draw.publishCoalesced - pubBase.draw.publishCoalesced === 0 &&
         pubSt.loop.ticks - pubBase.loop.ticks === 12 &&
-        pubSt.render.publishMaxHz === 60 && pubSt.render.publishIntervalMs === 15 &&
+        pubSt.render.publishMaxHz === 60 && pubSt.render.publishIntervalMs === 0 &&
         pubSt.render.builtScenes === pubSt.draw.builtScenes && pubSt.render.publishedScenes === pubSt.draw.publishedScenes &&
         pubSt.render.publishCoalesced === pubSt.draw.publishCoalesced &&
         !!pubScene && typeof pubScene.loopHz === 'number' && pubSt.render.pendingPublish === false,
         JSON.stringify({ draws: pubDraws, base: { b: pubBase.draw.builtScenes, p: pubBase.draw.publishedScenes, c: pubBase.draw.publishCoalesced, t: pubBase.loop.ticks }, now: { b: pubSt.draw.builtScenes, p: pubSt.draw.publishedScenes, c: pubSt.draw.publishCoalesced, t: pubSt.loop.ticks }, r: { hz: pubSt.render.publishMaxHz, iv: pubSt.render.publishIntervalMs } }));
-    // One skipped tick keeps the newest scene pending; the next due tick publishes that newest scene.
-    const drawsPending0 = draws.length;
-    tick(8.5);
-    const pendSt = status();
-    tick(10);
-    const pubNext = status();
-    check('mem fixture fixes18: skipped tick overwrites the single pending scene (latest wins) and the next <=60Hz slot publishes it',
-        draws.length === drawsPending0 + 1 && pendSt.render.pendingPublish === true && pubNext.render.pendingPublish === false &&
-        pendSt.draw.builtScenes === pubSt.draw.builtScenes + 1 && pubNext.draw.publishedScenes === pubSt.draw.publishedScenes + 1 &&
-        pubNext.draw.builtScenes === pubSt.draw.builtScenes + 2 && pubNext.draw.publishCoalesced === pubSt.draw.publishCoalesced + 1,
-        JSON.stringify({ draws0: drawsPending0, d: draws.length, pend: pendSt.render.pendingPublish, next: pubNext.render.pendingPublish, b: pubNext.draw.builtScenes, p: pubNext.draw.publishedScenes, c: pubNext.draw.publishCoalesced }));
+    // Low-latency publish: 3 more 8.5 ms ticks publish 3 scenes immediately; the pending slot is never left behind.
+    const drawsEvery0 = draws.length, builtEvery0 = pubSt.draw.builtScenes, pubEvery0 = pubSt.draw.publishedScenes, coalEvery0 = pubSt.draw.publishCoalesced;
+    tick(8.5); tick(8.5); tick(8.5);
+    const pubEvery = status();
+    check('mem fixture fixes19: publish every read tick (no 15ms thinning): 3 ticks at 8.5ms -> 3 immediate draws, 0 JS coalesce, no pending scene left',
+        draws.length === drawsEvery0 + 3 && pubEvery.draw.builtScenes === builtEvery0 + 3 &&
+        pubEvery.draw.publishedScenes === pubEvery0 + 3 && pubEvery.draw.publishCoalesced === coalEvery0 &&
+        pubEvery.render.publishIntervalMs === 0 && pubEvery.render.pendingPublish === false,
+        JSON.stringify({ d: draws.length - drawsEvery0, b: pubEvery.draw.builtScenes - builtEvery0, p: pubEvery.draw.publishedScenes - pubEvery0, c: pubEvery.draw.publishCoalesced - coalEvery0, pend: pubEvery.render.pendingPublish }));
     // fixes19 old-native webview fallback: without sendEngine, publishes go directly through overlay.eval
     // (completionHandler:nil path) instead of the completion-gated fixes18 draw_json; overlay.draw is not called.
     const drawsOld0 = draws.length, evalOld0 = sandbox.overlay._evalCalls.length;
@@ -1455,22 +1452,66 @@ function runMemoryTests(tweakCode, check) {
         evalSt.render.sendEngine === '' && evalSt.draw.publishedScenes >= 1 &&
         evalSt.draw.recoverCount === recoverOld0 && evalSt.draw.failStreak === 0,
         JSON.stringify({ evals: sandbox.overlay._evalCalls.length - evalOld0, draws: draws.length - drawsOld0, head: lastEval.slice(0, 40), st: evalSt.draw }));
-    // new native fixes19 status: eval route must NOT be used; overlay.draw (non-blocking) is the official path.
+    // new native webview status: the latency hotfix eval route is still the official WebView path (completionHandler:nil);
+    // overlay.draw is only the fallback, so eval is used and draw is not called.
     const drawsNew0 = draws.length, evalNew0 = sandbox.overlay._evalCalls.length;
     sandbox.overlay._statusOverride = { shown: true, mode: 'webview', renderer: 'webview', driver: 'rAF', titleSeen: true,
         sendEngine: 'latest-60hz-nil-completion', engine: 'latest-scene-coalesce',
         fps: 59.8, drawFps: 59.5, targetFps: 60, ops: 40, lastTickAgeMs: -1, renderRotation: 90 };
     tick(520);
     const newSt = status();
-    check('mem fixture fixes19: native fixes19 webview (sendEngine=latest-60hz-nil-completion) publishes via overlay.draw and never calls overlay.eval',
-        draws.length === drawsNew0 + 1 && sandbox.overlay._evalCalls.length === evalNew0 &&
+    check('mem fixture fixes19: new native WebView status (sendEngine=latest-60hz-nil-completion) still publishes via overlay.eval(window.__frame(...)) direct (latency hotfix) and does not call overlay.draw',
+        draws.length === drawsNew0 && sandbox.overlay._evalCalls.length === evalNew0 + 1 &&
         newSt.render.sendEngine === 'latest-60hz-nil-completion' && newSt.render.inFlight === false &&
-        newSt.render.pendingPublish === false,
+        newSt.render.pendingPublish === false &&
+        /^window\.__frame\(\{/.test(sandbox.overlay._evalCalls[sandbox.overlay._evalCalls.length - 1] || ''),
         JSON.stringify({ draws: draws.length - drawsNew0, evals: sandbox.overlay._evalCalls.length - evalNew0, rend: newSt.render }));
     sandbox.espDemo(false);
     sandbox.espResetConfig();
     sandbox.overlay._statusOverride = null;
     tick(20);
+
+    // ---- Fixes19 prediction integration (fake memory: moving camera origin + moving enemy1) ----
+    sandbox.espSetConfig({ predictionMs: 0, updateHz: 60, showProgress: false });
+    setSpaceWorld(buildAoiWorld([['self1', selfAv.ptr], ['enemy1', enemyAv.ptr]]));
+    img.f32(cam + 0x7C, 0);
+    img.f32(enemyNewModel.ent + 0x7C + 4, 2);
+    tick(200); tick(200);
+    sandbox.espSetConfig({ predictionMs: 35, updateHz: 60, showProgress: false });
+    vm.runInContext('resetCameraPrediction("test", 0); predictionStats.entityResetCount = 0;', sandbox);
+    let camFx = 0;
+    for (let k = 1; k <= 4; k++) {
+        camFx += 0.06;                                      // 3.6 m/s at 60 Hz
+        img.f32(cam + 0x7C, camFx);
+        img.f32(enemyNewModel.ent + 0x7C + 4, 2 + k * 0.05); // enemy1 y moves +3 m/s
+        tick(16.67);
+    }
+    let pst = status();
+    const pen = entById(pst, 'enemy1');
+    const camP = pst.cam && pst.cam.predicted;
+    check('mem fixture fixes19 prediction integration: moving camera origin + enemy velocity are EMA-estimated; camera/entity projections lead raw while raw cam/world/distance stay raw',
+        pst.predictEnabled === true && pst.predictMs === 35 && pst.prediction.cameraPredicted === true &&
+        pst.prediction.camOriginSpeed > 1 && !!camP && camP.origin[0] > pst.cam.origin[0] &&
+        Math.abs(pst.cam.origin[0] - (3 + camFx)) < 1e-3 &&
+        !!pen && pen.velValid === true && pen.predActive === true && pen.predWorld[1] > pen.world[1] &&
+        Math.abs(pen.world[1] - (2 + 4 * 0.05)) < 0.02 &&
+        pst.prediction.entityPredicted >= 1 && pst.prediction.entityResetCount === 0 &&
+        pst.render.predictEnabled === true && pst.render.predictMs === 35 &&
+        pst.draw.predictEnabled === true && pst.draw.predictedEntities >= 1,
+        JSON.stringify({ cam: pst.cam && { o: pst.cam.origin, p: camP && camP.origin }, pred: pst.prediction, enemy: pen && { world: pen.world, predWorld: pen.predWorld, vel: pen.vel, velValid: pen.velValid, predActive: pen.predActive, rawOnScreen: pen.rawOnScreen } }));
+    sandbox.espSetConfig({ predictionMs: 0 });
+    img.f32(cam + 0x7C, camFx + 0.06);
+    img.f32(enemyNewModel.ent + 0x7C + 4, 2 + 5 * 0.05);
+    tick(16.67);
+    pst = status();
+    const penOff = entById(pst, 'enemy1');
+    check('mem fixture fixes19 prediction: predictionMs=0 disables camera/entity prediction (predActive false, raw/w2s raw, cameraPredicted false) and status reports predictEnabled=false',
+        pst.predictEnabled === false && pst.prediction.enabled === false && pst.prediction.cameraPredicted === false &&
+        pst.cam && !pst.cam.predicted && !!penOff && penOff.velValid === false && penOff.predActive === false &&
+        Math.abs(penOff.predWorld[1] - penOff.world[1]) < 1e-6 && pst.prediction.entityPredicted === 0 &&
+        pst.render.predictEnabled === false && pst.render.predictMs === 0,
+        JSON.stringify({ pred: pst.prediction, camPred: pst.cam && pst.cam.predicted, enemy: penOff && { w: penOff.predWorld, world: penOff.world, velValid: penOff.velValid, predActive: penOff.predActive } }));
+    sandbox.espResetConfig();
 
     // 8. Detached target: mem reads are refused for other pids; engine reports no attached target when att=0.
     const mem2 = makeMem(img, PID, BASE);

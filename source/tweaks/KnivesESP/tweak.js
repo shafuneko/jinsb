@@ -448,7 +448,7 @@ var CONFIG_DEFAULTS = {
     enemyColor: '#FFFFFF', teammateColor: '#30D158', botColor: '#FF2D95',
     palette: '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA',
     maxEntities: 24, maxDistance: 500, distanceTopN: 5, updateHz: 60, renderFps: '60',
-    boneHz: 20, statsPosition: 'topLeft', lineWidth: 1.0, showHeadMarker: true,
+    boneHz: 20, statsPosition: 'topLeft', lineWidth: 1.0, showHeadMarker: true, predictionMs: 35,
     headFill: false, headColor: '#FF3B30', captureProtection: '通常（スクショ・録画に映る）', captureProtectionMethod: '自動'
 };
 var cfg = {};
@@ -591,6 +591,7 @@ function loadConfig() {
     c.boneHz = clamp(Math.round(pnum('boneHz', CONFIG_DEFAULTS.boneHz)), 1, 60);
     c.lineWidth = clamp(pnum('lineWidth', CONFIG_DEFAULTS.lineWidth), 0.25, 5);
     c.showHeadMarker = pbool('showHeadMarker', CONFIG_DEFAULTS.showHeadMarker);
+    c.predictionMs = clamp(Math.round(pnum('predictionMs', CONFIG_DEFAULTS.predictionMs)), 0, 80);
     c.headFill = pbool('headFill', CONFIG_DEFAULTS.headFill);
     c.headColor = validColor(pstr('headColor', CONFIG_DEFAULTS.headColor), '#FF3B30');
     c.statsPosition = normStatsPosition(pstr('statsPosition', CONFIG_DEFAULTS.statsPosition));
@@ -611,6 +612,7 @@ function loadConfig() {
     c.renderFps = normRenderFps(c.renderFps);
     c.boneHz = clamp(Math.round(c.boneHz || 20), 1, 60);
     c.lineWidth = clamp(Number(c.lineWidth) || 1, 0.25, 5);
+    c.predictionMs = clamp(Math.round(Number(c.predictionMs) || 0), 0, 80);
     c.showHeadMarker = !!c.showHeadMarker;
     c.headFill = !!c.headFill;
     c.headColor = validColor(c.headColor, '#FF3B30');
@@ -619,6 +621,7 @@ function loadConfig() {
     c.captureProtectionMethod = normCaptureProtectionMethod(c.captureProtectionMethod);
     palette = parsePalette(c.palette, CONFIG_DEFAULTS.palette);
     cfg = c;
+    if (c.predictionMs <= 0) { try { resetCameraPrediction('prediction off', Date.now()); } catch (eP) {} }
     renderInfo.lastTitleAt = 0;
     updatePropNeeds();
     updateAttrNeeds();
@@ -650,6 +653,34 @@ function loadConfig() {
 // State
 // ---------------------------------------------------------------------------------------------------------
 var cam = { valid: false, w: 0, h: 0, fov: 0, ox: 0, oy: 0, oz: 0, m: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], flag430: 0 };
+// fixes19 prediction state. Raw cam/world stay untouched (distance/filtering/verification); camPred is used only
+// by w2s()/buildEntityVisual() projection. camPredState holds EMA origin velocity (m/s) and world-space angular
+// velocity (axis-angle vector, rad/s) derived from consecutive raw camera samples.
+var PRED_MAX_MS = 80;
+var PRED_MAX_ORIGIN_SPEED = 40.0;   // m/s clamp for predicted camera origin velocity
+var PRED_MAX_ANG_SPEED = 12.0;      // rad/s clamp for angular velocity (~688 deg/s)
+var PRED_MAX_LEAD_ANGLE = 0.45;     // rad (~26 deg) max extrapolation at the configured lead
+var PRED_MAX_ENTITY_SPEED = 30.0;   // m/s clamp for entity velocity
+var PRED_MAX_ENTITY_MOVE = 3.0;     // m clamp for entity lead displacement
+var PRED_ORIGIN_TAU = 0.035, PRED_ANGLE_TAU = 0.030; // EMA time constants (s)
+var PRED_ORIGIN_JUMP_M = 12.0;      // reset origin velocity on jumps > 12 m
+var PRED_ORIGIN_JUMP_SPEED = 50.0;  // reset on instantaneous speed > 50 m/s
+var PRED_ANGLE_JUMP_RAD = 1.2;      // reset angular velocity on > ~69 deg per sample
+var PRED_ANGLE_JUMP_SPEED = 25.0;   // reset on > 25 rad/s
+var PRED_WORLD_STALE_MS = 250.0;    // no entity prediction when the raw world read is older than this
+var camPred = {
+    active: false, valid: false, ox: 0, oy: 0, oz: 0,
+    m: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], w: 0, h: 0, fov: 0,
+    originSpeed: 0, angularSpeed: 0
+};
+var camPredState = {
+    ready: false, hasOrigin: false, hasAng: false, lastAt: 0,
+    lastO: [0, 0, 0], lastR: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+    velO: [0, 0, 0], angVel: [0, 0, 0],
+    resetCount: 0, originResets: 0, angleResets: 0,
+    lastResetReason: '', lastResetAt: 0, predictedTicks: 0
+};
+var predictionStats = { entityPredicted: 0, entityResetCount: 0, entityVelValid: 0, lastLeadMs: 0 };
 var camPtr = 0, camChainAt = 0;
 var py = { ok: false, runtime: 0, interp: 0, builtins: 0, genv: 0, slots: null, lastTry: 0, lastCollect: 0, lastError: '' };
 var spaceState = { obj: 0, slots: null, avatarsDict: 0, entitiesDict: 0, lookupDict: 0, robotsDict: 0, lastCollectAt: 0 };
@@ -674,7 +705,7 @@ var detectStats = { resolvedCount: 0, delaySum: 0, delayMaxMs: 0, lastDelayMs: -
     prevAvatars: 0, lastAvatars: 0, lastHealthyAvatars: 0, lastHealthyAt: 0 };
 var renderInfo = { fps: 0, draw: 0, ops: 0, title: '', lastTitleAt: 0, drawFps: 0, targetFps: 0,
     native: null, renderScale: 0, jsBuildMs: 0, jsDrawMs: 0 };
-var recordInfo = { recording: false, captureProtection: '通常（スクショ・録画に映る）', captureProtected: false, captureConfigured: false, captureVerified: false, captureSupported: false, captureDisabled: true, visible: true, renderer: '', driver: '', driverReason: '', displayLinkValid: false, lastTickAgeMs: -1, displayLinkTicks: 0, displayLinkProbe: false, displayLinkSilentRecreates: 0, driverFallbackCount: 0, driverRunloop: '', lastLinkTickAgeMs: -1, nativeStarted: false, mode: '', engine: '', sendEngine: '', htmlMode: '', pushes: 0, sends: 0, coalesced: 0, sceneSeq: 0, sentSeq: 0, pending: false, inFlight: false, scheduled: false, delayedSends: 0, sendTimeouts: 0, lastSceneAgeMs: -1, loopHz: 0, sendRttMs: 0, sendEwmaMs: 0, lastSendMs: 0, lastSendAgeMs: -1, method: '', methodHint: '', firstResponder: false, windowKey: false, fieldAlpha: 0, fieldHidden: true, fieldFrame: '', fieldCount: 0, fieldTextLen: 0, inputViewEmpty: false, hierarchy: '', fieldInfo: '', fieldMode: '', windowLayerReparented: false, canvasReparented: false, layerReparentKind: '', mask: '', maskApplied: false, windowSetter: '', layerSetter: '', filters: '', restore: '', note: '', candidates: '' };
+var recordInfo = { recording: false, captureProtection: '通常（スクショ・録画に映る）', captureProtected: false, captureConfigured: false, captureVerified: false, captureSupported: false, captureDisabled: true, visible: true, renderer: '', driver: '', driverReason: '', displayLinkValid: false, lastTickAgeMs: -1, displayLinkTicks: 0, displayLinkProbe: false, displayLinkSilentRecreates: 0, driverFallbackCount: 0, driverRunloop: '', lastLinkTickAgeMs: -1, nativeStarted: false, mode: '', engine: '', sendEngine: '', htmlMode: '', pushes: 0, sends: 0, evalSceneSends: 0, coalesced: 0, sceneSeq: 0, sentSeq: 0, pending: false, inFlight: false, scheduled: false, delayedSends: 0, sendTimeouts: 0, lastSceneAgeMs: -1, loopHz: 0, sendRttMs: 0, sendEwmaMs: 0, lastSendMs: 0, lastSendAgeMs: -1, method: '', methodHint: '', firstResponder: false, windowKey: false, fieldAlpha: 0, fieldHidden: true, fieldFrame: '', fieldCount: 0, fieldTextLen: 0, inputViewEmpty: false, hierarchy: '', fieldInfo: '', fieldMode: '', windowLayerReparented: false, canvasReparented: false, layerReparentKind: '', mask: '', maskApplied: false, windowSetter: '', layerSetter: '', filters: '', restore: '', note: '', candidates: '' };
 var lastLogAt = 0, tickCount = 0, loopMsAvg = 0, loopFps = 0, progressText = '';
 var lastTickTime = 0, timerStop = null, started = false, lastTickError = '';
 var krwWaiting = false, krwWaitLogged = false;
@@ -699,6 +730,8 @@ function resetAllCaches() {
     camPtr = 0;
     camChainAt = 0;
     cam.valid = false;
+    resetCameraPrediction('resetAllCaches', Date.now());
+    predictionStats.entityPredicted = 0; predictionStats.entityVelValid = 0;
     skeletonLogged = false;
     lastSceneKey = ''; lastSceneDrawnOk = false;
 }
@@ -753,15 +786,17 @@ function ensureTarget(now) {
 function updateCamera(now) {
     lastErrors.cam = '';
     cam.valid = false;
-    if (!BASE) { lastErrors.cam = 'no base'; return; }
+    if (!BASE) { lastErrors.cam = 'no base'; resetCameraPrediction('no base', now); return; }
     if (!camPtr || now - camChainAt > 3000) {
         camChainAt = now;
+        var prevCamPtr = camPtr;
         var eng = u64(BASE + RVA_ENGINE);
         var gp = isPtr(eng) ? u64(eng + 0x40) : null;
         var cp = isPtr(gp) ? u64(gp + 0x58) : null;
         var cptr = isPtr(cp) ? u64(cp + 0x248) : null;
         camPtr = isPtr(cptr) ? cptr : 0;
-        if (!camPtr) { lastErrors.cam = 'camera chain NULL'; return; }
+        if (camPtr !== prevCamPtr) resetCameraPrediction('camera pointer changed', now);
+        if (!camPtr) { lastErrors.cam = 'camera chain NULL'; resetCameraPrediction('camera chain NULL', now); return; }
     }
     // Small field reads instead of one 1016-byte blob: the socket carrier copies <= 8 bytes per recv, so a
     // large blob costs 127 recvs/tick while these six reads total 81 bytes (~16 recvs).
@@ -769,7 +804,7 @@ function updateCamera(now) {
     var whBuf = blob(camPtr + 0x420, 4), flagBuf = blob(camPtr + 0x430, 1);
     var matBuf = blob(camPtr + 0x434, 48), fovBuf = blob(camPtr + 0x46C, 4);
     if (!orgBuf || !intBuf || !whBuf || !flagBuf || !matBuf || !fovBuf) {
-        camPtr = 0; lastErrors.cam = 'camera fields unreadable'; return;
+        camPtr = 0; lastErrors.cam = 'camera fields unreadable'; resetCameraPrediction('camera fields unreadable', now); return;
     }
     var org = addInt3(f32sAt(orgBuf, 0, 3), le32(intBuf, 0), le32(intBuf, 4), le32(intBuf, 8));
     var w = whBuf[0] | (whBuf[1] << 8), h = whBuf[2] | (whBuf[3] << 8);
@@ -779,12 +814,13 @@ function updateCamera(now) {
     var ok = w > 0 && h > 0 && w <= 8192 && h <= 8192 && fov > 1 && fov < 179 && fin(org[0]) && fin(org[1]) && fin(org[2]);
     if (ok && (Math.abs(org[0]) > 1e7 || Math.abs(org[1]) > 1e7 || Math.abs(org[2]) > 1e7)) ok = false;
     for (var i = 0; i < 12 && ok; i++) if (!fin(mat[i])) ok = false;
-    if (!ok) { lastErrors.cam = 'camera fields out of range'; return; }
-    if (flag === 1) { lastErrors.cam = 'camera identity state (flag430=1)'; return; }
+    if (!ok) { lastErrors.cam = 'camera fields out of range'; resetCameraPrediction('camera fields out of range', now); return; }
+    if (flag === 1) { lastErrors.cam = 'camera identity state (flag430=1)'; resetCameraPrediction('camera identity state (flag430=1)', now); return; }
     cam.valid = true;
     cam.w = w; cam.h = h; cam.fov = fov;
     cam.ox = org[0]; cam.oy = org[1]; cam.oz = org[2];
     cam.m = mat; cam.flag430 = flag;
+    updateCameraPrediction(now);
 }
 
 function addInt3(f, ix, iy, iz) {
@@ -795,20 +831,224 @@ function addInt3(f, ix, iy, iz) {
     return [f[0] + sx, f[1] + sy, f[2] + sz];
 }
 
-function w2s(wx, wy, wz) {
-    if (!cam.valid || cam.flag430 === 1) return null;
+// ---- fixes19 prediction math: 3x3 rotations (row-major), SO(3) log/exp, EMA velocity, predicted camera ----
+function mat3Mul(a, b) {
+    return [
+        a[0]*b[0]+a[1]*b[3]+a[2]*b[6], a[0]*b[1]+a[1]*b[4]+a[2]*b[7], a[0]*b[2]+a[1]*b[5]+a[2]*b[8],
+        a[3]*b[0]+a[4]*b[3]+a[5]*b[6], a[3]*b[1]+a[4]*b[4]+a[5]*b[7], a[3]*b[2]+a[4]*b[5]+a[5]*b[8],
+        a[6]*b[0]+a[7]*b[3]+a[8]*b[6], a[6]*b[1]+a[7]*b[4]+a[8]*b[7], a[6]*b[2]+a[7]*b[5]+a[8]*b[8]
+    ];
+}
+function mat3Transpose(a) { return [a[0], a[3], a[6], a[1], a[4], a[7], a[2], a[5], a[8]]; }
+// w2s m layout is [R00,R10,R20, R01,R11,R21, R02,R12,R22, ...] (column-major camera rotation).
+function mat3FromCamM(m) { return [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]]; }
+function camMFromMat3(R, baseM) {
+    var m = [R[0], R[3], R[6], R[1], R[4], R[7], R[2], R[5], R[8], 0, 0, 0];
+    if (baseM && baseM.length >= 12) { m[9] = baseM[9]; m[10] = baseM[10]; m[11] = baseM[11]; }
+    return m;
+}
+function mat3Normalize(R) {
+    var c0 = [R[0], R[3], R[6]], c1 = [R[1], R[4], R[7]];
+    var n0 = Math.sqrt(c0[0]*c0[0]+c0[1]*c0[1]+c0[2]*c0[2]);
+    if (!(n0 > 1e-9) || !fin(n0)) return [1,0,0,0,1,0,0,0,1];
+    c0 = [c0[0]/n0, c0[1]/n0, c0[2]/n0];
+    var d = c0[0]*c1[0]+c0[1]*c1[1]+c0[2]*c1[2];
+    c1 = [c1[0]-d*c0[0], c1[1]-d*c0[1], c1[2]-d*c0[2]];
+    var n1 = Math.sqrt(c1[0]*c1[0]+c1[1]*c1[1]+c1[2]*c1[2]);
+    if (!(n1 > 1e-9) || !fin(n1)) return [1,0,0,0,1,0,0,0,1];
+    c1 = [c1[0]/n1, c1[1]/n1, c1[2]/n1];
+    var c2 = [c0[1]*c1[2]-c0[2]*c1[1], c0[2]*c1[0]-c0[0]*c1[2], c0[0]*c1[1]-c0[1]*c1[0]];
+    return [c0[0], c1[0], c2[0], c0[1], c1[1], c2[1], c0[2], c1[2], c2[2]];
+}
+// Rotation vector (axis * angle, radians) for R = exp([w]x) (row-major).
+function mat3Log(R) {
+    var tr = R[0] + R[4] + R[8];
+    var cosA = (tr - 1) / 2;
+    if (cosA > 1) cosA = 1;
+    if (cosA < -1) cosA = -1;
+    var angle = Math.acos(cosA);
+    var vx = R[7] - R[5], vy = R[2] - R[6], vz = R[3] - R[1];
+    var s = Math.sqrt(vx*vx + vy*vy + vz*vz) / 2;
+    if (angle < 1e-6) return [vx / 2, vy / 2, vz / 2];
+    if (s > 1e-6) {
+        var k = angle / (2 * s);
+        return [vx * k, vy * k, vz * k];
+    }
+    // Near 180 deg: recover axis from the symmetric part and pick signs from the skew part.
+    var ax = Math.sqrt(Math.max(0, (R[0] + 1) / 2));
+    var ay = Math.sqrt(Math.max(0, (R[4] + 1) / 2));
+    var az = Math.sqrt(Math.max(0, (R[8] + 1) / 2));
+    if (R[1] < 0) ay = -ay;
+    if (R[2] < 0) az = -az;
+    return [ax * angle, ay * angle, az * angle];
+}
+function expSO3(v) {
+    var a = Math.sqrt(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
+    if (!(a > 1e-9) || !fin(a)) return [1,0,0,0,1,0,0,0,1];
+    var x = v[0]/a, y = v[1]/a, z = v[2]/a;
+    var c = Math.cos(a), s = Math.sin(a), t = 1 - c;
+    return [
+        t*x*x + c,     t*x*y - s*z, t*x*z + s*y,
+        t*x*y + s*z,   t*y*y + c,   t*y*z - s*x,
+        t*x*z - s*y,   t*y*z + s*x, t*z*z + c
+    ];
+}
+function resetCameraPrediction(reason, now) {
+    var st = camPredState;
+    var had = st.ready || st.hasOrigin || st.hasAng || camPred.active ||
+        st.velO[0] !== 0 || st.velO[1] !== 0 || st.velO[2] !== 0 ||
+        st.angVel[0] !== 0 || st.angVel[1] !== 0 || st.angVel[2] !== 0;
+    st.ready = false; st.hasOrigin = false; st.hasAng = false; st.lastAt = 0;
+    st.velO = [0, 0, 0]; st.angVel = [0, 0, 0];
+    camPred.active = false; camPred.valid = false;
+    camPred.originSpeed = 0; camPred.angularSpeed = 0;
+    st.lastResetAt = now || 0;
+    if (reason) st.lastResetReason = reason;
+    if (had) st.resetCount++;
+}
+function updateCameraPrediction(now) {
+    // Called after a successful raw camera read. Raw cam.* is never modified; camPred is the extrapolated camera.
+    var ms = cfg.predictionMs || 0;
+    predictionStats.lastLeadMs = ms;
+    if (!(ms > 0) || !cam.valid || cam.flag430 === 1 || !BASE) {
+        resetCameraPrediction(!(ms > 0) ? 'prediction off'
+            : (cam.flag430 === 1 ? 'camera identity state (flag430=1)' : 'camera invalid'), now);
+        return;
+    }
+    var st = camPredState;
+    var org = [cam.ox, cam.oy, cam.oz];
+    var Rcur = mat3FromCamM(cam.m);
+    if (!st.ready || !st.lastAt) {
+        st.lastO = org; st.lastR = Rcur; st.lastAt = now;
+        st.ready = true; st.hasOrigin = false; st.hasAng = false;
+        st.velO = [0, 0, 0]; st.angVel = [0, 0, 0];
+        camPred.active = false; camPred.valid = false;
+        return;
+    }
+    var dt = (now - st.lastAt) / 1000;
+    if (!(dt > 0) || dt > 0.5) {
+        resetCameraPrediction('camera sample gap dt=' + dt.toFixed(3), now);
+        st.lastO = org; st.lastR = Rcur; st.lastAt = now; st.ready = true;
+        return;
+    }
+    var dx = org[0] - st.lastO[0], dy = org[1] - st.lastO[1], dz = org[2] - st.lastO[2];
+    var dist = Math.sqrt(dx*dx + dy*dy + dz*dz);
+    var speed = dist / dt;
+    var instV = [dx / dt, dy / dt, dz / dt];
+    var Rrel = mat3Mul(Rcur, mat3Transpose(st.lastR));
+    var rvec = mat3Log(Rrel);
+    var ang = Math.sqrt(rvec[0]*rvec[0] + rvec[1]*rvec[1] + rvec[2]*rvec[2]);
+    var angSpeed = ang / dt;
+    var originReset = false, angleReset = false;
+    if (!fin(dist) || !fin(ang) || dist > PRED_ORIGIN_JUMP_M || speed > PRED_ORIGIN_JUMP_SPEED) {
+        // Teleport / respawn / camera switch: reset origin and angular velocity, project raw this tick.
+        st.velO = [0, 0, 0]; st.angVel = [0, 0, 0];
+        st.hasOrigin = false; st.hasAng = false;
+        st.originResets++; st.resetCount++;
+        st.lastResetReason = 'origin jump';
+        originReset = true; angleReset = true;
+    } else if (!fin(angSpeed) || ang > PRED_ANGLE_JUMP_RAD || angSpeed > PRED_ANGLE_JUMP_SPEED) {
+        // View snap / camera cut: reset angular velocity; origin velocity may continue smoothly.
+        st.angVel = [0, 0, 0]; st.hasAng = false;
+        st.angleResets++; st.resetCount++;
+        st.lastResetReason = 'angle jump';
+        angleReset = true;
+        var aO1 = 1 - Math.exp(-dt / PRED_ORIGIN_TAU);
+        if (aO1 < 0.08) aO1 = 0.08;
+        if (aO1 > 0.85) aO1 = 0.85;
+        if (!st.hasOrigin) { st.velO = instV; st.hasOrigin = true; }
+        else if (dist < 0.002) { st.velO = [st.velO[0]*0.4, st.velO[1]*0.4, st.velO[2]*0.4]; }
+        else for (var c = 0; c < 3; c++) st.velO[c] += (instV[c] - st.velO[c]) * aO1;
+    } else {
+        var aO2 = 1 - Math.exp(-dt / PRED_ORIGIN_TAU);
+        if (aO2 < 0.08) aO2 = 0.08;
+        if (aO2 > 0.85) aO2 = 0.85;
+        if (!st.hasOrigin) { st.velO = instV; st.hasOrigin = true; }
+        else if (dist < 0.002) { st.velO = [st.velO[0]*0.45, st.velO[1]*0.45, st.velO[2]*0.45]; }
+        else for (var c2 = 0; c2 < 3; c2++) st.velO[c2] += (instV[c2] - st.velO[c2]) * aO2;
+        var aA = 1 - Math.exp(-dt / PRED_ANGLE_TAU);
+        if (aA < 0.10) aA = 0.10;
+        if (aA > 0.85) aA = 0.85;
+        if (ang < 0.0004) {
+            st.angVel = [st.angVel[0]*0.4, st.angVel[1]*0.4, st.angVel[2]*0.4];
+            st.hasAng = true;
+        } else {
+            var instW = [rvec[0]/dt, rvec[1]/dt, rvec[2]/dt];
+            var ws = Math.sqrt(instW[0]*instW[0] + instW[1]*instW[1] + instW[2]*instW[2]);
+            if (ws > PRED_MAX_ANG_SPEED) {
+                var kw = PRED_MAX_ANG_SPEED / ws;
+                instW[0] *= kw; instW[1] *= kw; instW[2] *= kw;
+            }
+            if (!st.hasAng) { st.angVel = instW; st.hasAng = true; }
+            else for (var c3 = 0; c3 < 3; c3++) st.angVel[c3] += (instW[c3] - st.angVel[c3]) * aA;
+        }
+    }
+    // Clamp origin velocity and angular velocity.
+    var vso = Math.sqrt(st.velO[0]*st.velO[0] + st.velO[1]*st.velO[1] + st.velO[2]*st.velO[2]);
+    if (vso > PRED_MAX_ORIGIN_SPEED) {
+        var ko = PRED_MAX_ORIGIN_SPEED / vso;
+        st.velO = [st.velO[0]*ko, st.velO[1]*ko, st.velO[2]*ko];
+        vso = PRED_MAX_ORIGIN_SPEED;
+    }
+    var wsa = Math.sqrt(st.angVel[0]*st.angVel[0] + st.angVel[1]*st.angVel[1] + st.angVel[2]*st.angVel[2]);
+    if (wsa > PRED_MAX_ANG_SPEED) {
+        var ka = PRED_MAX_ANG_SPEED / wsa;
+        st.angVel = [st.angVel[0]*ka, st.angVel[1]*ka, st.angVel[2]*ka];
+        wsa = PRED_MAX_ANG_SPEED;
+    }
+    // Dead-zone so a stopped camera settles to exactly zero (no sub-millimetre jitter / scene changes while static).
+    if (vso < 0.02) { st.velO = [0, 0, 0]; vso = 0; }
+    if (wsa < 0.005) { st.angVel = [0, 0, 0]; wsa = 0; }
+    st.lastO = org; st.lastR = Rcur; st.lastAt = now;
+    var leadSec = ms / 1000;
+    if (originReset || angleReset) {
+        camPred.active = false; camPred.valid = false;
+        camPred.originSpeed = vso; camPred.angularSpeed = wsa;
+        return;
+    }
+    var oxp = org[0] + st.velO[0] * leadSec;
+    var oyp = org[1] + st.velO[1] * leadSec;
+    var ozp = org[2] + st.velO[2] * leadSec;
+    var lv = [st.angVel[0] * leadSec, st.angVel[1] * leadSec, st.angVel[2] * leadSec];
+    var langle = Math.sqrt(lv[0]*lv[0] + lv[1]*lv[1] + lv[2]*lv[2]);
+    if (langle > PRED_MAX_LEAD_ANGLE) {
+        var kl = PRED_MAX_LEAD_ANGLE / langle;
+        lv[0] *= kl; lv[1] *= kl; lv[2] *= kl;
+    }
+    var Rdelta = expSO3(lv);
+    var Rpred = mat3Normalize(mat3Mul(Rdelta, Rcur));
+    camPred.ox = oxp; camPred.oy = oyp; camPred.oz = ozp;
+    camPred.m = camMFromMat3(Rpred, cam.m);
+    camPred.w = cam.w; camPred.h = cam.h; camPred.fov = cam.fov;
+    camPred.originSpeed = vso; camPred.angularSpeed = wsa;
+    camPred.active = true; camPred.valid = true;
+    st.predictedTicks++;
+}
+
+function w2sWithCam(c, wx, wy, wz) {
     if (!fin(wx) || !fin(wy) || !fin(wz)) return null;
-    var m = cam.m;
-    var lx = wx - cam.ox, ly = wy - cam.oy, lz = wz - cam.oz;
+    var m = c.m;
+    var lx = wx - c.ox, ly = wy - c.oy, lz = wz - c.oz;
     var vx = lx * m[0] + ly * m[3] + lz * m[6];
     var vy = lx * m[1] + ly * m[4] + lz * m[7];
     var vz = lx * m[2] + ly * m[5] + lz * m[8];
     var av = Math.abs(vz); if (av < 1e-4) av = 1e-4;
     var nx = vx / av, ny = vy / av;
-    var cot = 1 / Math.tan(cam.fov * Math.PI / 360);
-    var px = 0.5 * (cam.w + (cam.h * nx) * cot);
-    var pyv = 0.5 * (cam.h - (cam.h * ny) * cot);
-    return { u: px / cam.w, v: pyv / cam.h, vz: vz, inFront: vz < 0, depth: av };
+    var cot = 1 / Math.tan(c.fov * Math.PI / 360);
+    var px = 0.5 * (c.w + (c.h * nx) * cot);
+    var pyv = 0.5 * (c.h - (c.h * ny) * cot);
+    return { u: px / c.w, v: pyv / c.h, vz: vz, inFront: vz < 0, depth: av };
+}
+// Raw projection (raw camera; verification/diagnostics). w2s() uses the predicted camera when active (fixes19);
+// entity prediction is applied by the caller before w2s(); distance/filtering/verification always use raw cam/world.
+function w2sRaw(wx, wy, wz) {
+    if (!cam.valid || cam.flag430 === 1) return null;
+    return w2sWithCam(cam, wx, wy, wz);
+}
+function w2s(wx, wy, wz) {
+    if (!cam.valid || cam.flag430 === 1) return null;
+    var c = (cfg.predictionMs > 0 && camPred.active && camPred.valid) ? camPred : cam;
+    return w2sWithCam(c, wx, wy, wz);
 }
 
 var GENV_ATTRS = ['player', 'combat_player', 'space', 'camera'];
@@ -859,9 +1099,11 @@ function readGenvPointers(now) {
         if (v === null) {
             // Unreadable/invalidated slot: never keep the old self pointer; force a PY re-resolve (rate-limited by py.lastTry).
             selfState.obj = 0; selfState.slots = null; selfState.modelObj = 0; selfState.native = 0; selfState.world = null; selfState.ok = false;
+            resetCameraPrediction('self pointer null', now);
             needPyResolve = true;
         } else if (v !== selfState.obj) {
             selfState.obj = isPtr(v) ? v : 0; selfState.slots = null; selfState.modelObj = 0; selfState.native = 0; selfState.world = null; selfState.lastResolve = 0;
+            resetCameraPrediction('self pointer changed', now);
         }
     }
     if (py.slots['space']) {
@@ -870,6 +1112,7 @@ function readGenvPointers(now) {
             // Same as self: a NULL/unreadable space slot means the cached space pointers are no longer trustworthy.
             spaceState.obj = 0; spaceState.slots = null; spaceState.avatarsDict = 0; spaceState.entitiesDict = 0;
             spaceState.lookupDict = 0; spaceState.robotsDict = 0; spaceState.lastCollectAt = 0;
+            resetCameraPrediction('space pointer null', now);
             candidateCache = new Map();
             dictScanCache = new Map();
             keyNameCache = new Map();
@@ -877,6 +1120,7 @@ function readGenvPointers(now) {
         } else if (s !== spaceState.obj) {
             spaceState.obj = isPtr(s) ? s : 0;
             spaceState.slots = null; spaceState.avatarsDict = 0; spaceState.entitiesDict = 0; spaceState.lookupDict = 0; spaceState.robotsDict = 0; spaceState.lastCollectAt = 0;
+            resetCameraPrediction('space pointer changed', now);
             candidateCache = new Map();
             dictScanCache = new Map();
             keyNameCache = new Map();
@@ -941,6 +1185,7 @@ function updateSelf(now) {
         selfState.native = 0;
         selfState.lastResolve = 0;
         selfState.world = null;
+        resetCameraPrediction('self model changed', now);
     }
     if (!isPtr(selfState.native)) {
         if (now - selfState.lastResolve < 1000) { selfState.world = null; return; }
@@ -2155,7 +2400,9 @@ function initRecord(cand) {
         boneBegin: 0, boneCount: 0, boneIdx: null, boneResolved: false,
         boneMap: null, boneOrder: null, boneLocals: null, boneLocalAt: 0, boneLocalReady: false,
         lastSkelTry: 0, lastSkelCheck: 0,
-        lastStatic: 0, hasWorld: false, world: null, dist: 0, proj: null, inFront: false, onScreen: false, onScreenMargin: false,
+        lastStatic: 0, hasWorld: false, world: null, worldAt: 0, vel: [0, 0, 0], velValid: false, velResetAt: 0, velResetReason: '',
+        predWorld: null, predActive: false, projRaw: null, rawInFront: false, rawOnScreen: false, rawOnScreenMargin: false,
+        dist: 0, proj: null, inFront: false, onScreen: false, onScreenMargin: false,
         lastSeen: Date.now()
     };
     if (isPtr(cand.key)) {
@@ -2371,8 +2618,89 @@ function maybeRecoverCandidateCollapse(now, st) {
     return { recovered: false, candidates: null, retryInMs: delay };
 }
 
+// fixes19 entity velocity estimation from raw world reads (position at read time). EMA-smoothed world units/s;
+// teleport/respawn/large jump resets velocity, stopping decays it. Prediction is applied only at draw/projection time
+// for on-screen / near (<80 m) targets; rec.world stays raw for distance, filtering and verification.
+function resetEntityVelocity(rec, reason, now) {
+    if (rec && rec.velValid) predictionStats.entityResetCount++;
+    if (!rec) return;
+    rec.vel = [0, 0, 0]; rec.velValid = false;
+    rec.velResetAt = now || 0; rec.velResetReason = reason || '';
+    rec.predWorld = null; rec.predActive = false;
+}
+function updateEntityVelocity(rec, pos, now) {
+    var ms = cfg.predictionMs || 0;
+    if (!(ms > 0)) {
+        rec.world = pos; rec.worldAt = now; rec.hasWorld = true; rec.vel = [0, 0, 0]; rec.velValid = false;
+        rec.predWorld = pos; rec.predActive = false;
+        return;
+    }
+    if (!rec.hasWorld || !rec.world || !rec.worldAt) {
+        rec.world = pos; rec.worldAt = now; rec.hasWorld = true; rec.vel = [0, 0, 0]; rec.velValid = false;
+        rec.predWorld = pos; rec.predActive = false;
+        return;
+    }
+    var dt = (now - rec.worldAt) / 1000;
+    if (!(dt > 0) || dt > 0.5) {
+        resetEntityVelocity(rec, 'sample gap', now);
+        rec.world = pos; rec.worldAt = now; rec.hasWorld = true;
+        return;
+    }
+    var dx = pos[0] - rec.world[0], dy = pos[1] - rec.world[1], dz = pos[2] - rec.world[2];
+    var dist = Math.sqrt(dx*dx + dy*dy + dz*dz);
+    var speed = dist / dt;
+    if (!fin(dist) || dist > 15.0 || speed > 40.0) {
+        // Teleport / respawn / big jump: drop velocity and wait for 2 fresh samples.
+        resetEntityVelocity(rec, 'teleport/jump', now);
+        rec.world = pos; rec.worldAt = now; rec.hasWorld = true;
+        return;
+    }
+    var inst = [dx / dt, dy / dt, dz / dt];
+    if (!rec.velValid || !rec.vel) {
+        rec.vel = inst; rec.velValid = true;
+    } else {
+        var alpha = 1 - Math.exp(-dt / 0.045);
+        if (alpha < 0.08) alpha = 0.08;
+        if (alpha > 0.85) alpha = 0.85;
+        if (dist < 0.003) {
+            // Stopped: decay quickly instead of predicting a phantom slide.
+            rec.vel = [rec.vel[0] * 0.25, rec.vel[1] * 0.25, rec.vel[2] * 0.25];
+            var spStop = Math.sqrt(rec.vel[0]*rec.vel[0] + rec.vel[1]*rec.vel[1] + rec.vel[2]*rec.vel[2]);
+            if (spStop < 2.0) { rec.vel = [0, 0, 0]; rec.velValid = false; }
+        } else {
+            for (var i = 0; i < 3; i++) rec.vel[i] += (inst[i] - rec.vel[i]) * alpha;
+        }
+    }
+    var sp = Math.sqrt(rec.vel[0]*rec.vel[0] + rec.vel[1]*rec.vel[1] + rec.vel[2]*rec.vel[2]);
+    if (sp > PRED_MAX_ENTITY_SPEED) {
+        var k = PRED_MAX_ENTITY_SPEED / sp;
+        rec.vel = [rec.vel[0]*k, rec.vel[1]*k, rec.vel[2]*k];
+    }
+    rec.world = pos; rec.worldAt = now; rec.hasWorld = true;
+}
+function predictEntityWorld(rec, now, allowPred) {
+    rec.predWorld = rec.world; rec.predActive = false;
+    if (!allowPred || !rec.world || !rec.velValid || !rec.vel || !rec.worldAt) return rec.world;
+    var ms = cfg.predictionMs || 0;
+    if (!(ms > 0)) return rec.world;
+    var age = now - rec.worldAt;
+    if (!(age >= 0) || age > PRED_WORLD_STALE_MS) return rec.world;
+    var lead = ms / 1000;
+    var dx = rec.vel[0] * lead, dy = rec.vel[1] * lead, dz = rec.vel[2] * lead;
+    var len = Math.sqrt(dx*dx + dy*dy + dz*dz);
+    if (len > PRED_MAX_ENTITY_MOVE) {
+        var k = PRED_MAX_ENTITY_MOVE / len;
+        dx *= k; dy *= k; dz *= k;
+    }
+    rec.predWorld = [rec.world[0] + dx, rec.world[1] + dy, rec.world[2] + dz];
+    rec.predActive = true;
+    return rec.predWorld;
+}
+
 function scanEntityCandidates(cands, now) {
     var budget = NEW_RECORD_BUDGET;
+    predictionStats.entityPredicted = 0;
+    predictionStats.entityVelValid = 0;
     var st = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0, unresolved: 0 };
     var seen = new Map();
     for (var i = 0; i < cands.length; i++) {
@@ -2399,6 +2727,7 @@ function scanEntityCandidates(cands, now) {
         if (!rec.modelResolved || !isPtr(rec.native)) {
             // Not a supported *Model yet (placeholder) or the wrapper has not resolved: never count or draw it.
             rec.hasWorld = false; rec.proj = null; rec.inFront = false; rec.onScreen = false; rec.onScreenMargin = false;
+            resetEntityVelocity(rec, 'unresolved', now);
             st.unresolved++;
             continue;
         }
@@ -2406,22 +2735,51 @@ function scanEntityCandidates(cands, now) {
         // socket read budget. Each avatar's transform updates every worldStride ticks (and less often when far and
         // off-screen); projection/box/position still follow the current camera every tick from the cached world.
         var worldStride = (loopMsAvg > 45) ? 4 : ((loopMsAvg > 16 || cands.length > 6 || cfg.updateHz > 60) ? 2 : 1);
-        if (rec.dist > 150 && !rec.onScreen) worldStride *= 2;
+        // fixes19 latency: on-screen / near (<80 m) targets read raw world every tick; thin out only far/off-screen.
+        if (rec.onScreen || (rec.dist > 0 && rec.dist < 80)) worldStride = 1;
+        else if (rec.dist > 150 && !rec.onScreen) worldStride *= 2;
         if (!rec.hasWorld || worldStride <= 1 || ((tickCount + i) % worldStride) === 0) {
             var tr = readEntityWorld(rec.native);
-            if (tr) { rec.world = tr.pos; rec.rot = tr.rot; rec.hasWorld = true; }
-            else rec.hasWorld = false;
+            if (tr) {
+                updateEntityVelocity(rec, tr.pos, now);
+                rec.rot = tr.rot; rec.hasWorld = true;
+            } else {
+                resetEntityVelocity(rec, 'read fail', now);
+                rec.hasWorld = false;
+            }
         }
         if (rec.hasWorld && cam.valid) {
-            rec.proj = w2s(rec.world[0], rec.world[1], rec.world[2]);
-            if (rec.proj) {
-                var dx = rec.world[0] - cam.ox, dy = rec.world[1] - cam.oy, dz = rec.world[2] - cam.oz;
-                rec.dist = Math.sqrt(dx * dx + dy * dy + dz * dz) * WORLD_TO_M;
-                rec.inFront = rec.proj.inFront;
-                rec.onScreen = rec.inFront && rec.proj.u >= 0 && rec.proj.u <= 1 && rec.proj.v >= 0 && rec.proj.v <= 1;
-                rec.onScreenMargin = rec.inFront && rec.proj.u >= -0.2 && rec.proj.u <= 1.2 && rec.proj.v >= -0.2 && rec.proj.v <= 1.2;
-            } else { rec.inFront = false; rec.onScreen = false; rec.onScreenMargin = false; rec.dist = 0; }
-        } else { rec.proj = null; rec.inFront = false; rec.onScreen = false; rec.onScreenMargin = false; rec.dist = 0; }
+            // Raw projection/distance (raw cam + raw world) are kept for gating, distance labels and verification;
+            // drawing/projection uses the predicted camera and (for on-screen/near targets) predicted entity world.
+            var rawProj = w2sRaw(rec.world[0], rec.world[1], rec.world[2]);
+            var rawOnScreen = false, rawMargin = false, rawInFront = false, rawDist = 0;
+            if (rawProj) {
+                rawInFront = rawProj.inFront;
+                rawOnScreen = rawInFront && rawProj.u >= 0 && rawProj.u <= 1 && rawProj.v >= 0 && rawProj.v <= 1;
+                rawMargin = rawInFront && rawProj.u >= -0.2 && rawProj.u <= 1.2 && rawProj.v >= -0.2 && rawProj.v <= 1.2;
+                var rdx = rec.world[0] - cam.ox, rdy = rec.world[1] - cam.oy, rdz = rec.world[2] - cam.oz;
+                rawDist = Math.sqrt(rdx * rdx + rdy * rdy + rdz * rdz) * WORLD_TO_M;
+            }
+            var allowPred = rawOnScreen || (rawDist > 0 && rawDist < 80);
+            var predW = predictEntityWorld(rec, now, allowPred);
+            var predProj = w2s(predW[0], predW[1], predW[2]);
+            if (predProj) {
+                rec.proj = predProj; rec.projRaw = rawProj;
+                rec.rawInFront = rawInFront; rec.rawOnScreen = rawOnScreen; rec.rawOnScreenMargin = rawMargin;
+                rec.dist = rawDist;
+                rec.inFront = predProj.inFront;
+                rec.onScreen = rec.inFront && predProj.u >= 0 && predProj.u <= 1 && predProj.v >= 0 && predProj.v <= 1;
+                rec.onScreenMargin = rec.inFront && predProj.u >= -0.2 && predProj.u <= 1.2 && predProj.v >= -0.2 && predProj.v <= 1.2;
+                if (rec.predActive) predictionStats.entityPredicted++;
+                if (rec.velValid) predictionStats.entityVelValid++;
+            } else {
+                rec.proj = null; rec.projRaw = rawProj; rec.inFront = false; rec.onScreen = false; rec.onScreenMargin = false;
+                rec.dist = 0; rec.predActive = false; rec.predWorld = rec.world;
+            }
+        } else {
+            rec.proj = null; rec.projRaw = null; rec.inFront = false; rec.onScreen = false; rec.onScreenMargin = false;
+            rec.dist = 0; rec.predActive = false; rec.predWorld = rec.world;
+        }
         st.avatars++;
         if (rec.isSelf) st.self++;
         else if (rec.isBot) st.bot++;
@@ -2470,6 +2828,8 @@ function updateEntities(now) {
 // Compute the screen box and projected skeleton points (logical upright screen coordinates).
 function buildEntityVisual(rec, now) {
     if (!rec.proj || !rec.world) return null;
+    // fixes19: bone/head/box projections use the predicted world position when active (rec.world stays raw).
+    var baseW = (rec.predActive && rec.predWorld) ? rec.predWorld : rec.world;
     var LW = rotationState.logicalW, LH = rotationState.logicalH;
     var p = rec.proj;
     var feetX = p.u * LW, feetY = p.v * LH;
@@ -2500,8 +2860,8 @@ function buildEntityVisual(rec, now) {
                 readStats.lastHeadRefresh++;
                 refreshHeadLocals(rec, now);
             }
-            if (headWanted && rec.headLocal && rec.rot && rec.world) {
-                var hw0 = boneWorld(rec.rot, rec.world, rec.headLocal);
+            if (headWanted && rec.headLocal && rec.rot && baseW) {
+                var hw0 = boneWorld(rec.rot, baseW, rec.headLocal);
                 var hpr0 = w2s(hw0[0], hw0[1], hw0[2]);
                 if (hpr0 && hpr0.inFront) headPoint = { x: hpr0.u * LW, y: hpr0.v * LH };
             }
@@ -2512,7 +2872,7 @@ function buildEntityVisual(rec, now) {
                     var loc = locals[i];
                     if (!loc) { screen.push(null); continue; }
                     if (idx.neck >= 0 && order[i] === idx.neck) neckLocal = loc;
-                    var w = boneWorld(rec.rot, rec.world, loc);
+                    var w = boneWorld(rec.rot, baseW, loc);
                     var pr = w2s(w[0], w[1], w[2]);
                     if (pr && pr.inFront) { screen.push({ x: pr.u * LW, y: pr.v * LH }); okAny = true; }
                     else screen.push(null);
@@ -2522,7 +2882,7 @@ function buildEntityVisual(rec, now) {
                 // other joint (works upright, crouched and prone because local +Y follows the entity rotation).
                 if (!screen[0] && idx.neck >= 0 && neckLocal) {
                     var hl = [neckLocal[0], neckLocal[1] + HEAD_NECK_OFFSET_Y, neckLocal[2]];
-                    var hw = boneWorld(rec.rot, rec.world, hl);
+                    var hw = boneWorld(rec.rot, baseW, hl);
                     var hpr = w2s(hw[0], hw[1], hw[2]);
                     if (hpr && hpr.inFront) {
                         screen[0] = { x: hpr.u * LW, y: hpr.v * LH };
@@ -2560,7 +2920,7 @@ function buildEntityVisual(rec, now) {
     if (!cfg.showBones && headWanted) {
         // Head-only lightweight path: resolve the skeleton chain and only the head (or neck fallback) bone.
         // No 15-joint cache / full boneMap; box remains the entity-height fallback below.
-        if (rec.rot && rec.world && resolveHeadOnlySkeleton(rec, now)) {
+        if (rec.rot && baseW && resolveHeadOnlySkeleton(rec, now)) {
             var hch = skeletonChainFor(rec.skeletonNative);
             if (hch && hch.begin === rec.headOnlyBegin && hch.count === rec.headOnlyCount) {
                 var hidx = scanHeadRig(hch.begin, hch.count, now);
@@ -2572,7 +2932,7 @@ function buildEntityVisual(rec, now) {
                         refreshHeadOnlyLocal(rec, now, hidx);
                     }
                     if (rec.headLocal) {
-                        var hwOnly = boneWorld(rec.rot, rec.world, rec.headLocal);
+                        var hwOnly = boneWorld(rec.rot, baseW, rec.headLocal);
                         var hpOnly = w2s(hwOnly[0], hwOnly[1], hwOnly[2]);
                         if (hpOnly && hpOnly.inFront) headPoint = { x: hpOnly.u * LW, y: hpOnly.v * LH };
                     }
@@ -2768,6 +3128,7 @@ function pollRenderTitle(now) {
             recordInfo.htmlMode = os.htmlMode || '';
             recordInfo.pushes = (typeof os.pushes === 'number') ? os.pushes : 0;
             recordInfo.sends = (typeof os.sends === 'number') ? os.sends : 0;
+            recordInfo.evalSceneSends = (typeof os.evalSceneSends === 'number') ? os.evalSceneSends : 0;
             recordInfo.coalesced = (typeof os.coalesced === 'number') ? os.coalesced : 0;
             recordInfo.sceneSeq = (typeof os.sceneSeq === 'number') ? os.sceneSeq : 0;
             recordInfo.sentSeq = (typeof os.sentSeq === 'number') ? os.sentSeq : 0;
@@ -2994,22 +3355,24 @@ function resolveRenderFps() {
 }
 
 var lastErrLogAt = 0, lastDropLogAt = 0, dropLogSuppressed = 0, lastShowTryAt = 0;
-// fixes18 async pipeline: reads/update + scene build run at updateHz (5..120); overlay.draw (publish) is throttled to
-// <= 60 Hz and always sends the newest scene. If the read loop runs at 120 Hz, every second scene is coalesced into
-// the newest pending one; if the read loop pauses, the last published scene stays on the Canvas.
+// fixes18 async pipeline: reads/update + scene build run at updateHz (5..120); latest scene only. fixes19 latency:
+// publish on every read tick (CANVAS_PUBLISH_MIN_MS=0; no 15 ms publish thinning) so the newest scene reaches the
+// Canvas immediately; the WebView __frame handler overwrites latestScene and draws immediately (4 ms min gap), and
+// the native side still caps evaluateJavaScript sends at 60 Hz (latest-only). Old-scene queues are never built.
 var CANVAS_PUBLISH_MAX_HZ = 60;
-var CANVAS_PUBLISH_MIN_MS = 15;           // ~60 Hz (allows 60 Hz timer jitter; 120 Hz read loop publishes every 2nd tick)
+var CANVAS_PUBLISH_MIN_MS = 0;            // latency hotfix: publish every read tick; latest overwrite
 var publishPendingScene = null, publishPendingKey = '', publishPendingAt = 0, lastPublishAt = 0;
 var publishCoalesced = 0, builtScenes = 0, publishedScenes = 0, lastPublishAttemptAt = 0;
 
-// fixes19: WebView renderer detection (renderInfo is refreshed every 500 ms; when it is still empty right after
-// startup, ask overlay.status() once) and the formal scene publish route:
-//  - native fixes19 WebView (sendEngine=latest-60hz-nil-completion): overlay.draw() is non-blocking (latest scene,
-//    <=60 Hz, evaluateJavaScript:completionHandler:nil) and keeps the native coalesce counters -> use overlay.draw().
-//  - older fixes18 WebView (no sendEngine): overlay.draw() gated on the evaluateJavaScript completion handler, which
-//    was delayed ~0.5 s every ~2 s -> send the newest scene directly with overlay.eval('window.__frame(...);')
-//    (script_canvas_eval uses completionHandler:nil), matching the verified MCP hotfix.
-//  - any overlay.draw() failure on WebView falls back to overlay.eval direct.
+// fixes19 latency: WebView renderer detection (renderInfo is refreshed every 500 ms; when it is still empty right
+// after startup, ask overlay.status() once) and the formal scene publish route:
+//  - WebView (all native builds, fixes18/19): send the newest scene directly with
+//    overlay.eval('window.__frame(' + JSON.stringify(scene) + ');') (completionHandler:nil, no draw_json send-slot
+//    wait), matching the verified MCP latency hotfix; the WebView __frame handler overwrites latestScene and renders
+//    immediately. Native script_canvas_eval tracks these scene frames in pushes/sends/evalSceneSends/sceneSeq.
+//  - non-WebView (experimental native renderer / overlays without eval): overlay.draw(scene) (fixes19 draw_json is
+//    non-blocking, evaluateJavaScript:completionHandler:nil, latest-scene <=60Hz coalescing).
+//  - overlay.eval() failure falls back to overlay.draw(); overlay.draw() failure on WebView falls back to eval.
 function isWebviewRenderer() {
     if (recordInfo.renderer === 'webview' || recordInfo.mode === 'webview') return true;
     if (recordInfo.renderer === 'native' || recordInfo.mode === 'native') return false;
@@ -3028,7 +3391,7 @@ function isWebviewRenderer() {
 function publishSceneToOverlay(scene) {
     var webview = isWebviewRenderer();
     var evalAvailable = (typeof overlay.eval === 'function');
-    if (webview && evalAvailable && recordInfo.sendEngine !== 'latest-60hz-nil-completion') {
+    if (webview && evalAvailable) {
         try {
             if (overlay.eval('window.__frame(' + JSON.stringify(scene) + ');')) return true;
         } catch (eEv) {}
@@ -3177,15 +3540,15 @@ function tick() {
         var jsBuildMs = Math.max(0, Date.now() - tJs0);
         renderInfo.jsBuildMs = renderInfo.jsBuildMs ? renderInfo.jsBuildMs * 0.8 + jsBuildMs * 0.2 : jsBuildMs;
         if (!lastDrawOkAt) lastDrawOkAt = now;
-        // Latest-scene publish: the read/update loop runs at updateHz (5..120), but overlay.draw is capped at 60 Hz
-        // (Canvas rAF rate). Scenes built between publishes overwrite the pending scene and only the newest is sent.
+        // Latest-scene publish (fixes19 latency): publish every read tick (no 15 ms thinning; overlay.eval/draw sends
+        // the newest scene, WebView __frame overwrites latestScene and renders immediately; native draw_json keeps its
+        // 60 Hz send slot and coalesces pending scenes, so only the latest is ever displayed and no old queue builds).
         publishPendingScene = scene;
         publishPendingKey = sceneKey;
         publishPendingAt = now;
         builtScenes++;
-        // When updateHz <= 60 the read loop itself is the publish cadence; above 60 Hz (e.g. 120) publish is thinned
-        // to at most 60 Hz, and the scenes built in between overwrite the pending one (latest only).
-        var publishIntervalMs = ((cfg.updateHz || 60) > CANVAS_PUBLISH_MAX_HZ) ? CANVAS_PUBLISH_MIN_MS : 0;
+        // CANVAS_PUBLISH_MIN_MS=0 -> publishDue is always true (every read tick publishes the newest scene).
+        var publishIntervalMs = CANVAS_PUBLISH_MIN_MS;
         var publishDue = !lastPublishAt || (now - lastPublishAt) >= publishIntervalMs;
         if (!publishDue) {
             publishCoalesced++;
@@ -3273,9 +3636,12 @@ function tick() {
                 + (recordInfo.driverReason ? (' drvWhy=' + recordInfo.driverReason) : '')
                 + ' draws=' + drawCount + ' skipped=' + drawSkipped + ' carrier=' + (engineInfo.carrier || '?')
                 + ' mode=' + (recordInfo.mode || '?') + ' sendEng=' + (recordInfo.sendEngine || '?') + ' dfps=' + (renderInfo.drawFps || 0).toFixed(1) + ' tfps=' + (renderInfo.targetFps || 0)
-                + ' push=' + (recordInfo.pushes || 0) + ' send=' + (recordInfo.sends || 0) + ' coal=' + (recordInfo.coalesced || 0)
+                + ' push=' + (recordInfo.pushes || 0) + ' send=' + (recordInfo.sends || 0) + ' evsend=' + (recordInfo.evalSceneSends || 0) + ' coal=' + (recordInfo.coalesced || 0)
                 + ' seq=' + (recordInfo.sceneSeq || 0) + ' pend=' + (recordInfo.pending ? 1 : 0) + ' flight=' + (recordInfo.inFlight ? 1 : 0)
                 + ' lage=' + (Math.round((recordInfo.lastSceneAgeMs || -1) * 10) / 10) + ' lhz=' + (recordInfo.loopHz || 0)
+                + ' pred=' + cfg.predictionMs + 'ms/ent=' + predictionStats.entityPredicted + '/camPred=' + ((cfg.predictionMs > 0 && camPred.active) ? 1 : 0)
+                + '/camO=' + (Math.round((camPred.originSpeed || 0) * 10) / 10) + '/camW=' + (Math.round((camPred.angularSpeed || 0) * 100) / 100)
+                + '/camRst=' + camPredState.resetCount + '/entRst=' + predictionStats.entityResetCount
                 + ' rot=' + rotationState.rot + ' demo=' + (cfg.demo ? 1 : 0)
                 + ' recovers=' + recoverCount + (lastRecoverWhy ? ' [' + lastRecoverWhy + ']' : '')
                 + ' avRecover=' + detectStats.recoveryCount + ' prevAv=' + detectStats.prevAvatars
@@ -3310,7 +3676,8 @@ function cfgSummary() {
         showStats: cfg.showStats, showBreakdown: cfg.showBreakdown, showProgress: cfg.showProgress, useTeamPalette: cfg.useTeamPalette,
         enemyColor: cfg.enemyColor, teammateColor: cfg.teammateColor, botColor: cfg.botColor, palette: palette,
         maxEntities: cfg.maxEntities, maxDistance: cfg.maxDistance, distanceTopN: cfg.distanceTopN, updateHz: cfg.updateHz,
-        renderFps: cfg.renderFps, boneHz: cfg.boneHz, lineWidth: cfg.lineWidth, showHeadMarker: cfg.showHeadMarker,
+          renderFps: cfg.renderFps, boneHz: cfg.boneHz, lineWidth: cfg.lineWidth, showHeadMarker: cfg.showHeadMarker,
+          predictionMs: cfg.predictionMs,
         headFill: cfg.headFill, headColor: cfg.headColor, statsPosition: cfg.statsPosition, captureProtection: cfg.captureProtection,
         captureProtectionMethod: cfg.captureProtectionMethod, overrides: overrides
     };
@@ -3325,7 +3692,11 @@ function buildStatus() {
             kind: r.isSelf ? 'self' : (r.isBot ? 'bot' : (r.isTeammate ? 'team' : 'enemy')),
             inTeamKnown: r.inTeamKnown, isInTeam: r.isInTeam, hasTeam: r.hasTeam, teamId: r.team,
             name: r.name || '', oriName: r.oriName || '', resolved: r.resolved, hasWorld: !!r.hasWorld,
-            world: r.world ? [Math.round(r.world[0] * 10) / 10, Math.round(r.world[1] * 10) / 10, Math.round(r.world[2] * 10) / 10] : null,
+            world: r.world ? [Math.round(r.world[0] * 100) / 100, Math.round(r.world[1] * 100) / 100, Math.round(r.world[2] * 100) / 100] : null,
+            predWorld: r.predWorld ? [Math.round(r.predWorld[0] * 100) / 100, Math.round(r.predWorld[1] * 100) / 100, Math.round(r.predWorld[2] * 100) / 100] : null,
+            vel: r.vel ? [Math.round(r.vel[0] * 100) / 100, Math.round(r.vel[1] * 100) / 100, Math.round(r.vel[2] * 100) / 100] : null,
+            velValid: !!r.velValid, predActive: !!r.predActive,
+            rawOnScreen: !!r.rawOnScreen, rawInFront: !!r.rawInFront,
             dist: r.dist ? Math.round(r.dist * 10) / 10 : 0, inFront: !!r.inFront, onScreen: !!r.onScreen,
             hasModel: isPtr(r.native), hasSkeleton: !!(r.boneResolved && isPtr(r.skeletonNative)),
             headOnlySkeleton: !cfg.showBones && isPtr(r.skeletonNative),
@@ -3348,7 +3719,25 @@ function buildStatus() {
     return {
         script: 'KnivesESP',
         pid: PID, base: BASE ? '0x' + BASE.toString(16) : '', engineOK: mem.engineReady(),
-        cam: cam.valid ? { w: cam.w, h: cam.h, fov: cam.fov, origin: [cam.ox, cam.oy, cam.oz], matrix: cam.m, flag430: cam.flag430 } : { valid: false, error: lastErrors.cam },
+        predictMs: cfg.predictionMs, predictEnabled: cfg.predictionMs > 0,
+        prediction: {
+            enabled: cfg.predictionMs > 0, ms: cfg.predictionMs, maxMs: PRED_MAX_MS,
+            entityPredicted: predictionStats.entityPredicted, entityVelValid: predictionStats.entityVelValid,
+            entityResetCount: predictionStats.entityResetCount,
+            cameraPredicted: !!(cfg.predictionMs > 0 && camPred.active && camPred.valid),
+            camOriginSpeed: Math.round((camPred.originSpeed || 0) * 100) / 100,
+            camAngularSpeed: Math.round((camPred.angularSpeed || 0) * 100) / 100,
+            camOriginVel: camPredState.velO ? [Math.round(camPredState.velO[0] * 100) / 100, Math.round(camPredState.velO[1] * 100) / 100, Math.round(camPredState.velO[2] * 100) / 100] : [0, 0, 0],
+            camAngVel: camPredState.angVel ? [Math.round(camPredState.angVel[0] * 1000) / 1000, Math.round(camPredState.angVel[1] * 1000) / 1000, Math.round(camPredState.angVel[2] * 1000) / 1000] : [0, 0, 0],
+            camResetCount: camPredState.resetCount, camOriginResets: camPredState.originResets, camAngleResets: camPredState.angleResets,
+            camResetReason: camPredState.lastResetReason || '', camPredictedTicks: camPredState.predictedTicks,
+            maxOriginSpeed: PRED_MAX_ORIGIN_SPEED, maxAngularSpeed: PRED_MAX_ANG_SPEED, maxLeadAngle: PRED_MAX_LEAD_ANGLE,
+            maxEntitySpeed: PRED_MAX_ENTITY_SPEED, maxEntityMove: PRED_MAX_ENTITY_MOVE,
+            predictedCam: camPred.valid ? { active: !!camPred.active, origin: [camPred.ox, camPred.oy, camPred.oz], matrix: camPred.m }
+                : { active: false, origin: null, matrix: null }
+        },
+        cam: cam.valid ? { w: cam.w, h: cam.h, fov: cam.fov, origin: [cam.ox, cam.oy, cam.oz], matrix: cam.m, flag430: cam.flag430,
+            predicted: (cfg.predictionMs > 0 && camPred.active && camPred.valid) ? { origin: [camPred.ox, camPred.oy, camPred.oz], matrix: camPred.m, originSpeed: camPred.originSpeed, angularSpeed: camPred.angularSpeed } : null } : { valid: false, error: lastErrors.cam },
         py: {
             ok: py.ok, interp: py.interp ? '0x' + py.interp.toString(16) : '', builtins: py.builtins ? '0x' + py.builtins.toString(16) : '',
             genv: py.genv ? '0x' + py.genv.toString(16) : '', space: spaceState.obj ? '0x' + spaceState.obj.toString(16) : '',
@@ -3404,6 +3793,8 @@ function buildStatus() {
             builtScenes: builtScenes, publishedScenes: publishedScenes, publishCoalesced: publishCoalesced,
             publishMaxHz: CANVAS_PUBLISH_MAX_HZ,
             lastPublishAgeMs: lastPublishAttemptAt ? Math.max(0, Date.now() - lastPublishAttemptAt) : -1,
+            predictMs: cfg.predictionMs, predictEnabled: cfg.predictionMs > 0,
+            predictedEntities: predictionStats.entityPredicted,
             lastSkippedAgeMs: lastDrawSkippedAt ? Math.max(0, Date.now() - lastDrawSkippedAt) : -1,
             lastSceneBytes: lastSceneKey.length
         },
@@ -3420,7 +3811,9 @@ function buildStatus() {
             requestedHz: cfg.updateHz, actualHz: Math.round(loopFps * 10) / 10, loopMs: Math.round(loopMsAvg * 100) / 100,
             drawSkipped: drawSkipped, draws: drawCount, readTotal: readCounter, skelReadTotal: skelReadCounter,
             publishMaxHz: CANVAS_PUBLISH_MAX_HZ, builtScenes: builtScenes, publishedScenes: publishedScenes,
-            publishCoalesced: publishCoalesced, loopHz: Math.round(loopFps * 10) / 10
+            publishCoalesced: publishCoalesced, loopHz: Math.round(loopFps * 10) / 10,
+            predictMs: cfg.predictionMs, predictedEntities: predictionStats.entityPredicted,
+            cameraPredicted: !!(cfg.predictionMs > 0 && camPred.active && camPred.valid)
         },
         drawnItems: lastDrawnItems.slice(0, 32),
         orientation: {
@@ -3432,6 +3825,7 @@ function buildStatus() {
         render: {
             fps: renderInfo.fps, draw: renderInfo.draw, ops: renderInfo.ops, title: renderInfo.title, lastTitleAt: renderInfo.lastTitleAt,
             drawFps: renderInfo.drawFps, rendererTargetFps: renderInfo.targetFps,
+            predictMs: cfg.predictionMs, predictEnabled: cfg.predictionMs > 0,
             targetFps: resolveRenderFps(), requestedFps: cfg.renderFps, maximumFramesPerSecond: rotationState.deviceMaxFps,
             renderScale: renderInfo.renderScale || 0, jsBuildMs: Math.round(renderInfo.jsBuildMs * 100) / 100,
             jsDrawMs: Math.round(renderInfo.jsDrawMs * 100) / 100, native: renderInfo.native || null,
@@ -3446,7 +3840,7 @@ function buildStatus() {
             lastLinkTickAgeMs: recordInfo.lastLinkTickAgeMs,
             mode: recordInfo.mode || recordInfo.renderer || '', renderer: recordInfo.renderer || recordInfo.mode || '',
             engine: recordInfo.engine || '', sendEngine: recordInfo.sendEngine || '', htmlMode: recordInfo.htmlMode || '',
-            pushes: recordInfo.pushes || 0, sends: recordInfo.sends || 0, coalesced: recordInfo.coalesced || 0,
+            pushes: recordInfo.pushes || 0, sends: recordInfo.sends || 0, evalSceneSends: recordInfo.evalSceneSends || 0, coalesced: recordInfo.coalesced || 0,
             sceneSeq: recordInfo.sceneSeq || 0, sentSeq: recordInfo.sentSeq || 0,
             pending: !!recordInfo.pending, inFlight: !!recordInfo.inFlight,
             scheduled: !!recordInfo.scheduled, delayedSends: recordInfo.delayedSends || 0,

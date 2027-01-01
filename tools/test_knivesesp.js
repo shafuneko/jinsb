@@ -49,15 +49,51 @@ if (scriptMatch) {
     check('renderer rotation 270 = translate(0,H) rotate(-PI/2)', /rot===270\)\{LW=H;LH=W;g\.translate\(0,H\);g\.rotate\(-Math\.PI\/2\);/.test(rjs));
     check('renderer sizes the canvas from innerWidth/innerHeight * DPR and reports viewport in the title', /c\.width=Math\.max\(1,Math\.floor\(W\*DPR\)\)/.test(rjs) && /vw='\+W\+';vh='\+H\+';dpr='\+DPR/.test(rjs));
     check('renderer keeps requestAnimationFrame running and throttles canvas draws to scene.targetFps',
-        /requestAnimationFrame\(frame\);/.test(rjs) && /S\.targetFps/.test(rjs) && /1000\/tf/.test(rjs) && /lastDraw/.test(rjs) && /report\(t,tf\)/.test(rjs));
-    check('fixes18 renderer latest-scene overwrite: __frame only overwrites S (no dirty/queue), each due rAF draws the newest scene, targetFps capped at 60',
-        /window\.__frame=function\(scene\)\{S=scene;recvSeq\+\+;\}/.test(rjs) && !/dirty/.test(rjs) &&
-        /var tf=60;if\(S&&\+S\.targetFps>0&&\+S\.targetFps<60\)\{tf=\+S\.targetFps;\}/.test(rjs) &&
-        /if\(!S\)\{if\(t-titleT>500\)\{report\(t,tf\);\}return;\}/.test(rjs) &&
+        /requestAnimationFrame\(frame\);/.test(rjs) && /S\.targetFps/.test(rjs) && /1000\/tf/.test(rjs) && /lastDraw/.test(rjs) && /report\(t,targetFps\(\)\)/.test(rjs));
+    check('fixes19 renderer immediate draw: __frame overwrites latestScene and calls renderNow(performance.now(),true) (no dirty/queue), skips draws <4ms, rAF loop continues with targetFps 60 cap',
+        /window\.__frame=function\(scene\)\{S=scene;recvSeq\+\+;renderNow\(performance\.now\(\),true\);\}/.test(rjs) && !/dirty/.test(rjs) &&
+        /function targetFps\(\)\{var tf=60;if\(S&&\+S\.targetFps>0&&\+S\.targetFps<60\)\{tf=\+S\.targetFps;\}return tf;\}/.test(rjs) &&
+        /function renderNow\(t,immediate\)/.test(rjs) && /if\(gap<4\)return false;/.test(rjs) &&
+        /if\(!immediate&&gap<\(1000\/tf-0\.25\)\)return false;/.test(rjs) &&
+        /function frame\(t\)\{\s*requestAnimationFrame\(frame\);/.test(rjs) && /if\(S\)\{renderNow\(t,false\);\}/.test(rjs) &&
         /g\.clearRect\(0,0,W,H\)/.test(rjs) && /for\(var i=0;i<ops\.length;i\+\+\)\{drawOp\(ops\[i\]\);\}/.test(rjs));
     check('renderer title reports rAF fps, draw fps, applied targetFps, recv seq, loopHz, mode=webview and driver=rAF',
         /'rdy=1;fps='\+raf\.toFixed\(1\)\+';dfps='\+drawFps\.toFixed\(1\)\+';tfps='\+tf/.test(rjs) && /drawAcc/.test(rjs) &&
         /';seq='\+recvSeq\+';lhz='\+lhz\+';mode=webview;driver=rAF'/.test(rjs));
+    // fixes19: run the renderer script in a minimal DOM/window mock to verify immediate draw on scene arrival,
+    // the 4 ms redraw guard, continued rAF loop drawing and title diagnostics.
+    const rd = { clears: 0, lines: 0 };
+    const ctxMock = {
+        setTransform() {}, clearRect() { rd.clears++; }, save() {}, restore() {}, translate() {}, rotate() {},
+        beginPath() {}, moveTo() {}, lineTo() {}, stroke() { rd.lines++; }, closePath() {}, setLineDash() {},
+        strokeRect() {}, fillRect() {}, fillText() {}, strokeText() {}, arc() {}, fill() {},
+    };
+    const canvasMock = { style: {}, width: 0, height: 0, getContext() { return ctxMock; } };
+    const docMock = { getElementById() { return canvasMock; }, title: '' };
+    const winMock = { innerWidth: 874, innerHeight: 402, devicePixelRatio: 2, addEventListener() {},
+        visualViewport: { offsetTop: 0, offsetLeft: 0, height: 402 } };
+    let rNow = 1000, rafCb = null;
+    const renderCtx = { window: winMock, document: docMock, performance: { now: () => rNow },
+        requestAnimationFrame: (cb) => { rafCb = cb; return 1; }, Math, JSON, String, Number, parseFloat, isFinite, console };
+    vm.createContext(renderCtx);
+    vm.runInContext(rjs, renderCtx);
+    const lineScene = { rotation: 90, targetFps: 60, loopHz: 60,
+        ops: [{ t: 'line', x1: 0, y1: 0, x2: 10, y2: 10, c: '#ffffff', lw: 1 }] };
+    rNow = 1000; renderCtx.window.__frame(lineScene);
+    const firstClears = rd.clears;
+    rNow = 1002; renderCtx.window.__frame(lineScene);     // <4 ms since last draw -> skip immediate
+    const skipClears = rd.clears;
+    rNow = 1008; renderCtx.window.__frame(lineScene);     // >=4 ms -> immediate draw again
+    const thirdClears = rd.clears;
+    rNow = 1012; rafCb(1012);                             // rAF within 4 ms -> skip draw, next rAF scheduled
+    const rafSkipClears = rd.clears, rafScheduled = typeof rafCb === 'function';
+    rNow = 1030; rafCb(1030);                             // rAF due -> draw latest scene and report title
+    const rafDrawClears = rd.clears, rendererTitle = docMock.title;
+    check('fixes19 renderer runtime: __frame draws immediately (latest overwrite), skips redraws <4ms, rAF loop continues and draws when due, title reports fps/dfps/tfps/seq/lhz/mode=webview',
+        firstClears === 1 && skipClears === 1 && thirdClears === 2 && rafSkipClears === 2 &&
+        rafScheduled && rafDrawClears === 3 && rd.lines === 3 &&
+        /^rdy=1;fps=.*;dfps=.*;tfps=60;draw=.*;ops=1;rot=90;vw=874;vh=402;dpr=2;.*;seq=3;lhz=60;mode=webview;driver=rAF$/.test(rendererTitle),
+        JSON.stringify({ firstClears, skipClears, thirdClears, rafSkipClears, rafDrawClears, rafScheduled, lines: rd.lines, title: rendererTitle }));
 }
 
 // 2. Run the ESP script in a mock script engine (pref/every/onPrefs/onSwitch/log/overlay/mem).
@@ -267,9 +303,9 @@ check('fixes18: espStatus().render/draw exposes WebView Canvas mode/driver + lat
     JSON.stringify({ render: wvSt.render, draw: wvSt.draw }));
 check('fixes18 JS source: updateHz default 60, read loop separate from <=60Hz latest-scene publish, coalesce counters, Canvas renderFps cap 60',
     /maxEntities: 24, maxDistance: 500, distanceTopN: 5, updateHz: 60, renderFps: '60'/.test(tweakCode) &&
-    /var CANVAS_PUBLISH_MAX_HZ = 60;/.test(tweakCode) && /var CANVAS_PUBLISH_MIN_MS = 15;/.test(tweakCode) &&
+    /var CANVAS_PUBLISH_MAX_HZ = 60;/.test(tweakCode) && /var CANVAS_PUBLISH_MIN_MS = 0;/.test(tweakCode) &&
     /var publishPendingScene = null, publishPendingKey = '', publishPendingAt = 0, lastPublishAt = 0;/.test(tweakCode) &&
-    /var publishIntervalMs = \(\(cfg\.updateHz \|\| 60\) > CANVAS_PUBLISH_MAX_HZ\) \? CANVAS_PUBLISH_MIN_MS : 0;/.test(tweakCode) &&
+    /var publishIntervalMs = CANVAS_PUBLISH_MIN_MS;/.test(tweakCode) &&
     /var publishDue = !lastPublishAt \|\| \(now - lastPublishAt\) >= publishIntervalMs;/.test(tweakCode) &&
     /publishPendingScene = scene;\s*publishPendingKey = sceneKey;\s*publishPendingAt = now;\s*builtScenes\+\+;/.test(tweakCode) &&
     /if \(!publishDue\) \{\s*publishCoalesced\+\+;/.test(tweakCode) &&
@@ -279,7 +315,7 @@ check('fixes18 JS source: updateHz default 60, read loop separate from <=60Hz la
     /publishedScenes\+\+;/.test(tweakCode) &&
     /recordInfo\.pushes = \(typeof os\.pushes === 'number'\) \? os\.pushes : 0;/.test(tweakCode) &&
     /recordInfo\.coalesced = \(typeof os\.coalesced === 'number'\) \? os\.coalesced : 0;/.test(tweakCode) &&
-    /pushes: recordInfo\.pushes \|\| 0, sends: recordInfo\.sends \|\| 0, coalesced: recordInfo\.coalesced \|\| 0,/.test(tweakCode) &&
+    /pushes: recordInfo\.pushes \|\| 0, sends: recordInfo\.sends \|\| 0, evalSceneSends: recordInfo\.evalSceneSends \|\| 0, coalesced: recordInfo\.coalesced \|\| 0,/.test(tweakCode) &&
     /publishMaxHz: CANVAS_PUBLISH_MAX_HZ, publishIntervalMs: CANVAS_PUBLISH_MIN_MS,/.test(tweakCode));
 // fixes19: WebView scene publishing must not depend on the completion-gated overlay.draw of old fixes18 native.
 // Old webview (no sendEngine) -> overlay.eval('window.__frame(...)'); new native (sendEngine=latest-60hz-nil-completion)
@@ -303,8 +339,9 @@ evNew.sandbox.overlay._captureStatusExtra = { shown: true, mode: 'webview', rend
     titleSeen: true, fps: 59.8, drawFps: 59.5, targetFps: 60, ops: 40, lastTickAgeMs: -1, renderRotation: 90 };
 evNew.tick();
 const evNewSt = evNew.sandbox.espStatus();
-check('fixes19 JS: new native sendEngine=latest-60hz-nil-completion uses the non-blocking overlay.draw (no eval) and exposes sendEngine/scheduled/delayedSends',
-    evNew.draws.length === 1 && evNew.sandbox.overlay._evalCalls.length === 0 &&
+check('fixes19 JS: WebView uses overlay.eval direct (completionHandler:nil, latency hotfix) even with new sendEngine=latest-60hz-nil-completion; overlay.draw stays fallback and diagnostics expose sendEngine/scheduled/delayedSends',
+    evNew.draws.length === 0 && evNew.sandbox.overlay._evalCalls.length === 1 &&
+    /^window\.__frame\(\{/.test(evNew.sandbox.overlay._evalCalls[0]) &&
     evNewSt.render.sendEngine === 'latest-60hz-nil-completion' && evNewSt.render.scheduled === false &&
     evNewSt.render.delayedSends === 2 && evNewSt.render.inFlight === false,
     JSON.stringify({ draws: evNew.draws.length, evals: evNew.sandbox.overlay._evalCalls.length, render: evNewSt.render }));
@@ -312,12 +349,12 @@ const evFb = makeSandbox({ demo: true });
 evFb.sandbox.overlay._captureStatusExtra = { shown: true, mode: 'webview', renderer: 'webview', driver: 'rAF',
     sendEngine: 'latest-60hz-nil-completion', titleSeen: true, fps: 59.8, drawFps: 59.5, targetFps: 60, ops: 40,
     lastTickAgeMs: -1, renderRotation: 90 };
-evFb.sandbox.overlay.draw = () => false;
+evFb.sandbox.overlay._evalReturn = false;
 evFb.tick();
-check('fixes19 JS: overlay.draw failure on webview falls back to overlay.eval and does not count as a draw failure',
-    evFb.sandbox.overlay._evalCalls.length === 1 && evFb.sandbox.espStatus().draw.failStreak === 0 &&
+check('fixes19 JS: overlay.eval failure on webview falls back to overlay.draw and does not count as a draw failure',
+    evFb.sandbox.overlay._evalCalls.length === 1 && evFb.draws.length === 1 && evFb.sandbox.espStatus().draw.failStreak === 0 &&
     evFb.sandbox.espStatus().draw.recoverCount === 0,
-    JSON.stringify({ evals: evFb.sandbox.overlay._evalCalls.length, draw: evFb.sandbox.espStatus().draw }));
+    JSON.stringify({ evals: evFb.sandbox.overlay._evalCalls.length, draws: evFb.draws.length, draw: evFb.sandbox.espStatus().draw }));
 const evProbe = makeSandbox({ demo: true });
 evProbe.sandbox.overlay._captureStatusExtra = { shown: true, mode: 'webview', renderer: 'webview', sendEngine: 'latest-60hz-nil-completion' };
 const probed = vm.runInContext('recordInfo.renderer = ""; recordInfo.mode = ""; recordInfo.sendEngine = ""; isWebviewRenderer();', evProbe.sandbox);
@@ -330,12 +367,196 @@ check('fixes19 JS source: publishSceneToOverlay integrates overlay.eval direct r
     /if \(recordInfo\.renderer === 'webview' \|\| recordInfo\.mode === 'webview'\) return true;/.test(tweakCode) &&
     /var st = \(typeof overlay\.status === 'function'\) \? overlay\.status\(\) : null;/.test(tweakCode) &&
     /if \(typeof st\.sendEngine === 'string'\) recordInfo\.sendEngine = st\.sendEngine;/.test(tweakCode) &&
-    /if \(webview && evalAvailable && recordInfo\.sendEngine !== 'latest-60hz-nil-completion'\)/.test(tweakCode) &&
+    /if \(webview && evalAvailable\) \{/.test(tweakCode) &&
     /overlay\.eval\('window\.__frame\(' \+ JSON\.stringify\(scene\) \+ '\);'\)/.test(tweakCode) &&
     /if \(!ok && webview && evalAvailable\)/.test(tweakCode) &&
     /var ok = publishSceneToOverlay\(pubScene\);/.test(tweakCode) &&
     /recordInfo\.sendEngine = os\.sendEngine \|\| '';/.test(tweakCode) &&
     /engine: recordInfo\.engine \|\| '', sendEngine: recordInfo\.sendEngine \|\| ''/.test(tweakCode));
+// fixes19: speed/camera prediction unit tests (run inside the tweak.js VM context with synthetic cameras/entities).
+const predS = makeSandbox({ demo: true });
+const predRun = (code) => vm.runInContext(code, predS.sandbox);
+const predRot = predRun(`(function(){
+    var w = [0.05, -0.12, 0.08];
+    var R = expSO3(w), back = mat3Log(R), R2 = expSO3(back);
+    var maxd = 0; for (var i = 0; i < 9; i++) { var d = Math.abs(R[i] - R2[i]); if (d > maxd) maxd = d; }
+    var n0 = Math.sqrt(R[0]*R[0] + R[3]*R[3] + R[6]*R[6]);
+    var n1 = Math.sqrt(R[1]*R[1] + R[4]*R[4] + R[7]*R[7]);
+    var n2 = Math.sqrt(R[2]*R[2] + R[5]*R[5] + R[8]*R[8]);
+    return { maxd: maxd, w: back, norms: [n0, n1, n2] };
+})()`);
+check('fixes19 prediction math: SO(3) log/exp round-trip and orthonormal matrix columns',
+    predRot.maxd < 1e-9 && Math.abs(predRot.w[0] - 0.05) < 1e-9 && Math.abs(predRot.w[1] + 0.12) < 1e-9 &&
+    Math.abs(predRot.w[2] - 0.08) < 1e-9 && predRot.norms.every((n) => Math.abs(n - 1) < 1e-9),
+    JSON.stringify(predRot));
+const predCam = predRun(`(function(){
+    BASE = 1;
+    cfg.predictionMs = 35;
+    var baseM = [1,0,0,0,1,0,0,0,1,0,0,0];
+    var R0 = [1,0,0,0,1,0,0,0,1];
+    var R1 = expSO3([0, 0.0261799, 0]);
+    resetCameraPrediction('test', 0);
+    cam = { valid: true, w: 400, h: 800, fov: 60, ox: 0, oy: 0, oz: 0, m: camMFromMat3(R0, baseM), flag430: 0 };
+    updateCameraPrediction(1000);
+    cam.ox = 0.1; cam.m = camMFromMat3(R1, baseM);
+    updateCameraPrediction(1016.6667);
+    var raw = w2sRaw(0, 0, -10), pr = w2s(0, 0, -10);
+    var lp = mat3Log(mat3FromCamM(camPred.m));
+    var col0 = Math.sqrt(camPred.m[0]*camPred.m[0] + camPred.m[1]*camPred.m[1] + camPred.m[2]*camPred.m[2]);
+    return { active: camPred.active, ox: camPred.ox, rawX: cam.ox, v: camPredState.velO[0],
+        originSpeed: camPred.originSpeed, angSpeed: camPred.angularSpeed, yaw: lp[1],
+        rawU: raw.u, predU: pr.u, col0: col0 };
+})()`);
+check('fixes19 camera prediction: constant origin velocity (6 m/s) and yaw rate (pi/2 rad/s) produce predicted origin O+v*lead, predicted rotation exp(w*lead)*R and w2s uses it while raw/w2sRaw stays raw',
+    predCam.active === true && Math.abs(predCam.rawX - 0.1) < 1e-9 &&
+    Math.abs(predCam.ox - 0.31) < 1e-4 && Math.abs(predCam.v - 6) < 1e-4 &&
+    Math.abs(predCam.originSpeed - 6) < 1e-4 && Math.abs(predCam.angSpeed - Math.PI / 2) < 1e-4 &&
+    Math.abs(predCam.yaw - (0.0261799 + (Math.PI / 2) * 0.035)) < 1e-3 &&
+    Math.abs(predCam.col0 - 1) < 1e-6 && Math.abs(predCam.predU - predCam.rawU) > 0.01,
+    JSON.stringify(predCam));
+const predAll = predRun(`(function(){
+    var baseM = [1,0,0,0,1,0,0,0,1,0,0,0], R0 = [1,0,0,0,1,0,0,0,1];
+    cfg.predictionMs = 35; BASE = 1;
+    // angular speed clamp 12 rad/s + lead angle clamp 0.45 rad at predictionMs=80
+    resetCameraPrediction('clamp', 0);
+    cam = { valid: true, w: 400, h: 800, fov: 60, ox: 0, oy: 0, oz: 0, m: camMFromMat3(R0, baseM), flag430: 0 };
+    updateCameraPrediction(2000);
+    cam.m = camMFromMat3(expSO3([0, 0.3333, 0]), baseM); cfg.predictionMs = 80;
+    updateCameraPrediction(2016.6667);
+    var clampAngSpeed = camPred.angularSpeed;
+    var clampYaw = mat3Log(mat3FromCamM(camPred.m))[1];
+    // origin speed clamp 40 m/s (45 m/s below jump speed 50)
+    cfg.predictionMs = 35; resetCameraPrediction('oc', 0);
+    cam.ox = 0; cam.m = camMFromMat3(R0, baseM); updateCameraPrediction(2100);
+    cam.ox = 0.75; updateCameraPrediction(2116.6667);
+    var oClamp = camPredState.velO[0];
+    // stop decay
+    resetCameraPrediction('stop', 0);
+    cam.ox = 0; cam.m = camMFromMat3(R0, baseM); updateCameraPrediction(3000);
+    for (var k = 1; k <= 4; k++) { cam.ox = 0.05 * k; updateCameraPrediction(3000 + 16.6667 * k); }
+    var camMovingV = camPredState.velO[0];
+    for (var q = 1; q <= 10; q++) updateCameraPrediction(3000 + 66.6668 + 16.6667 * q);
+    var camStopped = { v: camPredState.velO[0], speed: camPred.originSpeed, active: camPred.active };
+    // teleport reset + resume after 2 samples
+    resetCameraPrediction('t', 0);
+    cam.ox = 0; cam.m = camMFromMat3(R0, baseM); updateCameraPrediction(4000);
+    cam.ox = 0.1; updateCameraPrediction(4016.6667);
+    var preTpActive = camPred.active;
+    var beforeRst = camPredState.originResets;
+    cam.ox = 30; updateCameraPrediction(4033.3334);
+    var tp = { active: camPred.active, resets: camPredState.originResets - beforeRst,
+        v: camPredState.velO[0], reason: camPredState.lastResetReason };
+    cam.ox = 30.1; updateCameraPrediction(4050.0001);
+    cam.ox = 30.2; updateCameraPrediction(4066.6668);
+    var resumed = { active: camPred.active, v: camPredState.velO[0] };
+    // flag430=1 resets prediction
+    var rc0 = camPredState.resetCount;
+    cam.flag430 = 1; updateCameraPrediction(4083.3335);
+    var flag = { active: camPred.active, valid: camPred.valid,
+        rc: camPredState.resetCount - rc0, reason: camPredState.lastResetReason };
+    cam.flag430 = 0;
+    // predictionMs=0 disables
+    cfg.predictionMs = 0; cam.ox = 40; cam.m = camMFromMat3(R0, baseM); updateCameraPrediction(5000);
+    var offCam = { active: camPred.active, valid: camPred.valid, reason: camPredState.lastResetReason };
+    var rawP = w2sRaw(40, 0, -10), predOff = w2s(40, 0, -10);
+    // entity velocity: constant 6 m/s, predWorld=world+vel*lead; only when allowPred and fresh
+    cfg.predictionMs = 35;
+    predictionStats.entityResetCount = 0;
+    var rec = { hasWorld: false, world: null, worldAt: 0, vel: [0,0,0], velValid: false };
+    updateEntityVelocity(rec, [0,0,0], 1000);
+    updateEntityVelocity(rec, [0.1,0,0], 1016.6667);
+    updateEntityVelocity(rec, [0.2,0,0], 1033.3334);
+    var e1 = { vel: rec.vel.slice(), valid: rec.velValid };
+    var pw = predictEntityWorld(rec, 1033.3334, true);
+    var ePred = { x: pw[0], active: rec.predActive };
+    predictEntityWorld(rec, 1033.3334, false); var eFarActive = rec.predActive;
+    predictEntityWorld(rec, 1400, true); var eStaleActive = rec.predActive;
+    predictEntityWorld(rec, 1033.3334, true);
+    // teleport resets velocity and prediction
+    var rst0 = predictionStats.entityResetCount;
+    updateEntityVelocity(rec, [30,0,0], 1050);
+    var eTp = { valid: rec.velValid, v: rec.vel[0], resets: predictionStats.entityResetCount - rst0 };
+    predictEntityWorld(rec, 1050, true); var eTpActive = rec.predActive;
+    // stop decay -> velocity zero, not predicted
+    updateEntityVelocity(rec, [30.005,0,0], 1066.6667);
+    updateEntityVelocity(rec, [30.005,0,0], 1083.3334);
+    var eStop = { vel: rec.vel.slice(), valid: rec.velValid };
+    predictEntityWorld(rec, 1083.3334, true); var eStopActive = rec.predActive;
+    // entity max speed clamp 30 m/s (35 m/s below teleport threshold 40)
+    var recV = { hasWorld: false, world: null, worldAt: 0, vel: [0,0,0], velValid: false };
+    updateEntityVelocity(recV, [0,0,0], 1000);
+    updateEntityVelocity(recV, [0.5833,0,0], 1016.6667);
+    var eSpeedClamp = recV.vel[0];
+    // entity max displacement clamp 3 m
+    var recC = { hasWorld: true, world: [0,0,0], worldAt: 1000, vel: [100,0,0], velValid: true };
+    var pc = predictEntityWorld(recC, 1000, true);
+    var eOffRec = recC;
+    cfg.predictionMs = 0;
+    var offRec = predictEntityWorld(eOffRec, 1000, true);
+    var eOff = { active: recC.predActive, x: offRec[0] };
+    cfg.predictionMs = 35;
+    return { clampAngSpeed, clampYaw, oClamp, camMovingV, camStopped, preTpActive, tp, resumed, flag,
+        offCam, wSame: (rawP.u === predOff.u && rawP.v === predOff.v), e1, ePred, eFarActive, eStaleActive,
+        eTp, eTpActive, eStop, eStopActive, eSpeedClamp, moveClamp: pc[0], eOff };
+})()`);
+check('fixes19 camera prediction: angular speed clamp 12 rad/s + lead angle clamp 0.45 rad, origin speed clamp 40 m/s, stop decay to zero',
+    Math.abs(predAll.clampAngSpeed - 12) < 1e-4 && Math.abs(predAll.clampYaw - (0.3333 + 0.45)) < 1e-3 &&
+    Math.abs(predAll.oClamp - 40) < 1e-4 && predAll.camMovingV > 2 && predAll.camStopped.v === 0 &&
+    predAll.camStopped.speed === 0 && predAll.camStopped.active === true,
+    JSON.stringify({ angW: predAll.clampAngSpeed, yaw: predAll.clampYaw, oClamp: predAll.oClamp, moving: predAll.camMovingV, stopped: predAll.camStopped }));
+check('fixes19 camera prediction: origin teleport resets (no extrapolation on jump tick, resumes on fresh samples), flag430=1 resets, predictionMs=0 disables and w2s falls back to raw',
+    predAll.preTpActive === true && predAll.tp.active === false && predAll.tp.resets === 1 && predAll.tp.v === 0 &&
+    predAll.tp.reason === 'origin jump' && predAll.resumed.active === true && Math.abs(predAll.resumed.v - 6) < 1e-4 &&
+    predAll.flag.active === false && predAll.flag.valid === false && predAll.flag.rc === 1 &&
+    predAll.flag.reason.indexOf('flag430=1') >= 0 && predAll.offCam.active === false && predAll.offCam.valid === false &&
+    predAll.offCam.reason === 'prediction off' && predAll.wSame === true,
+    JSON.stringify({ tp: predAll.tp, resumed: predAll.resumed, flag: predAll.flag, offCam: predAll.offCam, wSame: predAll.wSame }));
+check('fixes19 entity prediction: constant-velocity EMA gives predWorld=world+vel*lead, only for allowed (on-screen/near) fresh targets; far/offscreen/stale are off; teleport resets; stop decays to zero; speed 30 m/s and move 3 m clamped; predictionMs=0 off',
+    Math.abs(predAll.e1.vel[0] - 6) < 1e-4 && predAll.e1.valid === true &&
+    Math.abs(predAll.ePred.x - (0.2 + 6 * 0.035)) < 1e-4 && predAll.ePred.active === true &&
+    predAll.eFarActive === false && predAll.eStaleActive === false &&
+    predAll.eTp.valid === false && predAll.eTp.v === 0 && predAll.eTp.resets === 1 && predAll.eTpActive === false &&
+    predAll.eStop.vel.every((v) => v === 0) && predAll.eStop.valid === false && predAll.eStopActive === false &&
+    Math.abs(predAll.eSpeedClamp - 30) < 1e-4 && Math.abs(predAll.moveClamp - 3) < 1e-9 &&
+    predAll.eOff.active === false && predAll.eOff.x === 0,
+    JSON.stringify({ e1: predAll.e1, pred: predAll.ePred, far: predAll.eFarActive, stale: predAll.eStaleActive, tp: predAll.eTp, stop: predAll.eStop, spd: predAll.eSpeedClamp, move: predAll.moveClamp, off: predAll.eOff }));
+const predCfgS = makeSandbox({ demo: true, predictionMs: 35 });
+predCfgS.sandbox.espSetConfig({ predictionMs: 999 });
+const predCfgMax = predCfgS.sandbox.espStatus();
+predCfgS.sandbox.espSetConfig({ predictionMs: 0 });
+const predCfgOff = predCfgS.sandbox.espStatus();
+predCfgS.sandbox.espSetConfig({ predictionMs: 35 });
+const predCfgOn = predCfgS.sandbox.espStatus();
+check('fixes19 prediction config/status: predictionMs default 35, clamped 0..80, 0 disables (predictEnabled=false in status/render/draw), diagnostics expose predictMs/predictEnabled/prediction/cam.predicted',
+    predCfgMax.config.predictionMs === 80 && predCfgMax.predictMs === 80 && predCfgMax.predictEnabled === true &&
+    predCfgOff.config.predictionMs === 0 && predCfgOff.predictMs === 0 && predCfgOff.predictEnabled === false &&
+    predCfgOff.render.predictMs === 0 && predCfgOff.render.predictEnabled === false && predCfgOff.draw.predictEnabled === false &&
+    predCfgOff.prediction.enabled === false && predCfgOff.prediction.cameraPredicted === false &&
+    predCfgOn.config.predictionMs === 35 && predCfgOn.predictEnabled === true && predCfgOn.prediction.ms === 35 &&
+    typeof predCfgOn.prediction.camOriginSpeed === 'number' && typeof predCfgOn.prediction.camAngularSpeed === 'number' &&
+    typeof predCfgOn.prediction.entityPredicted === 'number' && 'maxOriginSpeed' in predCfgOn.prediction &&
+    'maxAngularSpeed' in predCfgOn.prediction && 'maxLeadAngle' in predCfgOn.prediction &&
+    'cameraPredicted' in predCfgOn.prediction && predCfgOn.render.predictMs === 35 && predCfgOn.render.predictEnabled === true &&
+    predCfgOn.draw.predictMs === 35 && predCfgOn.draw.predictEnabled === true,
+    JSON.stringify({ max: predCfgMax.predictMs, maxCfg: predCfgMax.config.predictionMs, maxEn: predCfgMax.predictEnabled,
+        offCfg: predCfgOff.config.predictionMs, offEn: predCfgOff.predictEnabled, offRender: predCfgOff.render.predictEnabled,
+        offDraw: predCfgOff.draw.predictEnabled, offPred: predCfgOff.prediction.enabled, onCfg: predCfgOn.config.predictionMs,
+        onEn: predCfgOn.predictEnabled, onRender: predCfgOn.render.predictEnabled, onDraw: predCfgOn.draw.predictEnabled,
+        onRms: predCfgOn.prediction.ms, on: predCfgOn.prediction }));
+check('fixes19 prediction/latency source: worldStride onScreen or dist<80 = 1 (far only thinned), prediction resets on flag430/invalid/space/self changes, buildEntityVisual uses predicted world, 5s log includes pred/camPred/camO/camW',
+    /if \(rec\.onScreen \|\| \(rec\.dist > 0 && rec\.dist < 80\)\) worldStride = 1;/.test(tweakCode) &&
+    /else if \(rec\.dist > 150 && !rec\.onScreen\) worldStride \*= 2;/.test(tweakCode) &&
+    /resetCameraPrediction\('camera identity state \(flag430=1\)', now\)/.test(tweakCode) &&
+    /resetCameraPrediction\('space pointer changed', now\)/.test(tweakCode) &&
+    /resetCameraPrediction\('self pointer changed', now\)/.test(tweakCode) &&
+    /var baseW = \(rec\.predActive && rec\.predWorld\) \? rec\.predWorld : rec\.world;/.test(tweakCode) &&
+    /boneWorld\(rec\.rot, baseW, loc\)/.test(tweakCode) &&
+    /var PRED_MAX_ANG_SPEED = 12\.0;/.test(tweakCode) && /var PRED_MAX_LEAD_ANGLE = 0\.45;/.test(tweakCode) &&
+    /' pred=' \+ cfg\.predictionMs \+ 'ms\/ent='/.test(tweakCode) &&
+    /function updateEntityVelocity\(rec, pos, now\)/.test(tweakCode) &&
+    /function predictEntityWorld\(rec, now, allowPred\)/.test(tweakCode) &&
+    /function updateCameraPrediction\(now\)/.test(tweakCode) &&
+    /c\.predictionMs = clamp\(Math\.round\(pnum\('predictionMs', CONFIG_DEFAULTS\.predictionMs\)\), 0, 80\);/.test(tweakCode));
 const mRenderSt = m.sandbox.espStatus();
 check('espStatus exposes native render breakdown + scale and JS build timing; diag includes headReadsAvg/headOnlyMode',
     mRenderSt.render.native && mRenderSt.render.native.drawMs === 1.23 && mRenderSt.render.native.renderMs === 0.9 &&
@@ -805,10 +1026,12 @@ check('all package prefs keys are referenced by tweak.js', missingPrefs.length =
 check('package has the ESP prefs (colors, toggles, limits)', ['showBox', 'showBones', 'showHpBar', 'showSnapline', 'showNames', 'showDistance', 'hideBots', 'showProgress', 'enemyColor', 'teammateColor', 'botColor', 'palette', 'useTeamPalette', 'maxEntities', 'maxDistance', 'updateHz'].every(k => prefKeys.includes(k)));
 const prefDef = (k) => { const r = pkg.prefs.find((x) => x.key === k); return r ? r.default : undefined; };
 const updPref = pkg.prefs.find((x) => x.key === 'updateHz');
+const predPref = pkg.prefs.find((x) => x.key === 'predictionMs');
 const lwPref = pkg.prefs.find((x) => x.key === 'lineWidth');
 const capPref = pkg.prefs.find((x) => x.key === 'captureProtection');
-check('package v1.1.17 prefs defaults: botColor #FF2D95, palette without green, updateHz 60 (slider 5-120), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動',
+check('package v1.1.17 prefs defaults: botColor #FF2D95, palette without green, updateHz 60 (slider 5-120), predictionMs 35 (slider 0-80, 0=OFF), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動',
     pkg.version === '1.1.17' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 60 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
+    !!predPref && predPref.kind === 'slider' && predPref.default === 35 && predPref.min === 0 && predPref.max === 80 && predPref.step === 1 &&
     prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' && prefDef('renderFps') === '60' &&
     !!lwPref && lwPref.min === 0.5 && lwPref.max === 3 && lwPref.step === 0.25 && lwPref.default === 1 &&
     prefDef('showHeadMarker') === true && prefDef('headFill') === false && prefDef('headColor') === '#FF3B30' && prefDef('showBones') === false &&
@@ -872,6 +1095,13 @@ check('fixes18 NOTE covers Canvas 60fps (renderFps 60 cap), updateHz default 60 
     noteWith('最後の最新sceneを表示し続けます').length >= 1 && noteWith('ANE carrier').length >= 1 &&
     noteWith('頭打ち').length >= 1 && noteWith('loop fps').length >= 1 && noteWith('描画方式の既定はCanvas').length >= 1 &&
     noteWith('scene送信はevaluateJavaScriptの完了待ちをせず最大60Hz・最新のみで行い、完了コールバック遅延による約2秒周期の停止を防ぎます').length >= 1 &&
+    noteWith('速度予測（予測ms、既定35ms・0でOFF）').length >= 1 &&
+    noteWith('カメラorigin速度と回転角速度').length >= 1 &&
+    noteWith('画面内/近距離(<80m)の敵速度をEMAで推定').length >= 1 &&
+    noteWith('描画投影だけをlead秒先へ先読み補間').length >= 1 &&
+    noteWith('テレポート/リスポーン/注視カメラ(flag430=1)では予測OFF・リセット').length >= 1 &&
+    noteWith('当てやすい・外しやすい・カクつく時は下げるか0').length >= 1 &&
+    noteWith('Canvasはscene到着時に即描画（前回から4ms以内はスキップ、rAFも継続）').length >= 1 &&
     noteRows.length >= 9,
     'notes=' + noteRows.length);
 // Fixes12/13: organized prefs (8 sections + overview NOTE), all 30 keys kept in logical order, defaults unchanged.
@@ -881,8 +1111,8 @@ const expectedKeyOrder = ['demo','rotation','boxStyle','showBox','showSnapline',
     'showTeam','hideBots','maxEntities','maxDistance',
     'useTeamPalette','enemyColor','teammateColor','botColor','palette',
     'showStats','showBreakdown','statsPosition','showProgress',
-    'renderFps','updateHz','captureProtection','captureProtectionMethod'];
-check('prefs organized into logical sections with NOTE headers and all 30 setting keys kept once in order',
+    'renderFps','updateHz','predictionMs','captureProtection','captureProtectionMethod'];
+check('prefs organized into logical sections with NOTE headers and all 31 setting keys kept once in order',
     prefKeys.length === expectedKeyOrder.length && JSON.stringify(prefKeys) === JSON.stringify(expectedKeyOrder) &&
     ['【概要】','【基本表示】','【頭・ボーン】','【HP・名前・距離】','【対象】','【色】','【統計・進捗】','【性能】','【キャプチャ】'].every(h => notesAll.some(t => t.indexOf(h) === 0)) &&
     pkg.prefs[0].kind === 'note' && pkg.prefs.filter(r => r.kind === 'note').length === 9,
@@ -894,7 +1124,7 @@ check('prefs defaults unchanged for core display/perf/capture keys',
     prefDef('distanceTopN') === 5 && prefDef('useTeamPalette') === false && prefDef('enemyColor') === '#FFFFFF' &&
     prefDef('teammateColor') === '#30D158' && prefDef('showStats') === true && prefDef('showBreakdown') === true &&
     prefDef('showProgress') === true && prefDef('updateHz') === 60 && prefDef('renderFps') === '60' &&
-    prefDef('lineWidth') === 1 && prefDef('showHeadMarker') === true && prefDef('headFill') === false &&
+    prefDef('lineWidth') === 1 && prefDef('showHeadMarker') === true && prefDef('headFill') === false && prefDef('predictionMs') === 35 &&
     prefDef('headColor') === '#FF3B30' && prefDef('showBones') === false && prefDef('captureProtection') === '通常（スクショ・録画に映る）');
 const scriptLoadM = fs.readFileSync(path.join(root, 'jinsb/Script.m'), 'utf8');
 const sourcesLogM = fs.readFileSync(path.join(root, 'jinsb/Sources.m'), 'utf8');
@@ -1255,7 +1485,7 @@ check('ScriptCanvas fixes19 non-blocking latest-scene send: draw_json overwrites
     /if \(sinceMs < SC_CANVAS_SEND_MIN_MS - 1\.0\) \{\s*\/\/ Too early for the next 60 Hz slot: keep the newest scene pending and schedule a flush\.\s*sc_webview_request_send_locked\(now\);/.test(wvSendFn) &&
     /gFlushSerial\+\+;/.test(canvasM) &&
     /gWebViewGen\+\+;\s*sc_scene_reset_locked\(\);/.test(wvTeardownFn) &&
-    /window\.__frame=function\(scene\)\{S=scene;recvSeq\+\+;\}/.test(html) && !/dirty/.test(html));
+    /window\.__frame=function\(scene\)\{S=scene;recvSeq\+\+;renderNow\(performance\.now\(\),true\);\}/.test(html) && !/dirty/.test(html));
 check('ScriptCanvas fixes18 WebView title/status: parses fps/dfps/tfps/draw/ops/rot/lhz, exposes mode=webview driver=rAF plus pushes/sends/coalesced/sceneSeq/last_scene_age_ms/loopHz and capture/record compatibility',
     /if \(\[k isEqualToString:@"lhz"\]\) gSceneLoopHz = \[val doubleValue\];/.test(wvPollFn) &&
     /@"mode": @"webview"/.test(wvStatusFn) && /@"renderer": @"webview"/.test(wvStatusFn) &&
@@ -1275,6 +1505,17 @@ check('ScriptCanvas fixes18 WebView title/status: parses fps/dfps/tfps/draw/ops/
     /@"recording": @\(gCaptured \? YES : NO\)/.test(wvStatusFn) && /@"recordMode": recordModeSnap/.test(wvStatusFn) &&
     /@"hiddenForRecording": @\(gHiddenForRecording \? YES : NO\)/.test(wvStatusFn) &&
     /@"preferredFrameRateRange": @\{/.test(wvStatusFn) && /@"viewport": @\{/.test(wvStatusFn) && /@"window": sc_window_dict\(\)/.test(wvStatusFn));
+const evalBranchFn = sliceBetween(canvasM, 'BOOL script_canvas_eval(NSString *js, NSString **error)', 'NSString *script_canvas_title(void)');
+check('ScriptCanvas fixes19 eval hotfix path: overlay.eval(window.__frame(...)) uses completionHandler:nil and tracks scene pushes/sends (evalSceneSends, pushes/sends/sceneSeq/last_scene_age_ms/send_ewma_ms) while clearing any pending draw_json scene',
+    /BOOL sceneFrame = \[js hasPrefix:@"window\.__frame\("\];/.test(evalBranchFn) &&
+    /@try \{ \[gWebView evaluateJavaScript:js completionHandler:nil\]; \}/.test(evalBranchFn) &&
+    /if \(sceneFrame\) \{/.test(evalBranchFn) &&
+    /if \(gLatestSceneJSON != nil\) gCoalesced\+\+;\s*gLatestSceneJSON = nil;/.test(evalBranchFn) &&
+    /gPushes\+\+; gSceneSeq\+\+; gSentSeq = gSceneSeq; gSceneSends\+\+; gEvalSceneSends\+\+;/.test(evalBranchFn) &&
+    /gSceneLastAt = now; gLastSendAt = now; gLastSendDispatchAt = now; gLastBytes = \(long\)js\.length;/.test(evalBranchFn) &&
+    /gLastSendMs = send;/.test(evalBranchFn) &&
+    /gEvalSceneSends = 0;/.test(canvasM) && /@"evalSceneSends": @\(evalSends\)/.test(wvStatusFn) &&
+    !/completionHandler:\^/.test(canvasM));
 check('ScriptCanvas fixes18 renderer mode switch: webview (default canvas) / native (experimental) API, draw/title/status/loadHTML/eval branch to Canvas, AppEngine headers regenerated',
     /void script_canvas_set_renderer_mode\(NSString \*mode\)/.test(canvasM) && /NSString \*script_canvas_renderer_mode\(void\)/.test(canvasM) &&
     /sc_renderer_mode_parse/.test(canvasM) && /if \(gRendererMode == 0\) return sc_webview_draw_json\(json, error\);/.test(canvasM) &&
@@ -1608,3 +1849,4 @@ check('fixes18/TouchGuard coexistence: ESP Canvas overlay keeps its own AXUIPass
 
 if (failed) { console.log(failed + ' test(s) FAILED'); process.exit(1); }
 console.log('ALL KNIVESESP HOST TESTS PASSED');
+

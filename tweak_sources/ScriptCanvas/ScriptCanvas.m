@@ -119,7 +119,7 @@ static pthread_mutex_t gSceneLock = PTHREAD_MUTEX_INITIALIZER;
 static NSString *gLatestSceneJSON;
 static BOOL gFlushScheduled;
 static unsigned long gFlushSerial;
-static unsigned long gSceneSeq, gSentSeq, gSceneSends, gCoalesced, gSendTimeouts, gSceneDelayed;
+static unsigned long gSceneSeq, gSentSeq, gSceneSends, gEvalSceneSends, gCoalesced, gSendTimeouts, gSceneDelayed;
 static double gSceneLastAt, gSendRttMs, gSceneLoopHz, gLastSendDispatchAt;
 static CADisplayLink *gDisplayLink;
 static dispatch_source_t gFallbackTimer;
@@ -961,7 +961,7 @@ static void sc_scene_reset_locked(void) {
     gLatestSceneJSON = nil;
     gFlushScheduled = NO;
     gFlushSerial++;
-    gSceneSeq = 0; gSentSeq = 0; gSceneSends = 0; gCoalesced = 0; gSendTimeouts = 0; gSceneDelayed = 0;
+    gSceneSeq = 0; gSentSeq = 0; gSceneSends = 0; gEvalSceneSends = 0; gCoalesced = 0; gSendTimeouts = 0; gSceneDelayed = 0;
     gSceneLastAt = 0; gSendRttMs = 0; gSceneLoopHz = 0;
     gLastSendDispatchAt = 0;
     gPushes = 0; gDropped = 0; gProbeSends = 0; gBackpressureDrops = 0;
@@ -2922,8 +2922,29 @@ BOOL script_canvas_eval(NSString *js, NSString **error) {
         if (!gShown || !gWebView) { if (error) *error = @"overlay is not shown (call overlay.show first)"; return NO; }
         if (![js isKindOfClass:NSString.class] || !js.length) return YES;
         if (js.length > 512 * 1024) { if (error) *error = @"script too large"; return NO; }
+        // fixes19 latency: KnivesESP sends scene frames directly with overlay.eval('window.__frame(<scene>);')
+        // (completionHandler:nil, no draw_json 60 Hz send slot) so the newest scene reaches the WebView every read
+        // tick. Track these as scene pushes/sends for the same diagnostics (pushes/sends/sceneSeq/last_scene_age_ms/
+        // send_ewma_ms) while keeping overlay.draw()'s latest-scene coalescing pipeline as the fallback.
+        BOOL sceneFrame = [js hasPrefix:@"window.__frame("];
+        double t0 = CACurrentMediaTime();
         @try { [gWebView evaluateJavaScript:js completionHandler:nil]; }
         @catch (id e) { if (error) *error = [NSString stringWithFormat:@"evaluateJavaScript: %@", e]; return NO; }
+        if (sceneFrame) {
+            double now = CACurrentMediaTime();
+            double send = (now - t0) * 1000.0;
+            if (!(send >= 0.0) || send > 60000.0) send = 0.0;
+            pthread_mutex_lock(&gSceneLock);
+            if (gLatestSceneJSON != nil) gCoalesced++;
+            gLatestSceneJSON = nil;
+            if (gFlushScheduled) { gFlushScheduled = NO; gFlushSerial++; }
+            gPushes++; gSceneSeq++; gSentSeq = gSceneSeq; gSceneSends++; gEvalSceneSends++;
+            gSceneLastAt = now; gLastSendAt = now; gLastSendDispatchAt = now; gLastBytes = (long)js.length;
+            gLastSendMs = send;
+            gSendEwmaMs = gSendEwmaMs > 0 ? gSendEwmaMs * 0.8 + send * 0.2 : send;
+            gBackpressured = gSendEwmaMs > SC_MAX_EWMA_MS;
+            pthread_mutex_unlock(&gSceneLock);
+        }
         return YES;
     }
     if (!gShown || !gNativeReady) { if (error) *error = @"overlay is not shown (call overlay.show first)"; return NO; }
@@ -3017,12 +3038,12 @@ static NSDictionary *sc_webview_status(void) {
     BOOL pending = NO, flushScheduled = NO;
     double sceneAge = -1, lastSendMs = 0, lastSendAt = 0, rtt = 0, ewma = 0, lastDropAt = 0, loopHz = 0;
     long lastBytes = 0;
-    unsigned long pushes = 0, dropped = 0, sends = 0, coalesced = 0, seq = 0, sentSeq = 0, timeouts = 0, delayed = 0, probe = 0, bdrops = 0;
+    unsigned long pushes = 0, dropped = 0, sends = 0, evalSends = 0, coalesced = 0, seq = 0, sentSeq = 0, timeouts = 0, delayed = 0, probe = 0, bdrops = 0;
     BOOL backpressured = NO, titleSeen = gTitleSeen, titleReady = gTitleReady;
     NSString *dropReason = nil, *title = gTitleLast ?: @"";
     double titleChange = gLastTitleChange;
     pthread_mutex_lock(&gSceneLock);
-    pushes = gPushes; dropped = gDropped; sends = gSceneSends; coalesced = gCoalesced; seq = gSceneSeq; sentSeq = gSentSeq;
+    pushes = gPushes; dropped = gDropped; sends = gSceneSends; evalSends = gEvalSceneSends; coalesced = gCoalesced; seq = gSceneSeq; sentSeq = gSentSeq;
     timeouts = gSendTimeouts; delayed = gSceneDelayed; probe = gProbeSends; bdrops = gBackpressureDrops;
     pending = (gLatestSceneJSON != nil); flushScheduled = gFlushScheduled;
     sceneAge = gSceneLastAt > 0 ? (now - gSceneLastAt) * 1000.0 : -1;
@@ -3116,6 +3137,7 @@ static NSDictionary *sc_webview_status(void) {
         @"pending": @(pending ? YES : NO),
         @"pushes": @(pushes),
         @"sends": @(sends),
+        @"evalSceneSends": @(evalSends),
         @"coalesced": @(coalesced),
         @"sceneSeq": @(seq),
         @"sentSeq": @(sentSeq),

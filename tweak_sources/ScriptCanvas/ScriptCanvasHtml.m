@@ -6,14 +6,16 @@
 //     targetFps: 60,            // optional draw-rate cap (capped to 60 for the stable Canvas renderer)
 //     loopHz: 60,               // optional JS read-loop Hz (echoed in the title as lhz=...)
 //     ops: [ {t:'rect', x,y,w,h, c, lw, fill, dash:[..]}, {t:'corners', x,y,w,h, c, lw, len, dash},
-//            {t:'line', x1,y1,x2,y2, c, lw, dash}, {t:'poly', pts:[x,y,...], c, lw, closed, dash},
+//            {t:'line', x1,y1,x2,x3, c, lw, dash}, {t:'poly', pts:[x,y,...], c, lw, closed, dash},
 //            {t:'circle', x,y,r, c, lw, fill, dash},
 //            {t:'text', x,y, s, size, c, align:'left|center|right', weight:'600', mono:false, shadow:true,
 //             maxw:0} ] }
-// fixes18 latest-scene design: __frame(scene) ONLY overwrites latestScene (newest wins). The requestAnimationFrame
-// loop draws the latest scene every due frame (60 fps cap); there is no queue of old scenes, and even if the JS read
-// loop pauses the canvas keeps drawing/displaying the last (latest) scene. The title reports rdy/fps (measured rAF
-// rate)/dfps (measured draw rate)/tfps (applied targetFps)/draw/ops/rot/viewport/seq/lhz/mode=webview/driver=rAF.
+// fixes18/19 latest-scene design: __frame(scene) overwrites latestScene (newest wins, no queue) and renders it
+// immediately (fixes19 latency): renderNow(performance.now(), true) draws the newest scene right away so it can make
+// the next display vsync instead of waiting for rAF (up to 16.7 ms). Draws closer than 4 ms are skipped; the rAF loop
+// keeps running (rAF fps measurement/report) and still redraws the latest scene when due (targetFps cap, default 60;
+// idle/static scenes keep being presented at 60 fps). The title reports rdy/fps (measured rAF rate)/dfps (measured
+// draw rate)/tfps (applied targetFps)/draw/ops/rot/viewport/seq/lhz/mode=webview/driver=rAF.
 // Coordinates are logical upright screen points (landscape 874x402 for rotation 90/270, portrait 402x874 for
 // rotation 0/180). Rotation transform (measured on device):
 //   90 : translate(W,0); rotate(+PI/2)     logical (lx,ly) -> portrait (W-ly, lx)
@@ -30,9 +32,22 @@ NSString *script_canvas_html(void) {
            @"</head><body><canvas id='c'></canvas><script>\n"
            @"var c=document.getElementById('c'),g=c.getContext('2d'),DPR=window.devicePixelRatio||1,W=0,H=0;\n"
            @"function fit(){W=window.innerWidth;H=window.innerHeight;c.style.width=W+'px';c.style.height=H+'px';c.width=Math.max(1,Math.floor(W*DPR));c.height=Math.max(1,Math.floor(H*DPR));}\n"
-           @"fit();window.addEventListener('resize',fit);\n"
+           @"fit();window.addEventListener('resize',function(){fit();lastDraw=0;if(S){renderNow(performance.now(),true);}});\n"
            @"var S=null,recvSeq=0,raf=60,drawAvg=0,last=performance.now(),acc=0,cnt=0,titleT=0,lastDraw=0,drawAcc=0,drawCnt=0,drawFps=0;\n"
-           @"window.__frame=function(scene){S=scene;recvSeq++;};\n"
+           @"function targetFps(){var tf=60;if(S&&+S.targetFps>0&&+S.targetFps<60){tf=+S.targetFps;}return tf;}\n"
+           @"function renderNow(t,immediate){\n"
+           @"if(!S)return false;var tf=targetFps();\n"
+           @"if(lastDraw>0&&t>lastDraw){var gap=t-lastDraw;if(gap<4)return false;if(!immediate&&gap<(1000/tf-0.25))return false;}\n"
+           @"if(lastDraw>0&&t>lastDraw&&(t-lastDraw)<1000){drawAcc+=t-lastDraw;drawCnt++;}lastDraw=t;\n"
+           @"var t0=performance.now();\n"
+           @"g.setTransform(DPR,0,0,DPR,0,0);g.clearRect(0,0,W,H);\n"
+           @"var rot=S.rotation|0;g.save();var LW=W,LH=H;\n"
+           @"if(rot===90){LW=H;LH=W;g.translate(W,0);g.rotate(Math.PI/2);}else if(rot===270){LW=H;LH=W;g.translate(0,H);g.rotate(-Math.PI/2);}else if(rot===180){g.translate(W,H);g.rotate(Math.PI);}\n"
+           @"var ops=S.ops||[];for(var i=0;i<ops.length;i++){drawOp(ops[i]);}\n"
+           @"g.restore();\n"
+           @"var t1=performance.now();var d=t1-t0;drawAvg=drawAvg*0.8+d*0.2;return true;\n"
+           @"}\n"
+           @"window.__frame=function(scene){S=scene;recvSeq++;renderNow(performance.now(),true);};\n"
            @"function dash(o){if(o.dash&&o.dash.length){g.setLineDash(o.dash);}else{g.setLineDash([]);}}\n"
            @"function drawOp(o){\n"
            @"if(!o||typeof o!=='object')return;var t=o.t;\n"
@@ -55,18 +70,8 @@ NSString *script_canvas_html(void) {
            @"function frame(t){\n"
            @"requestAnimationFrame(frame);\n"
            @"var dt=t-last;last=t;if(dt>0&&dt<1000){acc+=dt;cnt++;}\n"
-           @"var tf=60;if(S&&+S.targetFps>0&&+S.targetFps<60){tf=+S.targetFps;}\n"
-           @"if(!S){if(t-titleT>500){report(t,tf);}return;}\n"
-           @"if(lastDraw>0&&t>lastDraw&&(t-lastDraw)<(1000/tf-0.25)){if(t-titleT>500){report(t,tf);}return;}\n"
-           @"if(lastDraw>0&&t>lastDraw&&(t-lastDraw)<1000){drawAcc+=t-lastDraw;drawCnt++;}lastDraw=t;\n"
-           @"var t0=performance.now();\n"
-           @"g.setTransform(DPR,0,0,DPR,0,0);g.clearRect(0,0,W,H);\n"
-           @"var rot=S.rotation|0;g.save();var LW=W,LH=H;\n"
-           @"if(rot===90){LW=H;LH=W;g.translate(W,0);g.rotate(Math.PI/2);}else if(rot===270){LW=H;LH=W;g.translate(0,H);g.rotate(-Math.PI/2);}else if(rot===180){g.translate(W,H);g.rotate(Math.PI);}\n"
-           @"var ops=S.ops||[];for(var i=0;i<ops.length;i++){drawOp(ops[i]);}\n"
-           @"g.restore();\n"
-           @"var t1=performance.now();var d=t1-t0;drawAvg=drawAvg*0.8+d*0.2;\n"
-           @"if(t-titleT>500){report(t,tf);}\n"
+           @"if(S){renderNow(t,false);}\n"
+           @"if(t-titleT>500){report(t,targetFps());}\n"
            @"}\n"
            @"requestAnimationFrame(frame);\n"
            @"</script></body></html>";
