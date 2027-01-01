@@ -885,7 +885,11 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   latest-60hz-nil-completion`, `scheduled`, `delayedSends`, `sendMinIntervalMs=15`, `inFlight=false`, `send_timeouts=0`。
   KnivesESP v1.1.17 は renderer 判定を `overlay.status()` fallback 付きで確実化し、新 native は `overlay.draw`、旧 fixes18
   WebView は `overlay.eval('window.__frame(...);')` 直送（hotfix 正式取り込み）＋相互 fallback。【性能】NOTE に完了待ち廃止を追記。
-  TouchGuard（native+JS）を同一 IPA に同梱し共存確認。詳細・CI/IPA/実機手順は [ESP_FIXES19.md](ESP_FIXES19.md)。
+  TouchGuard（native+JS）を同一 IPA に同梱し共存確認。CI run
+  <https://github.com/shafuneko/jinsb/actions/runs/53147097421> は `success`（build 1m45s、ホストテスト **442 checks PASS**、
+  commit `5d5881f`）、Release `mcp-overlay-latest` の IPA は **4,229,672 bytes**、SHA256
+  **`e80efa728159045093218d8d696274902af0f8d4f2d1cefec573d0995dc1a808`**（`FAT CHECK OK` / `SYMBOL CHECK OK`、
+  raw esp-repo は KnivesESP 1.1.17 + TouchGuard JS 1.0.0）。詳細・実機手順は [ESP_FIXES19.md](ESP_FIXES19.md)。
 - **上流 jinsb 2.6.0 取り込み（fixes17 ベース + fixes18 続く）**: merge commit `2f96aa4`（parents `95b7b3d` + upstream
   tag `2.6.0` `388ee8c`、`31eaece` 2.3.0 から 25 commits / 77 files）。上流の Sources 検索・Updates / Update All・64MB
   index、`setPref()` + Shortcuts「Change Tweak Setting」、Tweaks 画面整理、LastCall、KeepRunning（既定 OFF）、

@@ -96,10 +96,30 @@ fixes19 で追加・更新した検証:
 
 ---
 
-## 4. CI / Release（合流・push 後に記入）
-- CI run: （記入予定）
-- Release `mcp-overlay-latest` IPA size / SHA256: （記入予定）
-- 生成 assembly 同期: （記入予定）
+## 4. CI / Release
+- 合流: push 前に `origin/esp`（`4a4e33e`、TouchGuard native + Sources JS package `com.shafuneko.touchguard` 1.0.0 /
+  `_touchguard_primitive_configure` / `_touchguard_primitive_take_points` 含む）を fetch し、その上に rebase（fixes19 commit
+  `5d5881f`）。**1 つの IPA に ESP(Canvas fixes19) + TouchGuard(native + JS) を同梱**。
+  この時点で別セッションの追加 TouchGuard 修正は origin/esp に未着（`4a4e33e` が最新）だったため、取り込み済みの
+  TouchGuard JS パッケージ・native 変更を含めて host tests/CI を実行。`esp-repo/repo.json` は KnivesESP 1.1.17 と
+  TouchGuard 1.0.0 の 2 パッケージを配信。
+- CI run: <https://github.com/shafuneko/jinsb/actions/runs/53147097421>（`success`、build 1m45s、`macos-26-intel` /
+  Xcode SDK 26.5、ホストテスト **442 checks PASS**、commit `5d5881f`、生成 tweaks: OverlayHUD / EspDemo / ScriptCanvas /
+  TouchGuard）。
+- Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は **4,229,672 bytes**、SHA256
+  **`e80efa728159045093218d8d696274902af0f8d4f2d1cefec573d0995dc1a808`**
+  （fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`、`FAT CHECK OK` / `SYMBOL CHECK OK`。シンボルに
+  `_script_canvas_*` と `_touchguard_status`/`_touchguard_primitive_configure`/`_touchguard_primitive_take_points`/
+  `_touchguard_start_recording`/`_touchguard_add_circle`/`_tg_hit_any` 等の両方を確認）。
+- `esp-repo/repo.json`（raw URL `https://raw.githubusercontent.com/shafuneko/jinsb/esp/esp-repo/repo.json`）が
+  **KnivesESP 1.1.17**（`packages/com.34306.knivesesp-1.1.17.json`、210,973 bytes、SHA256
+  `4cedf7c2c58bdd6be88ebfc99e724dbb5aa2bdb61ae667eac520be834bfb6a8c`）と **TouchGuard JS 1.0.0**
+  （`packages/com.shafuneko.touchguard-1.0.0.json`、SHA256 `b51542e905581004acf927571ae5fba335ea6c6613de8106850c7f7674d7fd40`）を
+  返すこと、旧 KnivesESP 1.1.16 パッケージが削除されていることを確認済み。
+- 生成 assembly 同期: `jinsb/Tweaks/ScriptCanvas/ScriptCanvas_ScriptCanvas.s`（1,387,883 bytes、SHA256
+  `27FAB71E2D4BD3D75466AC8DC66EC2F944D028FDA530F32BC0C94439DAAB9DC1`）。`ScriptCanvasHtml.s`（SHA256
+  `05A21DF6A797...`）・`TouchGuard_TouchGuard.s`（SHA256 `05357A115F13...`、722,521 bytes）・OverlayHUD・EspDemo は
+  CI artifact と一致（変更なし）。
 
 ---
 
