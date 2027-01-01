@@ -272,6 +272,14 @@ NOTE【エイムアシスト】更新。設定合計 55、NOTE 10。`espStatus()
   - `generated-tweaks.tar.gz`: 688,734 bytes
   - 前版 v1.1.18（参考）: CI run 53171403563, host 755 PASS, IPA 4,478,050 bytes, SHA256 `14944ca381628c81e8cddbe28173193fa1a3afcf599c031b3a36701c8ab50016`。
 
+### v1.1.19 + native input fixes（cuttlefish layer3, 2027-01-01）
+
+- **CI**: run `53179250057`（https://github.com/shafuneko/jinsb/actions/runs/53179250057, `mcp-overlay-build`, commit `cb31ee6` = AutoAim v1.1.19 `64c3b6f` + native input fixes `f7c81d0`）**success**。Generate / Host tests / Build / Package / Publish release すべて成功。
+- **host tests**: **816 PASS / 0 FAIL**（local Windows 814 PASS + 生成 assembly 2 チェック）。AutoAim v1.1.19 mem fixture（`physicalActive:true` で即 up・`pauseReason:"physical_touch"`・move 停止・クールダウン後再ロック、reserved finger 6、中央ドラッグ ±80pt、lead/PD/override 等）を含む。
+- **Release**: `mcp-overlay-latest` 更新。IPA **4,510,131 bytes** / SHA256 **`198f66c91e90f55331fdd9a4a9af3c9bae36085727ef23fc68fb5b1e6e07ae12`**、generated-tweaks 709,196 bytes。native 側に TouchInject 予約 finger id（5 TapSpam / 6 AutoAim / 7 extra）・物理タッチ検知 API（`touch.physicalActive()` / `touch.physicalStatus()` / `status` physical フィールド）・TapSpam 物理長押し off-screen 退避（layer3）を同梱。
+- **実機検証（Breaker）**: 新 IPA で §14 の物理同時操作テスト（物理指で移動/射撃/視点/ADS 操作中に AutoAim が `pausedReason:"physical_touch"` で即 release、物理操作が通り、離すと 120ms クールダウン後に再ロック、`touch.physicalStatus()` の `physicalActive/physicalDetect` を確認）と TAPSPAM.md §2.9 の物理長押し回帰を実施する。
+
+
 ## 14. 未検証・留意点
 
 - **UI 状態**: 単一の確定フィールドなし。フック + 候補属性のみ。実機で `uiKnown/uiFields` を確認し、確定フィールドが

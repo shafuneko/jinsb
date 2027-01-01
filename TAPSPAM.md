@@ -418,6 +418,18 @@
 
 ## 9. ビルド・CI・成果物
 
+### 9.1 最新（input fixes / layer3 / AutoAim v1.1.19 合流, 2027-01-01）
+
+- **CI**: GitHub Actions run `53179250057`（https://github.com/shafuneko/jinsb/actions/runs/53179250057, `mcp-overlay-build`, branch `esp`, commit `cb31ee6`）— Generate / Host tests / Build app / Package / Publish release すべて **success**。
+- **合流内容**: `f7c81d0`（予約 finger id / 物理タッチ検知 API / TapSpam physical_relocate layer3） + `64c3b6f` / `6799836`（polyp AutoAim v1.1.19, reserved finger 6 + physical-touch pause, KB/UI/PD/lead 改修）。
+- **Release**: `mcp-overlay-latest` 更新（asset IPA/SHA256/generated-tweaks が下記に一致）。
+- **IPA**: `jinsb-mcp-overlay-unsigned.ipa` **4,510,131 bytes** / SHA256 **`198f66c91e90f55331fdd9a4a9af3c9bae36085727ef23fc68fb5b1e6e07ae12`**（Release asset digest 一致）。
+- **host tests**: CI **816 PASS / 0 FAIL**（local Windows 814 PASS + 新規生成 assembly 2 チェック）。TapSpam C コア **88 チェック**（strategy 4 + 既存 84）、TouchInject C コア **89 チェック**、TapSpam/TouchInject 静的検証・生成 assembly 検証・AutoAim v1.1.19 mem fixture（physicalActive release 含む）・既存 Fire/ESP/TouchGuard すべて pass。
+- **`check_symbols.py`**: `SYMBOL CHECK OK`（2 slices）。TapSpam 新規分 `_tsp_remote_class_matches _tsp_pass_through_strategy _tsp_pass_through_strategy_name _tsp_pass_through_preserves_physical_touch _tsp_park_window_origin`、TouchInject 新規分 `_touchinject_physical_active _touchinject_physical_status _ti_finger_index _ti_finger_identity _ti_finger_role_name _ti_physical_init _ti_physical_update _ti_physical_active _ti_physical_count _ti_physical_snapshot` を含む全 required symbols present。
+- **生成 assembly sync**: `TapSpam_TapSpam.s` **1,005,985 bytes**、`TouchInject_TouchInject.s` **1,222,920 bytes**（`generated-tweaks.tar.gz` 709,196 bytes から同期）。`[skip ci]` で docs/assembly をコミット。
+- **実機検証（Breaker）**: ワーカーは実機 MCP 非接触。新 IPA（SHA256 `198f66c9…`）で §2.9 の物理長押し回帰テスト（`strategy:"physical_relocate"`, `windowRelocated:true`, `windowNonInteractive:false`, `windowHiddenForPassThrough:false`, `physicalHoldPreserved:true`, 連打継続/弾減少、離すと `lastStopReason:"released"`, `residualDown:false`, ボタン復帰）と §2.8 の simulate 回帰、AutoAim 同時操作（TOUCHINJECT.md §2.3.6 / AUTOAIM.md §14）を確認する。物理長押しが途中で止まる場合は `tapspam status` と `[tapspam]` ログ（`pass-through ON/OFF`, `physical pass-through: parked...`）を共有。
+
+
 （2027-01-01 実測。window レベル pass-through 修正後 CI run 53171403563 = success）
 
 - **CI 緑コミット**: `929620a`（修正コミット `95e9786` + `origin/esp` 3495c44〔KnivesESP v1.1.18 AutoAim + native touch JS bridge 合流〕）。実機で問題が出た IPA は `71663953`（CI 53168339884 / 4,446,919 bytes / 710 PASS）および `a2430fe3`（CI 53165625800）。本修正で再ビルドした IPA が下記。
@@ -439,15 +451,14 @@
 
 ## 10. 物理長押しと pass-through / AutoAim 同時操作の切り分け（v1.1.19 追記）
 
-TapSpam の pass-through 修正（window レベル layer 2）では、保持中に `hitTest:withEvent:`/`pointInside:` を nil 化し、
-`simulate` 中は window を非表示（`hidden`）にしている。`simulate` は従来通り hidden で問題ないが、**物理長押し中に
-window を `userInteractionEnabled=NO` にすると、その window が受けている既存の物理 UITouch が iOS 側でキャンセルされる
-可能性**がある（UITouch は window の userInteractionEnabled と view 階層に紐づくため）。この場合は次の順で切り分ける。
+TapSpam の pass-through 修正（layer 3 / §2.9）では、`simulate` は window を hidden（`userInteractionEnabled=NO`）、物理保持は
+`userInteractionEnabled`/`hidden` を変更せず長押し成立時に window を画面外へ退避する（`strategy:"physical_relocate"`,
+`physicalHoldPreserved:true`, `windowRelocated:true`）。layer 2 で判明した「物理保持中に `userInteractionEnabled=NO` にすると
+既存の物理 UITouch がキャンセルされる（`touch_cancelled`）」問題はこの退避方式で修正済み。切り分け・追加調査の順序は次のとおり。
 
 1. `tapspam status` の `passThroughDetail` / `gate` を確認する:
-   - `windowNonInteractive`（保持中の `userInteractionEnabled=NO` 状態）、`windowHiddenForPassThrough`、`remoteClassOk`、
-     `passThroughDetail.remoteHitTestNil/pointInsideNil`、`gate` カウンタ、`holding` / `spamActive` / `counts` / `lastError`。
-   - `remoteClassOk:false` や `windowNonInteractive` が想定外に true のままなら pass-through 経路の失敗として報告する。
+   - `strategy` / `physicalHoldPreserved` / `windowRelocated` / `windowOnScreen`、`windowNonInteractive`、`windowHiddenForPassThrough`、`remoteClassOk`、`passThroughDetail.ignoresHitTestSet`、`gate` カウンタ、`holding` / `spamActive` / `lastError`、`lastStopReason`。
+   - 物理保持で `windowNonInteractive:true` / `windowHiddenForPassThrough:true` / `windowRelocated:false` のまま、または `lastStopReason:"touch_cancelled"` なら退避経路の失敗として報告する。
 2. **切り分け A（window 非インタラクティブの影響）**: pass-through を一時無効（または layer 2 の
    `windowNonInteractive` のみ OFF にした検証ビルド）で物理長押しし、保持が維持されるか確認する。維持されれば
    `userInteractionEnabled=NO` による物理タッチキャンセルが原因。
@@ -455,7 +466,7 @@ window を `userInteractionEnabled=NO` にすると、その window が受けて
    （remote クラス guard は維持）で、長押しの保持と下のゲームへのタップ貫通が両立するか確認する。両立するなら
    `userInteractionEnabled=NO` を保持中だけ使わず、hitTest nil + 捕捉されない AXUIPassiveWindow 相当の構成を代替にする。
    `_ignoresHitTest` 等の私的プロパティは OS バージョンで挙動が変わるため、採用時は実機で必ず検証する。
-4. **切り分け C（AutoAim との競合）**: AutoAim は合成 finger に予約 ID **6**（TapSpam は 0）を使い、物理タッチ中は
+4. **切り分け C（AutoAim との競合）**: AutoAim は合成 finger に予約 ID **6**、TapSpam は予約 ID **5**（通常タップは 0、extra 7）を使い、物理タッチ中は
    `touch.physicalActive()` / `touch.status().physicalActive` またはカメラ差分で休止・解放する。同時操作で問題が出たら
    `espStatus().autoAim` の `touchFingerId/physicalActive/pausedReason/moves/recenters/failures` と
    `touch.status()` の `downFingers`（ID 6 が残っていない）を取得する。TouchGuard 遮断枠や TapSpam ボタンが

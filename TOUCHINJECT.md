@@ -427,6 +427,16 @@ MCP / C API の `x,y` は既定で **upright logical points**（現在の UI 向
 
 ## 10. ビルド・CI・成果物
 
+### 10.1 最新（input fixes / 物理タッチ検知 API / 予約 ID, 2027-01-01）
+
+- **CI**: GitHub Actions run `53179250057`（https://github.com/shafuneko/jinsb/actions/runs/53179250057, `mcp-overlay-build`, `esp`, commit `cb31ee6`）**success**（Generate / Host tests / Build / Package / Publish release）。AutoAim v1.1.19（`64c3b6f`）+ native input fixes（`f7c81d0`）合流後。
+- **Release**: `mcp-overlay-latest` 更新。**IPA 4,510,131 bytes / SHA256 `198f66c91e90f55331fdd9a4a9af3c9bae36085727ef23fc68fb5b1e6e07ae12`**、generated-tweaks 709,196 bytes（Release asset digest 一致）。
+- **host tests**: CI **816 PASS / 0 FAIL**。TouchInject C コア **89 チェック**（予約 ID/マッピング/synthetic fingerprint、TiPhysicalTracker の down/up/cancel/除外/16 上限/複数指/合成嵐 を含む）、TapSpam C コア 88 チェック、static checks（MSHookMessageEx guarded、status/physical API、Script.m touch.physicalActive()/physicalStatus()、生成 assembly）を含む。
+- **`check_symbols.py`**: `SYMBOL CHECK OK`（2 slices）。追加確認: `_touchinject_physical_active _touchinject_physical_status _ti_finger_index _ti_finger_identity _ti_finger_role_name _ti_physical_init _ti_physical_update _ti_physical_active _ti_physical_count _ti_physical_snapshot`（既存 TouchInject/TapSpam/TouchGuard/ESP シンボルも all present）。
+- **生成 assembly sync**: `jinsb/Tweaks/TouchInject/TouchInject_TouchInject.s` **1,222,920 bytes**、`jinsb/Tweaks/TapSpam/TapSpam_TapSpam.s` **1,005,985 bytes**（`generated-tweaks.tar.gz` 709,196 bytes から同期、`[skip ci]`）。
+- **実機検証（Breaker）**: ワーカーは実機 MCP 非接触。新 IPA で §2.3.6 の物理同時操作テスト（`touch.physicalStatus()`/`touch.physicalActive()`、予約 id5/id6 分離、AutoAim の `physical_touch` pause/release、`physicalDetect.hidMonitor/enqueueHook` の events/error）と TAPSPAM.md §2.9 の物理長押し回帰を確認する。検知が 0 の場合は `physicalDetect` と `[touchinject]` ログを共有。
+
+
 - CI 緑コミット: `70859381f741bffe378296a16d2a796b2b7c1310`（`origin/esp`。`TouchInject safety: remove bks_send completely ... always release touches ... cancel_all cleanup ... lastPoint fix ...`）
 - CI run: https://github.com/shafuneko/jinsb/actions/runs/53158569096 （**success**、全 step 成功。runner `macos-26-intel`）
 - Release: `mcp-overlay-latest`（`esp` push で **1 回**更新。asset `jinsb-mcp-overlay-unsigned.ipa` 4,354,098 bytes / `.sha256` / `generated-tweaks.tar.gz` 561,249 bytes を差し替え、body に TouchInject safety update 行を反映）
