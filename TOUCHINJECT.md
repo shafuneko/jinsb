@@ -340,18 +340,17 @@ MCP / C API の `x,y` は既定で **upright logical points**（現在の UI 向
 
 ## 10. ビルド・CI・成果物
 
-（この節は今回の CI 完了後に実測値へ更新する。第 1 版の記録: CI 53155495756 success / host tests 553 PASS / IPA 4,324,560 bytes / SHA256 `7ee2f7a4e2e06952c09db43ccba3219ec4db451ca7ff8cf54e90085705b30b9c` / TouchGuard 合流前）
-
-- CI 緑コミット: `（記入予定）`
-- CI run: `（記入予定）`
-- Release: `mcp-overlay-latest`（`esp` push で 1 回上書き）
-- IPA: `jinsb-mcp-overlay-unsigned.ipa` size `（記入予定）` bytes / SHA256 `（記入予定）`
-- host tests: `（記入予定）` PASS / 0 FAIL（`node tools/test_knivesesp.js`。TouchInject C コア 74 チェック＋静的検証＋生成 assembly 検証を含む）
+- CI 緑コミット: `70859381f741bffe378296a16d2a796b2b7c1310`（`origin/esp`。`TouchInject safety: remove bks_send completely ... always release touches ... cancel_all cleanup ... lastPoint fix ...`）
+- CI run: https://github.com/shafuneko/jinsb/actions/runs/53158569096 （**success**、全 step 成功。runner `macos-26-intel`）
+- Release: `mcp-overlay-latest`（`esp` push で **1 回**更新。asset `jinsb-mcp-overlay-unsigned.ipa` 4,354,098 bytes / `.sha256` / `generated-tweaks.tar.gz` 561,249 bytes を差し替え、body に TouchInject safety update 行を反映）
+- IPA: `jinsb-mcp-overlay-unsigned.ipa` **4,354,098 bytes** / SHA256 **`245f6f56eaaa3ca9e5bbae4d6acd688dad876c85e145e64fff5911921955c030`**。fat arm64e + arm64e.x1（cpusubtypes `[2, 12]`、FAT CHECK OK）、bundle id `com.shafuneko.jinsb.mcp`
+- host tests: **591 PASS / 0 FAIL**（CI `node tools/test_knivesesp.js`。TouchInject C コア 74 チェック＋静的検証＋生成 assembly 検証を含む）
 - `check_symbols.py`: `_touchinject_status _touchinject_tap _touchinject_tap_ex _touchinject_down _touchinject_move _touchinject_up _touchinject_cancel _touchinject_cancel_all _touchinject_phase _touchinject_test_view _touchinject_test_tap _touchinject_test_tap_at _touchinject_test_drag _ti_convert_point _ti_pack_finger_frame _ti_pack_parent_frame _ti_finger_is_residual _ti_cancel_all_finger_ids _ti_phase_needs_release` を含む
-- 生成 assembly: `jinsb/Tweaks/TouchInject/TouchInject_TouchInject.s`（CI 生成→同期コミット）
+- 生成 assembly: `jinsb/Tweaks/TouchInject/TouchInject_TouchInject.s`（1,079,150 bytes、CI run 53158569096 の artifact から同期。public API は `.no_dead_strip`。BackBoardServices の文字列/シンボル参照なし、BKSHIDEvent はエラー説明文字列のみ）
 - TouchGuard 四角統一 `0c3b494` / `e861aee`（CI 53156576296）、VisibleCheck レポート `a4fc840` を合流済み
+- 第 1 版の記録（参考）: CI 53155495756 success / host tests 553 PASS / IPA 4,324,560 bytes / SHA256 `7ee2f7a4e2e06952c09db43ccba3219ec4db451ca7ff8cf54e90085705b30b9c`
 
 ### 変更ファイル（第 2 版）
 
 - 変更: `tweak_sources/TouchInject/TouchInject.m`, `jinsb/TouchInject.h`, `jinsb/TouchInjectCore.h`, `jinsb/TouchInjectCore.c`, `jinsb/MCP.m`, `.github/workflows/mcp-overlay.yml`, `tools/test_touchinject_core.c`, `tools/test_touchinject.js`, `TOUCHINJECT.md`, `MCP.md`
-- CI 後同期: `jinsb/Tweaks/TouchInject/TouchInject_TouchInject.s`
+- CI 後同期（`[skip ci]`）: `jinsb/Tweaks/TouchInject/TouchInject_TouchInject.s`, `TOUCHINJECT.md`
