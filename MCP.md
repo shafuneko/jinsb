@@ -640,30 +640,42 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   `packages/com.34306.knivesesp-1.1.15.json` を配信。ホストテスト **307 checks PASS**。詳細・実機確認手順は
   [ESP_FIXES17.md](ESP_FIXES17.md)。
 
-## 追加（Fixes18, 2026-12-31）: 毎フレーム新 CGImage present — 表示レイヤーの古いフレーム残留を修正（KnivesESP v1.1.16）
+## 追加（Fixes18, 2026-12-31）: Canvas(WKWebView) 復帰・読み取り非同期化・常に最新scene（KnivesESP v1.1.16 / TouchGuard合流）
 
-- **原因**: fixes12 の zero-copy present は slot ごとの永続 CGImage (`gSlotImage[slot]`) を同じポインタのまま毎フレーム
-  `setContents:` していた。共有メモリの中身が変わっても CALayer/CA は同一 contents ポインタの再設定をキャッシュし、
-  fixes17 IPA 実機で `espStatus()`/`overlay.title()` は最新（fps 60, dfps 29, avatars 18）なのに画面表示だけが
-  数秒〜数十秒前の古いシーンのまま（stats `0 players`、progress `avatars 1` 等）になり、箱・頭・スネア線の位置が
-  更新されない／出たり消えたりする症状になっていた。
-- **native（新 IPA が必要）**: setup では `CGDataProviderCreateWithData`（共有メモリを指す provider）のみを永続化し、
-  present は毎フレーム新しい remote CGImage を作る:
-  `sc_remote_create_cgimage(..., gSlotProvider[slot])`（CGImageCreate、ピクセルコピーなし）→ `setContents:` →
-  `CGImageRelease` = **zeroCopyNewImage（3 remote calls/frame、既定 auto）**。provider 不在・CGImageCreate 失敗時は
-  **legacyCGBitmapCopy（CGBitmapContextCreate → CGBitmapContextCreateImage → setContents: → release、5 remote calls/frame）**
-  へ自動フォールバック。`overlay.setPresentMode('auto'|'zeroCopyNewImage'|'legacy')` / `overlay.presentMode()` を追加。
-  `overlay.status().native` は `presentMode`（`zeroCopyNewImage` / `legacyCGBitmapCopy` / `none`）、
-  `presentModeRequested`, `presentFallbackCount`, `providersReady`, `presentCalls`, `legacyPresentCalls`, `presentMs`,
-  `remoteCallsPerFrame`（3 or 5）, `drawMs/clearMs/renderMs/overheadMs` を返す。ログは
-  `[scriptcanvas] per-frame zero-copy CGImage ready: slots=3 provider=CGDataProviderCreateWithData (CGImageCreate+setContents+CGImageRelease every frame)`、
-  `presentMode=... (effective=...)`、`zeroCopyNewImage CGImageCreate failed; falling back to legacy per-frame bitmap copy` 等。
-- **KnivesESP v1.1.16（JS・Sources/script_load でも反映可）**: version 1.1.16（prefs 31 キー維持）、【性能】NOTE に毎フレーム
-  新 CGImage 提示と legacy fallback を追記、5 秒ログに `present=` を追加。`espStatus().render.native` で上記 native 診断を
-  透過取得可能。fixes17 の driver/JS recovery と fixes16 の capture/detect は維持。`esp-repo` は
-  `packages/com.34306.knivesesp-1.1.16.json` を配信。ホストテスト **316 checks PASS**。詳細・実機確認手順は
-  [ESP_FIXES18.md](ESP_FIXES18.md)。
-
+- **背景**: fixes17 IPA 実機で `espStatus()`/`overlay.title()` は最新なのに表示レイヤーだけが古いフレームのまま
+  （zero-copy persist CGImage の同一ポインタ `setContents:` が CA にキャッシュされたため）。オーナー方針
+  「120より安定60、描画は Canvas(WKWebView) に戻す。メモリ参照は非同期にし描画には常に最新値」に従い、既定レンダラーを
+  pre-fixes11 の **WKWebView Canvas** に復帰。native CoreGraphics renderer は実験用として残置
+  （`overlay.setRendererMode('webview'|'native')` / `overlay.rendererMode()`、既定 `'webview'`）。
+- **Canvas renderer（新 IPA が必要）**: SpringBoard の `AXUIPassiveWindow` -> `gRoot` に透過 WKWebView
+  （`opaque=NO`, `userInteractionEnabled=NO`, scrollView `scrollEnabled/UI/pan` NO, `contentInsetAdjustmentBehavior=Never`,
+  `insetsLayoutMarginsFromSafeArea=NO`, `contentInset=Zero`）を全面配置。`preferredFrameRateRange` は公開 setter で
+  **60fps 固定キャップ**（`SC_CANVAS_MAX_FPS=60`）。HTML Canvas2D renderer（`ScriptCanvasHtml.m`）は rotations 90/270/180/0、
+  DPR2/3、全 ops（line/poly/rect fill/corners/circle fill=headFill/text/dash/rgba/lineWidth）対応。`window.__frame(scene)` は
+  `latestScene` を上書きするだけで、rAF は毎 due フレームに最新sceneを描画（dirty/queue なし、targetFps 60上限）。
+  title は `rdy;fps;dfps;tfps;draw;ops;rot;vw;vh;dpr;vvo;vvh;seq;lhz;mode=webview;driver=rAF`。
+- **非同期・最新sceneパイプライン**: JS 読み取りループは `updateHz`（既定60、5〜120）で読み・entity更新・scene構築。
+  `overlay.draw` publish は最大60Hzに間引き（`updateHz>60` では `CANVAS_PUBLISH_MIN_MS=15`、間のsceneは pending 上書きし
+  `publishCoalesced++`、`builtScenes++`/`publishedScenes++`、scene に `loopHz`）。native `sc_webview_draw_json` は
+  `gLatestSceneJSON` 1個へ上書き保存（`gCoalesced++`）し、in-flight の `evaluateJavaScript` が1本なら送信せず return、
+  空いていれば `window.__frame(json);` を1回だけ送信。completion で in-flight 解除＋最新 pending があれば
+  `dispatch_async(rl_tweak_queue(), sc_webview_send_latest())` で最新1回だけ再送（`SC_SEND_TIMEOUT_S=0.5` timeout、
+  `gWebViewGen` 世代ガード、teardown で reset）。古いsceneのキューは作らない。読み取り・描画は互いに待たない。
+- **診断**: `overlay.status()`（mode=webview）は `mode`, `renderer`, `driver=rAF`, `driverReason`, `engine='latest-scene-coalesce'`,
+  `fps`, `drawFps`, `targetFps`, `draw_ms`, `ops`, `renderRotation`, `renderScale`, `preferredFrameRateRange`, `pushes`,
+  `sends`, `coalesced`, `sceneSeq`, `sentSeq`, `pending`, `inFlight`, `send_timeouts`, `dropped`, `last_scene_age_ms`,
+  `last_send_ms`, `last_send_age_ms`, `send_rtt_ms`, `send_ewma_ms`, `last_scene_bytes`, `loopHz`, `title_age_ms`, `viewport`,
+  `window`（webviewId）, `orientation`、record/capture 互換キーを返す。`espStatus().render` に `mode`/`engine`/`pushes`/`sends`/
+  `coalesced`/`sceneSeq`/`sentSeq`/`pending`/`inFlight`/`lastSceneAgeMs`/`loopHz`/`sendRttMs`/`sendEwmaMs`/`lastSendMs`/
+  `lastSendAgeMs`/`publishMaxHz`/`publishIntervalMs`/`builtScenes`/`publishedScenes`/`publishCoalesced`/`pendingPublish`/
+  `lastPublishAgeMs`、`espStatus().draw` に `builtScenes`/`publishedScenes`/`publishCoalesced`/`publishMaxHz`、5秒ログに
+  `mode= dfps= tfps= push= send= coal= seq= pend= flight= lage= lhz= present=` を追加。
+- **KnivesESP v1.1.16**: `updateHz` 既定60（5〜120）、`renderFps` は Canvas で60上限（設定90/120も実効60）、【性能】NOTE 更新
+  （Canvas60安定・更新レート既定60推奨・renderFps60上限・非同期/最新のみ）。fixes17 recovery 抑止/backoff、fixes16 capture/
+  detect 維持。`esp-repo` は `packages/com.34306.knivesesp-1.1.16.json`。
+- **TouchGuard 合流**: 同一 IPA に ESP(Canvas) と TouchGuard を同梱。ESP は `AXUIPassiveWindow` の別ウィンドウで
+  `userInteractionEnabled=NO`/scrollView・WKWebView 操作無効/hitTest nil を維持し、TouchGuard のタッチ吸収と共存。
+  詳細・実機確認手順は [ESP_FIXES18.md](ESP_FIXES18.md)。
 ## 追加（上流 jinsb 2.6.0 マージ, 2027-01-01）: Sources 検索/Update All/64MB・setPref・KeepRunning・resident engine（built-in のみ）
 
 - `esp` に upstream tag `2.6.0`（`388ee8c`、2.3.0 `31eaece` から 25 commits）を merge commit

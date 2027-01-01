@@ -405,19 +405,21 @@ script_stop    {"name":"com.34306.knivesesp"}
   `espStatus().render` に `nativeStarted`, `displayLinkTicks`, `displayLinkProbe`, `displayLinkSilentRecreates`,
   `driverFallbackCount`, `driverRunloop`, `lastLinkTickAgeMs`、`espStatus().draw` に `recoverStreak`, `recoverBackoffMs`、
   5 秒ログに `dlTicks=/fb=/probe=` を追加。詳細・実機手順は [ESP_FIXES17.md](ESP_FIXES17.md)。
-- **表示フレーム更新の修正（Fixes18 / KnivesESP v1.1.16）**: fixes12 以降の zero-copy present は slot ごとの永続 CGImage を
-  同じポインタのまま毎フレーム `setContents:` していたため、CA が同一 contents をキャッシュして表示だけが古いフレームの
-  まま残ることがあった（fixes17 実機で「位置が更新されない／出たり消えたり」）。setup では `CGDataProviderCreateWithData`
-  のみを永続化し、`sc_render_scene` は毎フレーム `sc_remote_create_cgimage(... gSlotProvider[slot])` で**新しい remote
-  CGImage を CGImageCreate** → `setContents:` → `CGImageRelease` する（`zeroCopyNewImage`、3 remote calls/frame、
-  ピクセルコピーなし）。provider 不在・CGImageCreate 失敗時は従来の `legacyCGBitmapCopy`（`CGBitmapContextCreate` →
-  `CGBitmapContextCreateImage` → `setContents:` → release、5 remote calls/frame）へ自動フォールバックする。
-  `overlay.setPresentMode('auto'|'zeroCopyNewImage'|'legacy')` / `overlay.presentMode()` で実行時切替・検証可能
-  （`ScriptCanvas.h` / `Script.m`）。`overlay.status().native` は `presentMode`（実効:
-  `zeroCopyNewImage` / `legacyCGBitmapCopy` / `none`）、`presentModeRequested`（`auto`/`zeroCopyNewImage`/`legacy`）、
-  `presentFallbackCount`、`providersReady`、`presentCalls`、`legacyPresentCalls`、`presentMs`、`remoteCallsPerFrame`
-  （3 or 5）、`drawMs` 内訳（clear/render/present/overhead）を返す。5 秒ログに `present=` を追加。
-  詳細・実機手順は [ESP_FIXES18.md](ESP_FIXES18.md)。
+- **描画を Canvas(WKWebView) に復帰・読み取り非同期化＋常に最新scene（Fixes18 / KnivesESP v1.1.16）**: fixes17 実機の
+  「espStatus は最新なのに表示レイヤーだけ古いフレーム」を受け、オーナー方針（120より安定60、Canvasへ戻す）に従い、
+  既定レンダラーを pre-fixes11 の **WKWebView Canvas（mode=webview, driver=rAF, 60fps上限）** に戻した
+  （透過・タッチ貫通・scrollView inset Never/safe-area off・dpr2/3・logical upright回転・全 ops 対応 line/poly/rect(fill)/
+  corners/circle(fill=頭塗り)/text/dash/rgba）。`window.__frame(scene)` は latestScene を上書きするだけで、rAF は毎 due
+  フレームに最新sceneを描画し古いsceneのキューを持たない。読み取りループ（JS, updateHz 既定60・5〜120）はメモリ読み・
+  entity更新・scene構築を回し、`overlay.draw` の publish は最大60Hzに間引き（updateHz>60のとき間のsceneは pending 上書き、
+  `publishCoalesced++`）。native `script_canvas_draw_json` は最新sceneを `gLatestSceneJSON` 1個だけ保持し、
+  in-flight の evaluateJavaScript が1本のときは新規送信せず、完了後に最新1回だけ送る（timeout 0.5s・世代ガード付き）。
+  `overlay.status()` に `mode=webview`/`renderer=webview`/`driver=rAF`/`engine=latest-scene-coalesce`、`pushes`/`sends`/
+  `coalesced`/`sceneSeq`/`sentSeq`/`pending`/`inFlight`/`send_timeouts`/`last_scene_age_ms`/`send_rtt_ms`/`send_ewma_ms`/
+  `last_send_ms`/`last_send_age_ms`/`loopHz` 等を追加。`renderFps` は Canvas では60上限（90/120設定も60で動作）、`updateHz` 既定60。
+  native CoreGraphics renderer は実験用として残置（`overlay.setRendererMode('native')`、既定は必ず `'webview'`）。
+  captureProtection API/prefs は維持し Canvas では通常描画フォールバックを status に明示。詳細・実機手順は
+  [ESP_FIXES18.md](ESP_FIXES18.md)。
 
 ### 4.3 Tweaks 設定（KnivesESP の package.json prefs → スクリプト設定画面）
 
@@ -842,19 +844,20 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   **`a7c3df4fd2115c33cd3f4616ff6dcfc0f0b4065dca1ce33d106dfbbe484820e9`**（fat `arm64e + arm64e.x1`、`FAT CHECK OK` /
   `SYMBOL CHECK OK`）。生成 ScriptCanvas assembly は CI artifact と同期済み。詳細・実機確認手順は
   [ESP_FIXES17.md](ESP_FIXES17.md) を参照。**実機確認は Breaker / オーナーが夜に実施（未検証）**。
-- **Fixes18（表示レイヤーが古いフレームのままになる重大バグ修正 / KnivesESP v1.1.16）**: fixes17 IPA 実機で
-  `espStatus()`/`overlay.title()` は最新（avatars 18, fps 60, dfps 29）なのに MCP スクリーンショットの表示だけが数秒〜
-  数十秒前の古いシーンのまま（stats `0 players` / progress `avatars 1` 等）になる問題を修正。原因は fixes12 の
-  zero-copy present が永続 CGImage の同じポインタを毎フレーム `setContents:` しており CA にキャッシュされたこと。
-  毎フレーム新規に remote `CGImageCreate` した CGImage を `setContents:` → `CGImageRelease` する `zeroCopyNewImage`
-  方式を既定化（プロバイダは共有メモリを指す永続 `CGDataProviderCreateWithData` を再利用、ピクセルコピーなし、
-  3 remote calls/frame）。失敗時・provider 不在時は legacy per-frame copy（5 remote calls/frame）へ自動フォールバック。
-  `overlay.setPresentMode` / `overlay.presentMode` で auto/zeroCopyNewImage/legacy を切替可能。status native に
-  `presentMode`/`presentModeRequested`/`presentFallbackCount`/`providersReady`/`presentCalls`/`legacyPresentCalls`/
-  `presentMs`/`remoteCallsPerFrame` を出し、5 秒ログに `present=` を追加。KnivesESP **v1.1.16**、`esp-repo`/
-  `default_source.json` を 1.1.16 に更新（`packages/com.34306.knivesesp-1.1.16.json`、native present 修正は新 IPA が必要）。
-  ホストテスト **316 checks PASS**。CI run / IPA size / SHA256 は [ESP_FIXES18.md](ESP_FIXES18.md) を参照。
-  詳細・実機確認手順も同ファイル。
+- **Fixes18（描画を WKWebView Canvas 安定60fpsに復帰・メモリ参照非同期＋常に最新scene / KnivesESP v1.1.16・TouchGuard合流）**:
+  fixes17 IPA 実機で `espStatus()`/`overlay.title()` は最新（avatars 18, fps 60, dfps 29）なのに表示レイヤーだけが数秒〜
+  数十秒前の古いシーンのまま（stats `0 players` / progress `avatars 1` 等）になる重大バグを修正。原因は fixes12 の
+  zero-copy persist CGImage を同じポインタのまま `setContents:` し続け CA にキャッシュされたこと（native zero-copy
+  修正タスクは停止）。オーナー方針で描画は pre-fixes11 の **WKWebView Canvas（既定・60fps上限・rAF）** に復帰し、
+  native CoreGraphics renderer は実験用として残置（`overlay.setRendererMode`）。読み取りループ（updateHz 既定60・5〜120）と
+  描画を非同期分離し、JS は publish を最大60Hz・最新sceneのみに間引き（updateHz>60では pending 上書き・coalesce）、
+  native は `gLatestSceneJSON` 1個・evaluateJavaScript in-flight 1本・完了後最新1回送信（timeout 0.5s・世代ガード）、
+  WebView は latestScene を上書きして毎 rAF 最新描画。`overlay.status()` は `mode=webview`/`driver=rAF`/`engine=
+  latest-scene-coalesce`/`pushes`/`sends`/`coalesced`/`sceneSeq`/`last_scene_age_ms`/`loopHz`/`send_rtt_ms` 等を返し、
+  `espStatus().render/draw/diag` も同診断を出力。`renderFps` は60上限、`updateHz` 既定60、NOTE 更新。TouchGuard 合流後は
+  同一 IPA に ESP(Canvas) と TouchGuard を同梱し共存を host tests/実機手順で確認。KnivesESP **v1.1.16**、`esp-repo`/
+  `default_source.json` を 1.1.16 に更新（`packages/com.34306.knivesesp-1.1.16.json`）。ホストテスト・CI run・IPA size/SHA256・
+  生成 assembly は [ESP_FIXES18.md](ESP_FIXES18.md) を参照。
 - **上流 jinsb 2.6.0 取り込み（fixes17 ベース + fixes18 続く）**: merge commit `2f96aa4`（parents `95b7b3d` + upstream
   tag `2.6.0` `388ee8c`、`31eaece` 2.3.0 から 25 commits / 77 files）。上流の Sources 検索・Updates / Update All・64MB
   index、`setPref()` + Shortcuts「Change Tweak Setting」、Tweaks 画面整理、LastCall、KeepRunning（既定 OFF）、

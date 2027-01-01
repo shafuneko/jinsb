@@ -46,6 +46,21 @@ extern void *rl_scratch(size_t n, uint64_t *target_address);
 @property (nonatomic, readonly) uint64_t remote;
 @end
 extern RLProxy *rl_as_proxy(id object);
+extern NSString *script_canvas_html(void);
+
+// WKWebView / WKWebViewConfiguration (loaded from WebKit in SpringBoard; no WebKit import needed).
+@interface WKWebViewConfiguration : NSObject
++ (instancetype)alloc;
+- (instancetype)init;
+@end
+@interface WKWebView : UIView
++ (instancetype)alloc;
+- (instancetype)initWithFrame:(CGRect)frame configuration:(WKWebViewConfiguration *)configuration;
+- (void)loadHTMLString:(NSString *)string baseURL:(NSURL *)baseURL;
+- (void)evaluateJavaScript:(NSString *)javaScriptString completionHandler:(void (^ _Nullable)(id _Nullable result, NSError * _Nullable error))completionHandler;
+@property (nonatomic, readonly, copy) NSString *title;
+@property (nonatomic, readonly, strong) UIScrollView *scrollView;
+@end
 
 // SpringBoard's private method (the same source MilkyWay/Atria use) and the FrontBoardServices observer.
 // Both return a UIInterfaceOrientation value (1..4).
@@ -59,6 +74,8 @@ extern RLProxy *rl_as_proxy(id object);
 static void sc_display_tick(void);
 static void sc_display_link_tick(void);
 static void sc_capture_changed(void);
+static void sc_refresh_capture_state(BOOL forceApply);
+static BOOL sc_record_mode_hides(void);
 
 @interface ScriptCanvasWindow : UIWindow
 @end
@@ -84,11 +101,23 @@ static void sc_capture_changed(void);
 #define SC_BITMAP_INFO ((uint32_t)(kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big))
 #define SC_MAX_EWMA_MS 80.0
 #define SC_PROBE_INTERVAL_S 0.75
+// Canvas (WKWebView) latest-scene pipeline (fixes18): at most one evaluateJavaScript in flight, newest scene wins.
+#define SC_SEND_TIMEOUT_S 0.5
+#define SC_CANVAS_MAX_FPS 60
 
 static ScriptCanvasWindow *gWin;
 static ScriptCanvasRootView *gRoot;
 static CALayer *gLayer;
 static uint64_t gLayerRemote;
+static WKWebView *gWebView;
+static uint64_t gWebViewRemote;
+static int gRendererMode;      // 0 = Canvas (WKWebView, default), 1 = native CoreGraphics (experimental)
+static unsigned long gWebViewGen;
+static pthread_mutex_t gSceneLock = PTHREAD_MUTEX_INITIALIZER;
+static NSString *gLatestSceneJSON;
+static BOOL gSendInFlight;
+static unsigned long gSceneSeq, gSentSeq, gSceneSends, gCoalesced, gSendTimeouts;
+static double gSceneLastAt, gSendStartedAt, gSendRttMs, gSceneLoopHz;
 static CADisplayLink *gDisplayLink;
 static dispatch_source_t gFallbackTimer;
 static dispatch_queue_t gRenderQueue;
@@ -747,6 +776,19 @@ static void sc_reinforce_passthrough(void) {
     if (!gWin || !gRoot) return;
     @try { gWin.userInteractionEnabled = NO; } @catch (id e) {}
     @try { gRoot.userInteractionEnabled = NO; } @catch (id e) {}
+    if (gWebView) {
+        @try { gWebView.userInteractionEnabled = NO; } @catch (id e) {}
+        @try {
+            UIScrollView *sv = gWebView.scrollView;
+            if (sv) {
+                sv.backgroundColor = [UIColor clearColor];
+                sv.opaque = NO;
+                sv.scrollEnabled = NO;
+                sv.userInteractionEnabled = NO;
+                sv.panGestureRecognizer.enabled = NO;
+            }
+        } @catch (id e) {}
+    }
     sc_disable_interaction_recursive(gRoot, 0);
 }
 
@@ -878,6 +920,288 @@ static void sc_window_size(double *w, double *h) {
     @try { b = [UIScreen mainScreen].bounds; } @catch (id e) {}
     if (w) *w = b.size.width > 1.0 ? b.size.width : 402.0;
     if (h) *h = b.size.height > 1.0 ? b.size.height : 874.0;
+}
+
+// ---------------- Canvas (WKWebView) renderer (default, fixes18) ----------------
+// The native CoreGraphics/CA renderer's zero-copy present path showed stale frames on device (the same CGImage
+// pointer re-set on CALayer.contents was cached by CA). The stable renderer is the pre-fixes11 WKWebView + HTML
+// canvas again: transparent, touch-through, 60 fps requestAnimationFrame, full ops support. Memory reads stay in
+// jinsb's JS loop; scenes are published at <= 60 Hz and the native bridge keeps only the newest one:
+//   script_canvas_draw_json: validate -> gLatestSceneJSON = json (newest wins) -> if one evaluateJavaScript is in
+//   flight, return immediately; when it completes, send the latest pending scene once. WebView JS stores the newest
+//   scene in latestScene and draws it every rAF. No queue of old scenes is ever built.
+static const char *sc_renderer_mode_name(int mode) { return mode == 1 ? "native" : "webview"; }
+static int sc_renderer_mode_parse(NSString *mode) {
+    if (![mode isKindOfClass:NSString.class] || !mode.length) return 0;
+    NSString *l = [[mode lowercaseString] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if ([l isEqualToString:@"native"] || [l isEqualToString:@"coregraphics"] || [l isEqualToString:@"cg"]) return 1;
+    return 0;
+}
+
+static BOOL sc_apply_canvas_frame_rate_range(id view) {
+    if (!view) return NO;
+    int maxFps = sc_device_max_fps();
+    gDeviceMaxFps = maxFps;
+    float cap = (float)SC_CANVAS_MAX_FPS;
+    if ((float)maxFps < cap) cap = (float)maxFps;
+    const float lo = cap, hi = cap, preferred = cap;
+    @try {
+        if (!sc_remote_set_frame_rate(view, lo, hi, preferred)) return NO;
+        gPrefFpsMin = lo; gPrefFpsMax = hi; gPrefFpsPreferred = preferred; gPrefFpsApplied = YES;
+        strlcpy(gPrefFpsSelector, "setPreferredFrameRateRange:", sizeof gPrefFpsSelector);
+        return YES;
+    } @catch (id e) {}
+    return NO;
+}
+
+static void sc_scene_reset_locked(void) {
+    gLatestSceneJSON = nil;
+    gSendInFlight = NO;
+    gSendStartedAt = 0;
+    gSceneSeq = 0; gSentSeq = 0; gSceneSends = 0; gCoalesced = 0; gSendTimeouts = 0;
+    gSceneLastAt = 0; gSendRttMs = 0; gSceneLoopHz = 0;
+    gPushes = 0; gDropped = 0; gProbeSends = 0; gBackpressureDrops = 0;
+    gBackpressured = NO; gLastDropReason = nil; gLastBytes = 0;
+    gSendEwmaMs = 0; gLastSendMs = 0; gLastSendAt = 0; gLastDropAt = 0;
+}
+
+static void sc_canvas_reset_scene_state(void) {
+    pthread_mutex_lock(&gSceneLock);
+    sc_scene_reset_locked();
+    pthread_mutex_unlock(&gSceneLock);
+}
+
+static void sc_webview_poll_title(void) {
+    if (!gWebView) return;
+    NSString *t = nil;
+    @try { t = gWebView.title; } @catch (id e) { return; }
+    if (![t isKindOfClass:NSString.class] || !t.length) return;
+    if (!gTitleSeen) {
+        gTitleSeen = YES;
+        rl_log(@"[scriptcanvas] WebContent ready (title=%@)", t);
+    }
+    if (gTitleLast && [t isEqualToString:gTitleLast]) return;
+    gTitleLast = [t copy];
+    gLastTitleChange = CACurrentMediaTime();
+    for (NSString *part in [t componentsSeparatedByString:@";"]) {
+        NSArray<NSString *> *kv = [part componentsSeparatedByString:@"="];
+        if (kv.count < 2) continue;
+        NSString *k = [kv[0] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+        NSString *val = kv[1];
+        if ([k isEqualToString:@"rdy"]) gTitleReady = [val integerValue] != 0;
+        else if ([k isEqualToString:@"fps"]) gFps = [val doubleValue];
+        else if ([k isEqualToString:@"dfps"]) gDrawFps = [val doubleValue];
+        else if ([k isEqualToString:@"tfps"]) gTargetFps = [val doubleValue];
+        else if ([k isEqualToString:@"draw"]) gDrawMs = [val doubleValue];
+        else if ([k isEqualToString:@"ops"]) gOpsCount = [val intValue];
+        else if ([k isEqualToString:@"rot"]) gRenderRot = [val intValue];
+        else if ([k isEqualToString:@"vw"]) gViewW = [val doubleValue];
+        else if ([k isEqualToString:@"vh"]) gViewH = [val doubleValue];
+        else if ([k isEqualToString:@"dpr"]) gDpr = [val doubleValue];
+        else if ([k isEqualToString:@"vvo"]) {
+            NSArray<NSString *> *o = [val componentsSeparatedByString:@","];
+            if (o.count >= 2) { gOffTop = [o[0] doubleValue]; gOffLeft = [o[1] doubleValue]; }
+        } else if ([k isEqualToString:@"vvh"]) gVH = [val doubleValue];
+        else if ([k isEqualToString:@"lhz"]) gSceneLoopHz = [val doubleValue];
+    }
+}
+
+static void sc_teardown_webview(void) {
+    pthread_mutex_lock(&gSceneLock);
+    gWebViewGen++;
+    sc_scene_reset_locked();
+    pthread_mutex_unlock(&gSceneLock);
+    @try { if (gWebView) [gWebView removeFromSuperview]; } @catch (id e) {}
+    gWebView = nil;
+    gWebViewRemote = 0;
+    gTitleSeen = NO;
+    gTitleLast = nil;
+    gTitleReady = NO;
+    gLastTitleChange = 0;
+    gTargetFps = 0; gDrawFps = 0; gFps = 0; gDrawMs = 0; gOpsCount = 0; gRenderRot = 0;
+}
+
+static BOOL sc_setup_webview(NSString **error) {
+    if (g_rl_ready == 0 || g_inj_ready == 0) { if (error) *error = @"not injected"; return NO; }
+    @try {
+        Class wk = NSClassFromString(@"WKWebView");
+        Class cfgCls = NSClassFromString(@"WKWebViewConfiguration");
+        if (!wk || !cfgCls) {
+            uint64_t h = rl_c("dlopen", 2, rl_cstr("/System/Library/Frameworks/WebKit.framework/WebKit"), 1ull);
+            wk = NSClassFromString(@"WKWebView");
+            cfgCls = NSClassFromString(@"WKWebViewConfiguration");
+            rl_log(@"[scriptcanvas] WebKit was not loaded in SpringBoard; dlopen=0x%llx WKWebView=%s WKWebViewConfiguration=%s",
+                  (unsigned long long)h, wk ? "yes" : "no", cfgCls ? "yes" : "no");
+        }
+        if (!wk || !cfgCls) { if (error) *error = @"WKWebView is not available in SpringBoard (WebKit could not be loaded)"; return NO; }
+        id cfgAlloc = [(id)cfgCls alloc];
+        WKWebViewConfiguration *cfg = [(WKWebViewConfiguration *)cfgAlloc init];
+        if (!cfg) { if (error) *error = @"WKWebViewConfiguration could not be created"; return NO; }
+        id wvAlloc = [(id)wk alloc];
+        WKWebView *wv = [(WKWebView *)wvAlloc initWithFrame:gBounds configuration:cfg];
+        if (!wv) { if (error) *error = @"WKWebView -initWithFrame:configuration: returned nil"; return NO; }
+        wv.frame = gBounds;
+        wv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        wv.opaque = NO;
+        wv.backgroundColor = [UIColor clearColor];
+        wv.userInteractionEnabled = NO;
+        @try {
+            UIScrollView *sv = wv.scrollView;
+            if (sv) {
+                sv.backgroundColor = [UIColor clearColor];
+                sv.opaque = NO;
+                sv.scrollEnabled = NO;
+                sv.userInteractionEnabled = NO;
+                sv.panGestureRecognizer.enabled = NO;
+                sv.bounces = NO;
+                sv.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+                sv.contentInset = UIEdgeInsetsZero;
+                sv.scrollIndicatorInsets = UIEdgeInsetsZero;
+                sv.insetsLayoutMarginsFromSafeArea = NO;
+            }
+        } @catch (id e) { rl_log(@"[scriptcanvas] scrollView setup: %@", e); }
+        [gRoot addSubview:wv];
+        pthread_mutex_lock(&gSceneLock);
+        gWebViewGen++;
+        sc_scene_reset_locked();
+        pthread_mutex_unlock(&gSceneLock);
+        gWebView = wv;
+        RLProxy *p = rl_as_proxy(wv);
+        gWebViewRemote = p ? p.remote : 0;
+        gDeviceMaxFps = sc_device_max_fps();
+        gPrefFpsMin = gPrefFpsMax = gPrefFpsPreferred = 0; gPrefFpsApplied = NO; gPrefFpsSelector[0] = 0;
+        sc_apply_canvas_frame_rate_range(gWin);
+        sc_apply_canvas_frame_rate_range(gRoot);
+        sc_apply_canvas_frame_rate_range(wv);
+        @try { sc_apply_canvas_frame_rate_range(wv.scrollView); } @catch (id e) {}
+        gStartTime = CACurrentMediaTime();
+        gTitleSeen = NO; gTitleReady = NO; gTitleLast = nil; gLastTitleChange = 0;
+        gTargetFps = 0; gDrawFps = 0; gFps = 0; gDrawMs = 0; gOpsCount = 0; gRenderRot = 0;
+        gViewW = 0; gViewH = 0; gDpr = 0; gOffTop = 0; gOffLeft = 0; gVH = 0;
+        // recording monitor (recordMode pref) and screen capture state
+        if (!gScreenRemote) {
+            @try {
+                UIScreen *screen = [UIScreen mainScreen];
+                RLProxy *sp = rl_as_proxy(screen);
+                gScreenRemote = sp ? sp.remote : 0;
+            } @catch (id e) { gScreenRemote = 0; }
+        }
+        if (!gCaptureObserverRegistered) {
+            @try {
+                [[NSNotificationCenter defaultCenter] addObserver:gRoot selector:@selector(sc_capturedDidChange:)
+                                                             name:UIScreenCapturedDidChangeNotification object:nil];
+                gCaptureObserverRegistered = YES;
+            } @catch (id e) {
+                rl_log(@"[scriptcanvas] UIScreenCapturedDidChangeNotification observer failed: %@", e);
+            }
+        }
+        gCaptured = NO; gHiddenForRecording = NO; gLastCapturePoll = CACurrentMediaTime();
+        sc_refresh_capture_state(YES);
+        NSString *html = gCustomHTML.length ? gCustomHTML : script_canvas_html();
+        [wv loadHTMLString:html baseURL:nil];
+        sc_reinforce_passthrough();
+        rl_log(@"[scriptcanvas] WKWebView created id=0x%llx bounds=%.0fx%.0f html=%s chars; renderer=webview mode=webview driver=rAF cap=%dfps deviceMax=%d preferredFrameRateRange=%.0f/%.0f/%.0f applied=%d engine=latest-scene-coalesce",
+              (unsigned long long)gWebViewRemote, (double)gBounds.size.width, (double)gBounds.size.height,
+              gCustomHTML.length ? "custom" : "default", SC_CANVAS_MAX_FPS, gDeviceMaxFps,
+              (double)gPrefFpsMin, (double)gPrefFpsMax, (double)gPrefFpsPreferred, gPrefFpsApplied ? 1 : 0);
+        return YES;
+    } @catch (id e) {
+        if (error) *error = [NSString stringWithFormat:@"canvas setup exception: %@", e];
+        gWebView = nil;
+        gWebViewRemote = 0;
+        return NO;
+    }
+}
+
+// Send the single latest scene if no evaluateJavaScript is in flight. Called on rl_tweak_queue (or the tweak
+// completion callback); the WebView JS only stores the newest scene and draws it in the next rAF.
+static BOOL sc_webview_send_latest(void) {
+    if (gRendererMode != 0 || !gWebView || !gShown) return NO;
+    double now = CACurrentMediaTime();
+    NSString *json = nil;
+    unsigned long seq = 0, gen = 0;
+    pthread_mutex_lock(&gSceneLock);
+    if (gSendInFlight && gSendStartedAt > 0 && now - gSendStartedAt > SC_SEND_TIMEOUT_S) {
+        gSendInFlight = NO; gSendTimeouts++;
+    }
+    if (gSendInFlight || !gLatestSceneJSON) { pthread_mutex_unlock(&gSceneLock); return NO; }
+    json = gLatestSceneJSON;
+    gLatestSceneJSON = nil;
+    seq = gSceneSeq; gSentSeq = seq;
+    gSceneSends++;
+    gSendInFlight = YES; gSendStartedAt = now;
+    gen = gWebViewGen;
+    pthread_mutex_unlock(&gSceneLock);
+    (void)seq;
+    WKWebView *wv = gWebView;
+    double t0 = CACurrentMediaTime();
+    @try {
+        NSString *code = [NSString stringWithFormat:@"window.__frame(%@);", json];
+        [wv evaluateJavaScript:code completionHandler:^(id result, NSError *err) {
+            (void)result;
+            double done = CACurrentMediaTime();
+            double rtt = (done - t0) * 1000.0;
+            if (!(rtt >= 0.0) || rtt > 60000.0) rtt = 0.0;
+            BOOL kick = NO;
+            pthread_mutex_lock(&gSceneLock);
+            if (gen == gWebViewGen && gRendererMode == 0) {
+                gSendInFlight = NO;
+                gLastSendAt = done;
+                gSendRttMs = rtt;
+                if (err) {
+                    gLastDropReason = @"evaluateJavaScript error";
+                    gLastDropAt = done;
+                    gDropped++;
+                }
+                kick = (gLatestSceneJSON != nil && gShown);
+            }
+            pthread_mutex_unlock(&gSceneLock);
+            if (kick) dispatch_async(rl_tweak_queue(), ^{ sc_webview_send_latest(); });
+        }];
+        double send = (CACurrentMediaTime() - t0) * 1000.0;
+        if (!(send >= 0.0) || send > 60000.0) send = 0.0;
+        pthread_mutex_lock(&gSceneLock);
+        gLastSendMs = send;
+        gSendEwmaMs = gSendEwmaMs > 0 ? gSendEwmaMs * 0.8 + send * 0.2 : send;
+        gBackpressured = gSendEwmaMs > SC_MAX_EWMA_MS;
+        pthread_mutex_unlock(&gSceneLock);
+        return YES;
+    } @catch (id e) {
+        pthread_mutex_lock(&gSceneLock);
+        if (gen == gWebViewGen) gSendInFlight = NO;
+        pthread_mutex_unlock(&gSceneLock);
+        gLastError = [NSString stringWithFormat:@"evaluateJavaScript: %@", e];
+        rl_log(@"[scriptcanvas] evaluateJavaScript failed: %@", e);
+        return NO;
+    }
+}
+
+static BOOL sc_webview_draw_json(NSString *json, NSString **error) {
+    if (error) *error = nil;
+    if (!gShown || !gWebView) { if (error) *error = @"overlay is not shown (call overlay.show first)"; return NO; }
+    if (![json isKindOfClass:NSString.class] || !json.length) { if (error) *error = @"scene is empty"; return NO; }
+    if (json.length > SC_MAX_JS_BYTES) {
+        gDropped++;
+        gLastDropReason = @"scene too large";
+        if (error) *error = [NSString stringWithFormat:@"scene too large (%lu bytes > %u)", (unsigned long)json.length, SC_MAX_JS_BYTES];
+        return NO;
+    }
+    double now = CACurrentMediaTime();
+    BOOL kick = NO;
+    pthread_mutex_lock(&gSceneLock);
+    if (gSendInFlight && gSendStartedAt > 0 && now - gSendStartedAt > SC_SEND_TIMEOUT_S) {
+        gSendInFlight = NO; gSendTimeouts++;
+    }
+    if (gLatestSceneJSON != nil) gCoalesced++;       // pending scene replaced before it was sent
+    gLatestSceneJSON = [json copy];
+    gSceneSeq++;
+    gSceneLastAt = now;
+    gPushes++;
+    gLastBytes = (long)json.length;
+    kick = (!gSendInFlight && gShown);
+    pthread_mutex_unlock(&gSceneLock);
+    if (kick) sc_webview_send_latest();
+    return YES;
 }
 
 // ---------------- native renderer lifecycle / frame loop ----------------
@@ -1199,6 +1523,10 @@ static BOOL sc_record_mode_hides(void) {
 }
 
 static void sc_apply_layer_hidden(BOOL hidden) {
+    if (gRendererMode == 0) {
+        @try { if (gWebView) gWebView.hidden = hidden ? YES : NO; } @catch (id e) {}
+        return;
+    }
     if (!gLayerRemote) return;
     @try {
         if (hidden) {
@@ -2366,6 +2694,23 @@ void script_canvas_set_present_mode(NSString *mode) {
 NSString *script_canvas_present_mode(void) {
     return [NSString stringWithUTF8String:sc_present_mode_name(gPresentModeRequested)];
 }
+void script_canvas_set_renderer_mode(NSString *mode) {
+    int m = sc_renderer_mode_parse(mode);
+    if (m == gRendererMode) return;
+    BOOL wasShown = gShown;
+    if (wasShown) script_canvas_hide();
+    if (gRendererMode == 0) sc_teardown_webview();
+    sc_teardown_native();
+    gRendererMode = m;
+    rl_log(@"[scriptcanvas] rendererMode=%@ (webview canvas is the default; native is experimental)", [NSString stringWithUTF8String:sc_renderer_mode_name(m)]);
+    if (wasShown) {
+        NSString *err = nil;
+        script_canvas_show(&err);
+    }
+}
+NSString *script_canvas_renderer_mode(void) {
+    return [NSString stringWithUTF8String:sc_renderer_mode_name(gRendererMode)];
+}
 NSString *script_canvas_owner(void) { return gOwner ?: @""; }
 
 BOOL script_canvas_show(NSString **error) {
@@ -2375,6 +2720,24 @@ BOOL script_canvas_show(NSString **error) {
         return NO;
     }
     if (!sc_ensure_window()) { if (error) *error = gLastError ?: @"overlay window could not be created"; return NO; }
+    if (gRendererMode == 0) {
+        BOOL wasShown = gShown;
+        if (!gWebView) {
+            NSString *why = nil;
+            if (!sc_setup_webview(&why)) {
+                if (error) *error = why ?: @"canvas setup failed";
+                gShown = NO;
+                @try { gWin.hidden = YES; } @catch (id e) {}
+                return NO;
+            }
+        }
+        gWin.hidden = NO;
+        gShown = YES;
+        if (!wasShown) sc_canvas_reset_scene_state();
+        sc_refresh_capture_state(NO);
+        @try { gWebView.hidden = (gHiddenForRecording ? YES : NO); } @catch (id e) {}
+        return YES;
+    }
     if (!gNativeReady) {
         NSString *why = nil;
         if (!sc_setup_native(&why)) {
@@ -2408,6 +2771,10 @@ BOOL script_canvas_show(NSString **error) {
 void script_canvas_hide(void) {
     gShown = NO;
     @try { if (gWin) gWin.hidden = YES; } @catch (id e) {}
+    if (gRendererMode == 0) {
+        sc_canvas_reset_scene_state();
+        return;
+    }
     if (gUseTimerDriver) {
         if (gFallbackTimer) { dispatch_source_cancel(gFallbackTimer); gFallbackTimer = nil; }
     } else if (gDisplayLink) {
@@ -2422,6 +2789,7 @@ void script_canvas_hide(void) {
 void script_canvas_reset(void) {
     script_canvas_hide();
     sc_teardown_native();
+    sc_teardown_webview();
     gRecordMode = @"見せる";
     gCaptureProtection = @"通常（スクショ・録画に映る）";
     gCaptureProtectedActive = NO; gCaptureProbeDone = NO; gCaptureProbeSummary = nil; gCaptureMethod[0] = 0; gCaptureMethodHint = nil;
@@ -2445,6 +2813,7 @@ BOOL script_canvas_shown(void) { return gShown; }
 
 BOOL script_canvas_draw_json(NSString *json, NSString **error) {
     if (error) *error = nil;
+    if (gRendererMode == 0) return sc_webview_draw_json(json, error);
     if (!gShown || !gNativeReady) { if (error) *error = @"overlay is not shown (call overlay.show first)"; return NO; }
     if (![json isKindOfClass:NSString.class] || !json.length) { if (error) *error = @"scene is empty"; return NO; }
     if (json.length > SC_MAX_JS_BYTES) {
@@ -2491,6 +2860,23 @@ BOOL script_canvas_load_html(NSString *html, NSString **error) {
     if (![html isKindOfClass:NSString.class]) html = nil;
     if (html.length > 512 * 1024) { if (error) *error = @"HTML too large (max 512 KiB)"; return NO; }
     gCustomHTML = html.length ? [html copy] : nil;
+    if (gRendererMode == 0) {
+        if (gWebView) {
+            @try {
+                [gWebView loadHTMLString:(gCustomHTML.length ? gCustomHTML : script_canvas_html()) baseURL:nil];
+                pthread_mutex_lock(&gSceneLock);
+                gWebViewGen++;
+                sc_scene_reset_locked();
+                pthread_mutex_unlock(&gSceneLock);
+                gTitleSeen = NO; gTitleReady = NO; gTitleLast = nil; gLastTitleChange = 0;
+                gTargetFps = 0; gDrawFps = 0; gFps = 0; gDrawMs = 0; gOpsCount = 0; gRenderRot = 0;
+            } @catch (id e) {
+                if (error) *error = [NSString stringWithFormat:@"loadHTMLString: %@", e];
+                return NO;
+            }
+        }
+        return YES;
+    }
     if (gCustomHTML.length) {
         static int logged;
         if (!logged) { logged = 1; rl_log(@"[scriptcanvas] loadHTML: custom HTML is ignored by the native CoreGraphics renderer (API kept for compatibility)"); }
@@ -2500,6 +2886,14 @@ BOOL script_canvas_load_html(NSString *html, NSString **error) {
 
 BOOL script_canvas_eval(NSString *js, NSString **error) {
     if (error) *error = nil;
+    if (gRendererMode == 0) {
+        if (!gShown || !gWebView) { if (error) *error = @"overlay is not shown (call overlay.show first)"; return NO; }
+        if (![js isKindOfClass:NSString.class] || !js.length) return YES;
+        if (js.length > 512 * 1024) { if (error) *error = @"script too large"; return NO; }
+        @try { [gWebView evaluateJavaScript:js completionHandler:nil]; }
+        @catch (id e) { if (error) *error = [NSString stringWithFormat:@"evaluateJavaScript: %@", e]; return NO; }
+        return YES;
+    }
     if (!gShown || !gNativeReady) { if (error) *error = @"overlay is not shown (call overlay.show first)"; return NO; }
     if (![js isKindOfClass:NSString.class] || !js.length) return YES;
     if (js.length > 512 * 1024) { if (error) *error = @"script too large"; return NO; }
@@ -2508,6 +2902,12 @@ BOOL script_canvas_eval(NSString *js, NSString **error) {
 }
 
 NSString *script_canvas_title(void) {
+    if (gRendererMode == 0) {
+        if (!gWebView) return @"";
+        NSString *t = nil;
+        @try { t = gWebView.title; } @catch (id e) { t = nil; }
+        return [t isKindOfClass:NSString.class] ? (t ?: @"") : @"";
+    }
     if (!gNativeReady) return @"";
     sc_check_driver_health();
     pthread_mutex_lock(&gRenderLock);
@@ -2537,7 +2937,7 @@ NSDictionary *script_canvas_orientation(void) {
         @"logicalWidth": @(lw),
         @"logicalHeight": @(lh),
         @"maximumFramesPerSecond": @(sc_device_max_fps()),
-        @"renderer": @"native",
+        @"renderer": gRendererMode == 0 ? @"webview" : @"native",
     };
 }
 
@@ -2559,16 +2959,166 @@ static NSDictionary *sc_window_dict(void) {
             @"hitTestTarget": probeTarget ?: @"?",
             @"ignoresHitTestIvar": @(gWinHasIgnoresHitTestIvar ? YES : NO),
             @"hidden": @((BOOL)gWin.hidden),
-            @"webviewId": @"0x0",
-            @"layerId": [NSString stringWithFormat:@"0x%llx", (unsigned long long)gLayerRemote],
-            @"renderer": @"native",
+            @"webviewId": gRendererMode == 0 ? [NSString stringWithFormat:@"0x%llx", (unsigned long long)gWebViewRemote] : @"0x0",
+            @"layerId": gRendererMode == 0 ? @"0x0" : [NSString stringWithFormat:@"0x%llx", (unsigned long long)gLayerRemote],
+            @"renderer": gRendererMode == 0 ? @"webview" : @"native",
             @"width": @((double)gBounds.size.width),
             @"height": @((double)gBounds.size.height),
         };
     } @catch (id e) { return @{}; }
 }
 
+static NSDictionary *sc_webview_status(void) {
+    sc_webview_poll_title();
+    double now = CACurrentMediaTime();
+    if (gScreenRemote && now - gLastCapturePoll >= 0.5) {
+        gLastCapturePoll = now;
+        sc_refresh_capture_state(NO);
+    } else if (gHiddenForRecording && !sc_record_mode_hides()) {
+        sc_refresh_capture_state(NO);
+    }
+    int rot = sc_detect_rotation(now);
+    double w = 0, h = 0;
+    sc_window_size(&w, &h);
+    int lw = (rot == 90 || rot == 270) ? (int)h : (int)w;
+    int lh = (rot == 90 || rot == 270) ? (int)w : (int)h;
+    BOOL inFlight = NO, pending = NO;
+    double sceneAge = -1, lastSendMs = 0, lastSendAt = 0, rtt = 0, ewma = 0, lastDropAt = 0, loopHz = 0;
+    long lastBytes = 0;
+    unsigned long pushes = 0, dropped = 0, sends = 0, coalesced = 0, seq = 0, sentSeq = 0, timeouts = 0, probe = 0, bdrops = 0;
+    BOOL backpressured = NO, titleSeen = gTitleSeen, titleReady = gTitleReady;
+    NSString *dropReason = nil, *title = gTitleLast ?: @"";
+    double titleChange = gLastTitleChange;
+    pthread_mutex_lock(&gSceneLock);
+    pushes = gPushes; dropped = gDropped; sends = gSceneSends; coalesced = gCoalesced; seq = gSceneSeq; sentSeq = gSentSeq;
+    timeouts = gSendTimeouts; probe = gProbeSends; bdrops = gBackpressureDrops;
+    inFlight = gSendInFlight; pending = (gLatestSceneJSON != nil);
+    sceneAge = gSceneLastAt > 0 ? (now - gSceneLastAt) * 1000.0 : -1;
+    lastSendMs = gLastSendMs; lastSendAt = gLastSendAt; rtt = gSendRttMs; ewma = gSendEwmaMs;
+    lastDropAt = gLastDropAt; dropReason = gLastDropReason; lastBytes = gLastBytes; backpressured = gBackpressured;
+    loopHz = gSceneLoopHz;
+    pthread_mutex_unlock(&gSceneLock);
+    NSString *recordModeSnap = sc_record_mode_name();
+    NSString *capModeSnap = script_canvas_capture_protection();
+    BOOL protectionRequested = ![capModeSnap isEqualToString:@"通常（スクショ・録画に映る）"];
+    NSString *capMethod = protectionRequested
+        ? @"none (auto fallback: normal rendering; webview canvas keeps normal rendering; capture matrix is native-only)"
+        : @"none (normal rendering)";
+    NSString *capNote = protectionRequested
+        ? @"webview canvas: captureProtection experimental matrix is available only in the experimental native renderer; normal rendering kept"
+        : @"normal rendering (capture protection off)";
+    NSString *capHint = script_canvas_capture_protection_method();
+    double dpr = gDpr > 0 ? gDpr : 0;
+    double fps = gFps, dfps = gDrawFps, target = gTargetFps, drawMs = gDrawMs;
+    int ops = gOpsCount, rrot = gRenderRot;
+    return @{
+        @"shown": @(gShown ? YES : NO),
+        @"ready": @(titleReady ? YES : NO),
+        @"titleSeen": @(titleSeen ? YES : NO),
+        @"mode": @"webview",
+        @"renderer": @"webview",
+        @"rendererMode": @"webview",
+        @"driver": @"rAF",
+        @"driverReason": @"WKWebView canvas requestAnimationFrame (60 fps cap; latest-scene coalesce)",
+        @"displayLinkValid": @NO, @"displayLinkPaused": @NO,
+        @"displayLinkCreates": @0, @"displayLinkRecreates": @0, @"displayLinkFailures": @0,
+        @"displayLinkTicks": @0, @"displayLinkProbe": @NO, @"displayLinkSilentRecreates": @0,
+        @"lastLinkTickAgeMs": @(-1), @"driverFallbackCount": @0,
+        @"driverRunloop": @"WKWebView/WebContent requestAnimationFrame",
+        @"fallbackTimer": @NO, @"fallbackHz": @((double)SC_CANVAS_MAX_FPS),
+        @"lastTickAgeMs": @(-1),
+        @"lastDrawAgeMs": titleChange > 0 ? @((now - titleChange) * 1000.0) : @(-1),
+        @"htmlMode": gCustomHTML.length ? @"custom" : @"default",
+        @"htmlIgnored": @NO,
+        @"recording": @(gCaptured ? YES : NO),
+        @"recordMode": recordModeSnap,
+        @"hiddenForRecording": @(gHiddenForRecording ? YES : NO),
+        @"visible": @((gShown && !gHiddenForRecording) ? YES : NO),
+        @"recordMethod": @"UIScreen.isCaptured+UIScreenCapturedDidChangeNotification+view.hidden",
+        @"captureObserver": @(gCaptureObserverRegistered ? YES : NO),
+        @"captureProtection": capModeSnap,
+        @"captureProtected": @NO,
+        @"captureConfigured": @NO,
+        @"captureVerified": @NO,
+        @"captureSupported": @NO,
+        @"captureDisabled": @YES,
+        @"captureMethod": capMethod,
+        @"captureMethodHint": capHint,
+        @"captureProtectionMethod": capHint,
+        @"captureCandidates": @"none (webview canvas: no probing)",
+        @"captureProbeDone": @NO,
+        @"captureFirstResponder": @NO, @"captureWindowKey": @NO,
+        @"captureFieldAlpha": @0, @"captureFieldHidden": @YES,
+        @"captureFieldFrame": @"", @"captureFieldCount": @0, @"captureFieldTextLen": @0,
+        @"captureFieldInputViewEmpty": @NO, @"captureFieldMode": @"", @"captureFieldInfo": @"",
+        @"captureHierarchy": @"", @"captureLayerReparentKind": @"none",
+        @"captureWindowLayerReparented": @NO, @"captureRootLayerReparented": @NO,
+        @"captureCanvasReparented": @NO, @"captureReparented": @NO,
+        @"captureMask": @"", @"captureMaskApplied": @NO, @"captureFilters": @"",
+        @"captureWindowSetter": @"", @"captureLayerSetter": @"", @"captureRestore": @"",
+        @"captureNote": capNote, @"captureTextField": @NO,
+        @"owner": gOwner ?: @"",
+        @"title": title,
+        @"fps": @(fps),
+        @"drawFps": @(dfps),
+        @"targetFps": @(target),
+        @"maximumFramesPerSecond": @(sc_device_max_fps()),
+        @"preferredFrameRateRange": @{
+            @"min": @(gPrefFpsMin), @"max": @(gPrefFpsMax), @"preferred": @(gPrefFpsPreferred),
+            @"applied": @(gPrefFpsApplied ? YES : NO), @"selector": @(gPrefFpsSelector),
+        },
+        @"draw_ms": @(drawMs),
+        @"ops": @(ops),
+        @"renderRotation": @(rrot),
+        @"rendererScale": @(dpr),
+        @"renderScale": @(dpr),
+        @"pixelWidth": @((double)(gBufW > 0 ? gBufW : (int)lround(gViewW * dpr))),
+        @"pixelHeight": @((double)(gBufH > 0 ? gBufH : (int)lround(gViewH * dpr))),
+        @"engine": @"latest-scene-coalesce",
+        @"pushing": @(pending ? YES : NO),
+        @"inFlight": @(inFlight ? YES : NO),
+        @"pending": @(pending ? YES : NO),
+        @"pushes": @(pushes),
+        @"sends": @(sends),
+        @"coalesced": @(coalesced),
+        @"sceneSeq": @(seq),
+        @"sentSeq": @(sentSeq),
+        @"send_timeouts": @(timeouts),
+        @"dropped": @(dropped),
+        @"send_ewma_ms": @(ewma),
+        @"last_send_ms": @(lastSendMs),
+        @"last_send_age_ms": lastSendAt > 0 ? @((now - lastSendAt) * 1000.0) : @(-1),
+        @"send_rtt_ms": @(rtt),
+        @"last_scene_age_ms": @(sceneAge),
+        @"last_drop_age_ms": lastDropAt > 0 ? @((now - lastDropAt) * 1000.0) : @(-1),
+        @"last_drop_reason": dropReason ?: @"",
+        @"backpressured": @(backpressured ? YES : NO),
+        @"probe_sends": @(probe),
+        @"backpressure_drops": @(bdrops),
+        @"max_ewma_ms": @(SC_MAX_EWMA_MS),
+        @"probe_interval_ms": @(SC_PROBE_INTERVAL_S * 1000.0),
+        @"last_scene_bytes": @(lastBytes),
+        @"loopHz": @(loopHz),
+        @"title_age_ms": titleChange > 0 ? @((now - titleChange) * 1000.0) : @(-1),
+        @"lastError": gLastError ?: @"",
+        @"viewport": @{
+            @"innerWidth": @(gViewW), @"innerHeight": @(gViewH), @"dpr": @(gDpr),
+            @"visualViewportOffsetTop": @(gOffTop), @"visualViewportOffsetLeft": @(gOffLeft),
+            @"visualViewportHeight": @(gVH),
+        },
+        @"orientation": @{
+            @"rotation": @(rot), @"source": sc_rotation_source(),
+            @"deviceOrientation": @(gDevOrientRaw), @"statusBarOrientation": @(gStatusBarOrientRaw),
+            @"sceneOrientation": @(gSceneOrientRaw), @"activeInterfaceOrientation": @(gActiveOrientRaw),
+            @"fbsOrientation": @(gFbsOrientRaw), @"windowWidth": @(w), @"windowHeight": @(h),
+            @"logicalWidth": @(lw), @"logicalHeight": @(lh),
+        },
+        @"window": sc_window_dict(),
+    };
+}
+
 NSDictionary *script_canvas_status(void) {
+    if (gRendererMode == 0) return sc_webview_status();
     double now = CACurrentMediaTime();
     sc_check_driver_health();
     int rot = sc_detect_rotation(now);

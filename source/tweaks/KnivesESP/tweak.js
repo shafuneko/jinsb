@@ -447,7 +447,7 @@ var CONFIG_DEFAULTS = {
     showStats: true, showBreakdown: true, showProgress: true, useTeamPalette: false,
     enemyColor: '#FFFFFF', teammateColor: '#30D158', botColor: '#FF2D95',
     palette: '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA',
-    maxEntities: 24, maxDistance: 500, distanceTopN: 5, updateHz: 30, renderFps: '60',
+    maxEntities: 24, maxDistance: 500, distanceTopN: 5, updateHz: 60, renderFps: '60',
     boneHz: 20, statsPosition: 'topLeft', lineWidth: 1.0, showHeadMarker: true,
     headFill: false, headColor: '#FF3B30', captureProtection: '通常（スクショ・録画に映る）', captureProtectionMethod: '自動'
 };
@@ -607,7 +607,7 @@ function loadConfig() {
     c.maxEntities = clamp(Math.round(c.maxEntities || 24), 1, 64);
     c.maxDistance = clamp(Math.round(c.maxDistance || 0), 0, 5000);
     c.distanceTopN = clamp(Math.round(c.distanceTopN || 5), 1, 32);
-    c.updateHz = clamp(Math.round(c.updateHz || 30), 5, 120);
+    c.updateHz = clamp(Math.round(c.updateHz || 60), 5, 120);
     c.renderFps = normRenderFps(c.renderFps);
     c.boneHz = clamp(Math.round(c.boneHz || 20), 1, 60);
     c.lineWidth = clamp(Number(c.lineWidth) || 1, 0.25, 5);
@@ -674,7 +674,7 @@ var detectStats = { resolvedCount: 0, delaySum: 0, delayMaxMs: 0, lastDelayMs: -
     prevAvatars: 0, lastAvatars: 0, lastHealthyAvatars: 0, lastHealthyAt: 0 };
 var renderInfo = { fps: 0, draw: 0, ops: 0, title: '', lastTitleAt: 0, drawFps: 0, targetFps: 0,
     native: null, renderScale: 0, jsBuildMs: 0, jsDrawMs: 0 };
-var recordInfo = { recording: false, captureProtection: '通常（スクショ・録画に映る）', captureProtected: false, captureConfigured: false, captureVerified: false, captureSupported: false, captureDisabled: true, visible: true, renderer: '', driver: '', driverReason: '', displayLinkValid: false, lastTickAgeMs: -1, displayLinkTicks: 0, displayLinkProbe: false, displayLinkSilentRecreates: 0, driverFallbackCount: 0, driverRunloop: '', lastLinkTickAgeMs: -1, nativeStarted: false, method: '', methodHint: '', firstResponder: false, windowKey: false, fieldAlpha: 0, fieldHidden: true, fieldFrame: '', fieldCount: 0, fieldTextLen: 0, inputViewEmpty: false, hierarchy: '', fieldInfo: '', fieldMode: '', windowLayerReparented: false, canvasReparented: false, layerReparentKind: '', mask: '', maskApplied: false, windowSetter: '', layerSetter: '', filters: '', restore: '', note: '', candidates: '' };
+var recordInfo = { recording: false, captureProtection: '通常（スクショ・録画に映る）', captureProtected: false, captureConfigured: false, captureVerified: false, captureSupported: false, captureDisabled: true, visible: true, renderer: '', driver: '', driverReason: '', displayLinkValid: false, lastTickAgeMs: -1, displayLinkTicks: 0, displayLinkProbe: false, displayLinkSilentRecreates: 0, driverFallbackCount: 0, driverRunloop: '', lastLinkTickAgeMs: -1, nativeStarted: false, mode: '', engine: '', htmlMode: '', pushes: 0, sends: 0, coalesced: 0, sceneSeq: 0, sentSeq: 0, pending: false, inFlight: false, sendTimeouts: 0, lastSceneAgeMs: -1, loopHz: 0, sendRttMs: 0, sendEwmaMs: 0, lastSendMs: 0, lastSendAgeMs: -1, method: '', methodHint: '', firstResponder: false, windowKey: false, fieldAlpha: 0, fieldHidden: true, fieldFrame: '', fieldCount: 0, fieldTextLen: 0, inputViewEmpty: false, hierarchy: '', fieldInfo: '', fieldMode: '', windowLayerReparented: false, canvasReparented: false, layerReparentKind: '', mask: '', maskApplied: false, windowSetter: '', layerSetter: '', filters: '', restore: '', note: '', candidates: '' };
 var lastLogAt = 0, tickCount = 0, loopMsAvg = 0, loopFps = 0, progressText = '';
 var lastTickTime = 0, timerStop = null, started = false, lastTickError = '';
 var krwWaiting = false, krwWaitLogged = false;
@@ -1410,7 +1410,7 @@ function readBoneLocal(rec, idx) {
 // rate) and re-transformed with the latest entity world position/rotation every tick. This removes the dominant
 // per-tick read cost (15 reads/entity) while entity boxes and skeletons still follow moving players every tick.
 function boneIntervalMs() {
-    var hz = Math.min(Math.max(1, cfg.boneHz || 20), Math.max(1, cfg.updateHz || 30));
+    var hz = Math.min(Math.max(1, cfg.boneHz || 20), Math.max(1, cfg.updateHz || 60));
     var base = 1000 / hz;
     // With many detected avatars and/or a slow loop, refresh cached bones less often (positions/boxes still use
     // the latest entity transform every tick). Keeps read load bounded for 20+ avatar matches at 120 Hz.
@@ -1423,7 +1423,7 @@ function boneIntervalMs() {
 // Head/neck are always refreshed at the normal boneHz rate even when showBones is OFF or the other 13 joints are
 // stretched by boneIntervalMs(): the head marker needs the real head/neck pose, not only the box top.
 function headIntervalMs() {
-    var hz = Math.min(Math.max(1, cfg.boneHz || 20), Math.max(1, cfg.updateHz || 30));
+    var hz = Math.min(Math.max(1, cfg.boneHz || 20), Math.max(1, cfg.updateHz || 60));
     return 1000 / hz;
 }
 function refreshBoneLocals(rec, now) {
@@ -1496,7 +1496,7 @@ var headRigCache = new Map();
 var lastNewHeadRigAt = 0;
 function headOnlyIntervalMs() {
     var hz = (entityStats && (entityStats.detected || 0) > 8) ? 15 : 20;
-    hz = Math.min(hz, Math.max(1, cfg.updateHz || 30));
+    hz = Math.min(hz, Math.max(1, cfg.updateHz || 60));
     return 1000 / Math.max(1, hz);
 }
 function scanHeadRig(begin, count, now) {
@@ -2762,6 +2762,27 @@ function pollRenderTitle(now) {
             recordInfo.visible = (typeof os.visible === 'boolean') ? os.visible : true;
             recordInfo.renderer = os.renderer || os.mode || '';
             recordInfo.driver = os.driver || '';
+            recordInfo.mode = os.mode || '';
+            recordInfo.engine = os.engine || '';
+            recordInfo.htmlMode = os.htmlMode || '';
+            recordInfo.pushes = (typeof os.pushes === 'number') ? os.pushes : 0;
+            recordInfo.sends = (typeof os.sends === 'number') ? os.sends : 0;
+            recordInfo.coalesced = (typeof os.coalesced === 'number') ? os.coalesced : 0;
+            recordInfo.sceneSeq = (typeof os.sceneSeq === 'number') ? os.sceneSeq : 0;
+            recordInfo.sentSeq = (typeof os.sentSeq === 'number') ? os.sentSeq : 0;
+            recordInfo.pending = !!os.pending;
+            recordInfo.inFlight = !!os.inFlight;
+            recordInfo.sendTimeouts = (typeof os.send_timeouts === 'number') ? os.send_timeouts : 0;
+            recordInfo.lastSceneAgeMs = (typeof os.last_scene_age_ms === 'number') ? os.last_scene_age_ms : -1;
+            recordInfo.loopHz = (typeof os.loopHz === 'number') ? os.loopHz : 0;
+            recordInfo.sendRttMs = (typeof os.send_rtt_ms === 'number') ? os.send_rtt_ms : 0;
+            recordInfo.sendEwmaMs = (typeof os.send_ewma_ms === 'number') ? os.send_ewma_ms : 0;
+            recordInfo.lastSendMs = (typeof os.last_send_ms === 'number') ? os.last_send_ms : 0;
+            recordInfo.lastSendAgeMs = (typeof os.last_send_age_ms === 'number') ? os.last_send_age_ms : -1;
+            if (typeof os.fps === 'number') renderInfo.fps = os.fps;
+            if (typeof os.drawFps === 'number') renderInfo.drawFps = os.drawFps;
+            if (typeof os.targetFps === 'number') renderInfo.targetFps = os.targetFps;
+            if (typeof os.ops === 'number') renderInfo.ops = os.ops;
             recordInfo.method = os.captureMethod || os.recordMethod || '';
             if (os.native && typeof os.native === 'object') renderInfo.native = os.native;
             if (typeof os.renderScale === 'number' && os.renderScale > 0) renderInfo.renderScale = os.renderScale;
@@ -2951,10 +2972,11 @@ function updateOrientation() {
     var maxFps = (o && typeof o.maximumFramesPerSecond === 'number' && o.maximumFramesPerSecond > 0) ? Math.round(o.maximumFramesPerSecond) : 60;
     rotationState.deviceMaxFps = maxFps > 0 ? maxFps : 60;
 }
-// Draw-rate target for the ScriptCanvas renderer: renderFps 'auto' = display maximum; explicit 15..240 capped to
-// the device maximumFramesPerSecond (a 60 Hz display stays at 60 even when 90/120 is selected).
+// Draw-rate target for the ScriptCanvas Canvas (WKWebView) renderer: stable 60 fps cap. renderFps 'auto' = 60;
+// explicit 15..240 is capped to 60 (the Canvas rAF renderer itself also caps at 60); lower values throttle the canvas.
 function resolveRenderFps() {
     var maxFps = rotationState.deviceMaxFps > 0 ? rotationState.deviceMaxFps : 60;
+    if (maxFps > 60) maxFps = 60;       // Canvas stable 60 fps (ProMotion 120 is not used by the WebView canvas)
     var want = cfg.renderFps;
     var target;
     if (want === undefined || want === null || want === '' || want === 'auto' || want === '自動') target = maxFps;
@@ -2969,6 +2991,13 @@ function resolveRenderFps() {
 }
 
 var lastErrLogAt = 0, lastDropLogAt = 0, dropLogSuppressed = 0, lastShowTryAt = 0;
+// fixes18 async pipeline: reads/update + scene build run at updateHz (5..120); overlay.draw (publish) is throttled to
+// <= 60 Hz and always sends the newest scene. If the read loop runs at 120 Hz, every second scene is coalesced into
+// the newest pending one; if the read loop pauses, the last published scene stays on the Canvas.
+var CANVAS_PUBLISH_MAX_HZ = 60;
+var CANVAS_PUBLISH_MIN_MS = 15;           // ~60 Hz (allows 60 Hz timer jitter; 120 Hz read loop publishes every 2nd tick)
+var publishPendingScene = null, publishPendingKey = '', publishPendingAt = 0, lastPublishAt = 0;
+var publishCoalesced = 0, builtScenes = 0, publishedScenes = 0, lastPublishAttemptAt = 0;
 var drawFailStreak = 0, lastDrawOkAt = 0, lastRecoverAt = 0, recoverCount = 0, lastRecoverLogAt = 0, recoverStreak = 0;
 var lastRecoverWhy = '', recoverPauseUntil = 0, lastTitleCheckAt = 0, lastTitleBadSince = 0;
 var RECOVER_MIN_INTERVAL_MS = 1500;   // first recovery: at most one overlay rebuild per 1.5 s
@@ -3016,6 +3045,7 @@ function recoverOverlay(now, why) {
     lastRecoverWhy = why;
     recoverPauseUntil = now + RECOVER_PAUSE_MS;
     lastSceneDrawnOk = false; lastSceneKey = '';       // the fresh WebView must receive the next scene
+    publishPendingScene = null; publishPendingKey = ''; lastPublishAt = 0;
     try { overlay.reset(); overlay.show(); } catch (e) {}
     if (now - lastRecoverLogAt >= STATUS_LOG_INTERVAL_MS) {
         lastRecoverLogAt = now;
@@ -3099,45 +3129,65 @@ function tick() {
         }
         var tJs0 = Date.now();
         var ops = buildOps(now);
-        var scene = { rotation: rotationState.rot, ops: ops, targetFps: resolveRenderFps() };
-        var sceneKey = JSON.stringify(scene);
+        var scene = { rotation: rotationState.rot, ops: ops, targetFps: resolveRenderFps(), loopHz: Math.round(loopFps * 10) / 10 };
+        // sceneKey excludes loopHz so identical static scenes still skip the overlay.draw push.
+        var sceneKey = JSON.stringify({ rotation: scene.rotation, ops: ops, targetFps: scene.targetFps });
         var jsBuildMs = Math.max(0, Date.now() - tJs0);
         renderInfo.jsBuildMs = renderInfo.jsBuildMs ? renderInfo.jsBuildMs * 0.8 + jsBuildMs * 0.2 : jsBuildMs;
         if (!lastDrawOkAt) lastDrawOkAt = now;
-        var paused = now < recoverPauseUntil;
-        if (!shown) {
-            drawFailStreak = 0;
-            lastDrawOkAt = now;
-            lastSceneDrawnOk = false;                   // a later overlay.show() starts with a fresh canvas
-        } else if (paused) {
-            drawFailStreak = 0;
-            lastDrawOkAt = now;
-        } else if (!cfg.demo && lastSceneDrawnOk && sceneKey === lastSceneKey && sceneKey.length <= 65536) {
-            // Identical scene (demo off, static/lobby): the canvas already shows this exact scene, skip the push.
-            drawSkipped++;
-            lastDrawSkippedAt = now;
-            drawFailStreak = 0;
-            lastDrawOkAt = now;
+        // Latest-scene publish: the read/update loop runs at updateHz (5..120), but overlay.draw is capped at 60 Hz
+        // (Canvas rAF rate). Scenes built between publishes overwrite the pending scene and only the newest is sent.
+        publishPendingScene = scene;
+        publishPendingKey = sceneKey;
+        publishPendingAt = now;
+        builtScenes++;
+        // When updateHz <= 60 the read loop itself is the publish cadence; above 60 Hz (e.g. 120) publish is thinned
+        // to at most 60 Hz, and the scenes built in between overwrite the pending one (latest only).
+        var publishIntervalMs = ((cfg.updateHz || 60) > CANVAS_PUBLISH_MAX_HZ) ? CANVAS_PUBLISH_MIN_MS : 0;
+        var publishDue = !lastPublishAt || (now - lastPublishAt) >= publishIntervalMs;
+        if (!publishDue) {
+            publishCoalesced++;
         } else {
-            var tDraw0 = Date.now();
-            var ok = overlay.draw(scene);
-            var jsDrawMs = Math.max(0, Date.now() - tDraw0);
-            renderInfo.jsDrawMs = renderInfo.jsDrawMs ? renderInfo.jsDrawMs * 0.8 + jsDrawMs * 0.2 : jsDrawMs;
-            if (ok) {
+            lastPublishAt = now;
+            lastPublishAttemptAt = now;
+            var pubScene = publishPendingScene, pubKey = publishPendingKey;
+            publishPendingScene = null; publishPendingKey = '';
+            var paused = now < recoverPauseUntil;
+            if (!shown) {
                 drawFailStreak = 0;
                 lastDrawOkAt = now;
-                lastSceneKey = sceneKey;
-                lastSceneDrawnOk = true;
-                drawCount++;
+                lastSceneDrawnOk = false;                   // a later overlay.show() starts with a fresh canvas
+            } else if (paused) {
+                drawFailStreak = 0;
+                lastDrawOkAt = now;
+            } else if (!cfg.demo && lastSceneDrawnOk && pubKey === lastSceneKey && pubKey.length <= 65536) {
+                // Identical scene (demo off, static/lobby): the canvas already shows this exact scene, skip the push.
+                drawSkipped++;
+                lastDrawSkippedAt = now;
+                drawFailStreak = 0;
+                lastDrawOkAt = now;
             } else {
-                lastSceneDrawnOk = false;
-                drawFailStreak++;
-                if (drawFailStreak >= RECOVER_FAIL_STREAK || now - lastDrawOkAt > RECOVER_STALE_OK_MS) {
-                    recoverOverlay(now, 'draw fail/drop streak=' + drawFailStreak);
-                }
-                if (now - lastDropLogAt > STATUS_LOG_INTERVAL_MS) {
-                    lastDropLogAt = now;
-                    log('[KnivesESP] overlay.draw failed/dropped (ops=' + ops.length + ')');
+                var tDraw0 = Date.now();
+                var ok = overlay.draw(pubScene);
+                var jsDrawMs = Math.max(0, Date.now() - tDraw0);
+                renderInfo.jsDrawMs = renderInfo.jsDrawMs ? renderInfo.jsDrawMs * 0.8 + jsDrawMs * 0.2 : jsDrawMs;
+                if (ok) {
+                    drawFailStreak = 0;
+                    lastDrawOkAt = now;
+                    lastSceneKey = pubKey;
+                    lastSceneDrawnOk = true;
+                    drawCount++;
+                    publishedScenes++;
+                } else {
+                    lastSceneDrawnOk = false;
+                    drawFailStreak++;
+                    if (drawFailStreak >= RECOVER_FAIL_STREAK || now - lastDrawOkAt > RECOVER_STALE_OK_MS) {
+                        recoverOverlay(now, 'draw fail/drop streak=' + drawFailStreak);
+                    }
+                    if (now - lastDropLogAt > STATUS_LOG_INTERVAL_MS) {
+                        lastDropLogAt = now;
+                        log('[KnivesESP] overlay.draw failed/dropped (ops=' + pubScene.ops.length + ')');
+                    }
                 }
             }
         }
@@ -3180,6 +3230,10 @@ function tick() {
                 + ' dlTicks=' + (recordInfo.displayLinkTicks || 0) + ' fb=' + (recordInfo.driverFallbackCount || 0) + ' probe=' + (recordInfo.displayLinkProbe ? 1 : 0)
                 + (recordInfo.driverReason ? (' drvWhy=' + recordInfo.driverReason) : '')
                 + ' draws=' + drawCount + ' skipped=' + drawSkipped + ' carrier=' + (engineInfo.carrier || '?')
+                + ' mode=' + (recordInfo.mode || '?') + ' dfps=' + (renderInfo.drawFps || 0).toFixed(1) + ' tfps=' + (renderInfo.targetFps || 0)
+                + ' push=' + (recordInfo.pushes || 0) + ' send=' + (recordInfo.sends || 0) + ' coal=' + (recordInfo.coalesced || 0)
+                + ' seq=' + (recordInfo.sceneSeq || 0) + ' pend=' + (recordInfo.pending ? 1 : 0) + ' flight=' + (recordInfo.inFlight ? 1 : 0)
+                + ' lage=' + (Math.round((recordInfo.lastSceneAgeMs || -1) * 10) / 10) + ' lhz=' + (recordInfo.loopHz || 0)
                 + ' rot=' + rotationState.rot + ' demo=' + (cfg.demo ? 1 : 0)
                 + ' recovers=' + recoverCount + (lastRecoverWhy ? ' [' + lastRecoverWhy + ']' : '')
                 + ' avRecover=' + detectStats.recoveryCount + ' prevAv=' + detectStats.prevAvatars
@@ -3202,7 +3256,7 @@ function tick() {
 function scheduleTimer() {
     if (timerStop) { try { timerStop(); } catch (e) {} timerStop = null; }
     // While waiting for KRW just poll engineReady() at 5 Hz instead of the full update rate.
-    var hz = (!cfg.demo && krwWaiting) ? 5 : clamp(Math.round(cfg.updateHz || 30), 5, 120);
+    var hz = (!cfg.demo && krwWaiting) ? 5 : clamp(Math.round(cfg.updateHz || 60), 5, 120);
     timerStop = every(1 / hz, tick);
 }
 
@@ -3305,6 +3359,9 @@ function buildStatus() {
             lastRecoverAgeMs: lastRecoverAt ? Math.max(0, Date.now() - lastRecoverAt) : -1,
             pausedUntilAgeMs: recoverPauseUntil ? Math.max(0, recoverPauseUntil - Date.now()) : 0,
             draws: drawCount, skipped: drawSkipped,
+            builtScenes: builtScenes, publishedScenes: publishedScenes, publishCoalesced: publishCoalesced,
+            publishMaxHz: CANVAS_PUBLISH_MAX_HZ,
+            lastPublishAgeMs: lastPublishAttemptAt ? Math.max(0, Date.now() - lastPublishAttemptAt) : -1,
             lastSkippedAgeMs: lastDrawSkippedAt ? Math.max(0, Date.now() - lastDrawSkippedAt) : -1,
             lastSceneBytes: lastSceneKey.length
         },
@@ -3319,7 +3376,9 @@ function buildStatus() {
             lastHeadOnlyRefresh: readStats.lastHeadOnlyRefresh,
             boneHz: cfg.boneHz, boneIntervalMs: Math.round(boneIntervalMs() * 100) / 100,
             requestedHz: cfg.updateHz, actualHz: Math.round(loopFps * 10) / 10, loopMs: Math.round(loopMsAvg * 100) / 100,
-            drawSkipped: drawSkipped, draws: drawCount, readTotal: readCounter, skelReadTotal: skelReadCounter
+            drawSkipped: drawSkipped, draws: drawCount, readTotal: readCounter, skelReadTotal: skelReadCounter,
+            publishMaxHz: CANVAS_PUBLISH_MAX_HZ, builtScenes: builtScenes, publishedScenes: publishedScenes,
+            publishCoalesced: publishCoalesced, loopHz: Math.round(loopFps * 10) / 10
         },
         drawnItems: lastDrawnItems.slice(0, 32),
         orientation: {
@@ -3342,7 +3401,20 @@ function buildStatus() {
             displayLinkSilentRecreates: recordInfo.displayLinkSilentRecreates || 0,
             driverFallbackCount: recordInfo.driverFallbackCount || 0,
             driverRunloop: recordInfo.driverRunloop || '',
-            lastLinkTickAgeMs: recordInfo.lastLinkTickAgeMs
+            lastLinkTickAgeMs: recordInfo.lastLinkTickAgeMs,
+            mode: recordInfo.mode || recordInfo.renderer || '', renderer: recordInfo.renderer || recordInfo.mode || '',
+            engine: recordInfo.engine || '', htmlMode: recordInfo.htmlMode || '',
+            pushes: recordInfo.pushes || 0, sends: recordInfo.sends || 0, coalesced: recordInfo.coalesced || 0,
+            sceneSeq: recordInfo.sceneSeq || 0, sentSeq: recordInfo.sentSeq || 0,
+            pending: !!recordInfo.pending, inFlight: !!recordInfo.inFlight,
+            sendTimeouts: recordInfo.sendTimeouts || 0, lastSceneAgeMs: recordInfo.lastSceneAgeMs,
+            loopHz: recordInfo.loopHz || 0, sendRttMs: recordInfo.sendRttMs || 0,
+            sendEwmaMs: recordInfo.sendEwmaMs || 0, lastSendMs: recordInfo.lastSendMs || 0,
+            lastSendAgeMs: recordInfo.lastSendAgeMs,
+            publishMaxHz: CANVAS_PUBLISH_MAX_HZ, publishIntervalMs: CANVAS_PUBLISH_MIN_MS,
+            builtScenes: builtScenes, publishedScenes: publishedScenes, publishCoalesced: publishCoalesced,
+            pendingPublish: !!publishPendingScene,
+            lastPublishAgeMs: lastPublishAttemptAt ? Math.max(0, Date.now() - lastPublishAttemptAt) : -1
         },
         capture: {
             mode: cfg.captureProtection,

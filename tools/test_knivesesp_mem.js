@@ -766,8 +766,8 @@ function runMemoryTests(tweakCode, check) {
     check('mem fixture: overlay stays well under the 64 KiB scene cap', JSON.stringify(scene1).length < 65536, JSON.stringify(scene1).length + ' bytes');
     check('mem fixture: all memory reads are small (<=64 KiB) and inside user VA', mock.calls.maxHex <= 65536 && mock.calls.outOfRange === 0, 'maxHex=' + mock.calls.maxHex + ' bytesRead=' + mock.calls.hexBytes);
     // v1.0.5/v1.0.6 defaults / colours / thin style
-    check('mem fixture: v1.1.0 defaults (updateHz 30, renderFps 60, boneHz 20, statsPosition topLeft, botColor #FF2D95, palette without teammate green)',
-        st.config.updateHz === 30 && st.config.renderFps === '60' && st.config.boneHz === 20 && st.config.statsPosition === 'topLeft' && st.config.botColor === '#FF2D95' &&
+    check('mem fixture: fixes18 defaults (updateHz 60 Canvas read loop, renderFps 60, boneHz 20, statsPosition topLeft, botColor #FF2D95, palette without teammate green)',
+        st.config.updateHz === 60 && st.config.renderFps === '60' && st.config.boneHz === 20 && st.config.statsPosition === 'topLeft' && st.config.botColor === '#FF2D95' &&
         st.render.targetFps === 60 && st.render.maximumFramesPerSecond === 120 && scene1.targetFps === 60 &&
         !st.config.palette.some((c) => String(c).toLowerCase() === '#30d158') && st.config.palette.indexOf('#5AC8FA') >= 0,
         JSON.stringify({ hz: st.config.updateHz, render: st.config.renderFps, target: st.render.targetFps, boneHz: st.config.boneHz, stats: st.config.statsPosition, bot: st.config.botColor }));
@@ -1399,6 +1399,47 @@ function runMemoryTests(tweakCode, check) {
         stDecayRec.detect.prevAvatars === 3 && stDecayRec.detect.lastAvatars === 2 &&
         logs.slice(decayLog).some((l) => l.indexOf('[KnivesESP] candidate collapse: avatars 6 -> 2, forcing space/dict rescan') === 0),
         JSON.stringify({ decay: stDecay.stats, rec: stDecayRec.stats, detect: stDecayRec.detect, logs: logs.slice(decayLog).filter((l) => l.indexOf('candidate') >= 0) }));
+
+    // ---- Fixes18: async read loop (updateHz 120) vs <=60Hz latest-scene publish ----
+    // Demo scenes change every tick, so every publish calls overlay.draw. With updateHz=120 (8.5 ms ticks) the read
+    // loop runs 12 ticks (builtScenes 12) while publish is thinned to ~60 Hz (6 draws) and the skipped scenes overwrite
+    // the single pending scene (publishCoalesced 6); the read loop itself is never blocked by drawing.
+    sandbox.overlay._statusOverride = { shown: true, mode: 'webview', renderer: 'webview', driver: 'rAF', titleSeen: true,
+        fps: 59.8, drawFps: 59.5, targetFps: 60, ops: 40, lastTickAgeMs: -1, renderRotation: 90 };
+    sandbox.espDemo(true);
+    sandbox.espSetConfig({ updateHz: 120, showProgress: false });
+    tick(0);
+    const pubBase = status();
+    const drawsPub0 = draws.length;
+    for (let i = 0; i < 12; i++) tick(8.5);
+    const pubSt = status();
+    const pubDraws = draws.length - drawsPub0;
+    const pubScene = draws[draws.length - 1];
+    check('mem fixture fixes18: updateHz=120 read loop runs every tick (12 built scenes) while overlay.draw publish is capped at <=60Hz (6 draws, 6 coalesced) and scenes carry loopHz',
+        pubDraws === 6 && pubSt.draw.builtScenes - pubBase.draw.builtScenes === 12 &&
+        pubSt.draw.publishedScenes - pubBase.draw.publishedScenes === 6 &&
+        pubSt.draw.publishCoalesced - pubBase.draw.publishCoalesced === 6 &&
+        pubSt.loop.ticks - pubBase.loop.ticks === 12 &&
+        pubSt.render.publishMaxHz === 60 && pubSt.render.publishIntervalMs === 15 &&
+        pubSt.render.builtScenes === pubSt.draw.builtScenes && pubSt.render.publishedScenes === pubSt.draw.publishedScenes &&
+        pubSt.render.publishCoalesced === pubSt.draw.publishCoalesced &&
+        !!pubScene && typeof pubScene.loopHz === 'number' && pubSt.render.pendingPublish === false,
+        JSON.stringify({ draws: pubDraws, base: { b: pubBase.draw.builtScenes, p: pubBase.draw.publishedScenes, c: pubBase.draw.publishCoalesced, t: pubBase.loop.ticks }, now: { b: pubSt.draw.builtScenes, p: pubSt.draw.publishedScenes, c: pubSt.draw.publishCoalesced, t: pubSt.loop.ticks }, r: { hz: pubSt.render.publishMaxHz, iv: pubSt.render.publishIntervalMs } }));
+    // One skipped tick keeps the newest scene pending; the next due tick publishes that newest scene.
+    const drawsPending0 = draws.length;
+    tick(8.5);
+    const pendSt = status();
+    tick(10);
+    const pubNext = status();
+    check('mem fixture fixes18: skipped tick overwrites the single pending scene (latest wins) and the next <=60Hz slot publishes it',
+        draws.length === drawsPending0 + 1 && pendSt.render.pendingPublish === true && pubNext.render.pendingPublish === false &&
+        pendSt.draw.builtScenes === pubSt.draw.builtScenes + 1 && pubNext.draw.publishedScenes === pubSt.draw.publishedScenes + 1 &&
+        pubNext.draw.builtScenes === pubSt.draw.builtScenes + 2 && pubNext.draw.publishCoalesced === pubSt.draw.publishCoalesced + 1,
+        JSON.stringify({ draws0: drawsPending0, d: draws.length, pend: pendSt.render.pendingPublish, next: pubNext.render.pendingPublish, b: pubNext.draw.builtScenes, p: pubNext.draw.publishedScenes, c: pubNext.draw.publishCoalesced }));
+    sandbox.espDemo(false);
+    sandbox.espResetConfig();
+    sandbox.overlay._statusOverride = null;
+    tick(20);
 
     // 8. Detached target: mem reads are refused for other pids; engine reports no attached target when att=0.
     const mem2 = makeMem(img, PID, BASE);

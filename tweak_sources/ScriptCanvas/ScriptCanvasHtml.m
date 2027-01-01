@@ -1,26 +1,25 @@
-// ScriptCanvasHtml.m - built-in primitive renderer HTML for the generic script canvas overlay.
+// ScriptCanvasHtml.m - built-in primitive renderer HTML for the generic canvas overlay (WKWebView, default).
 //
-// The page is loaded by ScriptCanvas.m into a transparent WKWebView in SpringBoard (portrait CSS pixels
-// 402x874 on the owner's iPhone; inset adjustment disabled so the viewport starts at (0,0)). Scripts push a
-// scene with overlay.draw({...}) -> window.__frame(scene):
+// The page is loaded into a transparent WKWebView in SpringBoard (inset adjustment disabled so the viewport starts
+// at (0,0)). Scripts push a scene with overlay.draw({...}) -> window.__frame(scene):
 //   { rotation: 0|90|180|270,   // clockwise rotation of the logical upright screen frame in the portrait canvas
-//     targetFps: 120,           // optional draw-rate cap (0/absent = every requestAnimationFrame); the rAF loop keeps
-//                               // running at the display rate (60/120 Hz ProMotion) and only draws when due
+//     targetFps: 60,            // optional draw-rate cap (capped to 60 for the stable Canvas renderer)
+//     loopHz: 60,               // optional JS read-loop Hz (echoed in the title as lhz=...)
 //     ops: [ {t:'rect', x,y,w,h, c, lw, fill, dash:[..]}, {t:'corners', x,y,w,h, c, lw, len, dash},
 //            {t:'line', x1,y1,x2,y2, c, lw, dash}, {t:'poly', pts:[x,y,...], c, lw, closed, dash},
 //            {t:'circle', x,y,r, c, lw, fill, dash},
 //            {t:'text', x,y, s, size, c, align:'left|center|right', weight:'600', mono:false, shadow:true,
 //             maxw:0} ] }
-// All coordinates are logical upright screen points (landscape 874x402 for rotation 90/270, portrait 402x874
-// for rotation 0/180). Rotation transform (measured on device):
+// fixes18 latest-scene design: __frame(scene) ONLY overwrites latestScene (newest wins). The requestAnimationFrame
+// loop draws the latest scene every due frame (60 fps cap); there is no queue of old scenes, and even if the JS read
+// loop pauses the canvas keeps drawing/displaying the last (latest) scene. The title reports rdy/fps (measured rAF
+// rate)/dfps (measured draw rate)/tfps (applied targetFps)/draw/ops/rot/viewport/seq/lhz/mode=webview/driver=rAF.
+// Coordinates are logical upright screen points (landscape 874x402 for rotation 90/270, portrait 402x874 for
+// rotation 0/180). Rotation transform (measured on device):
 //   90 : translate(W,0); rotate(+PI/2)     logical (lx,ly) -> portrait (W-ly, lx)
 //   270: translate(0,H); rotate(-PI/2)     logical (lx,ly) -> portrait (ly, H-lx)
 //   180: translate(W,H); rotate(PI)
 //   0  : identity
-// The page redraws on requestAnimationFrame (so the WebContent loop runs at display rate while the script
-// pushes scenes at its own update rate), throttles actual canvas draws to scene.targetFps, and reports
-// rdy/fps (measured rAF rate)/dfps (measured draw rate)/tfps (applied targetFps)/draw/ops/rot/viewport through
-// document.title.
 #import <Foundation/Foundation.h>
 
 NSString *script_canvas_html(void) {
@@ -32,8 +31,8 @@ NSString *script_canvas_html(void) {
            @"var c=document.getElementById('c'),g=c.getContext('2d'),DPR=window.devicePixelRatio||1,W=0,H=0;\n"
            @"function fit(){W=window.innerWidth;H=window.innerHeight;c.style.width=W+'px';c.style.height=H+'px';c.width=Math.max(1,Math.floor(W*DPR));c.height=Math.max(1,Math.floor(H*DPR));}\n"
            @"fit();window.addEventListener('resize',fit);\n"
-           @"var S=null,raf=60,drawAvg=0,last=performance.now(),acc=0,cnt=0,titleT=0,lastDraw=0,drawAcc=0,drawCnt=0,drawFps=0,dirty=false;\n"
-           @"window.__frame=function(scene){S=scene;dirty=true;};\n"
+           @"var S=null,recvSeq=0,raf=60,drawAvg=0,last=performance.now(),acc=0,cnt=0,titleT=0,lastDraw=0,drawAcc=0,drawCnt=0,drawFps=0;\n"
+           @"window.__frame=function(scene){S=scene;recvSeq++;};\n"
            @"function dash(o){if(o.dash&&o.dash.length){g.setLineDash(o.dash);}else{g.setLineDash([]);}}\n"
            @"function drawOp(o){\n"
            @"if(!o||typeof o!=='object')return;var t=o.t;\n"
@@ -50,21 +49,22 @@ NSString *script_canvas_html(void) {
            @"if(drawAcc>0){drawFps=drawCnt*1000/drawAcc;drawAcc=0;drawCnt=0;}\n"
            @"raf=acc>0?cnt*1000/acc:60;acc=0;cnt=0;titleT=t;\n"
            @"var vv=window.visualViewport;var vo=vv?((vv.offsetTop||0)+','+(vv.offsetLeft||0)):'0,0';var vh=vv?(vv.height||0):0;\n"
-           @"document.title='rdy=1;fps='+raf.toFixed(1)+';dfps='+drawFps.toFixed(1)+';tfps='+tf+';draw='+drawAvg.toFixed(2)+';ops='+((S&&S.ops)?S.ops.length:0)+';rot='+((S?S.rotation:0)|0)+';vw='+W+';vh='+H+';dpr='+DPR+';vvo='+vo+';vvh='+vh;\n"
+           @"var lhz=(S&&typeof S.loopHz==='number')?S.loopHz:0;\n"
+           @"document.title='rdy=1;fps='+raf.toFixed(1)+';dfps='+drawFps.toFixed(1)+';tfps='+tf+';draw='+drawAvg.toFixed(2)+';ops='+((S&&S.ops)?S.ops.length:0)+';rot='+((S?S.rotation:0)|0)+';vw='+W+';vh='+H+';dpr='+DPR+';vvo='+vo+';vvh='+vh+';seq='+recvSeq+';lhz='+lhz+';mode=webview;driver=rAF';\n"
            @"}\n"
            @"function frame(t){\n"
            @"requestAnimationFrame(frame);\n"
            @"var dt=t-last;last=t;if(dt>0&&dt<1000){acc+=dt;cnt++;}\n"
-           @"var tf=(S&&+S.targetFps>0)?+S.targetFps:0;\n"
-           @"if(!S||!dirty){if(t-titleT>500){report(t,tf);}return;}\n"
-           @"if(tf>0&&lastDraw>0&&(t-lastDraw)<(1000/tf-0.25)){if(t-titleT>500){report(t,tf);}return;}\n"
-           @"if(lastDraw>0&&t>lastDraw&&(t-lastDraw)<1000){drawAcc+=t-lastDraw;drawCnt++;}lastDraw=t;dirty=false;\n"
+           @"var tf=60;if(S&&+S.targetFps>0&&+S.targetFps<60){tf=+S.targetFps;}\n"
+           @"if(!S){if(t-titleT>500){report(t,tf);}return;}\n"
+           @"if(lastDraw>0&&t>lastDraw&&(t-lastDraw)<(1000/tf-0.25)){if(t-titleT>500){report(t,tf);}return;}\n"
+           @"if(lastDraw>0&&t>lastDraw&&(t-lastDraw)<1000){drawAcc+=t-lastDraw;drawCnt++;}lastDraw=t;\n"
            @"var t0=performance.now();\n"
            @"g.setTransform(DPR,0,0,DPR,0,0);g.clearRect(0,0,W,H);\n"
-           @"if(S){var rot=S.rotation|0;g.save();var LW=W,LH=H;\n"
+           @"var rot=S.rotation|0;g.save();var LW=W,LH=H;\n"
            @"if(rot===90){LW=H;LH=W;g.translate(W,0);g.rotate(Math.PI/2);}else if(rot===270){LW=H;LH=W;g.translate(0,H);g.rotate(-Math.PI/2);}else if(rot===180){g.translate(W,H);g.rotate(Math.PI);}\n"
            @"var ops=S.ops||[];for(var i=0;i<ops.length;i++){drawOp(ops[i]);}\n"
-           @"g.restore();}\n"
+           @"g.restore();\n"
            @"var t1=performance.now();var d=t1-t0;drawAvg=drawAvg*0.8+d*0.2;\n"
            @"if(t-titleT>500){report(t,tf);}\n"
            @"}\n"
