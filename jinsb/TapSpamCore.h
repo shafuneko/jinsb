@@ -213,6 +213,26 @@ void tsp_gate_force_end(TspTouchGate *g);
 // hit-testing for every SpringBoard window and drop touches instead of passing them to the game.
 int tsp_remote_class_matches(const char *windowClassName, const char *viewClassName);
 
+// ---------------- pass-through strategy (physical hold vs simulate) ----------------
+// The physical and simulated holds need different pass-through layers:
+//   * simulate (no physical finger): hide the window + userInteractionEnabled=NO (nothing to preserve),
+//   * physical hold: NEVER change userInteractionEnabled or hidden (on iOS that cancels the existing
+//     UITouch and ends the hold immediately, as seen on device: "orange waiting then ends"); instead park
+//     the capture window completely off-screen so synthetic taps cannot hit it while the existing touch
+//     stays bound to its view. The button is shown again when the session ends.
+typedef enum {
+    TSP_PT_STRATEGY_IDLE = 0,
+    TSP_PT_STRATEGY_SIMULATE_HIDDEN = 1,
+    TSP_PT_STRATEGY_PHYSICAL_RELOCATE = 2,
+} TspPassThroughStrategy;
+
+int tsp_pass_through_strategy(int holding, int simulated, int spamActive);
+const char *tsp_pass_through_strategy_name(int strategy);
+// 1 only for the physical relocation strategy (keeps the existing physical UITouch alive).
+int tsp_pass_through_preserves_physical_touch(int strategy);
+// Completely off-screen window origin (same window size) used while a physical finger holds the button.
+void tsp_park_window_origin(double sizePt, double *outX, double *outY);
+
 #ifdef __cplusplus
 }
 #endif

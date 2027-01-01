@@ -733,7 +733,7 @@ var AUTO_AIM_KEYS = [
 var AUTO_AIM_K_YAW100 = 6.173e-3;        // rad/pt at sight_sensitivity=100 (device forward 240pt trial at 85%)
 var AUTO_AIM_K_PITCH100 = 2.25e-3;       // rad/pt at 100% (tentative vertical sample)
 var AUTO_AIM_SIGN_X = -1, AUTO_AIM_SIGN_Y = -1;
-var AUTO_AIM_FINGER_ID = 1;              // finger 0 is used by TapSpam / simple taps; keep AutoAim on its own id
+var AUTO_AIM_FINGER_ID = 6;              // reserved id6 (TapSpam id5, extra id7, simple taps id0; physical fingers use low ids)
 var AUTO_AIM_MAX_DRAG_PX = 120;
 var AUTO_AIM_MAX_TRAVEL_PT = 90;         // max distance from the down point before up/re-base
 var AUTO_AIM_IDLE_RELEASE_MS = 250;      // release the held finger when settled inside the deadzone
@@ -762,7 +762,7 @@ var autoAim = {
     visibleCheckEnabled: false, visibleCheckActive: false, visibleSystemAvailable: false,
     touchDown: false, touchApi: '', fingerId: AUTO_AIM_FINGER_ID, baseX: 0, baseY: 0, curX: 0, curY: 0, offX: 0, offY: 0,
     moves: 0, downs: 0, ups: 0, failures: 0, touchDownAt: 0, lastMoveAt: 0, lastMovePx: [0, 0],
-    lastReleaseReason: '', releaseCount: 0, touchBridgeAvailable: false,
+    lastReleaseReason: '', releaseCount: 0, touchBridgeAvailable: false, physicalActive: false,
     calAcc: null, lastGainUpdateAt: 0, gainUpdateCount: 0,
     adsState: 'hip', lastFov: 0, lastSensKey: '', lastSensPct: 0, adsChangeCount: 0,
     circle: { x: 0, y: 0, r: 140, show: false, color: '#00E5FF', lockedColor: '#FFD60A' }
@@ -1696,6 +1696,14 @@ function autoAimUpdateAdsFlags(now) {
 }
 function updateAutoAim(now) {
     autoAim.touchBridgeAvailable = !!(typeof touch !== 'undefined' && touch && typeof touch.down === 'function' && typeof touch.move === 'function' && typeof touch.up === 'function');
+    autoAim.physicalActive = false;
+    if (typeof touch !== 'undefined' && touch && typeof touch.physicalActive === 'function') {
+        try { autoAim.physicalActive = !!touch.physicalActive(); } catch (ePhys) {}
+    }
+    if (autoAim.physicalActive) {
+        if (autoAim.touchDown) { autoAimReleaseTouch('physical-active'); autoAim.skipControlTick = true; }
+        autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0; autoAim.calAcc = null;
+    }
     var f = (cam.valid && cam.flag430 !== 1) ? cam.fov : 0;
     autoAim.fov = f;
     if (f > 5 && f < 179) { if (!autoAim.hipFov || f > autoAim.hipFov + 0.05) autoAim.hipFov = f; }
@@ -1753,6 +1761,13 @@ function autoAimTick(now, ops, LW, LH) {
         autoAim.errorYawDeg = 0; autoAim.errorPitchDeg = 0; autoAim.errPxYaw = 0; autoAim.errPxPitch = 0; autoAim.inDeadzone = false;
         autoAim.counts = emptyCounts; autoAim.visibleCheckEnabled = !!cfg.visibleCheck; autoAim.visibleCheckActive = false;
         if (autoAim.touchDown) autoAimReleaseTouch('disabled');
+        return;
+    }
+    if (autoAim.physicalActive) {
+        if (autoAim.touchDown) autoAimReleaseTouch('physical-active');
+        autoAim.target = null; autoAim.targetId = ''; autoAim.targetVisible = null; autoAim.locked = false; autoAim.inDeadzone = false;
+        autoAim.skipControlTick = false;
+        autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
         return;
     }
     if (autoAim.skipControlTick) {
@@ -1953,6 +1968,7 @@ function buildAutoAimStatus(now) {
         bucket: autoAim.bucket, bucketScale: b ? { yaw: Math.round(b.scaleYaw * 10000) / 10000, pitch: Math.round(b.scalePitch * 10000) / 10000 } : null,
         buckets: bucketsCopy,
         touchDown: !!autoAim.touchDown, touchBridgeAvailable: !!autoAim.touchBridgeAvailable, touchApi: autoAim.touchApi || '',
+        physicalActive: !!autoAim.physicalActive,
         fingerId: autoAim.fingerId, lastReleaseReason: autoAim.lastReleaseReason || '',
         dragPointBase: { x: autoAim.baseX, y: autoAim.baseY, prefX: cfg.autoAimDragX, prefY: cfg.autoAimDragY },
         dragPoint: { x: autoAim.curX, y: autoAim.curY, offX: autoAim.offX, offY: autoAim.offY },

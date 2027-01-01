@@ -616,9 +616,10 @@ function runMemoryTests(tweakCode, check) {
     const logs = [];
     let tickFn = null;
     const touchLog = [];
-    const touchMock = { down: false, x: 0, y: 0, failNext: '', downs: 0, moves: 0, ups: 0, cancels: 0 };
+    const touchMock = { down: false, x: 0, y: 0, failNext: '', downs: 0, moves: 0, ups: 0, cancels: 0, physicalActive: false };
     const touchApi = {
         available() { return true; },
+        physicalActive() { return !!touchMock.physicalActive; },
         down(x, y, opts) {
             touchLog.push({ m: 'down', x: x, y: y, id: opts && opts.id });
             if (touchMock.failNext === 'down') { touchMock.failNext = ''; return { ok: false, api: '', error: 'mock down failure' }; }
@@ -1602,10 +1603,10 @@ function runMemoryTests(tweakCode, check) {
         aa.targetAlive === true && aa.targetDowned === false && aa.visibleCheckEnabled === false &&
         scene().ops.some((o) => o.t === 'circle' && o.r === 400 && o.c.indexOf('rgba(255,214,10,') === 0),
         JSON.stringify({ err: aaSt.error || '', ok: aa.readOk, s: aa.sensitivity, k: aa.sensitivityKey, fov: aa.fov, gy: aa.gainYaw, t: aa.target && aa.target.id, keys: Object.keys(aa.settings || {}) }));
-    check('mem autoAim: continuous drag uses finger id 1, holds down across moves, moves toward target (dy<0), no failures',
-        touchMock.down === true && aa.touchDown === true && aa.touchBridgeAvailable === true && aa.fingerId === 1 &&
-        aa.moves > 0 && aa.failures === 0 && touchLog.some((e) => e.m === 'down' && e.id === 1) &&
-        touchLog.filter((e) => e.m === 'move' && e.id === 1).length >= 1 &&
+    check('mem autoAim: continuous drag uses reserved finger id 6, holds down across moves, moves toward target (dy<0), no failures',
+        touchMock.down === true && aa.touchDown === true && aa.touchBridgeAvailable === true && aa.fingerId === 6 &&
+        aa.moves > 0 && aa.failures === 0 && touchLog.some((e) => e.m === 'down' && e.id === 6) &&
+        touchLog.filter((e) => e.m === 'move' && e.id === 6).length >= 1 &&
         !touchLog.slice(touchLog.findIndex((e) => e.m === 'down')).some((e) => e.m === 'up') &&
         touchLog[touchLog.length - 1].m === 'move' && touchLog[touchLog.length - 1].y < 0.42 * 1080,
         JSON.stringify({ down: touchMock.down, moves: aa.moves, tail: touchLog.slice(-4) }));
@@ -1625,6 +1626,28 @@ function runMemoryTests(tweakCode, check) {
         aa.target && aa.target.id === 'enemy1' && aa.touchDown === true && touchMock.down === true &&
         aa.sensitivityKey === 'sight_sensitivity_2x' && aa.moves > 0 && Math.abs(aa.gainYaw + 6.173e-3 * 0.5) < 1e-6,
         JSON.stringify({ k: aa.sensitivityKey, down: aa.touchDown, moves: aa.moves }));
+    // Physical touch active: release the synthetic finger immediately and stay off until it clears.
+    touchMock.physicalActive = true;
+    tick(20);
+    aa = status().autoAim;
+    check('mem autoAim: physicalActive releases synthetic finger immediately with reason physical-active and suspends targeting',
+        aa.physicalActive === true && aa.touchDown === false && touchMock.down === false &&
+        aa.lastReleaseReason === 'physical-active' && aa.target === null,
+        JSON.stringify({ pa: aa.physicalActive, down: aa.touchDown, why: aa.lastReleaseReason }));
+    touchLog.length = 0;
+    tick(100); tick(100);
+    aa = status().autoAim;
+    check('mem autoAim: while physicalActive stays true no synthetic down/move is sent',
+        aa.physicalActive === true && aa.touchDown === false && touchMock.down === false &&
+        !touchLog.some((e) => e.m === 'down' || e.m === 'move'),
+        JSON.stringify({ pa: aa.physicalActive, down: aa.touchDown, log: touchLog.slice(0, 3) }));
+    touchMock.physicalActive = false;
+    tick(100); tick(100);
+    aa = status().autoAim;
+    check('mem autoAim: resumes dragging after physicalActive clears (reserved finger id 6)',
+        aa.physicalActive === false && aa.touchDown === true && touchMock.down === true &&
+        touchLog.some((e) => e.m === 'down' && e.id === 6),
+        JSON.stringify({ pa: aa.physicalActive, down: aa.touchDown, log: touchLog.slice(-3) }));
     sandbox.autoAimSetInputState({ firing: true }); tick(20); tick(100); tick(100);
     aa = status().autoAim;
     let aaFireKey = aa.sensitivityKey;

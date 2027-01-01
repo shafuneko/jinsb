@@ -500,6 +500,34 @@ static void test_touch_gate(void) {
           tsp_remote_class_matches(NULL, "TapSpamButtonView") == 0 &&
           tsp_remote_class_matches("TapSpamButtonWindow", NULL) == 0 &&
           tsp_remote_class_matches("", "") == 0);
+
+    // Pass-through strategy: simulate hides; physical hold relocates the window off-screen and MUST NOT
+    // use the flags that cancel an existing physical UITouch (hidden / userInteractionEnabled=NO).
+    CHECK("pass-through strategy: idle when nothing is held, simulate_hidden for simulate, physical_relocate for physical hold/spam",
+          tsp_pass_through_strategy(0, 0, 0) == TSP_PT_STRATEGY_IDLE &&
+          tsp_pass_through_strategy(0, 1, 0) == TSP_PT_STRATEGY_SIMULATE_HIDDEN &&
+          tsp_pass_through_strategy(1, 1, 1) == TSP_PT_STRATEGY_SIMULATE_HIDDEN &&
+          tsp_pass_through_strategy(1, 0, 0) == TSP_PT_STRATEGY_PHYSICAL_RELOCATE &&
+          tsp_pass_through_strategy(1, 0, 1) == TSP_PT_STRATEGY_PHYSICAL_RELOCATE &&
+          tsp_pass_through_strategy(0, 0, 1) == TSP_PT_STRATEGY_PHYSICAL_RELOCATE);
+    CHECK("pass-through strategy: names idle/simulate_hidden/physical_relocate and preserves-physical-touch only for physical_relocate",
+          !strcmp(tsp_pass_through_strategy_name(TSP_PT_STRATEGY_IDLE), "idle") &&
+          !strcmp(tsp_pass_through_strategy_name(TSP_PT_STRATEGY_SIMULATE_HIDDEN), "simulate_hidden") &&
+          !strcmp(tsp_pass_through_strategy_name(TSP_PT_STRATEGY_PHYSICAL_RELOCATE), "physical_relocate") &&
+          !strcmp(tsp_pass_through_strategy_name(99), "idle") &&
+          tsp_pass_through_preserves_physical_touch(TSP_PT_STRATEGY_PHYSICAL_RELOCATE) == 1 &&
+          tsp_pass_through_preserves_physical_touch(TSP_PT_STRATEGY_SIMULATE_HIDDEN) == 0 &&
+          tsp_pass_through_preserves_physical_touch(TSP_PT_STRATEGY_IDLE) == 0);
+    double px = 0, py = 0;
+    tsp_park_window_origin(72.0, &px, &py);
+    CHECK("park window origin: size 72 -> origin (-316,-316), window fully off-screen (x+size<0, y+size<0)",
+          near(px, -316.0, 1e-9) && near(py, -316.0, 1e-9) && px + 72.0 < 0.0 && py + 72.0 < 0.0);
+    tsp_park_window_origin(240.0, &px, &py);
+    int parkOk = near(px, -820.0, 1e-9) && near(py, -820.0, 1e-9) && px + 240.0 < 0.0;
+    tsp_park_window_origin(NAN, &px, &py);
+    parkOk = parkOk && near(px, -316.0, 1e-9);
+    tsp_park_window_origin(72.0, NULL, NULL);
+    CHECK("park window origin: size 240 -> (-820,-820), invalid size falls back to 72, NULL outputs safe", parkOk);
 }
 
 int main(void) {

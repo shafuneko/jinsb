@@ -116,21 +116,22 @@ g_pitch = signY * g_pitch_mag
 ## 5. クローズドループ制御（連続ドラッグ）
 
 - 開始点: `autoAimDragX` / `autoAimDragY`（画面に対する割合、既定 `0.62` / `0.42`）。upright logical 座標へ変換して
-  `touch.down(x, y, {id: 1})`。既定は iPad13,4 横画面で概ね `(740, 350)` 付近の空白域（スクリーンショット確認済みの
+  `touch.down(x, y, {id: 6})`。既定は iPad13,4 横画面で概ね `(740, 350)` 付近の空白域（スクリーンショット確認済みの
   HUD 非配置域）だが、**実機で TouchGuard 遮断枠・TapSpam ボタン・カスタム HUD に当たらないことを確認**し、必要なら prefs で調整する。
-- 指 ID は **1**（TapSpam 等の finger 0 と分離）。`iohid_local`/`iohid_sb` は TouchInject の auto 既定に従う（`opts.api` で指定可）。
+- 指 ID は **6**（TouchInject の予約 ID: id5=TapSpam, id6=AutoAim, id7=extra, id0=通常タップ。IOHID index=7, identity=9）。物理指は低い index/identity を使うため予約 ID と分離され、物理操作と衝突しにくい。`iohid_local`/`iohid_sb` は TouchInject の auto 既定に従う（`opts.api` で指定可）。
 - 毎 tick:
   1. `errPx = angleError / gain`（符号付き）。
   2. |errPx| < `autoAimDeadzonePt`（既定 6）の軸は指令 0。デッドゾーン内で down 中なら 250ms 動きがなければ up（長押し回避）。
   3. PI 制御（画素領域）: `Kp = 0.55`, `Ki = 0.06`, 積分 `dt` 比例・`±400px` クランプ、符号反転/デッドゾーンで積分リセット、
      飽和時は積分半減（アンチワインドアップ）。指令は `autoAimMaxStepPx`（既定 24pt）で clamp。
      Kp を 1 未満に抑えてカメラ feedback の 1–2 フレーム遅延でもオーバーシュートしにくくしている。
-  4. down 保持のまま `touch.move(curX + dx, curY + dy, {id:1})`。位置は開始点から `±90pt`（`AUTO_AIM_MAX_TRAVEL_PT`）かつ
+  4. down 保持のまま `touch.move(curX + dx, curY + dy, {id:6})`。位置は開始点から `±90pt`（`AUTO_AIM_MAX_TRAVEL_PT`）かつ
      画面端 8pt 内に clamp。端に達したら `up` → 次 tick で base から再 down（travel-edge rebase）。
   5. 連続保持は最大 2000ms。超えたら `up` し、次 tick で再 down（安全 rebase）。
   6. ADS/スコープ/FOV 変化（`|fov - lastFov| > 0.75°`）、`adsState` 変化、アクティブ感度キー/値の変化を検知したら
      **即 up/cancel** し、その tick は制御をスキップ、PI 積分・キャリブレーション窓をリセットして新状態のキー/バケットで再開する。
   7. ターゲットなし/円外/死亡/ダウン除外/非可視/エンジン停止/カメラ無効/autoAim OFF/スクリプト停止/エラー時は即 `up`。
+     **物理タッチ検知**: 各 tick で `touch.physicalActive()`（native TouchInject の物理指検知、合成 finger 0..7 は除外）を確認し、true なら保持中の合成 finger id6 を即 `up`/`cancel`（release reason `physical-active`）し、物理指が離れるまで down/move を送らない（`autoAim.physicalActive` を status に出す）。物理操作（移動/射撃/視点/ADS）はそのまま通る。
      `up` 失敗時は同じ finger の `cancel`、それも失敗なら `cancel()`（全 finger 解放）。finger 残留 0 を保証する。
   8. `touch.down`/`move` 失敗時は failures/lastError を記録し、300ms バックオフ後に再試行。move 失敗時は即 up/cancel。
 - 既存のカメラ/速度予測はターゲット位置の先取りに使うが、フィードバックは raw カメラ。射撃・タップは行わない。
@@ -176,10 +177,12 @@ touch.move(x, y, opts?)   -> 同上
 touch.up(x, y, opts?)     -> 同上
 touch.cancel(opts?)       -> opts.id 指定でその finger、無指定/all:true で cancel_all
 touch.tap(x, y, durationMs?) -> TouchInject の完全タップ（down→wait→up、常に緊急解放付き）
-touch.status()            -> touchinject_status() 全体
+touch.status()            -> touchinject_status() 全体（physicalActive/physicalTouchCount/physicalFingerIds/physicalFingers/physicalDetect/reservedIds/fingerMap を含む）
+touch.physicalActive()    -> bool（物理指が 1 本以上ダウン中か。合成 finger は除外。1 tick 以内に反映。AutoAim が毎 tick 使用）
+touch.physicalStatus()    -> {ok, tweak, physicalActive, physicalTouchCount, physicalFingerIds, physicalFingers, physicalDetect {source, hidMonitor, enqueueHook, tracker, ...}, reservedIds}
 ```
 
-- 座標既定は **upright logical points**。`opts = {id: 0..7, api: 'auto'|'iohid_local'|'iohid_sb', space: 'upright'|'natural'|'normalized', all: true}`。
+- 座標既定は **upright logical points**。`opts = {id: 0..7, api: 'auto'|'iohid_local'|'iohid_sb', space: 'upright'|'natural'|'normalized', all: true}`。予約 ID: **5=TapSpam, 6=AutoAim, 7=extra, 0=通常タップ**（`touch.status().reservedIds` / `fingerMap` で確認）。`touch.physicalActive()` は native TouchInject の物理タッチ検知（TOUCHINJECT.md §2.3）を呼ぶ。
 - 返り値は compact 化した `{ok, api, error, x, y, action, ...}`。例外を投げず、エラーは `{ok:false, error}`。
 - 呼び出しはスクリプトの queue（`rl_tweak_queue`）上。60Hz の move 呼び出しを想定した軽量 conversion。
 - **残留防止**: 各 script の finger 所有権を記録し、`script_stop_on_queue`（停止/リロード）、`script_set_active(NO)`（スイッチ OFF）、
@@ -219,7 +222,7 @@ OFF になった場合は即解放。`espStatus().config` に全項目を出す�
 `schemesError`, `fov`, `hipFov`, `ads`, `adsState`, `sight`, `sightSource`, `camF464`, `camF468`,
 `gainYaw`, `gainPitch`, `gainYawDegPerPt`, `gainPitchDegPerPt`, `kYaw100`, `kPitch100`, `signX`, `signY`,
 `bucket`, `bucketScale`, `buckets`, `calibration {state, samples, rejects, zeros, lastAcceptedAt, lastRejectAt, lastRejectReason, lastMeasuredYawDegPerPt, lastMeasuredPitchDegPerPt, gainUpdateCount, lastGainUpdateAt}`,
-`touchDown`, `touchBridgeAvailable`, `touchApi`, `fingerId`, `lastReleaseReason`, `dragPointBase`, `dragPoint`,
+`touchDown`, `touchBridgeAvailable`, `touchApi`, `fingerId`, `physicalActive`, `lastReleaseReason`, `dragPointBase`, `dragPoint`,
 `moves`, `downs`, `ups`, `failures`, `visibleCheckEnabled`, `visibleCheckActive`, `visibleSystemAvailable`,
 `includeBots`, `includeDowned`, `candidatesValid`, `candidatesVisible`, `candidatesExcludedHidden`, `candidatesExcludedUnknown`,
 `candidatesExcludedDead`, `candidatesExcludedDowned`, `candidatesExcludedTeam`, `candidatesExcludedBot`, `candidatesOutside`, `candidatesEntities`,
@@ -241,7 +244,7 @@ OFF になった場合は即解放。`espStatus().config` に全項目を出す�
    - 画面中心に半径 140pt の円（通常 `#00E5FF`）が出る。
    - `espStatus().autoAim.circle.r === 140`、`radius` 変更（例 200/60）で円と判定が追従する。
 4. 射撃場のボット/敵を円内に入れる:
-   - `target.id` が入り、円が `#FFD60A` に変化。`touchDown:true`, `moves` 増加、`touch.status().downFingerCount===1`（finger id 1）。
+   - `target.id` が入り、円が `#FFD60A` に変化。`touchDown:true`, `moves` 増加、`touch.status().downFingerCount===1`（finger id 6）。
    - カメラがターゲットへ回転し、`errorYawDeg/errorPitchDeg` が減少。**左右が逆なら即 OFF にして報告**（signX 反転要）。
    - 中央に近い方の候補が選ばれること（2 体を円内に置き、近い方を確認。遠い方を隠す/外すと切替）。
    - failure 時は `lastError` と `touch_inject status` の residualDown/initCleanup を確認。
@@ -260,7 +263,8 @@ OFF になった場合は即解放。`espStatus().config` に全項目を出す�
      バケット校正になる。ADS 時の FOV を測り、`autoAimSetFovMap([{key:'2x',fov:...}])` を設定後に
      `sensitivityKey:'sight_sensitivity_2x'` 等へ切り替わることを確認（`sensitivity_config_info` の値も status で確認可能）。
 8. ドラッグ開始点: 既定 (0.62,0.42) が HUD/TouchGuard/TapSpam に当たらないことを確認。当たる場合は `autoAimDragX/Y` を変更。
-9. 終了時: AutoAim OFF、`touch_inject status` の `downFingerCount:0` / `residualDown:false` / `initCleanup.ok:true` を確認。
+9. 物理同時操作: AutoAim ON（finger id 6）でカメラが動いている間、物理指で移動パッド/射撃/視点/ADS を操作する。`touch.physicalStatus()` で `physicalActive:true`、AutoAim が `lastReleaseReason:'physical-active'` で即 release し、物理操作が通ること。物理指を離すと AutoAim が再開すること。物理指を画面に置いた状態で AutoAim が暴走しないこと（`touch.physicalActive()` / `physicalDetect.hidMonitor/enqueueHook` の events を status で確認）。
+10. 終了時: AutoAim OFF、`touch_inject status` の `downFingerCount:0` / `residualDown:false` / `initCleanup.ok:true` を確認。
 
 ## 11. ホストテスト
 
@@ -281,7 +285,7 @@ OFF になった場合は即解放。`espStatus().config` に全項目を出す�
 - **left_fire/fire キーの実機適用**: 値は LocalConfig から読めることを fixture で検証。`autoAimSetInputState` を実機の射撃状態へ接続する仕組みは未実装（将来 hook）。
 - **VisibleCheck の実体**: IEntity +0x130/+0x132 等のメモリ判定は未確認。本実装はフックとテストのみで、推測オフセットは使っていない。
 - **`is_dying` の意味**: ダウンなのか別状態なのか未検証。現状は true を「ダウン」として pref で制御（未知は通常扱い）。
-- **TouchInject の 60Hz move**: 合成 finger id 1 の連続 move はメモリ fixture/モックで検証済みだが、実機での追随遅延・加速カーブは
+- **TouchInject の 60Hz move**: 合成 finger id 6 の連続 move はメモリ fixture/モックで検証済みだが、実機での追随遅延・加速カーブは
   オンライン校正と PI で吸収する前提。`iohid_local` 連続 move の実機ログ（`touch_inject status` の counts）を確認する。
 - **`sight_sensitivity_mode` / `house_mode`**: 読み取りとバケット分離のみ。効果（固定/増幅）の数値モデルは未実装。
 - **ESP の上位統計**: `avatars/team/enemy/bot` は space 内検出数。死亡除外は描画・`drawnItems`・`excludedDead`・AutoAim 候補に適用。

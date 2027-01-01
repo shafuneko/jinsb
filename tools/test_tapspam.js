@@ -183,6 +183,14 @@ function runTapSpamTests(check, root) {
         /int tsp_remote_class_matches\(const char \*windowClassName, const char \*viewClassName\) \{/.test(coreC) &&
         /"TapSpamButtonWindow"/.test(coreC) && /"TapSpamButtonView"/.test(coreC) &&
         /wc != '\\0' && wc != '_'/.test(coreC) && /vc != '\\0' && vc != '_'/.test(coreC));
+    check('TapSpam core: pass-through strategy (simulate hides, physical relocates window off-screen without cancelling the physical touch) + park origin helpers',
+        /typedef enum \{\s*TSP_PT_STRATEGY_IDLE = 0,\s*TSP_PT_STRATEGY_SIMULATE_HIDDEN = 1,\s*TSP_PT_STRATEGY_PHYSICAL_RELOCATE = 2,\s*\} TspPassThroughStrategy;/.test(coreH) &&
+        /int tsp_pass_through_strategy\(int holding, int simulated, int spamActive\);/.test(coreH) &&
+        /const char \*tsp_pass_through_strategy_name\(int strategy\);/.test(coreH) &&
+        /int tsp_pass_through_preserves_physical_touch\(int strategy\);/.test(coreH) &&
+        /void tsp_park_window_origin\(double sizePt, double \*outX, double \*outY\);/.test(coreH) &&
+        /"simulate_hidden"/.test(coreC) && /"physical_relocate"/.test(coreC) &&
+        /double v = -\(sizePt \* 3\.0 \+ 100\.0\);/.test(coreC));
 
     runCCoreTests(root, check);
 
@@ -240,9 +248,11 @@ function runTapSpamTests(check, root) {
         /tsp_remote_capture\(\);/.test(tweak) && /tsp_sync_pass_through\(YES, simulated \? @"simulate" : @"hold"\);/.test(tweak) &&
         /tsp_sync_pass_through\(NO, reason\.length \? reason : @"session_end"\);/.test(tweak) &&
         /if \(!stillHeld\) tsp_sync_pass_through\(NO, reason \?: @"finish_spam"\);/.test(tweak) &&
-        /gRemotePassThroughOn \|\| gWindowInteractionDisabled \|\| gPassThroughWindowHidden \|\| atomic_load\(&gPassThrough\)/.test(tweak) &&
+        /gRemotePassThroughOn \|\| gWindowInteractionDisabled \|\| gPassThroughWindowHidden \|\| gWindowRelocated \|\| atomic_load\(&gPassThrough\)/.test(tweak) &&
         /tsp_sync_pass_through\(NO, @"idle_watchdog"\)/.test(tweak));
-    check('TapSpam tweak: remote class guard (log real class/super names, refuse shared superclasses) + window-level pass-through (userInteractionEnabled=NO while held, window hidden for simulate, restored on OFF)',
+    const ptSimBranch = (tweak.match(/if \(strategy == TSP_PT_STRATEGY_SIMULATE_HIDDEN\) \{[\s\S]{0,420}?\n            \}/) || [''])[0];
+    const ptPhysBranch = (tweak.match(/else if \(strategy == TSP_PT_STRATEGY_PHYSICAL_RELOCATE\) \{[\s\S]{0,900}?\n            \}/) || [''])[0];
+    check('TapSpam tweak: remote class guard (log real class/super names, refuse shared superclasses) + strategy split (simulate window hidden+noninteractive; physical keeps userInteractionEnabled/hidden untouched so existing UITouch is never cancelled)',
         /static NSString \*tsp_remote_class_name\(uint64_t cls\)/.test(tweak) &&
         /rl_c\("class_getName", 1, cls\)/.test(tweak) && /rl_string\(p\)/.test(tweak) &&
         /rl_c\("class_getSuperclass", 1, wcls\)/.test(tweak) && /rl_c\("class_getSuperclass", 1, vcls\)/.test(tweak) &&
@@ -253,10 +263,35 @@ function runTapSpamTests(check, root) {
         /gRemoteWinSuperName/.test(tweak) && /gRemoteViewSuperName/.test(tweak) &&
         /gButtonWin\.userInteractionEnabled = NO;/.test(tweak) && /gWindowInteractionDisabled = YES;/.test(tweak) &&
         /gButtonWin\.userInteractionEnabled = YES;/.test(tweak) && /gWindowInteractionDisabled = NO;/.test(tweak) &&
-        /if \(simulated\) \{[\s\S]{0,160}gButtonWin\.hidden = YES;[\s\S]{0,80}gPassThroughWindowHidden = YES;/.test(tweak) &&
+        /int strategy = tsp_pass_through_strategy\(holding, simulated \? 1 : 0, 1\);/.test(tweak) &&
+        /tsp_pass_through_preserves_physical_touch\(strategy\)/.test(tweak) &&
+        /if \(strategy == TSP_PT_STRATEGY_SIMULATE_HIDDEN\)/.test(ptSimBranch) &&
+        /gButtonWin\.userInteractionEnabled = NO;/.test(ptSimBranch) && /gButtonWin\.hidden = YES;/.test(ptSimBranch) &&
+        /gPassThroughWindowHidden = YES;/.test(ptSimBranch) &&
+        /if \(strategy == TSP_PT_STRATEGY_PHYSICAL_RELOCATE\)/.test(ptPhysBranch) &&
+        !/userInteractionEnabled = NO/.test(ptPhysBranch) && !/hidden = YES/.test(ptPhysBranch) && !/hidden = NO/.test(ptPhysBranch) &&
+        /gWindowRelocated = YES;/.test(tweak) &&
+        /static void tsp_park_capture_window\(void\)/.test(tweak) && /tsp_park_window_origin\(size, &px, &py\)/.test(tweak) &&
+        /gButtonWin\.frame = CGRectMake\(px, py, size, size\);/.test(tweak) &&
+        /gShared\.winFrameX = px; gShared\.winFrameY = py;/.test(tweak) &&
+        /if \(!gSimulated && !gWindowRelocated\) tsp_park_capture_window\(\);/.test(tweak) &&
+        /physical pass-through: parked capture window off-screen/.test(tweak) &&
         /if \(gPassThroughWindowHidden\) \{[\s\S]{0,240}gButtonWin\.hidden = NO;/.test(tweak) &&
-        /windowHidden=%d windowNonInteractive=%d remoteClassOk=%d/.test(tweak) &&
+        /strategy=%s windowHidden=%d windowNonInteractive=%d windowRelocated=%d physicalHoldPreserved=%d remoteClassOk=%d/.test(tweak) &&
+        /@"released"/.test(tweak) &&
         !/gSimHiddenFallback/.test(tweak) && !/simulate fallback: hid button window/.test(tweak));
+    check('TapSpam tweak: physical hold strategy parks the capture window off-screen at spam start, layout keeps the parked frame while updating geometry, is restored on release/cancel/maxHold end, and status reports strategy/relocation flags',
+        /gWindowRelocated/.test(tweak) &&
+        /if \(gWindowRelocated\) \{[\s\S]{0,1400}keep the shared[\s\S]{0,700}return;/.test(tweak) &&
+        /if \(gWindowRelocated\) \{\s*gWindowRelocated = NO;\s*tsp_layout_button\(\);/.test(tweak) &&
+        /gWindowRelocated = NO;/.test(tweak) &&
+        /@"strategy": @\(tsp_pass_through_strategy_name\(ptStrategy\)\)/.test(tweak) &&
+        /"physicalHoldPreserved"/.test(tweak) && /"windowRelocated"/.test(tweak) && /"ignoresHitTestSet"/.test(tweak) &&
+        /"windowOnScreen"/.test(tweak) && /@"strategy"/.test(tweak) &&
+        /@"physicalHoldPreserved"/.test(tweak) && /@"windowRelocated"/.test(tweak) && /@"ignoresHitTestSet"/.test(tweak) &&
+        /if \(gRemotePassThroughOn \|\| gWindowInteractionDisabled \|\| gPassThroughWindowHidden \|\| gWindowRelocated/.test(tweak) &&
+        /gWindowRelocated \|\| atomic_load\(&gPassThrough\)/.test(tweak) &&
+        !/physicalHoldPreserved.*userInteractionEnabled/.test(tweak));
     check('TapSpam tweak: physical/simulated session ownership via TspTouchGate — synthetic taps never start/end sessions, only the owner UITouch id moves/ends, simulate ignores all touch ends',
         /TspTouchGate gate;/.test(tweak) && /tsp_gate_begin\(&gShared\.gate, tid\)/.test(tweak) &&
         /tsp_gate_begin_simulated\(&gShared\.gate\)/.test(tweak) && /tsp_gate_move\(&gShared\.gate, tid\)/.test(tweak) &&
@@ -268,8 +303,8 @@ function runTapSpamTests(check, root) {
         /acceptedBegins/.test(tweak) && /ignoredNewTouches/.test(tweak) && /rejectedOtherTouches/.test(tweak));
     check('TapSpam tweak: spam taps use random point inside button shape (tsp_pick_tap_point with shape/size/button centre) sent via TouchInject down/up (upright)',
         /tsp_pick_tap_point\(gCfg\.shape, gButtonUx, gButtonUy, gCfg\.buttonSizePt, lw, lh, tsp_rand01\(\), tsp_rand01\(\), &ux, &uy\)/.test(tweak) &&
-        /touchinject_phase\(@"down", ux, uy, 0, @"upright", nil\)/.test(tweak) &&
-        /touchinject_phase\(@"up", ux, uy, 0, @"upright", nil\)/.test(tweak) &&
+        /touchinject_phase\(@"down", ux, uy, TI_FINGER_ID_TAPSPAM, @"upright", nil\)/.test(tweak) &&
+        /touchinject_phase\(@"up", ux, uy, TI_FINGER_ID_TAPSPAM, @"upright", nil\)/.test(tweak) &&
         /gPendingUx = ux; gPendingUy = uy; gPendingDownAt = now;/.test(tweak) &&
         /tsp_push_point_sample\(ux, uy\);/.test(tweak) && !/tsp_push_sample\(gPointXs, &gPointSampleCount/.test(tweak) &&
         !/tsp_push_sample\(gPointYs, &gPointSampleCount/.test(tweak) &&
@@ -300,8 +335,8 @@ function runTapSpamTests(check, root) {
         /prefs_set\(kTSTweak, @"maxRateHz"/.test(tweak) && /prefs_set\(kTSTweak, @"rateTolerance"/.test(tweak) &&
         /rl_pref_changed\("TapSpam"/.test(tweak) && /tsp_pref_changed/.test(tweak));
     check('TapSpam tweak: residual-down safety — pending synthetic down always released (cancel -> up -> touchinject_cancel_all), up failures handled, down/up counters balanced, Inject/load init cleanup',
-        /tsp_release_pending\(NSString \*reason\)/.test(tweak) && /touchinject_phase\(@"cancel", px, py, 0, @"upright", nil\)/.test(tweak) &&
-        /touchinject_phase\(@"up", px, py, 0, @"upright", nil\)/.test(tweak) && /touchinject_cancel_all\(nil\)/.test(tweak) &&
+        /tsp_release_pending\(NSString \*reason\)/.test(tweak) && /touchinject_phase\(@"cancel", px, py, TI_FINGER_ID_TAPSPAM, @"upright", nil\)/.test(tweak) &&
+        /touchinject_phase\(@"up", px, py, TI_FINGER_ID_TAPSPAM, @"upright", nil\)/.test(tweak) && /touchinject_cancel_all\(nil\)/.test(tweak) &&
         /tap up failed/.test(tweak) && /emergency cancel/.test(tweak) && /gUpFails \+= 1;/.test(tweak) &&
         /gUps \+= 1;/.test(tweak) && /gDowns \+= 1;/.test(tweak) && /gCancels \+= 1;/.test(tweak) &&
         /downUpDelta = gDowns - gUps/.test(tweak) && /residualDown/.test(tweak) &&
@@ -344,6 +379,7 @@ function runTapSpamTests(check, root) {
         /@"counts"/.test(tweak) && /@"downs"/.test(tweak) && /@"ups"/.test(tweak) && /@"taps"/.test(tweak) &&
         /@"residual"/.test(tweak) && /@"residualDown"/.test(tweak) && /@"residualFingers"/.test(tweak) &&
         /@"lastError"/.test(tweak) && /@"initCleanup"/.test(tweak) && /@"simulated"/.test(tweak) &&
+        /@"spamFingerId"\] = @\(TI_FINGER_ID_TAPSPAM\)/.test(tweak) &&
         /@"passThroughDetail"/.test(tweak) && /@"gateHolding"/.test(tweak) && /@"gateSimulated"/.test(tweak) &&
         /@"activeTouchId"/.test(tweak) && /@"acceptedBegins"/.test(tweak) && /@"acceptedEnds"/.test(tweak) &&
         /@"ignoredNewTouches"/.test(tweak) && /@"rejectedOtherTouches"/.test(tweak) &&
@@ -352,6 +388,7 @@ function runTapSpamTests(check, root) {
         /@"remoteClassOk"/.test(tweak) && /@"remoteWinClassName"/.test(tweak) && /@"remoteViewClassName"/.test(tweak) &&
         /@"remoteWinSuperName"/.test(tweak) && /@"remoteViewSuperName"/.test(tweak) &&
         /@"windowNonInteractive"/.test(tweak) && /@"windowHiddenForPassThrough"/.test(tweak) && /@"effective"/.test(tweak) &&
+        /@"strategy"/.test(tweak) && /@"physicalHoldPreserved"/.test(tweak) && /@"windowRelocated"/.test(tweak) && /@"ignoresHitTestSet"/.test(tweak) &&
         /@"pointSpace": @"upright"/.test(tweak) && /@"pointSampleCount"/.test(tweak) && /@"measurementScope"/.test(tweak) &&
         !/@"simulateHiddenFallback"/.test(tweak) &&
         /\[tapspam\]/.test(tweak) && /rl_log\(@"\[tapspam\] tap #%lld down/.test(tweak) && /@"logTag"\] = @"\[tapspam\]"/.test(tweak));
@@ -422,7 +459,7 @@ function runTapSpamTests(check, root) {
         /tools\/add_tweak\.sh tweak_sources\/TapSpam TapSpam/.test(workflow) &&
         /jinsb\/Tweaks\/TapSpam/.test(workflow) && /TapSpam\/\*/.test(workflow) &&
         /_overlay_hud_show .*_tapspam_status _tapspam_config _tapspam_set_enabled _tapspam_reset_position _tapspam_simulate _tapspam_cancel/.test(workflow) &&
-        /_tsp_config_defaults _tsp_config_clamp _tsp_pick_tap_point _tsp_point_in_button _tsp_clamp_button_center _tsp_default_button_center _tsp_corner_radius _tsp_machine_begin _tsp_machine_move _tsp_machine_tick _tsp_machine_end _tsp_machine_reset _tsp_machine_down_failed _tsp_summarize _tsp_rate_lower_hz _tsp_rate_upper_hz _tsp_effective_max_hold_ms _tsp_gate_begin _tsp_gate_begin_simulated _tsp_gate_move _tsp_gate_end _tsp_gate_force_end _tsp_gate_should_pass_through _tsp_remote_class_matches/.test(workflow) &&
+        /_tsp_config_defaults _tsp_config_clamp _tsp_pick_tap_point _tsp_point_in_button _tsp_clamp_button_center _tsp_default_button_center _tsp_corner_radius _tsp_machine_begin _tsp_machine_move _tsp_machine_tick _tsp_machine_end _tsp_machine_reset _tsp_machine_down_failed _tsp_summarize _tsp_rate_lower_hz _tsp_rate_upper_hz _tsp_effective_max_hold_ms _tsp_gate_begin _tsp_gate_begin_simulated _tsp_gate_move _tsp_gate_end _tsp_gate_force_end _tsp_gate_should_pass_through _tsp_remote_class_matches _tsp_pass_through_strategy _tsp_pass_through_strategy_name _tsp_pass_through_preserves_physical_touch _tsp_park_window_origin/.test(workflow) &&
         /'TAPSPAM\.md'/.test(workflow) && /TapSpam \(compiled tweak TapSpam\)/.test(workflow) &&
         /tools\/add_tweak\.sh tweak_sources\/TouchGuard TouchGuard/.test(workflow) &&
         /tools\/add_tweak\.sh tweak_sources\/TouchInject TouchInject/.test(workflow));
@@ -439,6 +476,10 @@ function runTapSpamTests(check, root) {
         /pointSpace|upright/.test(docs) && /原因|root cause/.test(docs) &&
         /windowHiddenForPassThrough|windowNonInteractive/.test(docs) && /remoteClassOk|remoteWinClassName|class_getName/.test(docs) &&
         /measurementScope|current_session/.test(docs) && /userInteractionEnabled=NO|userInteractionEnabled = NO/.test(docs));
+    check('TAPSPAM.md documents physical hold relocation strategy (no userInteractionEnabled/hidden cancellation, off-screen park, release/cancel restore, status strategy/physicalHoldPreserved/windowRelocated/ignoresHitTestSet)',
+        /physical_relocate|physicalRelocate|退避|オフスクリーン|off-screen/.test(docs) && /physicalHoldPreserved/.test(docs) &&
+        /windowRelocated/.test(docs) && /ignoresHitTestSet/.test(docs) && /touch_cancelled|キャンセル/.test(docs) &&
+        /lastStopReason/.test(docs) && /released/.test(docs) && /userInteractionEnabled=NO|userInteractionEnabled = NO/.test(docs));
     check('Existing host test suite invokes the TapSpam tests (tools/test_knivesesp.js requires test_tapspam.js)',
         /require\('\.\/test_tapspam\.js'\)\.runTapSpamTests\(check, root\)/.test(read(root, 'tools/test_knivesesp.js')));
     check('TapSpam does not modify ESP/TouchGuard/TouchInject sources (separate window class at Alert+15)',
@@ -462,6 +503,8 @@ function runTapSpamTests(check, root) {
             /_tsp_gate_end/.test(asm) && /_tsp_gate_force_end/.test(asm) && /_tsp_gate_should_pass_through/.test(asm) &&
             /_tsp_remote_class_matches/.test(asm) && /class_getName/.test(asm) && /class_getSuperclass/.test(asm) &&
             /remote class check/.test(asm) &&
+            /_tsp_pass_through_strategy/.test(asm) && /_tsp_pass_through_strategy_name/.test(asm) &&
+            /_tsp_pass_through_preserves_physical_touch/.test(asm) && /_tsp_park_window_origin/.test(asm) &&
             /_OBJC_CLASS_\$_RLProxy/.test(asm) && !/BackBoardServices/.test(asm) &&
             /\.no_dead_strip\s+_tapspam_status/.test(asm) && /\.no_dead_strip\s+_tapspam_simulate/.test(asm));
     } else if (process.env.CI) {

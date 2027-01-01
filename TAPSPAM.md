@@ -21,7 +21,7 @@
 | `jinsb/TweakRT.m` | `kTweaksOnByDefault` に `TapSpam` を追加（Inject 直後から tweak は有効。**ボタン表示は pref.TapSpam.enabled が ON のときだけ**）。 |
 | `jinsb/MCP.m` | MCP ツール **`tapspam`**（status/show/hide/enable/config/center/reset/simulate/cancel）、`jinsb_status.tapspam`。 |
 | `.github/workflows/mcp-overlay.yml` | `tools/add_tweak.sh tweak_sources/TapSpam TapSpam`、生成 tweak の tar/artifact に `jinsb/Tweaks/TapSpam`、`check_symbols.py` に TapSpam シンボル追加、`TAPSPAM.md` を paths-ignore とリリースノートに追加。 |
-| `tools/test_tapspam_core.c` | C コアのホストテスト（84 チェック: 設定/clamp、レート帯/上限/許容差/ジッター、ランダム座標の形状内・分散・クランプ・サイズ追従・ドラッグ追従、状態機械、統計）。 |
+| `tools/test_tapspam_core.c` | C コアのホストテスト（88 チェック: 設定/clamp、レート帯/上限/許容差/ジッター、ランダム座標の形状内・分散・クランプ・サイズ追従・ドラッグ追従、状態機械、統計）。 |
 | `tools/test_tapspam.js` | 上記 C テストのコンパイル実行＋ tweak/UI/prefs/MCP/workflow/docs/生成 assembly の静的検証。 |
 | `tools/test_knivesesp.js` | `test_tapspam.js` を呼ぶよう追記（CI ホストテスト）。 |
 | `tools/test_touchguard.js`, `tools/test_touchinject.js` | `kTweaksOnByDefault` に `TapSpam` を追加した期待文字列へ更新。 |
@@ -194,8 +194,44 @@
 2. **バックパック単発 simulate**: `tapspam config enabled:true x:85,y:735,buttonSizePt:64,shape:circle,baseRateHz:5,maxRateHz:5,rateTolerance:0,tapHoldMs:80,longPressDelayMs:250` → `tapspam simulate {"durationMs":380}`。途中 status で `state:"spamming"`, `passThrough:true`, `passThroughDetail.windowHiddenForPassThrough:true`, `windowNonInteractive:true`, `shown:false`。**インベントリが開くこと**（開いたら X 1134,111 で閉じる）。終了後 status で `passThrough:false`, `windowHiddenForPassThrough:false`, `windowNonInteractive:false`, `shown:true`, `residualDown:false`, `downs==ups`。
 3. **射撃ボタン simulate**: `tapspam config x:136,y:298,baseRateHz:8,maxRateHz:12,rateTolerance:20,tapHoldMs:60` → `tapspam simulate {"durationMs":1000}` → **弾が減る/発砲される**。終了後残弾と counts を確認。
 4. **計測リセット**: 上記 simulate 後、`measured.pointSpace:"upright"`, `measurementScope:"current_session"`, `pointMinX/MaxX/MeanX` が 136±size/2、`pointMinY/MaxY/MeanY` が 298±size/2 の範囲に収まり、以前の (85,735) や旧位置の点が混ざらないこと。`tapspam config x:500,y:300` を呼んだ直後は `lastPoints:[]`、`measured.pointSamples:0`、`rateSamples:0`、`pointMin*`=0 になること（config でリセット）。次の simulate では新しい位置周辺のみ。
-5. **物理長押し**: 射撃ボタン上にボタンを置き、物理指で長押し → 連打開始後 `passThroughDetail.windowNonInteractive:true`, `windowHiddenForPassThrough:false`, `remoteVerified:1`（または remoteClassOk に応じた値）を確認し、弾が減ること。指を離すと即停止し `passThrough:false`, `windowNonInteractive:false`, ボタン表示/操作復帰、`downs==ups`, `residualDown:false`。もし長押しが途中で止まる（`lastStopReason:"touch_cancelled"`）場合は `status` と `[tapspam]` ログを報告（次段で AXUIPassiveWindow / オフスクリーン退避を実装）。
+5. **物理長押し**: §2.9 の手順を参照（layer3 で `userInteractionEnabled=NO` を物理保持に使わない off-screen 退避方式へ変更。`windowRelocated:true`, `windowNonInteractive:false`, `lastStopReason:"released"` を確認）。
 6. ドラッグ・短押し・円外四隅の貫通・回転・TouchGuard/ESP 共存は従来どおり確認。
+
+---
+
+### 2.9 実機検証3（IPA `14944ca3` / layer2）で判明した不具合と修正 — 物理長押しが待機で終了する（`touch_cancelled`）
+
+#### 症状（再現・オーナー報告）
+- layer2（simulate は hidden window、物理保持は `userInteractionEnabled=NO`）で確認:
+  - **simulate は OK**: 射撃ボタン上で火42→35、バックパック上で単発 simulate→インベントリが開く、残留0。
+  - **物理長押しは動作しない**: 「連打機は物理的にタップしても動作しませんでした。オレンジ色で待機と出て終わります」。
+- 原因: 物理保持中に `gButtonWin.userInteractionEnabled = NO` にしたため、既にボタンに届いていた物理 UITouch が iOS 側でキャンセル（`touch_cancelled`）され、待機（オレンジ）になった直後にセッション終了していた。`window.hidden=YES` / `userInteractionEnabled=NO` は物理の既存 touch を維持できない。
+
+#### 修正内容（layer3）
+1. **pass-through 戦略を物理/模擬で分離**（`TapSpamCore.h` の `TspPassThroughStrategy`）:
+   - `TSP_PT_STRATEGY_IDLE` / `TSP_PT_STRATEGY_SIMULATE_HIDDEN`（物理指なし: 従来どおり `hidden=YES` + `userInteractionEnabled=NO`）/
+     `TSP_PT_STRATEGY_PHYSICAL_RELOCATE`（物理保持: **`userInteractionEnabled` と `hidden` を一切変更しない**）。
+   - `tsp_pass_through_preserves_physical_touch(strategy)` は physical_relocate のみ 1。
+   - `tsp_park_window_origin(sizePt,&x,&y)` は `-(size*3+100)` を返し、キャプチャ窓を同じサイズのまま画面外へ完全に退避する（画面内のどの点もヒットしない）。
+2. **物理長押しの実装**（`tsp_sync_pass_through` / `tsp_park_capture_window` / `tsp_tick_spam` / `tsp_layout_button`）:
+   - 物理タッチの `touchesBegan`〜待機（`WAITING`）・ドラッグ（`DRAGGING`）中は窓を表示・操作可能のまま維持（オレンジ「待機」/緑「移動」が見える）。
+   - 長押し成立（`WAITING→SPAMMING`、最初の合成 TAP_DOWN の直前）に `tsp_park_capture_window()` を呼び、`TapSpamButtonWindow` を画面外（`x=y=-(size*3+100)`、サイズ不変）へ退避。共有 `winFrame` も退避 frame に更新するので、既存物理 touch の window-local 座標＋frame origin は元の画面座標へ正しく戻る。既存 UITouch は `TapSpamButtonView` に紐付いたままなので `touchesMoved/Ended/Cancelled` は継続する（`userInteractionEnabled=NO`/`hidden=YES` を物理保持中に設定しない）。ボタンは連打中は画面外（見えなくなるが要件上可）。
+   - 退避中に `tsp_layout_button()` が呼ばれても、窓 frame と共有 `winFrame` は退避位置のまま維持し、論理的なボタン中心/ドラッグ・スパム範囲・status だけを更新する（`if (gWindowRelocated) { ... return; }`）。
+   - 指を離す / キャンセル / maxHold / up失敗 / abort / 無効化 / idle watchdog で pass-through OFF にすると、`gWindowRelocated=NO` → `tsp_layout_button()` で現在のボタン位置（ドラッグ後なら移動先）へ戻し、ボタンを再表示する。
+   - simulate は従来どおり hidden window（物理指がないのでキャンセル問題なし）。remote twin hitTest の sched_yield 差し替え・クラスガードは多層防御として維持。
+   - 物理の通常リリース時の `lastStopReason` を `"released"` に変更（ドラッグ終了 `"drag_end"`、キャンセル `"touch_cancelled"`、最大継続 `"max_hold"`、simulate 完了 `"simulated_done"`）。
+3. **status / ログ**:
+   - `passThroughDetail` に `strategy` (`idle` / `simulate_hidden` / `physical_relocate`), `physicalHoldPreserved`（物理戦略がアクティブで `userInteractionEnabled`/`hidden` を触っていない）, `windowRelocated`, `ignoresHitTestSet`（現状 false: UIWindow 階層に `_ignoresHitTest` ivar がない）、`windowHiddenForPassThrough`, `windowNonInteractive`, `effective` を追加。
+   - `button` に `windowRelocated`, `windowOnScreen` を追加。`shown` は退避/非表示中 false。`spamFingerId: 5`（予約 finger id）を status/config に追加。
+   - ログ `[tapspam] physical pass-through: parked capture window off-screen at (...) ...` / `pass-through ON (...): strategy=physical_relocate windowHidden=0 windowNonInteractive=0 windowRelocated=1 physicalHoldPreserved=1 ...` / `pass-through OFF (...): strategy=idle ... windowRelocated=0`。
+4. **host tests**: TapSpamCore に pass-through strategy/park origin の 4 チェックを追加（コア **88 チェック**）。`tools/test_tapspam.js` に戦略分岐（物理分岐が `userInteractionEnabled=NO`/`hidden=YES` を含まないことの静的検証）、退避→復元、layout 退避分岐、`lastStopReason:"released"`、status 新フィールド、spam finger id 5 の検証を追加。
+
+#### この不具合の回帰テスト（Breaker 実機確認）
+1. 射撃ボタン `(136,298)` にボタンを置き、**物理指で長押し**: 押下直後オレンジ「待機」→250ms 後「連打中」（退避でボタンは見えなくなるが可）→ **弾が減り続ける**。途中 `tapspam status` で `passThrough:true`, `passThroughDetail.strategy:"physical_relocate"`, `windowRelocated:true`, `windowNonInteractive:false`, `windowHiddenForPassThrough:false`, `physicalHoldPreserved:true`, `holding:true`, `spamActive:true`, `gateHolding:1`, `lastStopReason` が `"touch_cancelled"` になっていないことを確認。
+2. 指を離す → 即停止し `lastStopReason:"released"`、`passThrough:false`, `windowNonInteractive:false`, `windowRelocated:false`, `shown:true`（ボタン再表示）、`counts.downs==ups`, `residualDown:false`, `downFingers:[]`。
+3. バックパック `(85,735)` 上で物理長押し → 合成タップでインベントリが開く（連打で開閉する場合は途中スクリーンショット/status の taps 増加で確認）。離すと停止・再表示。
+4. ドラッグ・短押し・最大継続（`maxHoldMs:500` で止まり指離しで復帰）・`tapspam cancel` でも `windowRelocated:false` に戻ることを確認。
+5. もし物理長押しが途中で止まる場合は `tapspam status`（`lastStopReason`, `passThroughDetail`, `counts`, `lastPoints`）と `[tapspam]` ログ（`pass-through ON/OFF`, `physical pass-through: parked...`）を共有。次の手段は AXUIPassiveWindow の `_ignoresHitTest` 切替/別窓方式。
 
 ---
 
@@ -240,7 +276,7 @@
 
 ### 3.3 `status` の主なキー
 
-- 基本: `ok`, `tweak`, `installed`, `injected`, `enabled`, `shown`, `level` (2015), `holding`, `dragging`, `spamActive`, `simulated`, `passThrough`, `passThroughDetail {owning, gateHolding, gateSimulated, gatePassThrough, activeTouchId, acceptedBegins, acceptedEnds, ignoredNewTouches, rejectedOtherTouches, localAtomic, remoteForced, remoteVerified, remoteWinClass, remoteViewClass, remoteWinHitOrig, remoteWinInsideOrig, remoteViewHitOrig, remoteViewInsideOrig, remoteZeroImp, ignoresHitTestIvar, remoteClassOk, remoteWinClassName, remoteViewClassName, remoteWinSuperName, remoteViewSuperName, windowNonInteractive, windowHiddenForPassThrough, effective, remoteError}`, `state`, `stateCode`, `sessionActive`, `timerRunning`, `timerIntervalMs`, `lastError`, `error`, `lastAction`, `lastStopReason`, `lastStartAt`, `lastStopAt`, `initCleanup`
+- 基本: `ok`, `tweak`, `installed`, `injected`, `enabled`, `shown`, `level` (2015), `holding`, `dragging`, `spamActive`, `simulated`, `passThrough`, `passThroughDetail {owning, strategy (idle|simulate_hidden|physical_relocate), physicalHoldPreserved, gateHolding, gateSimulated, gatePassThrough, activeTouchId, acceptedBegins, acceptedEnds, ignoredNewTouches, rejectedOtherTouches, localAtomic, remoteForced, remoteVerified, remoteWinClass, remoteViewClass, remoteWinHitOrig, remoteWinInsideOrig, remoteViewHitOrig, remoteViewInsideOrig, remoteZeroImp, ignoresHitTestIvar, remoteClassOk, remoteWinClassName, remoteViewClassName, remoteWinSuperName, remoteViewSuperName, windowNonInteractive, windowHiddenForPassThrough, windowRelocated, ignoresHitTestSet, effective, remoteError}`, `state`, `stateCode`, `sessionActive`, `timerRunning`, `timerIntervalMs`, `lastError`, `error`, `lastAction`, `lastStopReason`, `lastStartAt`, `lastStopAt`, `initCleanup`
 - ボタン: `buttonCenterUpright {x,y}`, `buttonCenterNatural {x,y}`, `button {centerUpright, centerNatural, frameUpright, frameNatural, defaultCenterUpright, sizePt, shape, opacity, cornerRadius, windowClass, viewClass, windowLevel, windowMode, windowFrame, windowFrameValid, exists}`
 - スパム範囲: `spamRange {shape, sizePt, width, height, radius, innerRadius, halfExtent, innerPadPt, cornerRadius, description}`
 - 設定: `config {enabled, xNat, yNat, hasSavedPos, buttonSizePt, shape, opacity, longPressDelayMs, baseRateHz, maxRateHz, rateTolerance, rateTolerancePct, rateLowerHz, rateUpperHz, tapHoldMs, jitterMs, dragThresholdPt, maxHoldMs, effectiveMaxHoldMs, rateChoicesHz, maxRateChoicesHz, toleranceRangePct, sizeRangePt, shapes}`

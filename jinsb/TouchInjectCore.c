@@ -285,6 +285,74 @@ int ti_finger_valid(int fingerId) {
     return fingerId >= 0 && fingerId < TI_MAX_FINGERS;
 }
 
+int ti_finger_index(int fingerId) { return fingerId + 1; }
+int ti_finger_identity(int fingerId) { return fingerId + 3; }
+
+const char *ti_finger_role_name(int fingerId) {
+    switch (fingerId) {
+        case TI_FINGER_ID_DEFAULT: return "default";
+        case TI_FINGER_ID_TAPSPAM: return "tapspam";
+        case TI_FINGER_ID_AUTOAIM: return "autoaim";
+        case TI_FINGER_ID_EXTRA: return "extra";
+        default: return "unassigned";
+    }
+}
+
+int ti_synthetic_finger_matches(uint32_t index, uint32_t identity) {
+    for (int id = 0; id < TI_MAX_FINGERS; id++) {
+        if ((uint32_t)ti_finger_index(id) == index && (uint32_t)ti_finger_identity(id) == identity) return id;
+    }
+    return -1;
+}
+
+void ti_physical_init(TiPhysicalTracker *t) {
+    if (t) memset(t, 0, sizeof *t);
+}
+
+int ti_physical_update(TiPhysicalTracker *t, uint32_t index, uint32_t identity, int range, int touch, int cancelled) {
+    if (!t) return TI_PHYS_IGNORED_INVALID;
+    if (index == 0 && identity == 0) { t->ignoredInvalid++; return TI_PHYS_IGNORED_INVALID; }
+    if (ti_synthetic_finger_matches(index, identity) >= 0) { t->ignoredSynthetic++; return TI_PHYS_IGNORED_SYNTHETIC; }
+    int slot = -1;
+    for (int i = 0; i < t->count; i++) {
+        if (t->index[i] == index && t->identity[i] == identity) { slot = i; break; }
+    }
+    int down = (range && touch && !cancelled) ? 1 : 0;
+    if (down) {
+        if (slot >= 0) { t->updates++; return TI_PHYS_UPDATED; }
+        if (t->count >= TI_PHYS_MAX_FINGERS) { t->ignoredInvalid++; return TI_PHYS_IGNORED_INVALID; }
+        t->index[t->count] = index;
+        t->identity[t->count] = identity;
+        t->count++;
+        t->adds++;
+        return TI_PHYS_ADDED;
+    }
+    if (slot >= 0) {
+        for (int i = slot; i + 1 < t->count; i++) {
+            t->index[i] = t->index[i + 1];
+            t->identity[i] = t->identity[i + 1];
+        }
+        t->count--;
+        t->removes++;
+        return TI_PHYS_REMOVED;
+    }
+    t->ignoredInvalid++;
+    return TI_PHYS_IGNORED_INVALID;
+}
+
+int ti_physical_active(const TiPhysicalTracker *t) { return (t && t->count > 0) ? 1 : 0; }
+int ti_physical_count(const TiPhysicalTracker *t) { return t ? t->count : 0; }
+
+int ti_physical_snapshot(const TiPhysicalTracker *t, uint32_t *outIndex, uint32_t *outIdentity, int max) {
+    if (!t || max <= 0) return 0;
+    int n = t->count < max ? t->count : max;
+    for (int i = 0; i < n; i++) {
+        if (outIndex) outIndex[i] = t->index[i];
+        if (outIdentity) outIdentity[i] = t->identity[i];
+    }
+    return n;
+}
+
 uint32_t ti_hand_event_mask(int phase) {
     switch (phase) {
         case TI_PHASE_MOVE: return TI_DIGITIZER_EVENT_POSITION;
