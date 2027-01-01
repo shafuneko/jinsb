@@ -413,12 +413,89 @@ static void test_state_machine(void) {
     CHECK("retry TAP_DOWN at +20 ms", tsp_machine_tick(&m, 50.270, &c, 0.5, 0.5, 0.5, &a) == 1 && a == TSP_ACTION_TAP_DOWN && m.downCount == 1);
 }
 
+static void test_touch_gate(void) {
+    TspTouchGate g;
+    tsp_gate_init(&g);
+    CHECK("gate init: idle, not pass-through, zero counters; spamActive alone forces pass-through",
+          !g.holding && !g.simulated && !g.passThrough && g.activeTouchId == 0 &&
+          g.acceptedBegins == 0 && g.ignoredNewTouches == 0 && g.rejectedOtherTouches == 0 && g.acceptedEnds == 0 &&
+          tsp_gate_should_pass_through(&g, 0) == 0 && tsp_gate_should_pass_through(&g, 1) == 1);
+
+    // Physical press: accepted once; new touches inside the button during the hold (e.g. synthetic taps) are ignored.
+    CHECK("gate physical begin: accepted, holding=1, passThrough=1, activeTouchId=0x1111, acceptedBegins=1",
+          tsp_gate_begin(&g, 0x1111) == 1 && g.holding == 1 && g.simulated == 0 && g.passThrough == 1 &&
+          g.activeTouchId == 0x1111 && g.acceptedBegins == 1 && g.acceptedEnds == 0 && tsp_gate_should_pass_through(&g, 0) == 1);
+    CHECK("gate while physical holding: synthetic touchesBegan (id 0x2222) is ignored — no extra session (acceptedBegins stays 1), ignoredNewTouches=1",
+          tsp_gate_begin(&g, 0x2222) == 0 && g.acceptedBegins == 1 && g.ignoredNewTouches == 1 &&
+          g.holding == 1 && g.activeTouchId == 0x1111 && g.passThrough == 1);
+    int wasSim = 1;
+    CHECK("gate while physical holding: synthetic touchesMoved/Ended (id 0x2222) are rejected — physical hold/passThrough continue, rejectedOtherTouches=2",
+          tsp_gate_move(&g, 0x2222) == 0 && tsp_gate_end(&g, 0x2222, 0, &wasSim) == 0 && wasSim == 0 &&
+          g.rejectedOtherTouches == 2 && g.holding == 1 && g.activeTouchId == 0x1111 && g.passThrough == 1 &&
+          g.acceptedEnds == 0 && g.acceptedBegins == 1);
+    CHECK("gate physical owner move (id 0x1111) is accepted without touching rejection counters",
+          tsp_gate_move(&g, 0x1111) == 1 && g.rejectedOtherTouches == 2 && g.holding == 1);
+    CHECK("gate physical owner end (id 0x1111): accepted, holding/passThrough cleared, activeTouchId reset, acceptedEnds=1, short-session counts unchanged",
+          tsp_gate_end(&g, 0x1111, 0, &wasSim) == 1 && wasSim == 0 && g.holding == 0 && g.passThrough == 0 &&
+          g.activeTouchId == 0 && g.acceptedEnds == 1 && g.acceptedBegins == 1 && tsp_gate_should_pass_through(&g, 0) == 0);
+    CHECK("gate repeated end after release is ignored (no extra acceptedEnds)",
+          tsp_gate_end(&g, 0x1111, 0, &wasSim) == 0 && g.acceptedEnds == 1 && !g.holding);
+
+    // Simulated hold (MCP simulate): a stray synthetic tap (down/move/end) must never start a new session,
+    // never end the simulated hold, and never increment sessions/shortPresses.
+    CHECK("gate simulate begin: accepted, holding=1, simulated=1, passThrough=1, activeTouchId=0, acceptedBegins=2",
+          tsp_gate_begin_simulated(&g) == 1 && g.holding == 1 && g.simulated == 1 && g.passThrough == 1 &&
+          g.activeTouchId == 0 && g.acceptedBegins == 2 && tsp_gate_should_pass_through(&g, 0) == 1);
+    CHECK("gate while simulating: synthetic touchesBegan (id 0x3333) ignored — acceptedBegins stays 2 (no extra session), ignoredNewTouches=2",
+          tsp_gate_begin(&g, 0x3333) == 0 && g.acceptedBegins == 2 && g.ignoredNewTouches == 2 &&
+          g.holding == 1 && g.simulated == 1 && g.activeTouchId == 0);
+    CHECK("gate while simulating: synthetic move/end and even id 0 end are rejected — simulated hold continues, no extra acceptedEnds",
+          tsp_gate_move(&g, 0x3333) == 0 && tsp_gate_end(&g, 0x3333, 0, &wasSim) == 0 &&
+          tsp_gate_end(&g, 0, 0, &wasSim) == 0 && g.rejectedOtherTouches == 5 &&
+          g.holding == 1 && g.simulated == 1 && g.passThrough == 1 && g.acceptedEnds == 1 && g.acceptedBegins == 2);
+    CHECK("gate busy: physical begin and nested simulate while simulating are rejected (ignoredNewTouches=4, acceptedBegins stays 2)",
+          tsp_gate_begin(&g, 0x4444) == 0 && tsp_gate_begin_simulated(&g) == 0 &&
+          g.ignoredNewTouches == 4 && g.acceptedBegins == 2 && g.simulated == 1);
+    CHECK("gate force_end (timer/MCP for simulate): clears holding/simulated/passThrough/activeTouchId without touching acceptedBegins/Ends",
+          (tsp_gate_force_end(&g), g.holding == 0 && g.simulated == 0 && g.passThrough == 0 && g.activeTouchId == 0 &&
+           g.acceptedBegins == 2 && g.acceptedEnds == 1 && tsp_gate_should_pass_through(&g, 0) == 0));
+
+    // Physical touch id unavailable (0): still reject mismatching touch ids, accept its own end.
+    CHECK("gate physical with id 0: accepted; foreign id 7 move/end rejected; id 0 move/end accepted once",
+          tsp_gate_begin(&g, 0) == 1 && tsp_gate_move(&g, 0) == 1 && tsp_gate_move(&g, 7) == 0 &&
+          tsp_gate_end(&g, 7, 0, &wasSim) == 0 && tsp_gate_end(&g, 0, 1, &wasSim) == 1 &&
+          g.acceptedBegins == 3 && g.acceptedEnds == 2 && g.holding == 0 && g.passThrough == 0);
+
+    // Synthetic storm during one physical hold never adds sessions/ends.
+    tsp_gate_init(&g);
+    tsp_gate_begin(&g, 0xaaa);
+    for (int i = 0; i < 25; i++) {
+        tsp_gate_begin(&g, 0x1000u + (uint64_t)i);
+        tsp_gate_move(&g, 0x1000u + (uint64_t)i);
+        tsp_gate_end(&g, 0x1000u + (uint64_t)i, 0, &wasSim);
+    }
+    CHECK("gate: 25 synthetic down/move/up storms during one physical hold add 0 sessions/ends (acceptedBegins=1, acceptedEnds=0, ignored=25, rejected=50)",
+          g.acceptedBegins == 1 && g.acceptedEnds == 0 && g.ignoredNewTouches == 25 && g.rejectedOtherTouches == 50 &&
+          g.holding == 1 && g.activeTouchId == 0xaaa && tsp_gate_should_pass_through(&g, 0) == 1);
+    CHECK("gate: owner end closes the session once after the storm (acceptedEnds=1)",
+          tsp_gate_end(&g, 0xaaa, 0, &wasSim) == 1 && g.acceptedEnds == 1 && g.holding == 0 && g.passThrough == 0);
+
+    CHECK("gate explicit passThrough toggle and spamActive flag: set 1 -> pass-through, set 0 -> idle unless spamActive",
+          (tsp_gate_set_pass_through(&g, 1), tsp_gate_should_pass_through(&g, 0) == 1 && g.passThrough == 1) &&
+          (tsp_gate_set_pass_through(&g, 0), tsp_gate_should_pass_through(&g, 0) == 0 && tsp_gate_should_pass_through(&g, 1) == 1));
+    tsp_gate_init(&g);
+    CHECK("gate init resets everything after use",
+          !g.holding && !g.simulated && !g.passThrough && g.activeTouchId == 0 &&
+          g.acceptedBegins == 0 && g.ignoredNewTouches == 0 && g.rejectedOtherTouches == 0 && g.acceptedEnds == 0);
+}
+
 int main(void) {
     test_config();
     test_rates();
     test_geometry_and_points();
     test_stats();
     test_state_machine();
+    test_touch_gate();
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

@@ -1012,49 +1012,48 @@ script_eval {"name":"com.34306.knivesesp","code":"__aaDelta(__aaBefore.matrix, _
 
 ## 12. 実機結果（2027-01-02、確認済み）と v1.1.18 AutoAim への反映
 
-§11 の仮説・プローブ設計に基づき Breaker/オーナーが実機（iPad13,4 / iOS 27.2.1 / 射撃場）で 	ools/autoaim_probes.js を実行し、
+§11 の仮説・プローブ設計に基づき Breaker/オーナーが実機（iPad13,4 / iOS 27.2.1 / 射撃場）で `tools/autoaim_probes.js` を実行し、
 以下が**確認済み**になった。実装・設定・検証手順の詳細は [AUTOAIM.md](AUTOAIM.md) に分離した。
 
-- **sys.modules → gclient.config.LocalConfig 直接読み成功**: __aaSysLocalConfig() で
-  sysModulesMatches:true、moduleUsed:4960（modulesSource:sysdict.modules）、
-  LocalConfig = _LocalConfig（managed-dict 96 entries）から **sight_sensitivity = 85**、
-  **
-ew_lookaround_sensitivity = 100**、ront_sight_* = 100 を取得。sensitivity_config_info dict も存在。
-  CPython 3.14 ヘッダの実機オフセットは headOff=0x328、uiltinsOff=0x1de8、sysdictOff=0x1de0、modulesOff=0x1df0
-  （§11.4 の t+0x60/0x68/0x70 と一致し、ローカル Windows CPython 3.14 実測の +8 も一致）。
-- **PlayerAvatar MRO/descriptor**: MRO 5849 entries 取得、GetCurSensitivityKey / CalLocalConfigKey /
-  CheckSettingSensitivityModified 等の関数を確認。setting_cache DataCache は通常ヒープ型、xtraFields は
-  +0x18 weakref.ProxyType、+0x20 raw 0x70b71cc0f0（型不明）。setting は instance dict に無く MRO/descriptor 側。
-- **ドラッグ再測定**（TapSpam 無効・iohid_local・down→move×10/50ms→up・up 後 1.0s・rawSnap）:
-  (500,250)→(740,250) 240pt → dYaw=-72.153°、逆 (740,250)→(500,250) → dYaw=+67.996°。
-  ov=39.4° 維持。** .3006°/pt @ sight_sensitivity=85 = 5.247e-3 rad/pt**、100% 換算 **k_yaw100=6.173e-3 rad/pt**
-  （前方実測ベース）。逆方向は 5.817e-3、双方向平均は 5.995e-3 rad/pt。ad/pt = k · sensitivity/100 がほぼ成立。
+- **`sys.modules` → `gclient.config.LocalConfig` 直接読み成功**: `__aaSysLocalConfig()` で
+  `sysModulesMatches:true`、`moduleUsed:4960`（`modulesSource:sysdict.modules`）、
+  `LocalConfig = _LocalConfig`（managed-dict 96 entries）から **`sight_sensitivity = 85`**、
+  **`new_lookaround_sensitivity = 100`**、`front_sight_* = 100` を取得。`sensitivity_config_info` dict も存在。
+  CPython 3.14 ヘッダの実機オフセットは `headOff=0x328`、`builtinsOff=0x1de8`、`sysdictOff=0x1de0`、`modulesOff=0x1df0`
+  （§11.4 の `rt+0x60/0x68/0x70` と一致し、ローカル Windows CPython 3.14 実測の +8 も一致）。
+- **PlayerAvatar MRO/descriptor**: MRO 5849 entries 取得、`GetCurSensitivityKey` / `CalLocalConfigKey` /
+  `CheckSettingSensitivityModified` 等の関数を確認。`setting_cache` DataCache は通常ヒープ型、`extraFields` は
+  `+0x18 weakref.ProxyType`、`+0x20 raw 0x70b71cc0f0`（型不明）。`setting` は instance dict に無く MRO/descriptor 側。
+- **ドラッグ再測定**（TapSpam 無効・`iohid_local`・down→move×10/50ms→up・up 後 1.0s・rawSnap）:
+  `(500,250)→(740,250)` 240pt → `dYaw=-72.153°`、逆 `(740,250)→(500,250)` → `dYaw=+67.996°`。
+  `fov=39.4°` 維持。**`0.3006°/pt @ sight_sensitivity=85` = `5.247e-3 rad/pt`**、100% 換算 **`k_yaw100=6.173e-3 rad/pt`**
+  （前方実測ベース）。逆方向は `5.817e-3`、双方向平均は `5.995e-3 rad/pt`。`rad/pt = k · sensitivity/100` がほぼ成立。
   以前の ±40/120pt 不発は steps=2・短時間・up 待ち不足が主因候補（steps=10/50ms/1s で再現）。
-  符号は yaw = atan2(fx,fz) 定義で右ドラッグ = yaw 減少（signX=-1）。旧メモの +80° 記録とは符号が逆のため、
-  実機検証で左右追従を必ず確認する（§11.8 のプロトコル、)。
-- **縦**: 過去の 80pt → -8.756°（当時 sens85 と仮定）から k_pitch100 ≈ 2.25e-3 rad/pt（1 サンプル暫定）。
-- **FOV/ADS**: ov=39.4、+0x464=1、+0x468=1、lag430=0。ADS 時の FOV とサイト別キーの実測マップは未取得
-  （utoAimSetFovMap で後から設定可能。未設定時は sight_sensitivity フォールバック + 状態別バケット適応校正）。
+  符号は `yaw = atan2(fx,fz)` 定義で右ドラッグ = yaw 減少（`signX=-1`）。旧メモの +80° 記録とは符号が逆のため、
+  実機検証で左右追従を必ず確認する（§11.8 のプロトコル）。
+- **縦**: 過去の 80pt → -8.756°（当時 sens85 と仮定）から `k_pitch100 ≈ 2.25e-3 rad/pt`（1 サンプル暫定）。
+- **FOV/ADS**: `fov=39.4`、`+0x464=1`、`+0x468=1`、`flag430=0`。ADS 時の FOV とサイト別キーの実測マップは未取得
+  （`autoAimSetFovMap` で後から設定可能。未設定時は `sight_sensitivity` フォールバック + 状態別バケット適応校正）。
 
 ### 実装への反映（KnivesESP v1.1.18 / native touch JS bridge）
 
-- **native**: persistent script engine に 	ouch.down/move/up/cancel/tap/status/available を追加（jinsb/Script.m）。
-  TouchInject の 	ouchinject_phase / 	ouchinject_tap_ex / 	ouchinject_status を MCP と同じ安全経路で呼び、
-  bks_send は事前拒否、例外は {ok:false,error}、per-script finger 所有権を停止/リロード/スイッチOFF/アプリ終了で解放。
-- **KnivesESP**: 画面中心円（utoAimRadius 30–400、既定 140、utoAimColor/utoAimLockColor）、
-  中心近い優先（同距離 depth/dist/ID）、utoAimTargetPoint head/body、ボット/チーム/死亡/ダウン/可視チェックの各フィルタ、
-  LocalConfig 感度キー選択（hip/ADS/fire/left_fire、sensitivity_config_info も診断出力）、
+- **native**: persistent script engine に `touch.down/move/up/cancel/tap/status/available` を追加（`jinsb/Script.m`）。
+  TouchInject の `touchinject_phase` / `touchinject_tap_ex` / `touchinject_status` を MCP と同じ安全経路で呼び、
+  bks_send は事前拒否、例外は `{ok:false,error}`、per-script finger 所有権を停止/リロード/スイッチOFF/アプリ終了で解放。
+- **KnivesESP**: 画面中心円（`autoAimRadius` 30–400、既定 140、`autoAimColor`/`autoAimLockColor`）、
+  中心近い優先（同距離 depth/dist/ID）、`autoAimTargetPoint` head/body、ボット/チーム/死亡/ダウン/可視チェックの各フィルタ、
+  LocalConfig 感度キー選択（hip/ADS/fire/left_fire、`sensitivity_config_info` も診断出力）、
   PI 連続ドラッグ + 状態別バケット online EMA 校正、FOV/ADS/感度変更時の即時解放、失敗バックオフ、finger id 1。
-- **可視チェック（追加要件）**: imEntityVisible(rec) / ec.visible / ec.vis / グローバル isibleCheckEntity /
-  isibleCheckAvailable のフックを実装。isibleCheck ON かつ oracle 利用可能時は visible=true のみ採用し、
+- **可視チェック（追加要件）**: `aimEntityVisible(rec)` / `rec.visible` / `rec.vis` / グローバル `visibleCheckEntity` /
+  `visibleCheckAvailable` のフックを実装。`visibleCheck` ON かつ oracle 利用可能時は visible=true のみ採用し、
   hidden/unknown は円内でも除外（フォールバックなし）。oracle 利用不可時は従来通り全有効対象。
   実メモリの IEntity +0x130/+0x132 等は推測せず、別調査の確定後に差し込む（テストで visible 候補のみ/不可視除外/
   全不可視で停止解放/unknown 除外/oracle なしフォールバックを検証）。
-- **死亡/ダウン（追加要件）**: health/max_health/is_dying を showHpBar/showNames から独立して常時読み、
-  HP=0 は 300ms 安定 + age 300ms で live=false、HP=0 観測後は health ポーリングを 100ms に短縮、
-  ESP 描画・drawn 統計・AutoAim 候補から即除外（xcludedDead 診断）。utoAimIncludeDowned（既定 false）を追加し、
-  is_dying（未検証のため意味確定待ち）を ec.isDying/downed/downedKnown に保持、未知は通常扱い。
-  imEntityDead / imEntityDowned を共通ヘルパー化。
+- **死亡/ダウン（追加要件）**: `health`/`max_health`/`is_dying` を `showHpBar`/`showNames` から独立して常時読み、
+  HP=0 は 300ms 安定 + age 300ms で `alive=false`、HP=0 観測後は health ポーリングを 100ms に短縮、
+  ESP 描画・drawn 統計・AutoAim 候補から即除外（`excludedDead` 診断）。`autoAimIncludeDowned`（既定 false）を追加し、
+  `is_dying`（未検証のため意味確定待ち）を `rec.isDying/downed/downedKnown` に保持、未知は通常扱い。
+  `aimEntityDead` / `aimEntityDowned` を共通ヘルパー化。
 
 以上の実機結果により §11.1 の「要 probe」項目は解消済み。残る実機確認は AUTOAIM.md §10 のとおり
-（左右符号、ADS FOV マップ、is_dying の意味、VisibleCheck 実体、連続 move の実機追随）。
+（左右符号、ADS FOV マップ、`is_dying` の意味、VisibleCheck 実体、連続 move の実機追随）。

@@ -167,6 +167,17 @@ function runTapSpamTests(check, root) {
         /TSP_STATE_DRAGGING = 3/.test(coreH) && /TSP_STATE_SPAM_STOPPED = 4/.test(coreH) &&
         /TSP_ACTION_TAP_DOWN = 1/.test(coreH) && /TSP_ACTION_TAP_UP = 2/.test(coreH) && /TSP_ACTION_SPAM_STOPPED = 3/.test(coreH) &&
         /SPAMMING: button stays put/.test(coreC) && /TSP_HARD_MAX_HOLD_MS 60000\.0/.test(coreH));
+    check('TapSpam core: touch gate API (TspTouchGate; begin/begin_simulated/move/end/should_pass_through/force_end) owns sessions and rejects synthetic/stray touches',
+        /typedef struct TspTouchGate/.test(coreH) && /int tsp_gate_begin\(TspTouchGate \*g, uint64_t touchId\);/.test(coreH) &&
+        /int tsp_gate_begin_simulated\(TspTouchGate \*g\);/.test(coreH) && /int tsp_gate_move\(TspTouchGate \*g, uint64_t touchId\);/.test(coreH) &&
+        /int tsp_gate_end\(TspTouchGate \*g, uint64_t touchId, int cancelled, int \*outWasSimulated\);/.test(coreH) &&
+        /int tsp_gate_should_pass_through\(const TspTouchGate \*g, int spamActive\);/.test(coreH) &&
+        /void tsp_gate_force_end\(TspTouchGate \*g\);/.test(coreH) &&
+        /int tsp_gate_begin\(TspTouchGate \*g, uint64_t touchId\)/.test(coreC) &&
+        /int tsp_gate_begin_simulated\(TspTouchGate \*g\)/.test(coreC) &&
+        /int tsp_gate_end\(TspTouchGate \*g, uint64_t touchId, int cancelled, int \*outWasSimulated\)/.test(coreC) &&
+        /if \(g->simulated\) \{[\s\S]{0,160}never by a touch/.test(coreC) &&
+        /if \(touchId != g->activeTouchId\) \{[\s\S]{0,120}synthetic tap up or another finger/.test(coreC));
 
     runCCoreTests(root, check);
 
@@ -208,14 +219,48 @@ function runTapSpamTests(check, root) {
         /gTSShapeAtomic/.test(tweak) && /gTSSizeMilliPt/.test(tweak) &&
         /if \(!wasSpam && !wasSim\) atomic_store\(&gPassThrough, 0\);/.test(tweak) &&
         /gButtonWin\.hidden = NO;/.test(tweak) && /gButtonWin\.hidden = YES;/.test(tweak));
+    check('TapSpam tweak: SpringBoard-level remote hitTest/pointInside pass-through while held/spamming (class_replaceMethod sched_yield stub, saved IMPs restored, plain-proxy probe verified)',
+        /extern uint64_t rl_c\(const char \*function, int nargs, \.\.\.\);/.test(tweak) &&
+        /extern uint64_t rl_fn\(const char \*name\);/.test(tweak) && /rl_as_proxy\(/.test(tweak) && /rl_plain_proxy\(/.test(tweak) &&
+        /@interface RLProxy : NSProxy/.test(tweak) &&
+        /static BOOL tsp_remote_capture\(void\)/.test(tweak) && /static BOOL tsp_remote_set_passthrough\(BOOL on\)/.test(tweak) &&
+        /static BOOL tsp_remote_probe_hit_nil\(void\)/.test(tweak) && /static void tsp_sync_pass_through\(BOOL on, NSString \*reason\)/.test(tweak) &&
+        /rl_fn\("sched_yield"\)/.test(tweak) && /rl_sel\("hitTest:withEvent:"\)/.test(tweak) && /rl_sel\("pointInside:withEvent:"\)/.test(tweak) &&
+        /rl_cstr\("@40@0:8\{CGPoint=dd\}16@32"\)/.test(tweak) && /rl_cstr\("B40@0:8\{CGPoint=dd\}16@32"\)/.test(tweak) &&
+        /rl_c\("class_replaceMethod", 4, gRemoteWinClass, hitSel, gRemoteZeroImp, hitTypes\)/.test(tweak) &&
+        /rl_c\("class_replaceMethod", 4, gRemoteWinClass, hitSel, gRemoteWinHitOrig, hitTypes\)/.test(tweak) &&
+        /rl_c\("class_replaceMethod", 4, gRemoteViewClass, hitSel, gRemoteViewHitOrig, hitTypes\)/.test(tweak) &&
+        /method_getImplementation/.test(tweak) && /rl_plain_proxy\(gRemoteWinRemote\)/.test(tweak) &&
+        /gRemotePassThroughVerified/.test(tweak) && /gRemotePassThroughError/.test(tweak) &&
+        /tsp_remote_capture\(\);/.test(tweak) && /tsp_sync_pass_through\(YES, simulated \? @"simulate" : @"hold"\);/.test(tweak) &&
+        /tsp_sync_pass_through\(NO, reason\.length \? reason : @"session_end"\);/.test(tweak) &&
+        /if \(!stillHeld\) tsp_sync_pass_through\(NO, reason \?: @"finish_spam"\);/.test(tweak) &&
+        /gRemotePassThroughOn \|\| gSimHiddenFallback \|\| atomic_load\(&gPassThrough\)/.test(tweak) &&
+        /tsp_sync_pass_through\(NO, @"idle_watchdog"\)/.test(tweak) &&
+        /simulate fallback: hid button window/.test(tweak) && /simulateHiddenFallback/.test(tweak));
+    check('TapSpam tweak: physical/simulated session ownership via TspTouchGate — synthetic taps never start/end sessions, only the owner UITouch id moves/ends, simulate ignores all touch ends',
+        /TspTouchGate gate;/.test(tweak) && /tsp_gate_begin\(&gShared\.gate, tid\)/.test(tweak) &&
+        /tsp_gate_begin_simulated\(&gShared\.gate\)/.test(tweak) && /tsp_gate_move\(&gShared\.gate, tid\)/.test(tweak) &&
+        /tsp_gate_end\(&gShared\.gate, tid, phase == 3, &wasSim\)/.test(tweak) && /tsp_gate_force_end\(&gShared\.gate\)/.test(tweak) &&
+        /tsp_gate_should_pass_through\(&gateSnap, spamActive \|\| machineSpamming\)/.test(tweak) &&
+        /tsp_touch_remote_id\(/.test(tweak) && /rl_as_proxy\(t\)/.test(tweak) && /tsp_select_touch\(/.test(tweak) &&
+        /static UITouch \*tsp_select_touch\(NSSet \*touches, uint64_t activeId, uint64_t \*outId\)/.test(tweak) &&
+        /activeTouchId/.test(tweak) && !/gShared\.holding/.test(tweak) && !/gShared\.simulated/.test(tweak) &&
+        /acceptedBegins/.test(tweak) && /ignoredNewTouches/.test(tweak) && /rejectedOtherTouches/.test(tweak));
     check('TapSpam tweak: spam taps use random point inside button shape (tsp_pick_tap_point with shape/size/button centre) sent via TouchInject down/up (upright)',
         /tsp_pick_tap_point\(gCfg\.shape, gButtonUx, gButtonUy, gCfg\.buttonSizePt, lw, lh, tsp_rand01\(\), tsp_rand01\(\), &ux, &uy\)/.test(tweak) &&
         /touchinject_phase\(@"down", ux, uy, 0, @"upright", nil\)/.test(tweak) &&
         /touchinject_phase\(@"up", ux, uy, 0, @"upright", nil\)/.test(tweak) &&
         /gPendingUx = ux; gPendingUy = uy; gPendingDownAt = now;/.test(tweak) &&
-        /tsp_push_sample\(gPointXs, &gPointSampleCount, kTSMaxSamples, ux\)/.test(tweak) &&
+        /tsp_push_point_sample\(ux, uy\);/.test(tweak) && !/tsp_push_sample\(gPointXs, &gPointSampleCount/.test(tweak) &&
+        !/tsp_push_sample\(gPointYs, &gPointSampleCount/.test(tweak) &&
         /tap #%lld down upright=\(%.1f,%.1f\) natural=\(%.1f,%.1f\)/.test(tweak) &&
         /lastPoints/.test(tweak) && /pointStdX/.test(tweak) && /pointStdY/.test(tweak));
+    check('TapSpam tweak: coordinate statistics use upright logical points with a single shared point sample count/arrays (no mixed natural/upright or staggered X/Y samples)',
+        /static void tsp_push_point_sample\(double x, double y\)/.test(tweak) &&
+        /gPointXs\[gPointSampleCount\] = x;[\s\S]{0,90}gPointYs\[gPointSampleCount\] = y;[\s\S]{0,40}gPointSampleCount\+\+;/.test(tweak) &&
+        /tsp_summarize\(gPointXs, gPointSampleCount, &sx\);[\s\S]{0,80}tsp_summarize\(gPointYs, gPointSampleCount, &sy\);/.test(tweak) &&
+        /@"pointSpace": @"upright"/.test(tweak) && /@"pointSampleCount"/.test(tweak));
     check('TapSpam tweak: rate/config fields wired (baseRateHz, maxRateHz, rateTolerance, tapHoldMs, jitterMs, longPressDelayMs, dragThresholdPt, maxHoldMs, buttonSizePt, shape, opacity) with clamping',
         /c\.baseRateHz = tsp_pref_number\(@"baseRateHz"/.test(tweak) && /c\.maxRateHz = tsp_pref_number\(@"maxRateHz"/.test(tweak) &&
         /c\.rateTolerancePct = tsp_pref_number\(@"rateTolerance"/.test(tweak) && /c\.tapHoldMs = tsp_pref_number\(@"tapHoldMs"/.test(tweak) &&
@@ -271,6 +316,12 @@ function runTapSpamTests(check, root) {
         /@"counts"/.test(tweak) && /@"downs"/.test(tweak) && /@"ups"/.test(tweak) && /@"taps"/.test(tweak) &&
         /@"residual"/.test(tweak) && /@"residualDown"/.test(tweak) && /@"residualFingers"/.test(tweak) &&
         /@"lastError"/.test(tweak) && /@"initCleanup"/.test(tweak) && /@"simulated"/.test(tweak) &&
+        /@"passThroughDetail"/.test(tweak) && /@"gateHolding"/.test(tweak) && /@"gateSimulated"/.test(tweak) &&
+        /@"activeTouchId"/.test(tweak) && /@"acceptedBegins"/.test(tweak) && /@"acceptedEnds"/.test(tweak) &&
+        /@"ignoredNewTouches"/.test(tweak) && /@"rejectedOtherTouches"/.test(tweak) &&
+        /@"localAtomic"/.test(tweak) && /@"remoteForced"/.test(tweak) && /@"remoteVerified"/.test(tweak) &&
+        /@"remoteWinHitOrig"/.test(tweak) && /@"remoteViewHitOrig"/.test(tweak) && /@"remoteError"/.test(tweak) &&
+        /@"simulateHiddenFallback"/.test(tweak) && /@"pointSpace": @"upright"/.test(tweak) && /@"pointSampleCount"/.test(tweak) &&
         /\[tapspam\]/.test(tweak) && /rl_log\(@"\[tapspam\] tap #%lld down/.test(tweak) && /@"logTag"\] = @"\[tapspam\]"/.test(tweak));
     check('TapSpam public C API functions marked __attribute__((used)) and test helpers/actions implemented (config, enable, reset, simulate, cancel, center via config)',
         /__attribute__\(\(used\)\) NSDictionary \*tapspam_status\(void\)/.test(tweak) &&
@@ -339,7 +390,7 @@ function runTapSpamTests(check, root) {
         /tools\/add_tweak\.sh tweak_sources\/TapSpam TapSpam/.test(workflow) &&
         /jinsb\/Tweaks\/TapSpam/.test(workflow) && /TapSpam\/\*/.test(workflow) &&
         /_overlay_hud_show .*_tapspam_status _tapspam_config _tapspam_set_enabled _tapspam_reset_position _tapspam_simulate _tapspam_cancel/.test(workflow) &&
-        /_tsp_config_defaults _tsp_config_clamp _tsp_pick_tap_point _tsp_point_in_button _tsp_clamp_button_center _tsp_default_button_center _tsp_corner_radius _tsp_machine_begin _tsp_machine_move _tsp_machine_tick _tsp_machine_end _tsp_machine_reset _tsp_machine_down_failed _tsp_summarize _tsp_rate_lower_hz _tsp_rate_upper_hz _tsp_effective_max_hold_ms/.test(workflow) &&
+        /_tsp_config_defaults _tsp_config_clamp _tsp_pick_tap_point _tsp_point_in_button _tsp_clamp_button_center _tsp_default_button_center _tsp_corner_radius _tsp_machine_begin _tsp_machine_move _tsp_machine_tick _tsp_machine_end _tsp_machine_reset _tsp_machine_down_failed _tsp_summarize _tsp_rate_lower_hz _tsp_rate_upper_hz _tsp_effective_max_hold_ms _tsp_gate_begin _tsp_gate_begin_simulated _tsp_gate_move _tsp_gate_end _tsp_gate_force_end _tsp_gate_should_pass_through/.test(workflow) &&
         /'TAPSPAM\.md'/.test(workflow) && /TapSpam \(長押し連打ボタン, compiled tweak TapSpam\)/.test(workflow) &&
         /tools\/add_tweak\.sh tweak_sources\/TouchGuard TouchGuard/.test(workflow) &&
         /tools\/add_tweak\.sh tweak_sources\/TouchInject TouchInject/.test(workflow));
@@ -351,7 +402,9 @@ function runTapSpamTests(check, root) {
         /tapHoldMs/.test(docs) && /jitterMs/.test(docs) && /lastPoints/.test(docs) && /pointStdX|座標.*分散/.test(docs) &&
         /rateAvgHz|実測レート/.test(docs) && /tapspam/.test(docs) && /simulate/.test(docs) && /center/.test(docs) &&
         /cancel/.test(docs) && /残留/.test(docs) && /initCleanup/.test(docs) && /TouchGuard/.test(docs) && /ESP/.test(docs) &&
-        /TouchInject/.test(docs) && /Breaker/.test(docs) && /\[tapspam\]/.test(docs) && /SHA256|SHA-256/.test(docs) && /CI|ビルド結果/.test(docs));
+        /TouchInject/.test(docs) && /Breaker/.test(docs) && /\[tapspam\]/.test(docs) && /SHA256|SHA-256/.test(docs) && /CI|ビルド結果/.test(docs) &&
+        /remote hitTest|SpringBoard.*hitTest|class_replaceMethod|sched_yield/.test(docs) && /TspTouchGate|タッチゲート/.test(docs) &&
+        /pointSpace|upright/.test(docs) && /原因|root cause/.test(docs));
     check('Existing host test suite invokes the TapSpam tests (tools/test_knivesesp.js requires test_tapspam.js)',
         /require\('\.\/test_tapspam\.js'\)\.runTapSpamTests\(check, root\)/.test(read(root, 'tools/test_knivesesp.js')));
     check('TapSpam does not modify ESP/TouchGuard/TouchInject sources (separate window class at Alert+15)',
@@ -370,6 +423,9 @@ function runTapSpamTests(check, root) {
             /_tapspam_reset_position/.test(asm) && /_tapspam_simulate/.test(asm) && /_tapspam_cancel/.test(asm) &&
             /_tsp_pick_tap_point/.test(asm) && /_tsp_rate_lower_hz/.test(asm) && /_tsp_machine_tick/.test(asm) &&
             /_tsp_point_in_button/.test(asm) && /_touchinject_phase/.test(asm) && /_touchinject_cancel_all/.test(asm) &&
+            /sched_yield/.test(asm) && /hitTest:withEvent:/.test(asm) && /class_replaceMethod/.test(asm) && /_rl_plain_proxy/.test(asm) &&
+            /_tsp_gate_begin/.test(asm) && /_tsp_gate_begin_simulated/.test(asm) && /_tsp_gate_move/.test(asm) &&
+            /_tsp_gate_end/.test(asm) && /_tsp_gate_force_end/.test(asm) && /_tsp_gate_should_pass_through/.test(asm) &&
             /_OBJC_CLASS_\$_RLProxy/.test(asm) && !/BackBoardServices/.test(asm) &&
             /\.no_dead_strip\s+_tapspam_status/.test(asm) && /\.no_dead_strip\s+_tapspam_simulate/.test(asm));
     } else if (process.env.CI) {

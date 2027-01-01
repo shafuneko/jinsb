@@ -56,6 +56,19 @@ extern int g_rl_ready;
 extern int g_inj_ready;
 extern uint64_t g_inj_sbpid;
 extern dispatch_queue_t rl_tweak_queue(void);
+// Bridge helpers used directly for the SpringBoard-level hit-test pass-through (same technique as
+// tweak_sources/EspDemo/EspDemo.m and ScriptCanvas.m: the remote twin class's -hitTest:withEvent: /
+// -pointInside:withEvent: are replaced with a SpringBoard function returning 0 while pass-through is on).
+extern uint64_t rl_c(const char *function, int nargs, ...);
+extern uint64_t rl_fn(const char *name);
+extern uint64_t rl_sel(const char *name);
+extern uint64_t rl_cstr(const char *s);
+extern id rl_plain_proxy(uint64_t remote);
+@class RLProxy;
+@interface RLProxy : NSProxy
+@property (nonatomic, readonly) uint64_t remote;
+@end
+extern RLProxy *rl_as_proxy(id object);
 
 NSString *const kTapSpamTweakIdentifier = @"TapSpam";
 
@@ -151,10 +164,9 @@ static _Atomic int gDragLayoutPending;
 
 // ---------------- shared state (callbacks <-> tweak queue) ----------------
 typedef struct {
-    int holding;                     // finger down on the button (or simulated hold)
+    TspTouchGate gate;               // holding/simulated/passThrough/activeTouchId + gating counters
     int dragMode;
     int spamActive;                  // spam loop is emitting taps
-    int simulated;
     double natW, natH;
     int rotation;
     int winMode;                     // TiWindowMode
@@ -192,6 +204,9 @@ static void tsp_drop_stale_button(void);
 static void tsp_refresh_geometry(void);
 static void tsp_prefs_load(void);
 static void tsp_abort_session(NSString *reason);
+static void tsp_sync_pass_through(BOOL on, NSString *reason);
+static void tsp_remote_reset_state(void);
+static BOOL tsp_remote_capture(void);
 
 // tweak-queue state
 static BOOL gInstalled;
@@ -254,6 +269,22 @@ static NSString *gLastError, *gLastAction, *gLastStopReason;
 static double gLastStartAt, gLastStopAt;
 static NSDictionary *gInitCleanup;
 
+// SpringBoard-level remote hit-test pass-through (tweak queue only). While a finger is held (physical or
+// simulated) the twin window/view -hitTest:withEvent:/-pointInside:withEvent: are forced to a nil/NO stub
+// inside SpringBoard itself (sched_yield returns 0), because SpringBoard's touch routing could otherwise
+// hit the local button view even when the local twin hitTest returns nil. Existing physical UITouch objects
+// stay bound to TapSpamButtonView, so the hold/drag/release callbacks keep arriving; new touches (the
+// synthetic taps from TouchInject) fall through to TouchGuard/ESP/game. The original IMPs are restored when
+// the session/ pass-through ends.
+static uint64_t gRemoteWinClass, gRemoteViewClass;
+static uint64_t gRemoteWinRemote, gRemoteViewRemote;
+static uint64_t gRemoteWinHitOrig, gRemoteWinInsideOrig, gRemoteViewHitOrig, gRemoteViewInsideOrig;
+static uint64_t gRemoteZeroImp;
+static BOOL gRemoteHitSaved, gRemotePassThroughOn, gRemotePassThroughVerified;
+static BOOL gRemoteWinHasIgnoresHitTestIvar, gRemoteViewHasIgnoresHitTestIvar;
+static BOOL gSimHiddenFallback;
+static NSString *gRemotePassThroughError;
+
 // ---------------- helpers ----------------
 static double tsp_clampd(double v, double lo, double hi) {
     if (!isfinite(v)) return lo;
@@ -298,6 +329,22 @@ static void tsp_push_sample(double *arr, int *count, int cap, double v) {
     } else {
         memmove(arr, arr + 1, sizeof(double) * (size_t)(cap - 1));
         arr[cap - 1] = v;
+    }
+}
+
+// Keep the X and Y point samples in lockstep (same count, same index) so status statistics are both in
+// upright logical points and never mix arrays/counts (previous bug: a shared counter staggered X/Y samples).
+static void tsp_push_point_sample(double x, double y) {
+    if (!isfinite(x) || !isfinite(y)) return;
+    if (gPointSampleCount < kTSMaxSamples) {
+        gPointXs[gPointSampleCount] = x;
+        gPointYs[gPointSampleCount] = y;
+        gPointSampleCount++;
+    } else {
+        memmove(gPointXs, gPointXs + 1, sizeof(double) * (size_t)(kTSMaxSamples - 1));
+        memmove(gPointYs, gPointYs + 1, sizeof(double) * (size_t)(kTSMaxSamples - 1));
+        gPointXs[kTSMaxSamples - 1] = x;
+        gPointYs[kTSMaxSamples - 1] = y;
     }
 }
 
@@ -415,6 +462,231 @@ static void tsp_refresh_geometry(void) {
     gNatW = natW; gNatH = natH; gRotation = rot; gHaveGeometry = YES;
 }
 
+// ---------------- SpringBoard-level remote hit-test pass-through ----------------
+static BOOL tsp_remote_is_usable(void) {
+    if (!gInstalled || g_rl_ready == 0 || g_inj_ready == 0) return NO;
+    if (!gButtonWin || !gButtonView) return NO;
+    if (gButtonWindowSBpid && g_inj_sbpid && gButtonWindowSBpid != g_inj_sbpid) return NO;
+    return YES;
+}
+
+static void tsp_remote_reset_state(void) {
+    gRemoteWinClass = 0; gRemoteViewClass = 0;
+    gRemoteWinRemote = 0; gRemoteViewRemote = 0;
+    gRemoteWinHitOrig = 0; gRemoteWinInsideOrig = 0;
+    gRemoteViewHitOrig = 0; gRemoteViewInsideOrig = 0;
+    gRemoteZeroImp = 0;
+    gRemoteHitSaved = NO;
+    gRemotePassThroughOn = NO;
+    gRemotePassThroughVerified = NO;
+    gRemoteWinHasIgnoresHitTestIvar = NO;
+    gRemoteViewHasIgnoresHitTestIvar = NO;
+    gSimHiddenFallback = NO;
+    gRemotePassThroughError = nil;
+}
+
+// Probe the remote window (a plain proxy that skips the local twin overrides) at its centre. With the
+// remote hit-test stub installed it must be nil; any non-nil result means pass-through is not effective.
+static BOOL tsp_remote_probe_hit_nil(void) {
+    if (!gRemoteWinRemote) { gRemotePassThroughError = @"probe: no remote window"; return NO; }
+    id plain = rl_plain_proxy(gRemoteWinRemote);
+    if (!plain) { gRemotePassThroughError = @"probe: rl_plain_proxy returned nil"; return NO; }
+    double c = gCfg.buttonSizePt > 1.0 ? gCfg.buttonSizePt / 2.0 : 36.0;
+    @try {
+        UIView *hit = [(UIView *)plain hitTest:CGPointMake(c, c) withEvent:nil];
+        if (hit != nil) {
+            gRemotePassThroughError = [NSString stringWithFormat:@"probe: remote hitTest still returned %@", NSStringFromClass([hit class])];
+            return NO;
+        }
+        return YES;
+    } @catch (id e) {
+        gRemotePassThroughError = [NSString stringWithFormat:@"probe exception: %@", e];
+        return NO;
+    }
+}
+
+static BOOL tsp_remote_capture(void) {
+    if (gRemoteHitSaved) return YES;
+    if (!tsp_remote_is_usable()) { gRemotePassThroughError = @"remote hit-test capture: window/bridge not ready"; return NO; }
+    RLProxy *wp = rl_as_proxy(gButtonWin);
+    RLProxy *vp = rl_as_proxy(gButtonView);
+    uint64_t wr = wp ? wp.remote : 0;
+    uint64_t vr = vp ? vp.remote : 0;
+    uint64_t wcls = wr ? rl_c("object_getClass", 1, wr) : 0;
+    uint64_t vcls = vr ? rl_c("object_getClass", 1, vr) : 0;
+    uint64_t zero = rl_fn("sched_yield");        // returns int 0 in x0: nil for hitTest, NO for pointInside
+    if (!wcls || !zero) {
+        gRemotePassThroughError = [NSString stringWithFormat:@"remote hitTest capture failed: winClass=0x%llx zeroIMP=0x%llx",
+                                   (unsigned long long)wcls, (unsigned long long)zero];
+        rl_log(@"[tapspam] %@", gRemotePassThroughError);
+        return NO;
+    }
+    uint64_t hitSel = rl_sel("hitTest:withEvent:");
+    uint64_t insideSel = rl_sel("pointInside:withEvent:");
+    uint64_t wm = rl_c("class_getInstanceMethod", 2, wcls, hitSel);
+    uint64_t wim = rl_c("class_getInstanceMethod", 2, wcls, insideSel);
+    uint64_t vm = vcls ? rl_c("class_getInstanceMethod", 2, vcls, hitSel) : 0;
+    uint64_t vim = vcls ? rl_c("class_getInstanceMethod", 2, vcls, insideSel) : 0;
+    if (!wm || !wim) {
+        gRemotePassThroughError = [NSString stringWithFormat:@"remote hitTest capture failed: window class %s has no hitTest/pointInside method",
+                                   wcls ? "TapSpamButtonWindow" : "?"];
+        rl_log(@"[tapspam] %@", gRemotePassThroughError);
+        return NO;
+    }
+    if (vcls && (!vm || !vim)) {
+        gRemotePassThroughError = @"remote hitTest capture failed: view class has no hitTest/pointInside method";
+        rl_log(@"[tapspam] %@", gRemotePassThroughError);
+        return NO;
+    }
+    gRemoteWinClass = wcls; gRemoteViewClass = vcls;
+    gRemoteWinRemote = wr; gRemoteViewRemote = vr;
+    gRemoteZeroImp = zero;
+    gRemoteWinHitOrig = wm ? rl_c("method_getImplementation", 1, wm) : 0;
+    gRemoteWinInsideOrig = wim ? rl_c("method_getImplementation", 1, wim) : 0;
+    gRemoteViewHitOrig = vm ? rl_c("method_getImplementation", 1, vm) : 0;
+    gRemoteViewInsideOrig = vim ? rl_c("method_getImplementation", 1, vim) : 0;
+    gRemoteWinHasIgnoresHitTestIvar = rl_c("class_getInstanceVariable", 2, wcls, rl_cstr("_ignoresHitTest")) != 0;
+    gRemoteViewHasIgnoresHitTestIvar = vcls ? (rl_c("class_getInstanceVariable", 2, vcls, rl_cstr("_ignoresHitTest")) != 0) : NO;
+    gRemoteHitSaved = YES;
+    gRemotePassThroughOn = NO;
+    gRemotePassThroughVerified = NO;
+    gRemotePassThroughError = nil;
+    rl_log(@"[tapspam] remote hit-test ready: winClass=0x%llx viewClass=0x%llx origWinHit=0x%llx origWinInside=0x%llx origViewHit=0x%llx origViewInside=0x%llx ignoresHitTestIvar=%d/%d zeroIMP=0x%llx",
+          (unsigned long long)wcls, (unsigned long long)vcls,
+          (unsigned long long)gRemoteWinHitOrig, (unsigned long long)gRemoteWinInsideOrig,
+          (unsigned long long)gRemoteViewHitOrig, (unsigned long long)gRemoteViewInsideOrig,
+          gRemoteWinHasIgnoresHitTestIvar ? 1 : 0, gRemoteViewHasIgnoresHitTestIvar ? 1 : 0,
+          (unsigned long long)zero);
+    return YES;
+}
+
+static BOOL tsp_remote_set_passthrough(BOOL on) {
+    if (!on) {
+        if (!gRemoteHitSaved || !gRemotePassThroughOn) {
+            gRemotePassThroughOn = NO;
+            gRemotePassThroughVerified = NO;
+            return YES;
+        }
+        if (!tsp_remote_is_usable()) {
+            gRemotePassThroughOn = NO; gRemotePassThroughVerified = NO;
+            return NO;
+        }
+        BOOL ok = YES;
+        @try {
+            uint64_t hitSel = rl_sel("hitTest:withEvent:");
+            uint64_t insideSel = rl_sel("pointInside:withEvent:");
+            uint64_t hitTypes = rl_cstr("@40@0:8{CGPoint=dd}16@32");
+            uint64_t insideTypes = rl_cstr("B40@0:8{CGPoint=dd}16@32");
+            if (gRemoteWinClass) {
+                if (gRemoteWinHitOrig && !rl_c("class_replaceMethod", 4, gRemoteWinClass, hitSel, gRemoteWinHitOrig, hitTypes)) ok = NO;
+                if (gRemoteWinInsideOrig && !rl_c("class_replaceMethod", 4, gRemoteWinClass, insideSel, gRemoteWinInsideOrig, insideTypes)) ok = NO;
+            }
+            if (gRemoteViewClass) {
+                if (gRemoteViewHitOrig && !rl_c("class_replaceMethod", 4, gRemoteViewClass, hitSel, gRemoteViewHitOrig, hitTypes)) ok = NO;
+                if (gRemoteViewInsideOrig && !rl_c("class_replaceMethod", 4, gRemoteViewClass, insideSel, gRemoteViewInsideOrig, insideTypes)) ok = NO;
+            }
+        } @catch (id e) {
+            ok = NO;
+            gRemotePassThroughError = [NSString stringWithFormat:@"restore exception: %@", e];
+        }
+        gRemotePassThroughOn = NO;
+        gRemotePassThroughVerified = NO;
+        rl_log(@"[tapspam] remote pass-through OFF restored=%d winClass=0x%llx viewClass=0x%llx",
+              ok ? 1 : 0, (unsigned long long)gRemoteWinClass, (unsigned long long)gRemoteViewClass);
+        return ok;
+    }
+
+    if (!gRemoteHitSaved) {
+        if (!tsp_remote_capture()) { gRemotePassThroughOn = NO; gRemotePassThroughVerified = NO; return NO; }
+    }
+    if (!tsp_remote_is_usable()) {
+        gRemotePassThroughOn = NO; gRemotePassThroughVerified = NO;
+        gRemotePassThroughError = @"remote pass-through: window/bridge not usable";
+        return NO;
+    }
+    BOOL ok = YES;
+    @try {
+        uint64_t hitSel = rl_sel("hitTest:withEvent:");
+        uint64_t insideSel = rl_sel("pointInside:withEvent:");
+        uint64_t hitTypes = rl_cstr("@40@0:8{CGPoint=dd}16@32");
+        uint64_t insideTypes = rl_cstr("B40@0:8{CGPoint=dd}16@32");
+        if (gRemoteWinClass) {
+            uint64_t old1 = rl_c("class_replaceMethod", 4, gRemoteWinClass, hitSel, gRemoteZeroImp, hitTypes);
+            uint64_t old2 = rl_c("class_replaceMethod", 4, gRemoteWinClass, insideSel, gRemoteZeroImp, insideTypes);
+            if (!gRemoteWinHitOrig) gRemoteWinHitOrig = old1;
+            if (!gRemoteWinInsideOrig) gRemoteWinInsideOrig = old2;
+            if (!old1 || !old2) ok = NO;
+        }
+        if (gRemoteViewClass) {
+            uint64_t old3 = rl_c("class_replaceMethod", 4, gRemoteViewClass, hitSel, gRemoteZeroImp, hitTypes);
+            uint64_t old4 = rl_c("class_replaceMethod", 4, gRemoteViewClass, insideSel, gRemoteZeroImp, insideTypes);
+            if (!gRemoteViewHitOrig) gRemoteViewHitOrig = old3;
+            if (!gRemoteViewInsideOrig) gRemoteViewInsideOrig = old4;
+            if (!old3 || !old4) ok = NO;
+        }
+    } @catch (id e) {
+        ok = NO;
+        gRemotePassThroughError = [NSString stringWithFormat:@"force exception: %@", e];
+    }
+    gRemotePassThroughOn = YES;
+    gRemotePassThroughVerified = NO;
+    if (ok) {
+        BOOL verified = tsp_remote_probe_hit_nil();
+        gRemotePassThroughVerified = verified;
+        if (!verified && !gRemotePassThroughError.length) gRemotePassThroughError = @"remote hit-test probe was not nil";
+    } else if (!gRemotePassThroughError.length) {
+        gRemotePassThroughError = @"class_replaceMethod failed while forcing hitTest/pointInside";
+    }
+    rl_log(@"[tapspam] remote pass-through ON verified=%d applied=%d winClass=0x%llx viewClass=0x%llx origWinHit=0x%llx origWinInside=0x%llx origViewHit=0x%llx origViewInside=0x%llx err=%@",
+          gRemotePassThroughVerified ? 1 : 0, ok ? 1 : 0,
+          (unsigned long long)gRemoteWinClass, (unsigned long long)gRemoteViewClass,
+          (unsigned long long)gRemoteWinHitOrig, (unsigned long long)gRemoteWinInsideOrig,
+          (unsigned long long)gRemoteViewHitOrig, (unsigned long long)gRemoteViewInsideOrig,
+          gRemotePassThroughError ?: @"");
+    return gRemotePassThroughVerified;
+}
+
+// Sync the pass-through state atomically (local hitTest fast path) and at SpringBoard level (remote
+// hit-test stubs) on the tweak queue. Called on session begin/end, simulate, max-hold/failure, hide and abort.
+static void tsp_sync_pass_through(BOOL on, NSString *reason) {
+    if (on) {
+        pthread_mutex_lock(&gLock);
+        gShared.gate.passThrough = 1;
+        pthread_mutex_unlock(&gLock);
+        atomic_store(&gPassThrough, 1);
+        BOOL verified = tsp_remote_set_passthrough(YES);
+        if (!verified && gSimulated && gButtonWin) {
+            // Simulate has no physical finger to keep alive: fall back to hiding the window so synthetic taps
+            // cannot hit it, and show it again when the simulated session ends.
+            @try {
+                gButtonWin.hidden = YES;
+                gSimHiddenFallback = YES;
+                gButtonShown = NO;
+                rl_log(@"[tapspam] simulate fallback: hid button window (remote pass-through not verified: %@)", gRemotePassThroughError ?: @"");
+            } @catch (id e) {}
+        }
+        rl_log(@"[tapspam] pass-through ON (%@): remoteForced=%d remoteVerified=%d fallbackHidden=%d",
+              reason ?: @"", gRemotePassThroughOn ? 1 : 0, gRemotePassThroughVerified ? 1 : 0, gSimHiddenFallback ? 1 : 0);
+        return;
+    }
+    pthread_mutex_lock(&gLock);
+    if (!gShared.gate.holding && !gShared.gate.simulated) gShared.gate.passThrough = 0;
+    pthread_mutex_unlock(&gLock);
+    atomic_store(&gPassThrough, 0);
+    if (gRemoteHitSaved || gRemotePassThroughOn) tsp_remote_set_passthrough(NO);
+    if (gSimHiddenFallback) {
+        if (gButtonWin && gEnabledPref) {
+            @try {
+                gButtonWin.hidden = NO;
+                gButtonShown = YES;
+                tsp_apply_button_style();
+            } @catch (id e) {}
+        }
+        gSimHiddenFallback = NO;
+    }
+    rl_log(@"[tapspam] pass-through OFF (%@)", reason ?: @"");
+}
+
 // ---------------- preferences ----------------
 static void tsp_prefs_load(void) {
     TspConfig c;
@@ -460,6 +732,14 @@ static void tsp_retire_object(id object) {
 }
 
 static void tsp_button_retire(void) {
+    if ((gRemoteHitSaved || gRemotePassThroughOn) && tsp_remote_is_usable()) {
+        (void)tsp_remote_set_passthrough(NO);
+    }
+    tsp_remote_reset_state();
+    pthread_mutex_lock(&gLock);
+    tsp_gate_force_end(&gShared.gate);
+    gShared.winFrameValid = 0;
+    pthread_mutex_unlock(&gLock);
     if (gButtonWin) tsp_retire_object(gButtonWin);
     if (gButtonView) tsp_retire_object(gButtonView);
     if (gButtonLabel) tsp_retire_object(gButtonLabel);
@@ -467,9 +747,6 @@ static void tsp_button_retire(void) {
     gButtonShown = NO;
     gButtonWindowSBpid = 0;
     gWindowModeKnown = NO;
-    pthread_mutex_lock(&gLock);
-    gShared.winFrameValid = 0;
-    pthread_mutex_unlock(&gLock);
     atomic_store(&gPassThrough, 0);
 }
 
@@ -485,6 +762,7 @@ static void tsp_drop_stale_button(void) {
         atomic_store(&gPassThrough, 0);
         tsp_machine_end(&gMachine);
         gSessionActive = NO; gSimulated = NO; gPendingDown = NO; gSpamFault = NO;
+        tsp_remote_reset_state();
         tsp_button_retire();
     }
     if (gButtonWin && (g_rl_ready == 0 || g_inj_ready == 0)) {
@@ -496,6 +774,7 @@ static void tsp_drop_stale_button(void) {
         atomic_store(&gPassThrough, 0);
         tsp_machine_end(&gMachine);
         gSessionActive = NO; gSimulated = NO; gPendingDown = NO;
+        tsp_remote_reset_state();
         tsp_button_retire();
     }
 }
@@ -504,7 +783,7 @@ static void tsp_apply_button_style(void) {
     if (!gButtonView || !gButtonLabel) return;
     int holding = 0, drag = 0, spam = 0;
     pthread_mutex_lock(&gLock);
-    holding = gShared.holding; drag = gShared.dragMode; spam = gShared.spamActive;
+    holding = gShared.gate.holding; drag = gShared.dragMode; spam = gShared.spamActive;
     pthread_mutex_unlock(&gLock);
     @try {
         double alpha = tsp_clampd(gCfg.opacity, TSP_MIN_OPACITY, TSP_MAX_OPACITY);
@@ -562,6 +841,8 @@ static BOOL tsp_button_ensure(void) {
         gButtonWindowSBpid = g_inj_sbpid;
         gWindowModeKnown = NO; gWindowMode = 0;
         gButtonShown = NO;
+        tsp_remote_reset_state();
+        (void)tsp_remote_capture();
         @try { rl_when_app_gone(window, @selector(setHidden:), YES); } @catch (id e) {}
         rl_log(@"[tapspam] button created: class=TapSpamButtonWindow level=%.0f size=%.0f shape=%s",
               UIWindowLevelAlert + kTSWindowLevelOffset, size, tsp_shape_name(gCfg.shape));
@@ -649,6 +930,11 @@ static BOOL tsp_button_show(BOOL show) {
             return NO;
         }
     }
+    if (gButtonWin && gButtonView) {
+        if (gRemotePassThroughOn || gSimHiddenFallback || atomic_load(&gPassThrough)) {
+            tsp_sync_pass_through(NO, @"hide");
+        }
+    }
     if (gButtonWin) { @try { gButtonWin.hidden = YES; } @catch (id e) {} }
     gButtonShown = NO;
     tsp_idle_timer_stop();
@@ -710,27 +996,60 @@ static void tsp_schedule_drag_layout(void) {
     }
 }
 
-static void tsp_handle_touches(NSSet *touches, int phase) {
+// Stable identity of a remote UITouch (the remote object pointer behind its RLProxy). Used by the touch
+// gate so only the physical finger that started a session can move/end it; synthetic taps from TouchInject
+// are different UITouch objects and are ignored even if one ever reaches the view's touch handlers.
+static uint64_t tsp_touch_remote_id(UITouch *t) {
+    if (!t) return 0;
+    RLProxy *p = rl_as_proxy(t);
+    return p ? p.remote : 0;
+}
+
+// Pick the touch we care about from a touches set: the one matching activeId when known (moves/ends),
+// otherwise the first one (touchesBegan).
+static UITouch *tsp_select_touch(NSSet *touches, uint64_t activeId, uint64_t *outId) {
+    if (outId) *outId = 0;
+    UITouch *first = nil;
+    uint64_t firstId = 0;
     @try {
-        UITouch *first = nil;
-        double ux = 0.0, uy = 0.0;
-        BOOL got = NO;
-        if ([touches isKindOfClass:NSSet.class] || [touches isKindOfClass:NSArray.class]) {
-            for (id obj in touches) {
-                UITouch *t = (UITouch *)obj;
-                if (!first) first = t;
-                if (tsp_touch_local_to_upright(t, &ux, &uy)) { got = YES; break; }
+        if (!([touches isKindOfClass:NSSet.class] || [touches isKindOfClass:NSArray.class])) return nil;
+        for (id obj in touches) {
+            UITouch *t = (UITouch *)obj;
+            uint64_t rid = tsp_touch_remote_id(t);
+            if (!first) { first = t; firstId = rid; }
+            if (activeId != 0 && rid == activeId) {
+                if (outId) *outId = rid;
+                return t;
             }
         }
-        if (!first) return;
+    } @catch (id e) {}
+    if (outId) *outId = firstId;
+    return first;
+}
+
+static void tsp_handle_touches(NSSet *touches, int phase) {
+    @try {
+        uint64_t activeId = 0;
+        if (phase != 0) {
+            pthread_mutex_lock(&gLock);
+            activeId = gShared.gate.activeTouchId;
+            pthread_mutex_unlock(&gLock);
+        }
+        uint64_t tid = 0;
+        UITouch *touch = tsp_select_touch(touches, activeId, &tid);
+        if (!touch) return;
+        double ux = 0.0, uy = 0.0;
+        BOOL got = tsp_touch_local_to_upright(touch, &ux, &uy);
         if (phase == 0) {                                    // touchesBegan
             if (!got) return;
             int gen = 0;
             pthread_mutex_lock(&gLock);
-            if (gShared.holding || gShared.simulated) { pthread_mutex_unlock(&gLock); return; }
+            // Reject new touches while a physical/simulated session or pass-through is active (the touch gate
+            // counts them; synthetic taps must never create an extra session/short press).
+            if (!tsp_gate_begin(&gShared.gate, tid)) { pthread_mutex_unlock(&gLock); return; }
             gShared.sessionGen++;
             gen = gShared.sessionGen;
-            gShared.holding = 1; gShared.dragMode = 0; gShared.spamActive = 0; gShared.simulated = 0;
+            gShared.dragMode = 0; gShared.spamActive = 0;
             gShared.pressUx = ux; gShared.pressUy = uy;
             gShared.touchUx = ux; gShared.touchUy = uy;
             gShared.grabUx = gShared.buttonUx - ux;
@@ -747,7 +1066,8 @@ static void tsp_handle_touches(NSSet *touches, int phase) {
             if (!got) return;
             BOOL needLayout = NO;
             pthread_mutex_lock(&gLock);
-            if (!gShared.holding) { pthread_mutex_unlock(&gLock); return; }
+            // Only the physical touch that started the session may move/drag it.
+            if (!tsp_gate_move(&gShared.gate, tid)) { pthread_mutex_unlock(&gLock); return; }
             gShared.touchUx = ux; gShared.touchUy = uy;
             if (gShared.spamActive) {
                 // while spamming the button must not move and movement is ignored
@@ -769,7 +1089,7 @@ static void tsp_handle_touches(NSSet *touches, int phase) {
                 double nx = 0.0, ny = 0.0;
                 tsp_clamp_button_center(ux + grabUx, uy + grabUy, lw, lh, size, &nx, &ny);
                 pthread_mutex_lock(&gLock);
-                if (gShared.holding && gShared.dragMode) {
+                if (gShared.gate.holding && gShared.dragMode) {
                     gShared.buttonUx = nx; gShared.buttonUy = ny;
                     needLayout = YES;
                 }
@@ -781,13 +1101,16 @@ static void tsp_handle_touches(NSSet *touches, int phase) {
             return;
         }
         // touchesEnded (2) / touchesCancelled (3)
-        int gen = 0, wasDrag = 0, wasSpam = 0, wasSim = 0;
+        int gen = 0, wasDrag = 0, wasSpam = 0, wasSim = 0, accepted = 0;
         pthread_mutex_lock(&gLock);
-        if (!gShared.holding) { pthread_mutex_unlock(&gLock); return; }
+        wasDrag = gShared.dragMode; wasSpam = gShared.spamActive;
+        // Only the owner physical touch may end the session; simulated holds ignore all touch ends and
+        // synthetic/other touches are rejected (counted, state unchanged).
+        accepted = tsp_gate_end(&gShared.gate, tid, phase == 3, &wasSim);
+        if (!accepted) { pthread_mutex_unlock(&gLock); return; }
         if (got) { gShared.touchUx = ux; gShared.touchUy = uy; }
-        wasDrag = gShared.dragMode; wasSpam = gShared.spamActive; wasSim = gShared.simulated;
         gen = gShared.sessionGen;
-        gShared.holding = 0; gShared.dragMode = 0;
+        gShared.dragMode = 0;
         pthread_mutex_unlock(&gLock);
         if (!wasSpam && !wasSim) atomic_store(&gPassThrough, 0);    // no synthetic tap pending -> release at once
         NSString *reason = (phase == 3) ? @"touch_cancelled" : (wasDrag ? @"drag_end" : @"touch_end");
@@ -922,8 +1245,7 @@ static void tsp_do_tap_down(double now) {
     double nx = 0.0, ny = 0.0;
     ti_logical_to_natural(gRotation, gNatW, gNatH, ux, uy, &nx, &ny);
     gPointSeq += 1;
-    tsp_push_sample(gPointXs, &gPointSampleCount, kTSMaxSamples, ux);
-    tsp_push_sample(gPointYs, &gPointSampleCount, kTSMaxSamples, uy);
+    tsp_push_point_sample(ux, uy);
     NSMutableDictionary *rec = [NSMutableDictionary dictionaryWithObjectsAndKeys:
                                 @(ux), @"uprightX", @(uy), @"uprightY",
                                 @(nx), @"naturalX", @(ny), @"naturalY",
@@ -993,11 +1315,16 @@ static void tsp_do_tap_up(double now) {
 
 static void tsp_finish_spam(NSString *reason) {
     gMachine.state = TSP_STATE_SPAM_STOPPED;
+    BOOL stillHeld = NO;
     pthread_mutex_lock(&gLock);
     gShared.spamActive = 0;
+    stillHeld = gShared.gate.holding != 0;
+    if (!stillHeld) gShared.gate.passThrough = 0;
     pthread_mutex_unlock(&gLock);
     tsp_fast_timer_stop();
-    atomic_store(&gPassThrough, 0);
+    // A physical finger may still be down: keep pass-through ON until that owner touch ends (so new
+    // synthetic taps cannot hit the button while the finger is held); simulated/ended sessions turn it off.
+    if (!stillHeld) tsp_sync_pass_through(NO, reason ?: @"finish_spam");
     tsp_apply_button_style();
     rl_log(@"[tapspam] spam stopped: reason=%@ taps=%lld downs=%lld ups=%lld fault=%d",
           reason ?: @"", gTaps, gDowns, gUps, gSpamFault ? 1 : 0);
@@ -1016,10 +1343,17 @@ static void tsp_begin_session(int gen, double ux, double uy, BOOL simulated, dou
     }
     BOOL valid = NO;
     pthread_mutex_lock(&gLock);
-    valid = (gShared.sessionGen == gen && gShared.holding != 0);
+    valid = (gShared.sessionGen == gen && gShared.gate.holding != 0 &&
+             ((gShared.gate.simulated != 0) == (simulated ? YES : NO)));
     pthread_mutex_unlock(&gLock);
     if (!valid) {
-        if (!simulated) atomic_store(&gPassThrough, 0);
+        pthread_mutex_lock(&gLock);
+        if (gShared.sessionGen == gen) {
+            tsp_gate_force_end(&gShared.gate);
+            gShared.dragMode = 0; gShared.spamActive = 0;
+        }
+        pthread_mutex_unlock(&gLock);
+        tsp_sync_pass_through(NO, @"begin_invalid");
         return;
     }
     if (gPendingDown || tsp_machine_pending_down(&gMachine)) {
@@ -1027,7 +1361,7 @@ static void tsp_begin_session(int gen, double ux, double uy, BOOL simulated, dou
     }
     tsp_drop_stale_button();
     if (!gButtonWin && gEnabledPref) {
-        if (!tsp_button_show(YES)) { atomic_store(&gPassThrough, 0); return; }
+        if (!tsp_button_show(YES)) { tsp_sync_pass_through(NO, @"begin_no_window"); return; }
     }
     if (!gHaveGeometry) tsp_refresh_geometry();
     if (gButtonWin) tsp_layout_button();
@@ -1056,6 +1390,7 @@ static void tsp_begin_session(int gen, double ux, double uy, BOOL simulated, dou
         gShared.grabUx = 0.0; gShared.grabUy = 0.0;
     }
     pthread_mutex_unlock(&gLock);
+    tsp_sync_pass_through(YES, simulated ? @"simulate" : @"hold");
     tsp_apply_button_style();
     tsp_fast_timer_start();
     rl_log(@"[tapspam] session begin: gen=%d simulated=%d point=(%.1f,%.1f) delay=%.0fms base=%.1fHz max=%.1fHz tol=%.0f%% hold=%.0fms size=%.0f shape=%s button=(%.1f,%.1f)",
@@ -1065,14 +1400,16 @@ static void tsp_begin_session(int gen, double ux, double uy, BOOL simulated, dou
 
 static void tsp_end_session(int gen, NSString *reason) {
     if (!gInstalled) return;
-    BOOL wasDragging = NO, wasSpam = NO;
+    BOOL wasDragging = NO, wasSpam = NO, wasSimulated = NO;
     int curGen = 0;
     pthread_mutex_lock(&gLock);
     curGen = gShared.sessionGen;
     if (gen != 0 && curGen != gen) { pthread_mutex_unlock(&gLock); return; }
     wasDragging = gShared.dragMode != 0;
     wasSpam = gShared.spamActive != 0;
-    gShared.holding = 0; gShared.dragMode = 0; gShared.simulated = 0; gShared.spamActive = 0;
+    wasSimulated = gShared.gate.simulated != 0;
+    tsp_gate_force_end(&gShared.gate);
+    gShared.dragMode = 0; gShared.spamActive = 0;
     gShared.sessionGen++;
     pthread_mutex_unlock(&gLock);
     tsp_fast_timer_stop();
@@ -1086,10 +1423,10 @@ static void tsp_end_session(int gen, NSString *reason) {
     if (wasDragging) {
         gDrags += 1;
         tsp_persist_position();
-    } else if (!hadSpamInSession && gen != 0 && !gSimulated) {
+    } else if (!hadSpamInSession && gen != 0 && !wasSimulated) {
         gShortPresses += 1;
     }
-    atomic_store(&gPassThrough, 0);
+    tsp_sync_pass_through(NO, reason.length ? reason : @"session_end");
     gSimulated = NO;
     gSimulatedUntil = 0.0;
     gSessionActive = NO;
@@ -1106,10 +1443,17 @@ static void tsp_end_session(int gen, NSString *reason) {
 static void tsp_abort_session(NSString *reason) {
     if (!gInstalled) return;
     BOOL active = gSessionActive || gSimulated || tsp_machine_holding(&gMachine) || gPendingDown;
+    BOOL gatePass = NO;
     pthread_mutex_lock(&gLock);
-    active = active || gShared.holding || gShared.simulated;
+    active = active || gShared.gate.holding || gShared.gate.simulated;
+    gatePass = gShared.gate.passThrough != 0;
     pthread_mutex_unlock(&gLock);
-    if (!active) return;
+    if (!active) {
+        if (gRemotePassThroughOn || atomic_load(&gPassThrough) || gSimHiddenFallback || gatePass) {
+            tsp_sync_pass_through(NO, reason.length ? reason : @"abort_idle");
+        }
+        return;
+    }
     rl_log(@"[tapspam] aborting active session: %@", reason ?: @"");
     tsp_end_session(0, reason.length ? reason : @"abort");      // gen 0 = force (ignores generation)
     if (gPendingDown || tsp_machine_pending_down(&gMachine)) {
@@ -1117,7 +1461,6 @@ static void tsp_abort_session(NSString *reason) {
         else { gPendingDown = NO; }
     }
     gMachine.state = TSP_STATE_IDLE;
-    atomic_store(&gPassThrough, 0);
 }
 
 static void tsp_tick_spam(void) {
@@ -1139,9 +1482,9 @@ static void tsp_tick_spam(void) {
     double curUx = 0.0, curUy = 0.0;
     pthread_mutex_lock(&gLock);
     gen = gShared.sessionGen;
-    holding = gShared.holding != 0;
+    holding = gShared.gate.holding != 0;
     dragMode = gShared.dragMode != 0;
-    simulated = gShared.simulated != 0;
+    simulated = gShared.gate.simulated != 0;
     curUx = gShared.touchUx; curUy = gShared.touchUy;
     pthread_mutex_unlock(&gLock);
     if (simulated && now >= gSimulatedUntil) {
@@ -1195,13 +1538,20 @@ static void tsp_tick_idle(void) {
         if (!tsp_button_show(YES)) return;
     }
     if (!gSessionActive && !tsp_machine_holding(&gMachine)) {
+        BOOL gateBusy = NO;
+        pthread_mutex_lock(&gLock);
+        gateBusy = (gShared.gate.holding || gShared.gate.simulated || gShared.spamActive) ? YES : NO;
+        pthread_mutex_unlock(&gLock);
+        if (!gateBusy && (gRemotePassThroughOn || gSimHiddenFallback || atomic_load(&gPassThrough))) {
+            tsp_sync_pass_through(NO, @"idle_watchdog");
+        }
         tsp_refresh_geometry();
         if (gButtonWin) tsp_layout_button();
     }
     if (gSessionActive) {
         int gen = 0; BOOL holding = NO, simulated = NO;
         pthread_mutex_lock(&gLock);
-        gen = gShared.sessionGen; holding = gShared.holding != 0; simulated = gShared.simulated != 0;
+        gen = gShared.sessionGen; holding = gShared.gate.holding != 0; simulated = gShared.gate.simulated != 0;
         pthread_mutex_unlock(&gLock);
         if (simulated && CACurrentMediaTime() >= gSimulatedUntil) tsp_end_session(gen, @"simulated_done");
         else if (!holding) tsp_end_session(gen, @"watchdog");
@@ -1258,13 +1608,17 @@ __attribute__((used)) NSDictionary *tapspam_status(void) {
         int shape = 0, pass = 0, mode = 0, winFrameValid = 0;
         BOOL holding = NO, dragMode = NO, spamActive = NO, simulated = NO;
         double frameX = 0.0, frameY = 0.0, frameW = 0.0, frameH = 0.0;
+        TspTouchGate gateSnap;
+        memset(&gateSnap, 0, sizeof gateSnap);
         pthread_mutex_lock(&gLock);
-        holding = gShared.holding != 0; dragMode = gShared.dragMode != 0; spamActive = gShared.spamActive != 0;
-        simulated = gShared.simulated != 0;
+        gateSnap = gShared.gate;
+        holding = gateSnap.holding != 0; dragMode = gShared.dragMode != 0; spamActive = gShared.spamActive != 0;
+        simulated = gateSnap.simulated != 0;
         mode = gShared.winMode; winFrameValid = gShared.winFrameValid;
         frameX = gShared.winFrameX; frameY = gShared.winFrameY; frameW = gShared.winFrameW; frameH = gShared.winFrameH;
         pthread_mutex_unlock(&gLock);
-        pass = tsp_pass_through_now();
+        BOOL machineSpamming = tsp_machine_spamming(&gMachine) ? YES : NO;
+        pass = tsp_gate_should_pass_through(&gateSnap, spamActive || machineSpamming) ? 1 : 0;
         shape = atomic_load(&gTSShapeAtomic);
         (void)shape;
         double lw = 0.0, lh = 0.0;
@@ -1312,6 +1666,25 @@ __attribute__((used)) NSDictionary *tapspam_status(void) {
         out[@"spamActive"] = @(spamActive || tsp_machine_spamming(&gMachine));
         out[@"simulated"] = @(simulated);
         out[@"passThrough"] = @(pass ? YES : NO);
+        out[@"passThroughDetail"] = @{
+            @"owning": @(pass ? YES : NO),
+            @"gateHolding": @(gateSnap.holding), @"gateSimulated": @(gateSnap.simulated),
+            @"gatePassThrough": @(gateSnap.passThrough), @"activeTouchId": @(gateSnap.activeTouchId),
+            @"acceptedBegins": @(gateSnap.acceptedBegins), @"acceptedEnds": @(gateSnap.acceptedEnds),
+            @"ignoredNewTouches": @(gateSnap.ignoredNewTouches), @"rejectedOtherTouches": @(gateSnap.rejectedOtherTouches),
+            @"localAtomic": @(atomic_load(&gPassThrough) != 0 ? YES : NO),
+            @"remoteForced": @(gRemotePassThroughOn ? YES : NO),
+            @"remoteVerified": @(gRemotePassThroughVerified ? YES : NO),
+            @"remoteWinClass": gRemoteWinClass ? [NSString stringWithFormat:@"0x%llx", (unsigned long long)gRemoteWinClass] : @"",
+            @"remoteViewClass": gRemoteViewClass ? [NSString stringWithFormat:@"0x%llx", (unsigned long long)gRemoteViewClass] : @"",
+            @"remoteWinHitOrig": @(gRemoteWinHitOrig), @"remoteWinInsideOrig": @(gRemoteWinInsideOrig),
+            @"remoteViewHitOrig": @(gRemoteViewHitOrig), @"remoteViewInsideOrig": @(gRemoteViewInsideOrig),
+            @"remoteZeroImp": @(gRemoteZeroImp),
+            @"ignoresHitTestIvar": @{@"window": @(gRemoteWinHasIgnoresHitTestIvar ? YES : NO),
+                                     @"view": @(gRemoteViewHasIgnoresHitTestIvar ? YES : NO)},
+            @"simulateHiddenFallback": @(gSimHiddenFallback ? YES : NO),
+            @"remoteError": gRemotePassThroughError ?: @"",
+        };
         out[@"state"] = @(tsp_state_name(gMachine.state));
         out[@"stateCode"] = @(gMachine.state);
         out[@"sessionActive"] = @(gSessionActive);
@@ -1366,7 +1739,9 @@ __attribute__((used)) NSDictionary *tapspam_status(void) {
         out[@"counts"] = @{@"downs": @(downs), @"ups": @(ups), @"taps": @(taps), @"failures": @(failures),
                            @"sessions": @(sessions), @"longPressStarts": @(longPressStarts), @"drags": @(drags),
                            @"shortPresses": @(shortPresses), @"cancels": @(cancels), @"upFails": @(upFails),
-                           @"residualReleases": @(residualReleases)};
+                           @"residualReleases": @(residualReleases),
+                           @"acceptedBegins": @(gateSnap.acceptedBegins), @"acceptedEnds": @(gateSnap.acceptedEnds),
+                           @"ignoredNewTouches": @(gateSnap.ignoredNewTouches), @"rejectedOtherTouches": @(gateSnap.rejectedOtherTouches)};
         out[@"measured"] = @{
             @"rateSamples": @(rs.count), @"rateAvgHz": @(rs.mean), @"rateMinHz": @(rs.min), @"rateMaxHz": @(rs.max), @"rateStdHz": @(rs.stddev),
             @"intervalSamples": @(isum.count), @"intervalAvgMs": @(isum.mean), @"intervalMinMs": @(isum.min),
@@ -1376,6 +1751,7 @@ __attribute__((used)) NSDictionary *tapspam_status(void) {
             @"pointSamples": @(sx.count), @"pointStdX": @(sx.stddev), @"pointStdY": @(sy.stddev),
             @"pointMinX": @(sx.min), @"pointMaxX": @(sx.max), @"pointMinY": @(sy.min), @"pointMaxY": @(sy.max),
             @"pointMeanX": @(sx.mean), @"pointMeanY": @(sy.mean),
+            @"pointSpace": @"upright", @"pointSampleCount": @(gPointSampleCount),
             @"pointStdXSummary": tsp_summary_dict(sx), @"pointStdYSummary": tsp_summary_dict(sy),
             @"rateSummary": tsp_summary_dict(rs), @"intervalSummary": tsp_summary_dict(isum), @"holdSummary": tsp_summary_dict(hs),
         };
@@ -1629,9 +2005,13 @@ __attribute__((used)) NSDictionary *tapspam_simulate(double durationMs) {
         double now = CACurrentMediaTime();
         int gen = 0;
         pthread_mutex_lock(&gLock);
+        if (!tsp_gate_begin_simulated(&gShared.gate)) {
+            pthread_mutex_unlock(&gLock);
+            return tsp_error_status(@"simulate: button is busy (another hold/session is active)");
+        }
         gShared.sessionGen++;
         gen = gShared.sessionGen;
-        gShared.holding = 1; gShared.simulated = 1; gShared.dragMode = 0; gShared.spamActive = 0;
+        gShared.dragMode = 0; gShared.spamActive = 0;
         gShared.pressUx = gButtonUx; gShared.pressUy = gButtonUy;
         gShared.touchUx = gButtonUx; gShared.touchUy = gButtonUy;
         gShared.grabUx = 0.0; gShared.grabUy = 0.0;
@@ -1700,6 +2080,7 @@ static void tsp_reset_runtime(void) {
     gButtonNatX = gButtonNatY = 0.0; gButtonUx = gButtonUy = 0.0;
     tsp_config_defaults(&gCfg);
     tsp_machine_reset(&gMachine);
+    tsp_remote_reset_state();
     atomic_store(&gPassThrough, 0);
     atomic_store(&gTSShapeAtomic, TSP_SHAPE_CIRCLE);
     atomic_store(&gTSSizeMilliPt, (int)lround(TSP_DEFAULT_BUTTON_SIZE_PT * 100.0));
