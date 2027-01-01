@@ -308,19 +308,23 @@ NOTE【エイムアシスト】更新。設定合計 55、NOTE 10。`espStatus()
   - `generated-tweaks.tar.gz`: 688,734 bytes
   - 前版 v1.1.18（参考）: CI run 53171403563, host 755 PASS, IPA 4,478,050 bytes, SHA256 `14944ca381628c81e8cddbe28173193fa1a3afcf599c031b3a36701c8ab50016`。
 
+### v1.1.19 + native input fixes（cuttlefish layer3, 2027-01-01）
+
+- **CI**: run `53179250057`（https://github.com/shafuneko/jinsb/actions/runs/53179250057, `mcp-overlay-build`, commit `cb31ee6` = AutoAim v1.1.19 `64c3b6f` + native input fixes `f7c81d0`）**success**。Generate / Host tests / Build / Package / Publish release すべて成功。
+- **host tests**: **816 PASS / 0 FAIL**（local Windows 814 PASS + 生成 assembly 2 チェック）。AutoAim v1.1.19 mem fixture（`physicalActive:true` で即 up・`pauseReason:"physical_touch"`・move 停止・クールダウン後再ロック、reserved finger 6、中央ドラッグ ±80pt、lead/PD/override 等）を含む。
+- **Release**: `mcp-overlay-latest` 更新。IPA **4,510,131 bytes** / SHA256 **`198f66c91e90f55331fdd9a4a9af3c9bae36085727ef23fc68fb5b1e6e07ae12`**、generated-tweaks 709,196 bytes。native 側に TouchInject 予約 finger id（5 TapSpam / 6 AutoAim / 7 extra）・物理タッチ検知 API（`touch.physicalActive()` / `touch.physicalStatus()` / `status` physical フィールド）・TapSpam 物理長押し off-screen 退避（layer3）を同梱。
+- **実機検証結果（v1.1.19, iPhone17 / IPA 198f66c9, owner/Breaker）**: (a) `autoAimDragX=0.5` の環境で `autoAimDragY=0.42` が残り `dragBase=(437,168.84)` になる移行漏れ、(b) native 物理タッチ検知が完全不発（`hidMonitor.events=0` / `enqueueHook.events=0`、物理指押下中も `physicalActive=false`）、(c) ADS/スコープ時に偏差リードが視認しにくい（FOV マップ未設定で gain が hip のままになりやすい）、を確認。v1.1.20 で (a) X/Y 個別移行+保存、(b) camera 差分 user override 強化＋`overrideReason/overrideExpected/overrideMeasured`、(c) ADS lead 診断＋gain 不一致グレース＋FOV マップ/弾速 pref 手順を追加した。native 物理検知の修正（cuttlefish）後は物理同時操作（移動/射撃/視点/ADS 中に `pausedReason:"physical_touch"` で即 release、離すと再ロック、`touch.physicalStatus()` の `physicalActive/physicalDetect` 確認）と TAPSPAM.md §2.9 の物理長押し回帰を実施する。
+
+
 ## 14. 未検証・留意点
 
 - **UI 状態**: 単一の確定フィールドなし。フック + 候補属性のみ。実機で `uiKnown/uiFields` を確認し、確定フィールドが
   見つかれば `autoAimUiProbe` へ追加する。
 - **武器弾速**: メモリ読み未実装（フック `autoAimWeaponBulletSpeedProvider` + pref フォールバック）。
-- **物理タッチ API**: native `touch.physicalActive()` / `status().physicalActive` は cuttlefish 実装待ち。JS は両方を見る。
-  実機 v1.1.19 では hidMonitor/enqueueHook が 0 で完全不発だったため、v1.1.20 はカメラ差分 user override を強化
-  （期待回転比 1.25+0.15°、逆方向 0.10°、非指令軸 0.10°、待機中 0.20°、未校正/ADS未マップはグレース付き）。
-  native 修正後は physicalActive が優先される。
+- **物理タッチ API**: native `touch.physicalActive()` / `touch.physicalStatus()` / `touch.status().physicalActive` は cuttlefish の TouchInject に実装済み（予約 finger id 5=TapSpam / 6=AutoAim / 7=extra、合成ペア除外、ローカル IOHIDEventSystemClient monitor + SpringBoard `_enqueueHIDEvent:` hook。詳細と実機確認手順は TOUCHINJECT.md §2.3）。JS は `touch.physicalActive()` を優先し、無ければ `touch.status().physicalActive`、さらに `globalThis.autoAimPhysicalActive` を見る。ただし実機 v1.1.19（iPhone17 / IPA 198f66c9）では `hidMonitor.events=0` / `enqueueHook.events=0`、物理指押下中も `physicalActive=false` で完全不発だったため、v1.1.20 はカメラ差分 user override を強化（期待回転比 1.25+0.15°、逆方向 0.10°、非指令軸 0.10°、待機中 0.20°、未校正/ADS未マップはグレース付き）。native 検知が 0 の場合は status の `physicalDetect.hidMonitor/enqueueHook` を確認し、physicalActive が復旧するまで camera 差分 override がフォールバックする。
 - **符号**: v1.1.19 でカメラ回転差分の符号を実測 drag に合わせて反転。実機で左右/上下の追従方向と校正受理を確認。
 - **drag 移行**: v1.1.20 で X/Y 個別移行＋`setPref` 保存。既 stored `X=0.5,Y=0.42` は Y=0.50 になり dragBase は中央。
 - **is_dying の意味**, **ADS 時 FOV マップ**, **VisibleCheck 実体**, **射撃状態の autoAimSetInputState 接続**は未確認/未接続。
   ADS のリードが見えない場合は `lead.appliedInAds` / `lead.adsSightSource` / `lead.bucket` / `bucketScale` / `calibAccepted` を確認し、
   ADS FOV マップと弾速 pref を実機に合わせる（native 武器弾速フックは daggertooth 調査待ち）。
-- **物理タッチと合成タッチの同時進行**: native が physicalActive を返さない間は camera override のみ。完全な同時操作の
-  検証は新 native API 実装後に Breaker が実機で行う。
+- **物理タッチと合成タッチの同時進行**: native 検知が有効なら物理タッチ中は AutoAim の合成 finger 6 を即 release し、物理操作（移動/射撃/視点/ADS）を優先する。物理指と合成指は予約 ID で分離済み。実機 v1.1.19 では物理検知が完全不発（`physicalDetect` events=0）のため、v1.1.20 は camera 差分 user override を強化して当面の競合を抑える。完全な同時操作の検証は Breaker が実機で行う（TOUCHINJECT.md §2.3.6）。検知が 0 の場合は `physicalDetect` の events/error を報告。

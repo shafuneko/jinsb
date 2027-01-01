@@ -441,6 +441,79 @@ static void test_residual_and_cleanup_helpers(void) {
           ti_finger_is_residual(downAt, 205.1, 5000.0) == 0);
 }
 
+static void test_reserved_ids_and_physical_tracker(void) {
+    CHECK("reserved finger ids: TapSpam=5, AutoAim=6, Extra=7 with distinct index/identity pairs (6/8, 7/9, 8/10)",
+          TI_FINGER_ID_TAPSPAM == 5 && TI_FINGER_ID_AUTOAIM == 6 && TI_FINGER_ID_EXTRA == 7 &&
+          TI_FINGER_ID_TAPSPAM != TI_FINGER_ID_AUTOAIM &&
+          ti_finger_index(5) == 6 && ti_finger_identity(5) == 8 &&
+          ti_finger_index(6) == 7 && ti_finger_identity(6) == 9 &&
+          ti_finger_index(7) == 8 && ti_finger_identity(7) == 10 &&
+          !strcmp(ti_finger_role_name(5), "tapspam") && !strcmp(ti_finger_role_name(6), "autoaim") &&
+          !strcmp(ti_finger_role_name(7), "extra") && !strcmp(ti_finger_role_name(0), "default"));
+    CHECK("synthetic fingerprint matching: ids 0..7 map uniquely, physical pairs (1,1)/(2,1)/(5,5)/(99,99) are not synthetic",
+          ti_synthetic_finger_matches(1, 3) == 0 && ti_synthetic_finger_matches(2, 4) == 1 &&
+          ti_synthetic_finger_matches(6, 8) == 5 && ti_synthetic_finger_matches(7, 9) == 6 &&
+          ti_synthetic_finger_matches(8, 10) == 7 &&
+          ti_synthetic_finger_matches(1, 1) == -1 && ti_synthetic_finger_matches(2, 1) == -1 &&
+          ti_synthetic_finger_matches(5, 5) == -1 && ti_synthetic_finger_matches(99, 99) == -1);
+
+    TiPhysicalTracker t;
+    ti_physical_init(&t);
+    CHECK("physical tracker init: inactive, count 0, zero counters", !ti_physical_active(&t) && ti_physical_count(&t) == 0 && t.adds == 0);
+    CHECK("physical finger down (index 1 identity 1) adds active physical finger",
+          ti_physical_update(&t, 1, 1, 1, 1, 0) == TI_PHYS_ADDED && ti_physical_count(&t) == 1 && ti_physical_active(&t) && t.adds == 1);
+    CHECK("physical move (range/touch 1) updates without duplicate entry",
+          ti_physical_update(&t, 1, 1, 1, 1, 0) == TI_PHYS_UPDATED && ti_physical_count(&t) == 1 && t.updates == 1);
+    CHECK("second physical finger adds (count 2)",
+          ti_physical_update(&t, 2, 2, 1, 1, 0) == TI_PHYS_ADDED && ti_physical_count(&t) == 2);
+    CHECK("synthetic AutoAim down (index 7 identity 9) and TapSpam down (index 6 identity 8) are ignored and counted (physical count stays 2)",
+          ti_physical_update(&t, 7, 9, 1, 1, 0) == TI_PHYS_IGNORED_SYNTHETIC &&
+          ti_physical_update(&t, 6, 8, 1, 1, 0) == TI_PHYS_IGNORED_SYNTHETIC &&
+          ti_physical_count(&t) == 2 && t.ignoredSynthetic == 2);
+    CHECK("synthetic move/up/cancel samples are ignored too (no physical added/removed)",
+          ti_physical_update(&t, 7, 9, 1, 1, 0) == TI_PHYS_IGNORED_SYNTHETIC &&
+          ti_physical_update(&t, 7, 9, 0, 0, 0) == TI_PHYS_IGNORED_SYNTHETIC &&
+          ti_physical_update(&t, 6, 8, 0, 0, 1) == TI_PHYS_IGNORED_SYNTHETIC &&
+          ti_physical_count(&t) == 2 && t.adds == 2 && t.removes == 0);
+    CHECK("physical finger up removes that finger and active stays true while another physical finger is down",
+          ti_physical_update(&t, 1, 1, 0, 0, 0) == TI_PHYS_REMOVED && ti_physical_count(&t) == 1 &&
+          ti_physical_active(&t) && t.removes == 1);
+    uint32_t oi[4] = {0}, oid[4] = {0};
+    int n = ti_physical_snapshot(&t, oi, oid, 4);
+    CHECK("physical snapshot reports remaining pair (2,2) and copies bounded count",
+          n == 1 && oi[0] == 2 && oid[0] == 2 && ti_physical_snapshot(&t, oi, oid, 0) == 0);
+    CHECK("physical cancel removes last finger -> inactive, count 0",
+          ti_physical_update(&t, 2, 2, 0, 1, 1) == TI_PHYS_REMOVED && ti_physical_count(&t) == 0 && !ti_physical_active(&t));
+    CHECK("unknown up and hand event (0,0) are ignored without changing state",
+          ti_physical_update(&t, 9, 9, 0, 0, 0) == TI_PHYS_IGNORED_INVALID &&
+          ti_physical_update(&t, 0, 0, 1, 1, 0) == TI_PHYS_IGNORED_INVALID && ti_physical_count(&t) == 0);
+    // Simultaneous physical + synthetic stress: 4 physical fingers, synthetic AutoAim/TapSpam storms.
+    ti_physical_init(&t);
+    for (uint32_t k = 1; k <= 4; k++) {
+        if (ti_physical_update(&t, k, k, 1, 1, 0) != TI_PHYS_ADDED) CHECK("add physical finger", 0);
+    }
+    for (int i = 0; i < 60; i++) {
+        ti_physical_update(&t, 7, 9, 1, 1, 0);
+        ti_physical_update(&t, 6, 8, 1, 1, 0);
+    }
+    CHECK("4 physical fingers + 120 synthetic AutoAim/TapSpam samples: physical count stays 4, all synthetic ignored",
+          ti_physical_count(&t) == 4 && ti_physical_active(&t) && t.ignoredSynthetic == 120 && t.adds == 4 && t.removes == 0);
+    CHECK("physical fingers release one by one; active only clears after the last",
+          ti_physical_update(&t, 1, 1, 0, 0, 0) == TI_PHYS_REMOVED && ti_physical_active(&t) &&
+          ti_physical_update(&t, 2, 2, 0, 0, 0) == TI_PHYS_REMOVED && ti_physical_active(&t) &&
+          ti_physical_update(&t, 3, 3, 0, 0, 0) == TI_PHYS_REMOVED && ti_physical_active(&t) &&
+          ti_physical_update(&t, 4, 4, 0, 0, 0) == TI_PHYS_REMOVED && !ti_physical_active(&t));
+    // Boundary: 16 physical slots, 17th ignored without overflow.
+    ti_physical_init(&t);
+    int fullOk = 1;
+    for (uint32_t k = 1; k <= TI_PHYS_MAX_FINGERS; k++) {
+        if (ti_physical_update(&t, k + 20, k + 30, 1, 1, 0) != TI_PHYS_ADDED) fullOk = 0;
+    }
+    CHECK("physical tracker bound: 16 fingers stored, 17th rejected safely (count stays 16)",
+          fullOk && ti_physical_count(&t) == TI_PHYS_MAX_FINGERS &&
+          ti_physical_update(&t, 99, 99, 1, 1, 0) == TI_PHYS_IGNORED_INVALID && ti_physical_count(&t) == TI_PHYS_MAX_FINGERS);
+}
+
 int main(void) {
     test_rotation_and_conversion();
     test_window_mode_and_capture();
@@ -448,6 +521,7 @@ int main(void) {
     test_phase_masks_and_validation();
     test_frame_packing();
     test_residual_and_cleanup_helpers();
+    test_reserved_ids_and_physical_tracker();
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

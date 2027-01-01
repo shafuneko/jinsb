@@ -285,7 +285,7 @@ static BOOL gRemoteHitSaved, gRemotePassThroughOn, gRemotePassThroughVerified;
 static BOOL gRemoteClassOk;
 static NSString *gRemoteWinClassName, *gRemoteViewClassName, *gRemoteWinSuperName, *gRemoteViewSuperName;
 static BOOL gRemoteWinHasIgnoresHitTestIvar, gRemoteViewHasIgnoresHitTestIvar;
-static BOOL gWindowInteractionDisabled, gPassThroughWindowHidden;
+static BOOL gWindowInteractionDisabled, gPassThroughWindowHidden, gWindowRelocated;
 static NSString *gRemotePassThroughError;
 
 // ---------------- helpers ----------------
@@ -504,6 +504,7 @@ static void tsp_remote_reset_state(void) {
     gRemoteViewHasIgnoresHitTestIvar = NO;
     gWindowInteractionDisabled = NO;
     gPassThroughWindowHidden = NO;
+    gWindowRelocated = NO;
     gRemotePassThroughError = nil;
 }
 
@@ -703,27 +704,72 @@ static BOOL tsp_remote_set_passthrough(BOOL on) {
 //      interactive window still receives the touch at system level even when its hitTest returns nil.
 // For a physical hold the window stays visible and only userInteractionEnabled=NO is applied; the existing
 // UITouch remains bound to TapSpamButtonView so moves/end keep arriving until the finger is lifted.
+// Park the capture window completely off-screen (same window size) while a physical finger holds the
+// button. We deliberately do NOT touch userInteractionEnabled or hidden here: on device, setting either
+// cancelled the already-delivered physical UITouch (touch_cancelled right after the hold began, ending the
+// session in the orange waiting state). Moving the window only affects new hit-testing at WindowServer;
+// the existing UITouch remains bound to TapSpamButtonView and keeps delivering moves/end/cancel. The
+// button reappears at its current position when the session ends (tsp_layout_button on pass-through OFF).
+static void tsp_park_capture_window(void) {
+    if (!gButtonWin) return;
+    double size = gCfg.buttonSizePt > 1.0 ? gCfg.buttonSizePt : TSP_DEFAULT_BUTTON_SIZE_PT;
+    double px = 0.0, py = 0.0;
+    tsp_park_window_origin(size, &px, &py);
+    @try { gButtonWin.frame = CGRectMake(px, py, size, size); } @catch (id e) {
+        gLastError = [NSString stringWithFormat:@"park window: %@", e];
+    }
+    // The touch coordinate conversion adds the capture window's current frame origin back: keep the shared
+    // snapshot in sync with the parked frame (window-local + frame origin still equals the screen point).
+    pthread_mutex_lock(&gLock);
+    gShared.winFrameX = px; gShared.winFrameY = py;
+    gShared.winFrameW = size; gShared.winFrameH = size;
+    gShared.winFrameValid = 1;
+    pthread_mutex_unlock(&gLock);
+    gWindowRelocated = YES;
+    rl_log(@"[tapspam] physical pass-through: parked capture window off-screen at (%.0f,%.0f) size=%.0f (userInteractionEnabled/hidden untouched; existing touch preserved)", px, py, size);
+}
+
+// Sync the pass-through state on the tweak queue. Strategies (see TspPassThroughStrategy in TapSpamCore):
+//   * simulate (no physical finger): hide the window + userInteractionEnabled=NO (verified working; the
+//     button reappears when the simulated session ends),
+//   * physical hold: park the capture window off-screen, leaving userInteractionEnabled=YES and hidden=NO
+//     so the already-delivered physical UITouch is never cancelled; synthetic taps at the button's old
+//     screen location no longer hit the (relocated) window and reach the game/TouchGuard/ESP below,
+//   * in both cases the local twin hitTest/pointInside also pass through via gPassThrough, and the remote
+//     twin classes (only when the class-name guard passes) get the sched_yield(0) hitTest/pointInside stub.
 static void tsp_sync_pass_through(BOOL on, NSString *reason) {
     if (on) {
         BOOL simulated = NO;
+        int holding = 0;
         pthread_mutex_lock(&gLock);
         gShared.gate.passThrough = 1;
+        holding = gShared.gate.holding ? 1 : 0;
         simulated = (gSimulated || gShared.gate.simulated) ? YES : NO;
         pthread_mutex_unlock(&gLock);
         atomic_store(&gPassThrough, 1);
+        int strategy = tsp_pass_through_strategy(holding, simulated ? 1 : 0, 1);
         if (gButtonWin) {
-            @try { gButtonWin.userInteractionEnabled = NO; } @catch (id e) {}
-            gWindowInteractionDisabled = YES;
-            if (simulated) {
+            if (strategy == TSP_PT_STRATEGY_SIMULATE_HIDDEN) {
+                @try { gButtonWin.userInteractionEnabled = NO; } @catch (id e) {}
+                gWindowInteractionDisabled = YES;
                 @try { gButtonWin.hidden = YES; } @catch (id e) {}
                 gPassThroughWindowHidden = YES;
+            } else if (strategy == TSP_PT_STRATEGY_PHYSICAL_RELOCATE) {
+                gWindowInteractionDisabled = NO;
+                gPassThroughWindowHidden = NO;
+                // Keep the window visible and interactive while waiting/dragging: do NOT touch
+                // userInteractionEnabled/hidden (that cancels the existing physical UITouch). tsp_tick_spam
+                // parks the window right before the first synthetic tap when the long press starts.
             }
         }
         BOOL verified = tsp_remote_set_passthrough(YES);
-        rl_log(@"[tapspam] pass-through ON (%@): simulated=%d windowHidden=%d windowNonInteractive=%d remoteClassOk=%d remoteForced=%d remoteVerified=%d remoteError=%@",
-              reason ?: @"", simulated ? 1 : 0, gPassThroughWindowHidden ? 1 : 0,
-              gWindowInteractionDisabled ? 1 : 0, gRemoteClassOk ? 1 : 0,
-              gRemotePassThroughOn ? 1 : 0, verified ? 1 : 0, gRemotePassThroughError ?: @"");
+        int preserves = tsp_pass_through_preserves_physical_touch(strategy);
+        rl_log(@"[tapspam] pass-through ON (%@): strategy=%s windowHidden=%d windowNonInteractive=%d windowRelocated=%d physicalHoldPreserved=%d remoteClassOk=%d remoteForced=%d remoteVerified=%d remoteError=%@",
+              reason ?: @"", tsp_pass_through_strategy_name(strategy),
+              gPassThroughWindowHidden ? 1 : 0, gWindowInteractionDisabled ? 1 : 0, gWindowRelocated ? 1 : 0,
+              (preserves && !gWindowInteractionDisabled && !gPassThroughWindowHidden) ? 1 : 0,
+              gRemoteClassOk ? 1 : 0, gRemotePassThroughOn ? 1 : 0, verified ? 1 : 0,
+              gRemotePassThroughError ?: @"");
         return;
     }
     pthread_mutex_lock(&gLock);
@@ -732,6 +778,10 @@ static void tsp_sync_pass_through(BOOL on, NSString *reason) {
     atomic_store(&gPassThrough, 0);
     if (gRemoteHitSaved || gRemotePassThroughOn) (void)tsp_remote_set_passthrough(NO);
     if (gButtonWin) {
+        if (gWindowRelocated) {
+            gWindowRelocated = NO;
+            tsp_layout_button();                 // move the capture window back on-screen at the current button centre
+        }
         @try {
             if (gWindowInteractionDisabled) {
                 gButtonWin.userInteractionEnabled = YES;
@@ -751,9 +801,10 @@ static void tsp_sync_pass_through(BOOL on, NSString *reason) {
     } else {
         gWindowInteractionDisabled = NO;
         gPassThroughWindowHidden = NO;
+        gWindowRelocated = NO;
     }
     if (gButtonWin && gEnabledPref) tsp_apply_button_style();
-    rl_log(@"[tapspam] pass-through OFF (%@): windowHidden=0 windowNonInteractive=0", reason ?: @"");
+    rl_log(@"[tapspam] pass-through OFF (%@): strategy=idle windowHidden=0 windowNonInteractive=0 windowRelocated=0", reason ?: @"");
 }
 
 // ---------------- preferences ----------------
@@ -951,6 +1002,21 @@ static void tsp_layout_button(void) {
             ti_logical_to_natural(gRotation, gNatW, gNatH, ux, uy, &gButtonNatX, &gButtonNatY);
         }
         gButtonUx = ux; gButtonUy = uy;
+        if (gWindowRelocated) {
+            // Physical hold: the capture window is parked off-screen and must stay there until the finger is
+            // released. Update only the logical button geometry (drag/spam range/status); keep the shared
+            // window frame equal to the parked frame so touches moving on the existing view still convert
+            // back to the right screen/upright coordinates.
+            pthread_mutex_lock(&gLock);
+            gShared.natW = gNatW; gShared.natH = gNatH; gShared.rotation = gRotation; gShared.winMode = gWindowMode;
+            gShared.buttonUx = ux; gShared.buttonUy = uy;
+            gShared.dragThresholdPt = gCfg.dragThresholdPt; gShared.sizePt = size;
+            pthread_mutex_unlock(&gLock);
+            atomic_store(&gTSShapeAtomic, gCfg.shape);
+            atomic_store(&gTSSizeMilliPt, (int)lround(size * 100.0));
+            tsp_apply_button_style();
+            return;
+        }
         double wx = ux, wy = uy;
         if (gWindowMode == (int)TI_WINDOW_NATURAL) { wx = gButtonNatX; wy = gButtonNatY; }
         CGRect wf = CGRectMake(wx - size / 2.0, wy - size / 2.0, size, size);
@@ -1000,7 +1066,7 @@ static BOOL tsp_button_show(BOOL show) {
         }
     }
     if (gButtonWin && gButtonView) {
-        if (gRemotePassThroughOn || gWindowInteractionDisabled || gPassThroughWindowHidden || atomic_load(&gPassThrough)) {
+        if (gRemotePassThroughOn || gWindowInteractionDisabled || gPassThroughWindowHidden || gWindowRelocated || atomic_load(&gPassThrough)) {
             tsp_sync_pass_through(NO, @"hide");
         }
     }
@@ -1182,7 +1248,7 @@ static void tsp_handle_touches(NSSet *touches, int phase) {
         gShared.dragMode = 0;
         pthread_mutex_unlock(&gLock);
         if (!wasSpam && !wasSim) atomic_store(&gPassThrough, 0);    // no synthetic tap pending -> release at once
-        NSString *reason = (phase == 3) ? @"touch_cancelled" : (wasDrag ? @"drag_end" : @"touch_end");
+        NSString *reason = (phase == 3) ? @"touch_cancelled" : (wasDrag ? @"drag_end" : @"released");
         dispatch_async(rl_tweak_queue(), ^{
             @try { tsp_end_session(gen, reason); } @catch (id e) { gLastError = [NSString stringWithFormat:@"end: %@", e]; }
         });
@@ -1242,11 +1308,11 @@ static void tsp_release_pending(NSString *reason) {
     NSString *err = nil;
     BOOL ok = NO;
     @try {
-        NSDictionary *c = touchinject_phase(@"cancel", px, py, 0, @"upright", nil);
+        NSDictionary *c = touchinject_phase(@"cancel", px, py, TI_FINGER_ID_TAPSPAM, @"upright", nil);
         ok = [c[@"ok"] boolValue];
         if (!ok) {
             err = c[@"error"] ?: @"cancel failed";
-            NSDictionary *u = touchinject_phase(@"up", px, py, 0, @"upright", nil);
+            NSDictionary *u = touchinject_phase(@"up", px, py, TI_FINGER_ID_TAPSPAM, @"upright", nil);
             ok = [u[@"ok"] boolValue];
             if (!ok) err = u[@"error"] ?: err;
         }
@@ -1290,7 +1356,7 @@ static void tsp_do_tap_down(double now) {
         if (gConsecutiveFailures >= kTSMaxConsecutiveDownFailures) { gSpamFault = YES; tsp_finish_spam(@"pick_failed"); }
         return;
     }
-    NSDictionary *r = touchinject_phase(@"down", ux, uy, 0, @"upright", nil);
+    NSDictionary *r = touchinject_phase(@"down", ux, uy, TI_FINGER_ID_TAPSPAM, @"upright", nil);
     if (![r[@"ok"] boolValue]) {
         gFailures += 1;
         gConsecutiveFailures += 1;
@@ -1342,7 +1408,7 @@ static void tsp_do_tap_up(double now) {
     double ux = gPendingUx, uy = gPendingUy;
     double holdMs = (now - gPendingDownAt) * 1000.0;
     if (!isfinite(holdMs) || holdMs < 0.0) holdMs = 0.0;
-    NSDictionary *r = touchinject_phase(@"up", ux, uy, 0, @"upright", nil);
+    NSDictionary *r = touchinject_phase(@"up", ux, uy, TI_FINGER_ID_TAPSPAM, @"upright", nil);
     if ([r[@"ok"] boolValue]) {
         gUps += 1;
         gTaps += 1;
@@ -1365,7 +1431,7 @@ static void tsp_do_tap_up(double now) {
     rl_log(@"[tapspam] tap up failed: %@ -> emergency cancel", upErr);
     BOOL rel = NO;
     @try {
-        NSDictionary *c = touchinject_phase(@"cancel", ux, uy, 0, @"upright", nil);
+        NSDictionary *c = touchinject_phase(@"cancel", ux, uy, TI_FINGER_ID_TAPSPAM, @"upright", nil);
         rel = [c[@"ok"] boolValue];
         if (!rel) {
             NSDictionary *all = touchinject_cancel_all(nil);
@@ -1520,7 +1586,7 @@ static void tsp_abort_session(NSString *reason) {
     gatePass = gShared.gate.passThrough != 0;
     pthread_mutex_unlock(&gLock);
     if (!active) {
-        if (gRemotePassThroughOn || atomic_load(&gPassThrough) || gWindowInteractionDisabled || gPassThroughWindowHidden || gatePass) {
+        if (gRemotePassThroughOn || atomic_load(&gPassThrough) || gWindowInteractionDisabled || gPassThroughWindowHidden || gWindowRelocated || gatePass) {
             tsp_sync_pass_through(NO, reason.length ? reason : @"abort_idle");
         }
         return;
@@ -1576,6 +1642,7 @@ static void tsp_tick_spam(void) {
     if (!wasSpamming && tsp_machine_spamming(&gMachine)) {
         gLongPressStarts += 1;
         gLastAction = @"spam_start";
+        if (!gSimulated && !gWindowRelocated) tsp_park_capture_window();
         rl_log(@"[tapspam] long press reached: spam start button=(%.1f,%.1f) size=%.0f shape=%s range=[target %.1f..%.1f Hz, max %.1f Hz]",
               gButtonUx, gButtonUy, gCfg.buttonSizePt, tsp_shape_name(gCfg.shape),
               tsp_rate_lower_hz(&gCfg), tsp_rate_upper_hz(&gCfg), gCfg.maxRateHz);
@@ -1613,7 +1680,7 @@ static void tsp_tick_idle(void) {
         pthread_mutex_lock(&gLock);
         gateBusy = (gShared.gate.holding || gShared.gate.simulated || gShared.spamActive) ? YES : NO;
         pthread_mutex_unlock(&gLock);
-        if (!gateBusy && (gRemotePassThroughOn || gWindowInteractionDisabled || gPassThroughWindowHidden || atomic_load(&gPassThrough))) {
+        if (!gateBusy && (gRemotePassThroughOn || gWindowInteractionDisabled || gPassThroughWindowHidden || gWindowRelocated || atomic_load(&gPassThrough))) {
             tsp_sync_pass_through(NO, @"idle_watchdog");
         }
         tsp_refresh_geometry();
@@ -1691,6 +1758,8 @@ __attribute__((used)) NSDictionary *tapspam_status(void) {
         pthread_mutex_unlock(&gLock);
         BOOL machineSpamming = tsp_machine_spamming(&gMachine) ? YES : NO;
         pass = tsp_gate_should_pass_through(&gateSnap, spamActive || machineSpamming) ? 1 : 0;
+        int ptStrategy = tsp_pass_through_strategy(gateSnap.holding, gateSnap.simulated, (spamActive || machineSpamming) ? 1 : 0);
+        int preservesPhysical = tsp_pass_through_preserves_physical_touch(ptStrategy);
         shape = atomic_load(&gTSShapeAtomic);
         (void)shape;
         double lw = 0.0, lh = 0.0;
@@ -1730,7 +1799,8 @@ __attribute__((used)) NSDictionary *tapspam_status(void) {
         out[@"installed"] = @(gInstalled);
         out[@"injected"] = @(g_rl_ready != 0 && g_inj_ready != 0);
         out[@"enabled"] = @(gEnabledPref);
-        out[@"shown"] = @(gButtonShown && gButtonWin != nil && !gPassThroughWindowHidden);
+        out[@"shown"] = @(gButtonShown && gButtonWin != nil && !gPassThroughWindowHidden && !gWindowRelocated);
+        out[@"spamFingerId"] = @(TI_FINGER_ID_TAPSPAM);
         out[@"level"] = @(UIWindowLevelAlert + kTSWindowLevelOffset);
         out[@"logTag"] = @"[tapspam]";
         out[@"holding"] = @(holding);
@@ -1740,6 +1810,8 @@ __attribute__((used)) NSDictionary *tapspam_status(void) {
         out[@"passThrough"] = @(pass ? YES : NO);
         out[@"passThroughDetail"] = @{
             @"owning": @(pass ? YES : NO),
+            @"strategy": @(tsp_pass_through_strategy_name(ptStrategy)),
+            @"physicalHoldPreserved": @((preservesPhysical && !gWindowInteractionDisabled && !gPassThroughWindowHidden) ? YES : NO),
             @"gateHolding": @(gateSnap.holding), @"gateSimulated": @(gateSnap.simulated),
             @"gatePassThrough": @(gateSnap.passThrough), @"activeTouchId": @(gateSnap.activeTouchId),
             @"acceptedBegins": @(gateSnap.acceptedBegins), @"acceptedEnds": @(gateSnap.acceptedEnds),
@@ -1761,7 +1833,9 @@ __attribute__((used)) NSDictionary *tapspam_status(void) {
             @"remoteViewSuperName": gRemoteViewSuperName ?: @"",
             @"windowNonInteractive": @(gWindowInteractionDisabled ? YES : NO),
             @"windowHiddenForPassThrough": @(gPassThroughWindowHidden ? YES : NO),
-            @"effective": @((gPassThroughWindowHidden || gWindowInteractionDisabled || gRemotePassThroughVerified) ? YES : NO),
+            @"windowRelocated": @(gWindowRelocated ? YES : NO),
+            @"ignoresHitTestSet": @NO,
+            @"effective": @((gPassThroughWindowHidden || gWindowInteractionDisabled || gWindowRelocated || gRemotePassThroughVerified) ? YES : NO),
             @"remoteError": gRemotePassThroughError ?: @"",
         };
         out[@"state"] = @(tsp_state_name(gMachine.state));
@@ -1788,6 +1862,8 @@ __attribute__((used)) NSDictionary *tapspam_status(void) {
             @"windowWidth": @(gNatW), @"windowHeight": @(gNatH),
             @"windowHidden": @(gPassThroughWindowHidden ? YES : NO),
             @"windowNonInteractive": @(gWindowInteractionDisabled ? YES : NO),
+            @"windowRelocated": @(gWindowRelocated ? YES : NO),
+            @"windowOnScreen": @((!gPassThroughWindowHidden && !gWindowRelocated) ? YES : NO),
             @"exists": @(gButtonWin != nil),
         };
         double innerPad = fmin(TSP_POINT_EDGE_PAD_PT, gCfg.buttonSizePt * 0.05);
@@ -1816,6 +1892,7 @@ __attribute__((used)) NSDictionary *tapspam_status(void) {
             @"toleranceRangePct": @{@"min": @0, @"max": @50},
             @"sizeRangePt": @{@"min": @(TSP_MIN_BUTTON_SIZE_PT), @"max": @(TSP_MAX_BUTTON_SIZE_PT)},
             @"shapes": @[@"circle", @"rounded", @"square"],
+            @"spamFingerId": @(TI_FINGER_ID_TAPSPAM),
         };
         out[@"counts"] = @{@"downs": @(downs), @"ups": @(ups), @"taps": @(taps), @"failures": @(failures),
                            @"sessions": @(sessions), @"longPressStarts": @(longPressStarts), @"drags": @(drags),

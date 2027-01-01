@@ -654,6 +654,18 @@ static void script_bind_touch(JSContext *c, NSString *identifier) {
         @try { return obj_to_js(touchinject_status() ?: @{@"ok": @NO, @"error": @"status unavailable"}, mc); }
         @catch (id e) { return script_touch_error(mc, [NSString stringWithFormat:@"touch.status exception: %@", e]); }
     };
+    // Fast physical-touch check (non-synthetic finger down; reserved synthetic ids excluded). AutoAim can
+    // call touch.physicalActive() every tick and release its synthetic finger immediately when true.
+    touch[@"physicalActive"] = ^BOOL(void) {
+        if (!g_rl_ready) return NO;
+        @try { return touchinject_physical_active() ? YES : NO; } @catch (id e) { return NO; }
+    };
+    touch[@"physicalStatus"] = ^JSValue *(void) {
+        JSContext *mc = [JSContext currentContext];
+        if (!g_rl_ready) return obj_to_js(@{@"ok": @NO, @"error": @"bridge is not ready (Inject first)"}, mc);
+        @try { return obj_to_js(touchinject_physical_status() ?: @{@"ok": @NO, @"error": @"physical status unavailable"}, mc); }
+        @catch (id e) { return script_touch_error(mc, [NSString stringWithFormat:@"touch.physicalStatus exception: %@", e]); }
+    };
     c[@"touch"] = touch;
     // JS wrappers keep the block arity exact (opts / durationMs are optional in the public API): the Objective-C
     // blocks always receive all arguments (e.g. touch.cancel() -> cancel({}), touch.tap(x,y) -> tap(x,y,30)).

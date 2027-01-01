@@ -72,6 +72,10 @@ extern NSString *const kTouchInjectTweakIdentifier;
 /// downFingers [{id, active, downAgeMs, downAt, residual, lastPhase, uprightX, uprightY}], downFingerCount,
 /// maxDownMs, residualDown, residualCount, residualThresholdMs (TI_RESIDUAL_DOWN_MS = 5000),
 /// initCleanup {done, at, ok, sent, errors, error, fingers [...] (Inject/load-time residual touch cleanup)},
+/// physicalActive, physicalTouchCount, physicalFingerIds [identity...], physicalFingers [{index, identity}...],
+/// physicalDetect {source ("hid_monitor"|"enqueue_hook"|"none"), active, touchCount, hidMonitor {...}, enqueueHook {...},
+/// tracker {count, adds, removes, updates, ignoredSynthetic, ignoredInvalid, seq}, lastActivityAt, error},
+/// reservedIds {default:0, tapspam:5, autoaim:6, extra:7}, fingerMap [{id, fingerIndex, identity, role, reserved}],
 /// testView {exists, shown, windowClass, viewClass, level, taps, touchesBegan, touchesMoved,
 /// touchesEnded, touchesCancelled, frameUpright, centerUpright, centerNatural, rectNatural,
 /// windowFrame, windowFrameValid, lastPoint {windowX/Y = window-local touch point, screenX/Y = local +
@@ -155,5 +159,21 @@ NSDictionary *touchinject_test_tap_at(NSString * _Nullable api, double offsetX, 
 /// cancel/up is sent and reported in cleanup/cleanupOk/released/residualRisk so the finger is released.
 NSDictionary *touchinject_test_drag(NSString * _Nullable api, double fromDX, double fromDY,
                                     double toDX, double toDY, int steps, double stepMs);
+
+/// Physical (non-synthetic) touch detection. TouchInject watches digitizer HID events through a local
+/// IOHIDEventSystemClient event monitor in this app and a SpringBoard UIApplication -_enqueueHIDEvent:
+/// hook, ignoring every synthetic finger pair (id 0..7 -> index id+1 / identity id+3). Reserved ids:
+/// id 5 = TapSpam spam finger, id 6 = AutoAim drag finger, id 7 = extra (simple taps default id 0).
+/// Returns 1 while at least one physical finger is down (starting the monitors lazily if needed).
+int touchinject_physical_active(void);
+
+/// Snapshot for JS touch.physicalStatus()/touch.status(): ok, tweak, logTag, reservedIds,
+/// physicalActive, physicalTouchCount, physicalFingerIds, physicalFingers, physicalDetect
+/// {source, active, touchCount, hidMonitor {attempted, started, available, running, failed, client,
+/// events, digitizerEvents, fingerEvents, syntheticIgnored, adds, removes, updates, lastEventAt, lastType,
+/// lastIndex, lastIdentity, lastRange, lastTouch, lastMask, symbols, error}, enqueueHook {attempted,
+/// installed, confirmed, events, digitizerEvents, fingerEvents, syntheticIgnored, lastEventAt,
+/// errorCode, error}, tracker {...}, lastActivityAt, error}.
+NSDictionary *touchinject_physical_status(void);
 
 NS_ASSUME_NONNULL_END

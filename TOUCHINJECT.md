@@ -91,7 +91,93 @@
 | up | `0x02` | 0 / 0 | `0x03` | 0 / 0 |
 | cancel | `0x02` | 0 / 0 | `0x83` (Cancel bit) | 0 / 0 |
 
-finger id 0..7（8 本）。index=id+1、identity=id+3。**起動時クリーンアップと `cancel_all` は id 0..7 全てに up→cancel を送る**（touch/range=0 なので新しい押下は作らない）。
+finger id 0..7（8 本）。index=id+1、identity=id+3。**予約 finger id**: `id 5 = TapSpam 連打`, `id 6 = AutoAim ドラッグ`, `id 7 = extra/reserved`, `id 0 = 通常タップ`。物理指は通常 index 1.. / identity 2.. を使うため、旧既定の id0/1（index1/2, identity3/4）は物理指と衝突し得た（実機で AutoAim の固定 id1 が物理操作と競合）。`touchinject_status` の `reservedIds` と `fingerMap [{id, fingerIndex, identity, role, reserved}]` に全対応を出す（config に `tapspamFingerId:5`, `autoAimFingerId:6`）。**起動時クリーンアップと `cancel_all` は id 0..7 全てに up→cancel を送る**（touch/range=0 なので新しい押下は作らない）。
+
+---
+
+## 2.3 物理タッチ検知 API（AutoAim と物理操作の競合対策, 2027-01-01）
+
+### 2.3.1 目的
+AutoAim の合成タッチ（finger id 6）とユーザーの物理操作（移動パッド / 射撃 / 視点 / ADS）が競合し、
+「こちらの操作が通らない」「AutoAim が物理タッチ中に暴走する」問題への対策。native 側で
+**合成 finger と物理 finger を分離**し、**物理タッチのアクティブ状態を JS から 1 tick 以内に読める API** を提供する。
+native が AutoAim 合成 finger を勝手に cancel することはない（JS が `touch.physicalActive()` を見て即 release する）。
+
+### 2.3.2 公開 API
+- C API (`jinsb/TouchInject.h`):
+  - `int touchinject_physical_active(void)` — 物理指（合成 finger を除く）が 1 本以上ダウン中なら 1。モニタを遅延起動する。
+  - `NSDictionary *touchinject_physical_status(void)` — 下記 physical 情報 + reservedIds/logTag。
+- JS (`jinsb/Script.m` の `touch` オブジェクト):
+  - `touch.physicalActive()` → `bool`（1 tick 以内に反映。AutoAim の毎 tick チェック用）
+  - `touch.physicalStatus()` → dict
+  - `touch.status()` は従来どおり `touchinject_status()` 全体を返し、`physicalActive`, `physicalTouchCount`,
+    `physicalFingerIds`（identity の配列）, `physicalFingers`（`{index, identity}` 配列）, `physicalDetect`,
+    `reservedIds`, `fingerMap` を含む。
+- `touchinject_status()` / `touchinject_physical_status()` の physical フィールド:
+  - `physicalActive: bool`, `physicalTouchCount: int`, `physicalFingerIds: [identity...]`, `physicalFingers: [{index, identity}...]`
+  - `reservedIds: {default:0, tapspam:5, autoaim:6, extra:7}`
+  - `fingerMap: [{id, fingerIndex, identity, role, reserved}...]`（id0..7、index=id+1, identity=id+3）
+  - `physicalDetect`:
+    - `source`: `"hid_monitor"`（ローカル HID モニタが digitizer event を観測）/ `"enqueue_hook"`（SpringBoard `_enqueueHIDEvent:` hook が観測）/ `"none"`
+    - `hidMonitor {attempted, started, available, running, failed, client, events, digitizerEvents, fingerEvents, syntheticIgnored, adds, removes, updates, lastEventAt, lastType, lastIndex, lastIdentity, lastRange, lastTouch, lastMask, symbols {clientCreate, registerCallback, scheduleRunLoop, getType, getIntegerValue, getChildren, createWithBytes}, error}`
+    - `enqueueHook {attempted, installed, confirmed, events, digitizerEvents, fingerEvents, syntheticIgnored, lastEventAt, errorCode, error}`
+    - `tracker {count, adds, removes, updates, ignoredSynthetic, ignoredInvalid, seq}`, `lastActivityAt`, `error`
+  - `config`: `tapspamFingerId:5`, `autoAimFingerId:6`。
+
+### 2.3.3 検知方式（2 系統）
+1. **ローカル IOHIDEventSystemClient event monitor（jinsb 内）**:
+   - `IOHIDEventSystemClientCreate` → `IOHIDEventSystemClientRegisterEventCallback` →
+     `IOHIDEventSystemClientScheduleWithRunLoop(client, CFRunLoopGetCurrent(), kCFRunLoopDefaultMode)` を
+     専用 CFRunLoop スレッドで実行。受信した `IOHIDEventTypeDigitizer (11)` イベントの子 finger イベント（またはイベント自身）から
+     digitizer field `Index=0x000B0005`, `Identity=0x000B0006`, `EventMask=0x000B0007`, `Range=0x000B0008`, `Touch=0x000B0009`,
+     `Type=0x000B0004` (3=hand, 2=finger) をローカル IOKit 関数で読む。
+   - **合成 finger の除外**: `ti_synthetic_finger_matches(index, identity)` が id 0..7 のいずれかの予約ペア
+     （index=id+1, identity=id+3）に一致するサンプルは無視し `syntheticIgnored` に数える。物理 finger のみ
+     `TiPhysicalTracker` に追加/更新/削除する。
+   - 権限/サンドボックスで `IOHIDEventSystemClientCreate` が NULL を返す・イベントが来ない場合は
+     `hidMonitor.available/running/events/error` に理由を出す（クラッシュしない）。
+2. **SpringBoard `UIApplication -_enqueueHIDEvent:` hook**:
+   - 遅延インストール（`MSHookMessageEx`、元 IMP を呼んだ後に観測のみ）。`IOHIDEventGetType` で digitizer だけを選び、
+     `IOHIDEventCreateData` でシリアライズ → `CFDataGetLength/GetBytePtr` → `rl_scratch` 経由で jinsb にコピー →
+     ローカル `IOHIDEventCreateWithBytes` で再構築して上記と同じローカルパーサで index/identity/eventMask/range/touch を読む。
+     synthetic 予約ペアは同様に除外。hook が設置できなかった場合は `enqueueHook.error` に理由（`[HOOK]` ログ参照）。
+   - SpringBoard の UIApplication に届く digitizer イベント（SpringBoard 上の overlay 等）を観測する。ゲームプロセスの
+     UIApplication に直接配送されるタッチは SpringBoard には届かない場合があるため、その場合は方式 1 のローカルモニタが必要。
+   - どちらか一方でも物理 finger を観測できれば `physicalActive` が true になる（加算・冪等 update）。
+
+### 2.3.4 状態機械（`TiPhysicalTracker`, ホストテスト済み）
+- `ti_physical_update(t, index, identity, range, touch, cancelled)`:
+  - `(index,identity)` が合成予約ペア → `TI_PHYS_IGNORED_SYNTHETIC`（tracker 不変、`ignoredSynthetic++`）。
+  - `(0,0)` の hand イベントは無視。
+  - `range && touch && !cancelled` のダウン/移動 → 未登録なら追加（`TI_PHYS_ADDED`, 最大 16 本）、既存なら更新（`TI_PHYS_UPDATED`）。
+  - range/touch 0 または cancel → 既存なら削除（`TI_PHYS_REMOVED`）。
+- `physicalActive = count > 0`、`physicalTouchCount = count`、`physicalFingerIds = identity 配列`。
+- 起動時/Inject 時に tracker をリセット。予約ペア（id5 TapSpam, id6 AutoAim, id7 extra）は決して物理に数えない。
+- host tests: `tools/test_touchinject_core.c` に予約 ID/マッピング、合成ペア除外、物理 down/update/up/cancel、複数指、
+  合成嵐（AutoAim/TapSpam 120 サンプル）中の count 不変、16 本上限を追加（Core テスト 89 チェック）。
+
+### 2.3.5 使い方（AutoAim JS 側: polyp 変更）
+- AutoAim の finger id を **6** に変更（`TI_FINGER_ID_AUTOAIM`; 予約 index7/identity9）。TapSpam は **5**（index6/identity8）。
+- AutoAim の制御 tick で `touch.physicalActive()` が true なら、その tick で `autoAimReleaseTouch('physical-active')`
+  （`touch.up`→失敗時 `touch.cancel`、必要なら `cancel_all`）し、物理タッチが解除されるまで AutoAim の down/move を止める。
+- 物理指と AutoAim の合成指が別 index/identity なので、ゲームがマルチタッチ対応なら物理操作（移動/射撃/ADS/視点）と
+  AutoAim が同時に存在しても別タッチとして扱われる。
+
+### 2.3.6 実機同時操作テスト（Breaker / オーナー）
+1. Inject 後、`touch_inject {"action":"status"}` / `touch.physicalStatus()` で `reservedIds`, `fingerMap`,
+   `physicalDetect.hidMonitor` / `enqueueHook` の `available/installed/running/events` を確認。
+2. 物理指を画面（ゲームの移動パッド/射撃/視点/ADS 上）に置く → `touch.physicalStatus()` で `physicalActive:true`,
+   `physicalTouchCount > 0`, `physicalFingerIds` に index/identity が入る。指を離す → false/0。
+3. 物理指なしで `touch_inject tap`（合成 id0）や AutoAim の id6 down/move → `physicalActive` は false のまま
+   （合成 finger は除外されている）。`TouchInject` テストビュー表示中の合成タップでも physical に数えないこと。
+4. AutoAim ON（id6）でカメラが動いている最中に、物理指で移動パッド/射撃/視点/ADS を操作:
+   - JS が `physicalActive()` を検知して AutoAim finger を即 release し、物理操作が通る（弾が出る/移動できる/視点が動く）。
+   - 物理指を離すと AutoAim が再開（設定 ON のまま）。
+   - 起きるべきでない症状: 物理操作が無反応、AutoAim が maxStep 飽和で暴走、`touch.status().residualDown:true`。
+5. detect が 0 のままの場合: `physicalDetect.hidMonitor {available, started, running, events, digitizerEvents, error}` と
+   `enqueueHook {installed, confirmed, events, error}`、`[touchinject]` ログ、`TouchInject`/TapSpam の状態を報告
+   （iOS の HID モニタ権限/サンドボックスや SpringBoard へのゲームタッチ配送経路により、両方式ともゲーム領域の
+   物理タッチを観測できない可能性がある。その場合は SpringBoard 側 HID モニタ/`_handleHIDEvent:` 経路の追加調査が必要）。
 
 ---
 
@@ -186,7 +272,8 @@ MCP / C API の `x,y` は既定で **upright logical points**（現在の UI 向
 - **残留ダウン**: `downFingers [{id, active, downAgeMs, downAt, residual, lastPhase, uprightX, uprightY}]`, `downFingerCount`, `maxDownMs`, `residualDown`, `residualCount`, `residualThresholdMs`（5000ms）
 - **起動時クリーンアップ**: `initCleanup {done, at, ok, sent, errors, error, fingers [...], ...}`
 - `testView {exists, shown, level, taps, touchesBegan, touchesMoved, touchesEnded, touchesCancelled, frameUpright, centerUpright, centerNatural, rectNatural, windowFrame, windowFrameValid, lastPoint {windowX, windowY, screenX, screenY, naturalX, naturalY, uprightX, uprightY, phase}, windowMode, windowWidth, windowHeight, rectValid}`
-- `config {senderIdOverride, defaultDurationMs, maxFingers}`, `logTag`
+- `physicalActive`, `physicalTouchCount`, `physicalFingerIds`, `physicalFingers`, `physicalDetect {source, active, touchCount, hidMonitor {...}, enqueueHook {...}, tracker {...}, lastActivityAt, error}`, `reservedIds {default, tapspam, autoaim, extra}`, `fingerMap [{id, fingerIndex, identity, role, reserved}]`
+- `config {senderIdOverride, defaultDurationMs, maxFingers, tapspamFingerId, autoAimFingerId}`, `logTag`
 
 ログは `[touchinject]` タグ:
 - `TouchInject tweak loaded ...` / `local IOKit: ...` / `SpringBoard dlopen IOKit ...` / `senderId resolved: 0x... source=...`
@@ -339,6 +426,16 @@ MCP / C API の `x,y` は既定で **upright logical points**（現在の UI 向
 ---
 
 ## 10. ビルド・CI・成果物
+
+### 10.1 最新（input fixes / 物理タッチ検知 API / 予約 ID, 2027-01-01）
+
+- **CI**: GitHub Actions run `53179250057`（https://github.com/shafuneko/jinsb/actions/runs/53179250057, `mcp-overlay-build`, `esp`, commit `cb31ee6`）**success**（Generate / Host tests / Build / Package / Publish release）。AutoAim v1.1.19（`64c3b6f`）+ native input fixes（`f7c81d0`）合流後。
+- **Release**: `mcp-overlay-latest` 更新。**IPA 4,510,131 bytes / SHA256 `198f66c91e90f55331fdd9a4a9af3c9bae36085727ef23fc68fb5b1e6e07ae12`**、generated-tweaks 709,196 bytes（Release asset digest 一致）。
+- **host tests**: CI **816 PASS / 0 FAIL**。TouchInject C コア **89 チェック**（予約 ID/マッピング/synthetic fingerprint、TiPhysicalTracker の down/up/cancel/除外/16 上限/複数指/合成嵐 を含む）、TapSpam C コア 88 チェック、static checks（MSHookMessageEx guarded、status/physical API、Script.m touch.physicalActive()/physicalStatus()、生成 assembly）を含む。
+- **`check_symbols.py`**: `SYMBOL CHECK OK`（2 slices）。追加確認: `_touchinject_physical_active _touchinject_physical_status _ti_finger_index _ti_finger_identity _ti_finger_role_name _ti_physical_init _ti_physical_update _ti_physical_active _ti_physical_count _ti_physical_snapshot`（既存 TouchInject/TapSpam/TouchGuard/ESP シンボルも all present）。
+- **生成 assembly sync**: `jinsb/Tweaks/TouchInject/TouchInject_TouchInject.s` **1,222,920 bytes**、`jinsb/Tweaks/TapSpam/TapSpam_TapSpam.s` **1,005,985 bytes**（`generated-tweaks.tar.gz` 709,196 bytes から同期、`[skip ci]`）。
+- **実機検証（Breaker）**: ワーカーは実機 MCP 非接触。新 IPA で §2.3.6 の物理同時操作テスト（`touch.physicalStatus()`/`touch.physicalActive()`、予約 id5/id6 分離、AutoAim の `physical_touch` pause/release、`physicalDetect.hidMonitor/enqueueHook` の events/error）と TAPSPAM.md §2.9 の物理長押し回帰を確認する。検知が 0 の場合は `physicalDetect` と `[touchinject]` ログを共有。
+
 
 - CI 緑コミット: `70859381f741bffe378296a16d2a796b2b7c1310`（`origin/esp`。`TouchInject safety: remove bks_send completely ... always release touches ... cancel_all cleanup ... lastPoint fix ...`）
 - CI run: https://github.com/shafuneko/jinsb/actions/runs/53158569096 （**success**、全 step 成功。runner `macos-26-intel`）

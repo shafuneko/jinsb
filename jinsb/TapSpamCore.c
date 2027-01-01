@@ -493,3 +493,28 @@ int tsp_remote_class_matches(const char *windowClassName, const char *viewClassN
     if (vc != '\0' && vc != '_') return 0;
     return 1;
 }
+
+int tsp_pass_through_strategy(int holding, int simulated, int spamActive) {
+    if (!holding && !simulated && !spamActive) return TSP_PT_STRATEGY_IDLE;
+    if (simulated) return TSP_PT_STRATEGY_SIMULATE_HIDDEN;
+    return TSP_PT_STRATEGY_PHYSICAL_RELOCATE;
+}
+
+const char *tsp_pass_through_strategy_name(int strategy) {
+    switch (strategy) {
+        case TSP_PT_STRATEGY_SIMULATE_HIDDEN: return "simulate_hidden";
+        case TSP_PT_STRATEGY_PHYSICAL_RELOCATE: return "physical_relocate";
+        default: return "idle";
+    }
+}
+
+int tsp_pass_through_preserves_physical_touch(int strategy) {
+    return strategy == TSP_PT_STRATEGY_PHYSICAL_RELOCATE ? 1 : 0;
+}
+
+void tsp_park_window_origin(double sizePt, double *outX, double *outY) {
+    if (!isfinite(sizePt) || sizePt < 1.0) sizePt = TSP_DEFAULT_BUTTON_SIZE_PT;
+    double v = -(sizePt * 3.0 + 100.0);
+    if (outX) *outX = v;
+    if (outY) *outY = v;
+}

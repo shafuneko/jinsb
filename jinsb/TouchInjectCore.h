@@ -188,6 +188,59 @@ double ti_clamp_duration(double ms);
 // Finger id (0..7). IOHID finger index = id + 1, identity = id + 3 (matches Cmd.m finger() for id 0).
 int ti_finger_valid(int fingerId);
 
+// Reserved synthetic finger ids: high ids inside 0..7 so AutoAim and TapSpam never share a finger with
+// each other or with simple taps (id 0) and sit above the physical finger slots a normal touch uses
+// (physical fingers usually take index 1, identity 2-5 -> ids 0/1 collide with them).
+//   id 0 = default/simple taps, id 5 = TapSpam spam, id 6 = AutoAim drag, id 7 = extra/reserved.
+// Mapping (matches Cmd.m finger() and the previously verified injection): index = id + 1, identity = id + 3.
+#define TI_FINGER_ID_DEFAULT 0
+#define TI_FINGER_ID_TAPSPAM 5
+#define TI_FINGER_ID_AUTOAIM 6
+#define TI_FINGER_ID_EXTRA 7
+int ti_finger_index(int fingerId);
+int ti_finger_identity(int fingerId);
+const char *ti_finger_role_name(int fingerId);
+// Returns the synthetic finger id 0..7 when (index, identity) is one of the reserved synthetic pairs,
+// else -1 (a physical finger).
+int ti_synthetic_finger_matches(uint32_t index, uint32_t identity);
+
+// ---------------- physical finger detection (HID events, synthetic pairs excluded) ----------------
+// Digitizer field numbers (IOHIDEventTypeDigitizer base 0x000B0000; MajorRadius=0x14 / MinorRadius=0x15
+// confirm the ordering). Used by the local SpringBoard HID event hook/monitor to read finger index,
+// identity, eventMask, range and touch without creating an event.
+#define TI_FIELD_DIGITIZER_X 0x000B0000u
+#define TI_FIELD_DIGITIZER_Y 0x000B0001u
+#define TI_FIELD_DIGITIZER_BUTTON_MASK 0x000B0003u
+#define TI_FIELD_DIGITIZER_TYPE 0x000B0004u
+#define TI_FIELD_DIGITIZER_INDEX 0x000B0005u
+#define TI_FIELD_DIGITIZER_IDENTITY 0x000B0006u
+#define TI_FIELD_DIGITIZER_EVENT_MASK 0x000B0007u
+#define TI_FIELD_DIGITIZER_RANGE 0x000B0008u
+#define TI_FIELD_DIGITIZER_TOUCH 0x000B0009u
+#define TI_PHYS_MAX_FINGERS 16
+#define TI_PHYS_IGNORED_SYNTHETIC (-1)
+#define TI_PHYS_IGNORED_INVALID 0
+#define TI_PHYS_ADDED 1
+#define TI_PHYS_REMOVED 2
+#define TI_PHYS_UPDATED 3
+
+typedef struct TiPhysicalTracker {
+    uint32_t index[TI_PHYS_MAX_FINGERS];
+    uint32_t identity[TI_PHYS_MAX_FINGERS];
+    int count;
+    long long adds, removes, updates, ignoredSynthetic, ignoredInvalid;
+} TiPhysicalTracker;
+
+void ti_physical_init(TiPhysicalTracker *t);
+// Apply one digitizer finger sample. Synthetic pairs (ti_synthetic_finger_matches >= 0) are ignored and
+// counted in ignoredSynthetic; range/touch=0 or cancelled=1 removes an active physical finger. Returns
+// TI_PHYS_ADDED / REMOVED / UPDATED / IGNORED_SYNTHETIC / IGNORED_INVALID.
+int ti_physical_update(TiPhysicalTracker *t, uint32_t index, uint32_t identity, int range, int touch, int cancelled);
+int ti_physical_active(const TiPhysicalTracker *t);
+int ti_physical_count(const TiPhysicalTracker *t);
+// Copy active physical (index, identity) pairs (up to max) and return the number written.
+int ti_physical_snapshot(const TiPhysicalTracker *t, uint32_t *outIndex, uint32_t *outIdentity, int max);
+
 // Event masks / flags for the parent hand event and child finger event.
 uint32_t ti_hand_event_mask(int phase);
 uint32_t ti_finger_event_mask(int phase);
