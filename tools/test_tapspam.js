@@ -28,6 +28,17 @@ function findCompiler(root) {
     if (process.env.CC) return { kind: 'cc', cmd: process.env.CC };
     if (process.platform !== 'win32') {
         for (const c of ['cc', 'clang', 'gcc']) if (which(c)) return { kind: 'cc', cmd: c };
+        // macOS runners may lack the /usr/bin/cc shim (CLT) while Xcode's clang works: ask xcrun.
+        for (const probe of [['xcrun', ['--find', 'clang']], ['xcrun', ['-sdk', 'macosx', '--find', 'clang']]]) {
+            try {
+                const r = cp.spawnSync(probe[0], probe[1], { encoding: 'utf8', timeout: 10000 });
+                const p = (r.stdout || '').trim().split(/\r?\n/).filter(Boolean).pop();
+                if (!r.error && r.status === 0 && p && fs.existsSync(p)) {
+                    const t = cp.spawnSync(p, ['--version'], { encoding: 'utf8', timeout: 5000 });
+                    if (!t.error && t.status === 0) return { kind: 'cc', cmd: p };
+                }
+            } catch (e) {}
+        }
         return null;
     }
     const vswhere = path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft Visual Studio', 'Installer', 'vswhere.exe');
@@ -328,7 +339,7 @@ function runTapSpamTests(check, root) {
         /tools\/add_tweak\.sh tweak_sources\/TapSpam TapSpam/.test(workflow) &&
         /jinsb\/Tweaks\/TapSpam/.test(workflow) && /TapSpam\/\*/.test(workflow) &&
         /_overlay_hud_show .*_tapspam_status _tapspam_config _tapspam_set_enabled _tapspam_reset_position _tapspam_simulate _tapspam_cancel/.test(workflow) &&
-        /_tsp_config_defaults _tsp_config_clamp _tsp_next_interval_ms _tsp_next_hold_ms _tsp_pick_tap_point _tsp_point_in_button _tsp_clamp_button_center _tsp_machine_begin _tsp_machine_move _tsp_machine_tick _tsp_machine_end _tsp_machine_reset _tsp_summarize _tsp_rate_lower_hz _tsp_rate_upper_hz/.test(workflow) &&
+        /_tsp_config_defaults _tsp_config_clamp _tsp_pick_tap_point _tsp_point_in_button _tsp_clamp_button_center _tsp_default_button_center _tsp_corner_radius _tsp_machine_begin _tsp_machine_move _tsp_machine_tick _tsp_machine_end _tsp_machine_reset _tsp_machine_down_failed _tsp_summarize _tsp_rate_lower_hz _tsp_rate_upper_hz _tsp_effective_max_hold_ms/.test(workflow) &&
         /'TAPSPAM\.md'/.test(workflow) && /TapSpam \(長押し連打ボタン, compiled tweak TapSpam\)/.test(workflow) &&
         /tools\/add_tweak\.sh tweak_sources\/TouchGuard TouchGuard/.test(workflow) &&
         /tools\/add_tweak\.sh tweak_sources\/TouchInject TouchInject/.test(workflow));
@@ -357,7 +368,7 @@ function runTapSpamTests(check, root) {
             /__DATA,__rl_ctors/.test(asm) && /\[tapspam\]/.test(asm) &&
             /_tapspam_status/.test(asm) && /_tapspam_config/.test(asm) && /_tapspam_set_enabled/.test(asm) &&
             /_tapspam_reset_position/.test(asm) && /_tapspam_simulate/.test(asm) && /_tapspam_cancel/.test(asm) &&
-            /_tsp_pick_tap_point/.test(asm) && /_tsp_next_interval_ms/.test(asm) && /_tsp_machine_tick/.test(asm) &&
+            /_tsp_pick_tap_point/.test(asm) && /_tsp_rate_lower_hz/.test(asm) && /_tsp_machine_tick/.test(asm) &&
             /_tsp_point_in_button/.test(asm) && /_touchinject_phase/.test(asm) && /_touchinject_cancel_all/.test(asm) &&
             /_OBJC_CLASS_\$_RLProxy/.test(asm) && !/BackBoardServices/.test(asm) &&
             /\.no_dead_strip\s+_tapspam_status/.test(asm) && /\.no_dead_strip\s+_tapspam_simulate/.test(asm));
