@@ -433,7 +433,8 @@ script_stop    {"name":"com.34306.knivesesp"}
   KnivesESP 1.1.17 は `recordInfo` 未取得時に `overlay.status()` で renderer を判定し、新 native は非ブロッキング
   `overlay.draw`、旧 fixes18 native WebView（`sendEngine` なし）は検証済みホットフィックスと同じ
   `overlay.eval('window.__frame(...);')` 直送（`completionHandler:nil`）を正式フォールバックとして使い、失敗時は相互に
-  `overlay.draw` へ fallback。NOTE 更新・prefs 31キー維持・`esp-repo` は KnivesESP 1.1.17 + TouchGuard JS 1.0.0。
+  `overlay.draw` へ fallback。NOTE 更新・prefs 31キー（+ latency/prediction で predictionMs 追加し32キー）・`esp-repo` は
+  KnivesESP 1.1.17 + TouchGuard JS 1.0.1（録画修正込み）。
    追加要件（latency/prediction）: **WebView は常に `overlay.eval('window.__frame(' + JSON.stringify(scene) + ');')` 直送**
   （`completionHandler:nil`、live latency hotfix 取り込み、native `script_canvas_eval` が `pushes/sends/evalSceneSends/
   sceneSeq/last_scene_age_ms` を追跡）、**publish 間引き撤廃**（`CANVAS_PUBLISH_MIN_MS=0`、読み取り tick ごとに publish・
@@ -895,13 +896,14 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   native は completion 待ちを廃止し `completionHandler:nil` で最新 pending scene 1個を最大60Hz（15ms スロット、
   早着時は `dispatch_after` で次スロットへ serial ガード付き flush、pending 上書き coalesce）送信。`sendEngine=
   latest-60hz-nil-completion`, `scheduled`, `delayedSends`, `sendMinIntervalMs=15`, `inFlight=false`, `send_timeouts=0`。
-  KnivesESP v1.1.17 は renderer 判定を `overlay.status()` fallback 付きで確実化し、新 native は `overlay.draw`、旧 fixes18
-  WebView は `overlay.eval('window.__frame(...);')` 直送（hotfix 正式取り込み）＋相互 fallback。【性能】NOTE に完了待ち廃止を追記。
-  TouchGuard（native+JS）を同一 IPA に同梱し共存確認。CI run
-  <https://github.com/shafuneko/jinsb/actions/runs/53147097421> は `success`（build 1m45s、ホストテスト **442 checks PASS**、
-  commit `5d5881f`）、Release `mcp-overlay-latest` の IPA は **4,229,672 bytes**、SHA256
-  **`e80efa728159045093218d8d696274902af0f8d4f2d1cefec573d0995dc1a808`**（`FAT CHECK OK` / `SYMBOL CHECK OK`、
-  raw esp-repo は KnivesESP 1.1.17 + TouchGuard JS 1.0.0）。詳細・実機手順は [ESP_FIXES19.md](ESP_FIXES19.md)。
+  KnivesESP v1.1.17 は renderer 判定を `overlay.status()` fallback 付きで確実化し、**WebView は常に
+  `overlay.eval('window.__frame(...);')` 直送**（latency hotfix 正式取り込み、evalSceneSends 追跡）＋失敗時 `overlay.draw`
+  fallback、非 WebView は `overlay.draw`。【性能】NOTE に完了待ち廃止・予測・即描画を追記。TouchGuard 録画修正
+  （`3a53d4b`/`da2d94e`）+ JS 1.0.1 と同一 IPA に同梱し共存確認。CI run
+  <https://github.com/shafuneko/jinsb/actions/runs/53149092019> は `success`（build 2m54s、ホストテスト **465 checks PASS**、
+  commit `843df79`）、Release `mcp-overlay-latest` の IPA は **4,249,042 bytes**、SHA256
+  **`34893d0e198b5afe1418d10c89b56863454c6c5151f88704824061fa22d0c26b`**（`FAT CHECK OK` / `SYMBOL CHECK OK`、
+  raw esp-repo は KnivesESP 1.1.17 + TouchGuard JS 1.0.1）。詳細・実機手順は [ESP_FIXES19.md](ESP_FIXES19.md)。
   **追加（latency/prediction）**: WebView は常に `overlay.eval(window.__frame(...))` 直送（完了待ちなし・evalSceneSends追跡）、
   publish は読み取り tick ごと（15ms間引き撤廃・latest上書き）、worldStride は画面内/80m未満=1、HTML `__frame` は即
   `renderNow`（4ms以内スキップ・rAF継続）。速度予測 `predictionMs` 0〜80 既定35（0=OFF）: カメラ origin 速度 EMA + SO(3)

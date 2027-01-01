@@ -191,12 +191,29 @@ fixes19（停止修正＋latency/prediction 追加）で追加・更新した検
 
 ## 4. CI / Release
 - 合流: push 前に `origin/esp` を fetch。別セッションの **TouchGuard レコーディング修正 + JS 1.0.1**
-  (`3a53d4b`, `d04b955`, `da2d94e`) が入っていたため、その最新 `da2d94e` の上に rebase（fixes19 latency/prediction commit
-  `13b8c91`）。競合なし。`esp-repo/repo.json` / `default_source.json` を **KnivesESP 1.1.17** + **TouchGuard JS 1.0.1** で再生成。
+  (`3a53d4b`, `d04b955`, `da2d94e`) とその docs+assembly 同期 (`6645ac6`、CI `53148485172`、IPA 4,242,520 bytes) が入っていたため、
+  最新 `6645ac6` の上に rebase（fixes19 latency/prediction commit `f68b46d`、docs commit `843df79`）。競合なし。
+  `esp-repo/repo.json` / `default_source.json` を **KnivesESP 1.1.17** + **TouchGuard JS 1.0.1** で再生成。
   **1 つの IPA に ESP(Canvas fixes19 latency/prediction) + TouchGuard(native 録画修正 + JS 1.0.1) を同梱**。
-- CI run: （記入予定）
-- Release `mcp-overlay-latest` IPA size / SHA256: （記入予定）
-- 生成 assembly 同期: （記入予定）
+- CI run: <https://github.com/shafuneko/jinsb/actions/runs/53149092019>（`success`、build 2m54s、`macos-26-intel` /
+  Xcode SDK 26.5、ホストテスト **465 checks PASS**、commit `843df79`、生成 tweaks: OverlayHUD / EspDemo / ScriptCanvas /
+  TouchGuard）。
+- Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は **4,249,042 bytes**、SHA256
+  **`34893d0e198b5afe1418d10c89b56863454c6c5151f88704824061fa22d0c26b`**
+  （fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`、`FAT CHECK OK` / `SYMBOL CHECK OK`。シンボルに
+  `_script_canvas_*` と `_touchguard_status`/`_touchguard_primitive_configure`/`_touchguard_primitive_take_points`/
+  `_touchguard_start_recording`/`_touchguard_add_circle`/`_tg_hit_any` 等の両方を確認）。
+- `esp-repo/repo.json`（raw URL `https://raw.githubusercontent.com/shafuneko/jinsb/esp/esp-repo/repo.json`）が
+  **KnivesESP 1.1.17**（`packages/com.34306.knivesesp-1.1.17.json`、234,679 bytes、SHA256
+  `f2b8c0497d4144d34f3bbc252eaa0050c3fbb59f3317e4c7f001e87883733935`）と **TouchGuard JS 1.0.1**
+  （`packages/com.shafuneko.touchguard-1.0.1.json`、SHA256 `6f68f90323a0f40750ba2f1633cc75f19e554a303c46eedb931f13311bd2eaba`）を
+  返すこと、旧 KnivesESP 1.1.16 / TouchGuard 1.0.0 パッケージが削除されていることを確認済み。
+- 生成 assembly 同期: `jinsb/Tweaks/ScriptCanvas/ScriptCanvas_ScriptCanvas.s`（1,394,391 bytes、SHA256
+  `018B6B70D61A5B0D039B7188B89C3BE0E1A9FC4EB27BD0758E841EA7F6AD516A`）、
+  `ScriptCanvas_ScriptCanvasHtml.s`（6,485 bytes、SHA256
+  `A301FCF72F8DCA66F815D80EF9ABEFC324A5FFF46A01A89770870F0EC8389A2A`）。`TouchGuard_TouchGuard.s`
+  （824,226 bytes、SHA256 `872F3CC56AE7E92FB503A298A4CD9C073DD824FA0B391D4D2C7EFA3BEFEF9963`、`6645ac6` 同期済み）・
+  OverlayHUD・EspDemo は CI artifact と一致（変更なし）。
 ---
 
 ## 5. 夜の実機確認手順（Breaker / オーナー）

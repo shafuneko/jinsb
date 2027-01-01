@@ -726,11 +726,11 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   を追加、5秒ログに `sendEng=` を追加。【性能】NOTE に「scene送信はevaluateJavaScriptの完了待ちをせず最大60Hz・最新のみで行い、
   完了コールバック遅延による約2秒周期の停止を防ぎます。」を追記。version **1.1.17**、prefs 31キー維持、updateHz 既定60、
   renderFps Canvas 60上限、fixes18 async publish/最新scene、fixes17 recovery、fixes16 capture/detect 維持。
-  `esp-repo/repo.json` は KnivesESP 1.1.17 + TouchGuard JS 1.0.0 の 2 パッケージ（`packages/com.34306.knivesesp-1.1.17.json`、
-  旧 1.1.16 は削除）。
+  `esp-repo/repo.json` は KnivesESP 1.1.17 + TouchGuard JS 1.0.1 の 2 パッケージ（`packages/com.34306.knivesesp-1.1.17.json`、
+  旧 1.1.16 / TouchGuard 1.0.0 は削除）。
 - **TouchGuard 合流**: push 前に `origin/esp`（TouchGuard JS primitive API/Sources JS package 含む）へ rebase し
   `esp-repo/repo.json`・`tools/test_knivesesp.js` の競合を解消。1 つの IPA に ESP(Canvas fixes19) + TouchGuard(native+JS) を同梱。
-  host tests **442 PASS / 0 FAIL**（KnivesESP / Canvas / TouchGuard native+JS、共存テスト含む）。詳細・CI/IPA/夜の実機確認手順は
+  host tests **465 PASS / 0 FAIL**（KnivesESP / Canvas / TouchGuard native+JS、共存テスト含む）。詳細・CI/IPA/夜の実機確認手順は
   [ESP_FIXES19.md](ESP_FIXES19.md)。
 
 ## 追加（Fixes19 latency/prediction, 2026-12-31）: 速度予測＋カメラ/自機移動の遅延対策（KnivesESP v1.1.17 / TouchGuard録画修正+JS1.0.1 同梱）
