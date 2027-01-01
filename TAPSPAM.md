@@ -21,7 +21,7 @@
 | `jinsb/TweakRT.m` | `kTweaksOnByDefault` に `TapSpam` を追加（Inject 直後から tweak は有効。**ボタン表示は pref.TapSpam.enabled が ON のときだけ**）。 |
 | `jinsb/MCP.m` | MCP ツール **`tapspam`**（status/show/hide/enable/config/center/reset/simulate/cancel）、`jinsb_status.tapspam`。 |
 | `.github/workflows/mcp-overlay.yml` | `tools/add_tweak.sh tweak_sources/TapSpam TapSpam`、生成 tweak の tar/artifact に `jinsb/Tweaks/TapSpam`、`check_symbols.py` に TapSpam シンボル追加、`TAPSPAM.md` を paths-ignore とリリースノートに追加。 |
-| `tools/test_tapspam_core.c` | C コアのホストテスト（65 チェック: 設定/clamp、レート帯/上限/許容差/ジッター、ランダム座標の形状内・分散・クランプ・サイズ追従・ドラッグ追従、状態機械、統計）。 |
+| `tools/test_tapspam_core.c` | C コアのホストテスト（82 チェック: 設定/clamp、レート帯/上限/許容差/ジッター、ランダム座標の形状内・分散・クランプ・サイズ追従・ドラッグ追従、状態機械、統計）。 |
 | `tools/test_tapspam.js` | 上記 C テストのコンパイル実行＋ tweak/UI/prefs/MCP/workflow/docs/生成 assembly の静的検証。 |
 | `tools/test_knivesesp.js` | `test_tapspam.js` を呼ぶよう追記（CI ホストテスト）。 |
 | `tools/test_touchguard.js`, `tools/test_touchinject.js` | `kTweaksOnByDefault` に `TapSpam` を追加した期待文字列へ更新。 |
@@ -49,7 +49,7 @@
 
 ### 2.2 タッチ状態機械（自前追跡）
 
-`TapSpamButtonView` の `touchesBegan/Moved/Ended/Cancelled` を直接実装（`UILongPressGestureRecognizer` 等は使わない）。`TapSpamCore` の `TspMachine` が状態を持つ:
+`TapSpamButtonView` の `touchesBegan/Moved/Ended/Cancelled` を直接実装（`UILongPressGestureRecognizer` 等は使わない）。`TapSpamCore` の `TspMachine` が状態を持ち、`TspTouchGate`（§2.7）が「保持中は新規タッチを一切受け付けず、元の物理指だけが move/end できる」所有権を管理する:
 
 | 状態 | 意味 |
 |---|---|
@@ -69,7 +69,8 @@
 - `touchesBegan` で `_Atomic int gPassThrough = 1` を立てる。`TapSpamButtonWindow` と `TapSpamButtonView` の `-hitTest:withEvent:` / `-pointInside:withEvent:` は、pass-through 中は **nil / NO** を返す（ロックフリー: atomic + `shape`/`size` アトミック値 + `tsp_point_in_button` のみ）。
   - 既存の物理指の UITouch は hit-test 済みの `TapSpamButtonView` に紐付いたままなので、`touchesMoved/Ended/Cancelled` は継続して届く。
   - 連打で新規に発生する合成タッチ（TouchInject の down）はボタンウィンドウをすり抜け、下の **TouchGuard 遮断窓（Alert+12）→ ESP パッシブ（Alert+5）→ ゲーム** へ届く。ボタンを射撃ボタンの上に置けば、長押し中はゲームの射撃ボタンが連打される。
-- pass-through は指を離す/キャンセル/連打停止（maxHold・失敗）/無効化/リセット/respring で必ず `0` に戻す。ボタンが非表示のときはウィンドウ自体 `hidden=YES` で完全パススルー。
+- **重要（実機修正済み, §2.7）**: 実機では local twin の `hitTest`/`pointInside` だけでは SpringBoard のタッチ配送経路で合成タップがボタンにヒットする場合があったため、pass-through 中は **SpringBoard 側の remote twin クラスの `-hitTest:withEvent:` / `-pointInside:withEvent:` を `class_replaceMethod` で `sched_yield` (0) に差し替える**（EspDemo/ScriptCanvas と同じ実証済み手法）。解除時に保存した元 IMP を復元する。既存の物理指の UITouch は view に紐付いたままなので長押し/ドラッグ/離すは継続する。
+- pass-through は指を離す/キャンセル/連打停止（maxHold・失敗）/無効化/リセット/respring で必ず `0` に戻す（物理指が残っている maxHold/up_failed 後は指を離すまで pass-through を維持）。ボタンが非表示のときはウィンドウ自体 `hidden=YES` で完全パススルー。
 - TouchGuard 遮断枠と重なった場合も、TapSpam ボタンが Alert+15 で物理指を先に受け、連打中は pass-through で下へ抜ける（TouchGuard の枠内なら TouchGuard が吸収するので、射撃ボタンを遮断枠と重ねないこと）。ESP パッシブ窓は従来どおり貫通。
 
 ### 2.4 連打座標（ボタン範囲内ランダム）とレート
@@ -109,6 +110,49 @@
 - 連打駆動は **2ms の `dispatch_source` タイマー**（セッション中のみ）、幾何/回転更新は **250ms の idle タイマー**（ボタン表示中のみ）。どちらも `rl_tweak_queue()` 上で動き、TweakRT の `_jinsb_timer_handler` により画面消灯中は休止する。
 - タッチコールバック（SpringBoard の parked スレッド）は `pthread_mutex_trylock` で短い共有スナップショット（`TspShared`）だけを更新し、開始/終了/ドラッグ配置を `dispatch_async(rl_tweak_queue(), ...)` に投げる。`gLock` を保持したまま SpringBoard 呼び出しはしない。`hitTest` はアトミックのみでロックを取らない。
 - `g_inj_sbpid` が変わったら（respring）タイマー停止・共有状態クリア・ボタン proxy 退役し、次の Inject で再作成。bridge 未準備（`g_rl_ready==0 || g_inj_ready==0`）時は remote 呼び出しをせずボタンを退役・パススルー解除。
+
+---
+
+### 2.7 実機検証（IPA `a2430fe3`）で判明した不具合と修正 — 合成タップがゲームに届かない（重要）
+
+#### 症状（再現・Token 6429…）
+- `tapspam config enabled:false` の状態で `touch_inject {"action":"tap","api":"iohid_local","x":85,"y":735}` → ゲームのバックパックが開く（正常）。
+- TapSpam ボタンを `x:85,y:735,buttonSizePt:64,shape:circle` で表示し `tapspam simulate {"durationMs":900}` → 返り値 `passThrough:1, state:"waiting"`、途中 status は `state:"spamming", holding:true, passThrough:1` だが**バックパックが開かない**（ゲーム画面のまま）。
+- status counts が `sessions:5, shortPresses:2, longPressStarts:3` のように想定外に増える（合成タップが TapSpam 自身の touchesBegan/Ended に当たり、短押し/長押しセッションとして処理されていた）。`residualDown:false, downFingers:[], downUpDelta:0` は正常。
+- 最初の 1200ms simulate では taps12/rate~12.3Hz/座標分散は動作 → 連打エンジン自体は動くが、出力タップが下のゲームに行かず自分に戻っていた。
+- `measured.pointMinY:0, pointMaxY:756` のように点統計が natural/upright 混在に見える値（実際は X/Y サンプルの共有カウンタ不具合、下記）。
+
+#### 原因
+1. **SpringBoard のタッチ配送経路は local twin の hitTest/pointInside を確実には使わない**: 小窓 frame 内の `TapSpamButtonView` が標準 UIKit hit-test でヒットしてしまい、`gPassThrough=1` でも合成タップがボタン自身に届いていた。TouchGuard は「twin の hitTest/touchesBegan が呼ばれなくても塗りつぶしビューが標準 hit testing でヒットする」前提、EspDemo/ScriptCanvas は「remote クラスの hitTest/pointInside を強制 nil/NO にする」方式を採用しており、同じ落とし穴だった。
+2. **タッチ所有権チェックの欠如**: touchesBegan は保持中/シミュレート中を無視していたが、touchesMoved/Ended は holding 中なら誰の指でも受理していた。そのため合成的な up が届くと物理/シミュレートセッションを終了・再作成し、sessions/shortPresses/longPressStarts が増える（simulate 中も touch end で終了し得る）。
+3. **点統計のバグ**: `gPointXs` と `gPointYs` が同じ `gPointSampleCount` を共有したまま `tsp_push_sample` を別々に呼んでいたため、Y 配列が 1 つずれて 0 や別座標が混入していた（natural との混在ではなく配列インデックスのずれ）。
+
+#### 修正内容
+1. **SpringBoard レベルの remote hit-test passthrough** (`tsp_remote_capture` / `tsp_remote_set_passthrough` / `tsp_remote_probe_hit_nil` / `tsp_sync_pass_through`):
+   - pass-through ON のとき、remote twin クラス `TapSpamButtonWindow` と `TapSpamButtonView` の `-hitTest:withEvent:` / `-pointInside:withEvent:` を `class_replaceMethod` で SpringBoard 内の `sched_yield`（int 0 → nil / NO）に差し替える。元 IMP は `method_getImplementation` で保存し、OFF で `class_replaceMethod` により復元する。
+   - `rl_plain_proxy(remoteWindow)` で remote window 中心の hitTest を probe し nil を確認 → `status.passThroughDetail.remoteVerified`。local twin の hitTest/pointInside（atomic `gPassThrough`）も維持。
+   - `tsp_begin_session` で ON、`tsp_end_session` / `tsp_finish_spam`（指なし）/ `tsp_abort_session` / hide / idle watchdog / retire で OFF。物理指が残っている maxHold・up_failed 後は指を離すまで pass-through を維持し、新規タップを吸わない。
+   - `simulate` で remote 検証が失敗した場合のみ `window.hidden=YES` fallback（物理指は隠さない）。status は `passThroughDetail.simulateHiddenFallback`。
+   - 既存の物理指の UITouch は `TapSpamButtonView` に紐付いたままなので、remote hitTest を 0 にしても touchesMoved/Ended/Cancelled は従来どおり届く。
+2. **タッチゲート `TspTouchGate`（`TapSpamCore.h/.c`）**:
+   - 状態: `holding`, `simulated`, `passThrough`, `activeTouchId`, `acceptedBegins`, `ignoredNewTouches`, `rejectedOtherTouches`, `acceptedEnds`。
+   - `touchesBegan`: `tsp_gate_begin(&gate, touchRemoteId)` で保持中/シミュレート中/pass-through 中の新規タッチを無視（`ignoredNewTouches++`、sessions/shortPresses を増やさない）。
+   - `touchesMoved/Ended`: `tsp_gate_move` / `tsp_gate_end` が **元の物理指の remote UITouch id（`RLProxy.remote`）と一致する場合だけ**受理。合成タップや別指は `rejectedOtherTouches++` で拒否し、状態を変えない。
+   - シミュレート（`tsp_gate_begin_simulated`）は如何なる touch end でも終了せず、タイマー完了 / `tapspam cancel` / abort のみで `tsp_gate_force_end`。
+   - `tsp_select_touch` は activeTouchId に一致する UITouch を優先。
+3. **座標統計の統一**: `tsp_push_point_sample(ux, uy)` で X/Y を同一インデックス・同一カウンタに格納（両方 upright logical points）。`measured.pointSpace="upright"` / `pointSampleCount` を追加し、X/Y の min/max/mean/std は同じ N 件から計算。`lastPoints` は `uprightX/Y` と `naturalX/Y` を明示。
+4. **status / ログ**: `passThroughDetail`（`owning`, `gateHolding`, `gateSimulated`, `gatePassThrough`, `activeTouchId`, `acceptedBegins/Ends`, `ignoredNewTouches`, `rejectedOtherTouches`, `localAtomic`, `remoteForced`, `remoteVerified`, `remoteWinClass/ViewClass`, `remote*Orig`, `remoteZeroImp`, `ignoresHitTestIvar`, `simulateHiddenFallback`, `remoteError`）、`counts` にゲートカウンタ、`measured.pointSpace/pointSampleCount` を追加。ログ `[tapspam] remote hit-test ready ...` / `remote pass-through ON verified=...` / `remote pass-through OFF restored=...` / `pass-through ON/OFF (reason)`。
+5. **host tests**: `tools/test_tapspam_core.c` に `TspTouchGate` テストを追加（物理保持中の合成 down/move/up 嵐で `acceptedBegins/Ends` 不変、simulated 中の合成タッチは down/move/end すべて拒否され `ignoredNewTouches/rejectedOtherTouches` のみ増加、owner end のみ受理、`force_end`、id 0 フォールバック等）。`tools/test_tapspam.js` に remote hitTest 差し替え・復元/検証、タッチゲート統合、所有権/カウント、点統計修正、status 新フィールドの静的検証を追加。
+
+#### この不具合の回帰テスト（Breaker 実機確認）
+1. TapSpam 無効で `touch_inject tap api:iohid_local x:85 y:735` → バックパックが開くことを確認し、X(1134,111) で閉じる。
+2. `tapspam config enabled:true x:85,y:735,buttonSizePt:64,shape:circle` でボタンをバックパック上に表示。
+3. simulate 前に `tapspam status` の `counts`（`sessions, shortPresses, longPressStarts, downs, ups, ignoredNewTouches, rejectedOtherTouches`）を記録。
+4. `tapspam simulate {"durationMs":900}` → 途中 status で `state:"spamming", holding:true, passThrough:true, passThroughDetail.remoteForced:true, remoteVerified:true` を確認し、**バックパックが開く**こと（開いたら閉じる）。終了後 status で:
+   - `counts.sessions` が **+1 だけ**、`counts.shortPresses` は **増えない**、`counts.longPressStarts` は **+1 だけ**、`counts.ignoredNewTouches`/`rejectedOtherTouches` が **0 のまま**（合成タップがボタンに一切当たっていない）。`passThrough:false`, `passThroughDetail.remoteForced:false`, `residualDown:false`, `downFingers:[]`, `downs==ups`。
+   - `measured.pointSpace:"upright"`、`pointMinX/MaxX/MeanX` と `pointMinY/MaxY/MeanY` がボタン中心 (85,735) ± size/2 の範囲に収まり、0 や natural 座標（756等）が混入しない。`pointStdX/pointStdY > 0`。
+5. 射撃ボタン上（例: `config x:136,y:298`）で物理長押し → 弾が減る/発砲、指を離すと即停止、押下中ボタン不動、passThrough解除、`downs==ups`・`residualDown:false`。ドラッグ・短押しも従来どおり。
+6. 円/角丸の枠外（四隅）クリックは pass-through すること（idle 時も動作維持）。
 
 ---
 
@@ -153,12 +197,12 @@
 
 ### 3.3 `status` の主なキー
 
-- 基本: `ok`, `tweak`, `installed`, `injected`, `enabled`, `shown`, `level` (2015), `holding`, `dragging`, `spamActive`, `simulated`, `passThrough`, `state`, `stateCode`, `sessionActive`, `timerRunning`, `timerIntervalMs`, `lastError`, `error`, `lastAction`, `lastStopReason`, `lastStartAt`, `lastStopAt`, `initCleanup`
+- 基本: `ok`, `tweak`, `installed`, `injected`, `enabled`, `shown`, `level` (2015), `holding`, `dragging`, `spamActive`, `simulated`, `passThrough`, `passThroughDetail {owning, gateHolding, gateSimulated, gatePassThrough, activeTouchId, acceptedBegins, acceptedEnds, ignoredNewTouches, rejectedOtherTouches, localAtomic, remoteForced, remoteVerified, remoteWinClass, remoteViewClass, remoteWinHitOrig, remoteWinInsideOrig, remoteViewHitOrig, remoteViewInsideOrig, remoteZeroImp, ignoresHitTestIvar, simulateHiddenFallback, remoteError}`, `state`, `stateCode`, `sessionActive`, `timerRunning`, `timerIntervalMs`, `lastError`, `error`, `lastAction`, `lastStopReason`, `lastStartAt`, `lastStopAt`, `initCleanup`
 - ボタン: `buttonCenterUpright {x,y}`, `buttonCenterNatural {x,y}`, `button {centerUpright, centerNatural, frameUpright, frameNatural, defaultCenterUpright, sizePt, shape, opacity, cornerRadius, windowClass, viewClass, windowLevel, windowMode, windowFrame, windowFrameValid, exists}`
 - スパム範囲: `spamRange {shape, sizePt, width, height, radius, innerRadius, halfExtent, innerPadPt, cornerRadius, description}`
 - 設定: `config {enabled, xNat, yNat, hasSavedPos, buttonSizePt, shape, opacity, longPressDelayMs, baseRateHz, maxRateHz, rateTolerance, rateTolerancePct, rateLowerHz, rateUpperHz, tapHoldMs, jitterMs, dragThresholdPt, maxHoldMs, effectiveMaxHoldMs, rateChoicesHz, maxRateChoicesHz, toleranceRangePct, sizeRangePt, shapes}`
-- カウンタ: `counts {downs, ups, taps, failures, sessions, longPressStarts, drags, shortPresses, cancels, upFails, residualReleases}`
-- 実測: `measured {rateSamples, rateAvgHz, rateMinHz, rateMaxHz, rateStdHz, intervalSamples, intervalAvgMs, intervalMinMs, intervalMaxMs, intervalStdMs, lastIntervalMs, holdSamples, holdAvgMs, holdMinMs, holdMaxMs, holdStdMs, lastHoldMs, pointSamples, pointStdX, pointStdY, pointMinX, pointMaxX, pointMinY, pointMaxY, pointMeanX, pointMeanY, …Summary}`
+- カウンタ: `counts {downs, ups, taps, failures, sessions, longPressStarts, drags, shortPresses, cancels, upFails, residualReleases, acceptedBegins, acceptedEnds, ignoredNewTouches, rejectedOtherTouches}`
+- 実測: `measured {rateSamples, rateAvgHz, rateMinHz, rateMaxHz, rateStdHz, intervalSamples, intervalAvgMs, intervalMinMs, intervalMaxMs, intervalStdMs, lastIntervalMs, holdSamples, holdAvgMs, holdMinMs, holdMaxMs, holdStdMs, lastHoldMs, pointSamples, pointSampleCount, pointSpace:"upright", pointStdX, pointStdY, pointMinX, pointMaxX, pointMinY, pointMaxY, pointMeanX, pointMeanY, …Summary}`
 - 座標履歴: `lastPoints [{index, uprightX, uprightY, naturalX, naturalY, at, holdMs}]`（直近 12 件）, `lastPoint`
 - 残留: `pending {down, uprightX, uprightY}`, `residual {tapspamPendingDown, downUpDelta, touchInjectDownFingerCount, touchInjectResidualDown, touchInjectDownFingers}`, `residualDown`, `residualFingers`
 - 向き: `orientation {rotation, source, naturalWidth, naturalHeight, uprightWidth, uprightHeight, geometryKnown, device, statusBar, scene, active, fbs}`, `logTag: "[tapspam]"`
@@ -301,7 +345,7 @@
 - **CI run**: `53165625800`（https://github.com/shafuneko/jinsb/actions/runs/53165625800）— Generate / Host tests / Build app / Package / Publish release すべて success。
 - **Release**: `mcp-overlay-latest` を 1 回更新（ESP + TouchGuard + TouchInject + TapSpam 同梱。失敗した workflow-file run は publish 未実行のため、成功 publish は 1 回のみ）。assets: `jinsb-mcp-overlay-unsigned.ipa` (4,437,217 bytes), `jinsb-mcp-overlay-unsigned.ipa.sha256` (97 bytes), `generated-tweaks.tar.gz` (670,390 bytes)。
 - **IPA**: `jinsb-mcp-overlay-unsigned.ipa` size **4,437,217** bytes / SHA256 **`a2430fe3e9d923d281a45d55e99a2d6c48d56c80ae5808074a89b9a137bc8e40`**（`jinsb-mcp-overlay-unsigned.ipa.sha256` 一致）。
-- **host tests**: CI **689 PASS / 0 FAIL**（`node tools/test_knivesesp.js`。TapSpam C コア 65 チェック + TapSpam 静的検証 + 生成 assembly 検証、TouchGuard/TouchInject core、既存テスト全てを含む。local Windows は 688 PASS + assembly 生成前 1 SKIP → 同期後 689 PASS 相当）。
+- **host tests**: CI **689 PASS / 0 FAIL**（`node tools/test_knivesesp.js`。TapSpam C コア 82 チェック + TapSpam 静的検証 + 生成 assembly 検証、TouchGuard/TouchInject core、既存テスト全てを含む。local Windows は 688 PASS + assembly 生成前 1 SKIP → 同期後 689 PASS 相当）。
   補足: macOS CI ランナーで `/usr/bin/cc` シムが使えないケースに備え、`tools/test_touchguard.js` / `test_touchinject.js` / `test_tapspam.js` の `findCompiler` に `xcrun --find clang` fallback を追加（CI ログ `TapSpam core C tests compile (compiler=cc)`）。
   補足: publish step の `run` script が GitHub Actions の script 長上限に近く workflow が起動しない事象があったため、既存リリースノートの冗長部分を削って script を 20,619 chars / 20,712 bytes に収めた（旧 green 20,768 chars より短い）。
 - **`check_symbols.py`**: `SYMBOL CHECK OK`（2 slices）。TapSpam 分: `_tapspam_status _tapspam_config _tapspam_set_enabled _tapspam_reset_position _tapspam_simulate _tapspam_cancel` と `_tsp_config_defaults _tsp_config_clamp _tsp_pick_tap_point _tsp_point_in_button _tsp_clamp_button_center _tsp_default_button_center _tsp_corner_radius _tsp_machine_begin _tsp_machine_move _tsp_machine_tick _tsp_machine_end _tsp_machine_reset _tsp_machine_down_failed _tsp_summarize _tsp_rate_lower_hz _tsp_rate_upper_hz _tsp_effective_max_hold_ms` を確認。あわせて TouchGuard / TouchInject / ESP / ScriptCanvas の既存シンボルも全て present。

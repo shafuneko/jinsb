@@ -401,3 +401,83 @@ int tsp_machine_pending_down(const TspMachine *m) { return (m && m->tapDown) ? 1
 int tsp_machine_holding(const TspMachine *m) { return (m && m->state != TSP_STATE_IDLE) ? 1 : 0; }
 int tsp_machine_spamming(const TspMachine *m) { return (m && m->state == TSP_STATE_SPAMMING) ? 1 : 0; }
 int tsp_machine_dragging(const TspMachine *m) { return (m && m->state == TSP_STATE_DRAGGING) ? 1 : 0; }
+
+// ---------------- touch gate: pass-through + session ownership ----------------
+void tsp_gate_init(TspTouchGate *g) {
+    if (!g) return;
+    memset(g, 0, sizeof *g);
+}
+
+int tsp_gate_begin(TspTouchGate *g, uint64_t touchId) {
+    if (!g) return 0;
+    if (g->holding || g->simulated || g->passThrough) {
+        g->ignoredNewTouches++;
+        return 0;
+    }
+    g->holding = 1;
+    g->simulated = 0;
+    g->passThrough = 1;
+    g->activeTouchId = touchId;
+    g->acceptedBegins++;
+    return 1;
+}
+
+int tsp_gate_begin_simulated(TspTouchGate *g) {
+    if (!g) return 0;
+    if (g->holding || g->simulated || g->passThrough) {
+        g->ignoredNewTouches++;
+        return 0;
+    }
+    g->holding = 1;
+    g->simulated = 1;
+    g->passThrough = 1;
+    g->activeTouchId = 0;
+    g->acceptedBegins++;
+    return 1;
+}
+
+int tsp_gate_move(TspTouchGate *g, uint64_t touchId) {
+    if (!g || !g->holding) return 0;
+    if (g->simulated || touchId != g->activeTouchId) {
+        g->rejectedOtherTouches++;
+        return 0;
+    }
+    return 1;
+}
+
+int tsp_gate_end(TspTouchGate *g, uint64_t touchId, int cancelled, int *outWasSimulated) {
+    (void)cancelled;
+    if (outWasSimulated) *outWasSimulated = 0;
+    if (!g || !g->holding) return 0;
+    if (g->simulated) {                       // an MCP simulate is ended by its timer/MCP, never by a touch
+        g->rejectedOtherTouches++;
+        return 0;
+    }
+    if (touchId != g->activeTouchId) {        // synthetic tap up or another finger: not the owner
+        g->rejectedOtherTouches++;
+        return 0;
+    }
+    g->holding = 0;
+    g->simulated = 0;
+    g->passThrough = 0;
+    g->activeTouchId = 0;
+    g->acceptedEnds++;
+    return 1;
+}
+
+int tsp_gate_should_pass_through(const TspTouchGate *g, int spamActive) {
+    if (!g) return spamActive ? 1 : 0;
+    return (g->passThrough || g->holding || g->simulated || spamActive) ? 1 : 0;
+}
+
+void tsp_gate_set_pass_through(TspTouchGate *g, int on) {
+    if (g) g->passThrough = on ? 1 : 0;
+}
+
+void tsp_gate_force_end(TspTouchGate *g) {
+    if (!g) return;
+    g->holding = 0;
+    g->simulated = 0;
+    g->passThrough = 0;
+    g->activeTouchId = 0;
+}

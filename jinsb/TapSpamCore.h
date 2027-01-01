@@ -23,6 +23,10 @@
 //     SPAMMING emits TAP_DOWN / TAP_UP actions (the tweak sends them through TouchInject at a random
 //     point inside the button). While SPAMMING, movement is ignored (the button does not move).
 //   * Sample statistics (min/max/mean/stddev) used by status for measured rate and coordinate spread.
+//   * Touch gate: owns the physical/simulated session, decides pass-through for new touches while a
+//     finger/simulate hold is active (so synthetic taps never hit the button), and accepts moves/ends
+//     ONLY from the physical touch that started the session (synthetic/other touches are rejected; a
+//     simulated hold is only ended by the timer/MCP, never by a stray touch).
 #ifndef TAPSPAM_CORE_H
 #define TAPSPAM_CORE_H
 
@@ -172,6 +176,36 @@ int tsp_machine_pending_down(const TspMachine *m);
 int tsp_machine_holding(const TspMachine *m);
 int tsp_machine_spamming(const TspMachine *m);
 int tsp_machine_dragging(const TspMachine *m);
+
+// ---------------- touch gate: pass-through + session ownership ----------------
+// The button's window/view handlers ask this gate (and the hitTest pass-through flag) what to do with a
+// touch. While `holding` (physical finger or simulated hold), `simulated` or `passThrough` is set, every
+// NEW touch (e.g. a synthetic tap from TouchInject inside the button shape) is ignored by touchesBegan and
+// the window must answer hitTest:nil/pointInside:NO so the tap goes to the game below. Only the physical
+// touch whose id equals `activeTouchId` may move/drag or end a physical session; synthetic up events
+// (different touch id) never end the physical hold or the simulated hold, and never add a session or a
+// short press. A simulated hold is ended only through tsp_gate_force_end() (timer/MCP/abort).
+typedef struct TspTouchGate {
+    int holding;               // a session owns the button (physical finger or simulated hold)
+    int simulated;             // holding is an MCP simulate; no physical touch
+    int passThrough;           // hitTest/pointInside must pass new touches through to lower windows/game
+    uint64_t activeTouchId;    // remote UITouch identity of the physical session (0 for simulated/none)
+    long long acceptedBegins;  // physical/simulated sessions accepted (1 per simulate, 1 per physical press)
+    long long ignoredNewTouches;    // new touches rejected while holding/simulated/pass-through (synthetic/extra fingers)
+    long long rejectedOtherTouches; // moves/ends of a non-owner touch (synthetic/other fingers) rejected
+    long long acceptedEnds;         // owner ends accepted
+} TspTouchGate;
+
+void tsp_gate_init(TspTouchGate *g);
+int tsp_gate_begin(TspTouchGate *g, uint64_t touchId);
+int tsp_gate_begin_simulated(TspTouchGate *g);
+int tsp_gate_move(TspTouchGate *g, uint64_t touchId);
+// Returns 1 only when the active physical touch ends/cancels the session; clears holding/passThrough and
+// resets activeTouchId. Simulated sessions and other touch ids are rejected (returns 0) and counted.
+int tsp_gate_end(TspTouchGate *g, uint64_t touchId, int cancelled, int *outWasSimulated);
+int tsp_gate_should_pass_through(const TspTouchGate *g, int spamActive);
+void tsp_gate_set_pass_through(TspTouchGate *g, int on);
+void tsp_gate_force_end(TspTouchGate *g);
 
 #ifdef __cplusplus
 }
