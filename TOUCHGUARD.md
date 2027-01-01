@@ -60,6 +60,30 @@ IPA だけでは Sources の JS 版は動かない（`touchguard` プリミテ�
 > Pull to refresh（Sources の再読込）をやり直す。パッケージ実体
 > `packages/com.shafuneko.touchguard-1.0.0.json` は新規パスなので即時取得できる。
 
+### 0.1 ネイティブ compiled tweak と Sources JS の排他設計（二重ウィンドウ防止）
+
+- **遮断ウィンドウは常に 1 つ**: SpringBoard の `TouchGuardWindow` は compiled tweak `TouchGuard` が保持する
+  単一のプリミティブ。Sources JS パッケージ `com.shafuneko.touchguard` は**新しい UIWindow / UIView / フックを
+  一切作らず**、`touchguard.configure/start/stop/takePoints/release/status` でこの同じ 1 ウィンドウの設定と
+  キャプチャだけを行う。JS 版の UI は jinsb の Tweaks prefs 画面（アプリ内）であり、SpringBoard に第 2 の
+  オーバーレイや設定画面を作らない。
+- **JS 所有権（`gScriptOwned`）**: JS が `touchguard.configure()` を呼ぶと `scriptOwned=true` になる。以後は
+  `tg_apply_state()` がネイティブ `pref.TouchGuard.*` を読まず、`tg_apply_effective_state()` で JS が設定した
+  円・有効状態・デバッグ枠をそのまま再適用する。したがってネイティブ専用ページのスイッチや
+  `pref.TouchGuard.*` を変えても、実行時の遮断やウィンドウが二重に作られる/上書きされることはない
+  （JS 所有中はネイティブ prefs 変更は無視される）。
+- **JS 解除時の復帰**: JS パッケージのスイッチ OFF、`script_stop`、`script_load` による再読込、スクリプト停止時は
+  `Script.m` が `touchguard_primitive_release(identifier)` を呼び、録画を止めて `gScriptOwned=NO` にし、
+  ネイティブ prefs 状態を再適用する（既定は enabled=OFF・円 0 個なのでウィンドウ非表示・完全素通し）。
+  以後はネイティブ専用ページだけが有効になる。
+- **運用上の排他**: ネイティブ専用ページの円操作（`touchguard_add_circle/update_circle/...`）とネイティブ側
+  MCP `touchguard` の円変更・録画開始は実行時状態を直接書き換えられるため、JS 版を使う間は行わない
+  （ネイティブページの「遮断を有効」は既定 OFF のままにする）。JS 版とネイティブ専用ページはどちらか一方を
+  使う。どちらを使っても `TouchGuardWindow` は 1 つだけなので、二重ウィンドウ・二重遮断にはならない。
+- **respring / 再 Inject**: JS 所有中は新 SpringBoard でも `tg_apply_state()` → `tg_apply_effective_state()` が
+  JS 設定の円で同じ 1 ウィンドウを作り直す（`gState` は jinsb プロセス内に保持）。jinsb 再起動時は JS が
+  prefs のスロットから再 configure する。
+
 ---
 
 ## 1. 何が入ったか（ファイル一覧）
