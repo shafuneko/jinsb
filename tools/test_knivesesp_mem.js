@@ -670,7 +670,13 @@ function runMemoryTests(tweakCode, check) {
             touchLog.push({ m: 'tap', x: x, y: y, dur: dur });
             return { ok: true, api: 'iohid_local', x: x, y: y, released: true };
         },
-        status() { return { ok: true, physicalActive: !!touchMock.physicalActive, downFingers: touchMock.down ? [{ id: 6 }] : [], counts: { downs: touchMock.downs, ups: touchMock.ups, cancels: touchMock.cancels } }; }
+        status() { return { ok: true, physicalActive: !!touchMock.physicalActive,
+            physicalTouchCount: touchMock.physicalActive ? 1 : 0,
+            physicalFingerIds: touchMock.physicalActive ? [9] : [],
+            physicalDetect: { source: 'mock', active: !!touchMock.physicalActive, touchCount: touchMock.physicalActive ? 1 : 0,
+                hidMonitor: { events: touchMock.physicalActive ? 3 : 0, digitizerEvents: touchMock.physicalActive ? 3 : 0, fingerEvents: touchMock.physicalActive ? 3 : 0, error: '' },
+                enqueueHook: { events: 0, digitizerEvents: 0, fingerEvents: 0, error: '' }, tracker: { count: touchMock.physicalActive ? 1 : 0 }, error: '' },
+            downFingers: touchMock.down ? [{ id: 6 }] : [], counts: { downs: touchMock.downs, ups: touchMock.ups, cancels: touchMock.cancels } }; }
     };
     const sandbox = {
         console, Date: FakeDate, Math, JSON, Map, Set, Uint8Array, DataView, Array, Object, String, Number, RegExp, isFinite, isNaN, parseInt, parseFloat,
@@ -1613,8 +1619,8 @@ function runMemoryTests(tweakCode, check) {
     delete sandbox.autoAimUiOpen; delete sandbox.autoAimUiOpenProvider;
     sandbox.espSetConfig({ predictionMs: 0, autoAim: true, autoAimRadius: 400, autoAimShowCircle: true, autoAimTargetPoint: 'head',
         autoAimIncludeBots: false, autoAimIncludeDowned: false, visibleCheck: false,
-        autoAimMaxStepPx: 24, autoAimDeadzonePt: 6, autoAimStickyPx: 0, autoAimPauseOnUi: true, autoAimPauseOnAds: false,
-        autoAimMaxAngularStepDeg: 1.5, autoAimUserOverrideMs: 300, autoAimLead: true, autoAimBulletSpeed: 800, autoAimLeadMaxMs: 1200, autoAimGravity: 0,
+        autoAimDeadzonePt: 6, autoAimStickyPx: 0, autoAimPauseOnUi: true, autoAimPauseOnAds: false,
+        autoAimMaxAngularStepDeg: 1.5, autoAimLead: true, autoAimBulletSpeed: 800, autoAimLeadMaxMs: 1200, autoAimGravity: 0,
         autoAimMaxDragPt: 80, updateHz: 60, showBones: false, showHpBar: false, showNames: false, useTeamPalette: false, hideBots: false, showTeam: true, showHeadMarker: true });
     tick(1600); tick(20); tick(20);
     let aaSt = status(), aa = aaSt.autoAim;
@@ -1645,8 +1651,10 @@ function runMemoryTests(tweakCode, check) {
         aa.lead.distance > 0 && aa.lead.flightMs > 0 && aa.target.world && aa.target.baseWorld &&
         Math.abs(aa.target.world[0] - aa.target.baseWorld[0]) < 1e-6 && Math.abs(aa.target.world[1] - aa.target.baseWorld[1]) < 1e-6,
         JSON.stringify({ lead: aa.lead, base: aa.baseWorldSource, pred: aa.usesPredictedWorld }));
-    check('mem autoAim PD control: raw-feedback angular limit <=1.5deg/tick (zero boost only on no response), diagnostics present',
-        aa.maxAngularStepDeg === 1.5 && Math.abs(aa.lastAngularCmdDeg[0]) <= 2.251 && Math.abs(aa.lastAngularCmdDeg[1]) <= 2.251 &&
+    check('mem autoAim PD control: raw-feedback absolute caps (pixel step hypot <= 8px, angular <= 1.5deg/tick), diagnostics present',
+        aa.maxStepPx === 8 && aa.maxAngularStepDeg === 1.5 && Math.abs(aa.lastAngularCmdDeg[0]) <= 1.5001 && Math.abs(aa.lastAngularCmdDeg[1]) <= 1.5001 &&
+        Math.sqrt(aa.lastCmdPx[0] * aa.lastCmdPx[0] + aa.lastCmdPx[1] * aa.lastCmdPx[1]) <= 8.01 && aa.lastCmdMagPx <= 8.0001 &&
+        aa.overrideEnabled === false && aa.userOverrideMs === 0 && aa.overrideReason === '' &&
         aa.rawVsPredCam && aa.rawVsPredCam.usingRawFeedback === true && typeof aa.overshootCount === 'number' && typeof aa.signFlips === 'number' &&
         typeof aa.errEmaYawDeg === 'number' && typeof aa.settleMs === 'number' && typeof aa.calibAccepted === 'number' && typeof aa.calibRejected === 'number',
         JSON.stringify({ cmd: aa.lastAngularCmdDeg, ang: aa.maxAngularStepDeg, osc: aa.overshootCount, raw: aa.rawVsPredCam }));
@@ -1747,53 +1755,133 @@ function runMemoryTests(tweakCode, check) {
     sandbox.espSetConfig({ autoAimPauseOnUi: true });
     tick(100); tick(100);
 
-    // Physical touch (native touch.physicalActive / status.physicalActive): immediate release, no moves, re-lock after cooldown.
+    // Physical touch is DIAGNOSTIC ONLY (v1.1.21): holding fire / movement pad / ADS physical touch must NOT
+    // pause or release AutoAim. AutoAim keeps tracking with its small per-tick cap. Camera-diff user override is
+    // an optional explicit pref (default OFF = 0ms).
     function forceTouchDown() {
         img.f32(cam + 0x7C, 0.6);
-        for (let i = 0; i < 6 && !touchMock.down; i++) tick(20);
+        for (let i = 0; i < 10 && !touchMock.down; i++) tick(20);
         return touchMock.down;
     }
     forceTouchDown();
     const movesBeforePhys = touchMock.moves, upsBeforePhys = touchMock.ups;
     touchMock.physicalActive = true;
-    tick(20);
+    tick(20); tick(120);
     aa = status().autoAim;
-    check('mem autoAim physical touch: physicalActive=true immediately releases finger, sends no moves, pauses with physical_touch priority',
-        aa.physicalActive === true && aa.paused === true && aa.pauseReason === 'physical_touch' && aa.autoAimPausedReason === 'physical_touch' &&
-        aa.touchDown === false && touchMock.down === false && touchMock.moves === movesBeforePhys && touchMock.ups > upsBeforePhys && aa.target === null,
-        JSON.stringify({ phys: aa.physicalActive, p: aa.pauseReason, down: aa.touchDown, moves: touchMock.moves - movesBeforePhys, ups: touchMock.ups - upsBeforePhys }));
-    tick(40);
-    check('mem autoAim physical touch: while still active no finger is pressed or moved', touchMock.down === false && touchMock.moves === movesBeforePhys);
+    const physMoved = touchMock.moves - movesBeforePhys;
+    check('mem autoAim physical touch is diagnostic only: physicalActive=true keeps AutoAim down/tracking (no physical_touch pause/release/up), moves stay capped',
+        aa.physicalActive === true && aa.physicalTouchDetected === true && aa.physicalTouchCount === 1 &&
+        aa.physicalFingerIds && aa.physicalFingerIds[0] === 9 && aa.physicalDetect && aa.physicalDetect.source === 'mock' &&
+        aa.pauseReason !== 'physical_touch' && aa.pauseReason !== 'physical_cooldown' &&
+        aa.target && aa.target.id === 'enemy1' && aa.locked === true && aa.touchDown === true && touchMock.down === true &&
+        physMoved >= 1 && touchMock.ups === upsBeforePhys &&
+        aa.downDiag && Math.abs(aa.downDiag.x - baseX) < 0.05 && aa.downDiag.firstMoveAt > 0 &&
+        aa.downDiag.expectedDeg && aa.downDiag.measuredDeg &&
+        Math.sqrt(aa.lastCmdPx[0] * aa.lastCmdPx[0] + aa.lastCmdPx[1] * aa.lastCmdPx[1]) <= 8.01 && aa.lastCmdMagPx <= 8.0001,
+        JSON.stringify({ phys: aa.physicalActive, count: aa.physicalTouchCount, p: aa.pauseReason, down: aa.touchDown, target: aa.target && aa.target.id, moved: physMoved, ups: touchMock.ups - upsBeforePhys, diag: aa.downDiag, cmd: aa.lastCmdPx }));
     touchMock.physicalActive = false;
-    tick(20);
+    tick(20); tick(40);
     aa = status().autoAim;
-    const physCooldown = aa.physicalCooldownRemainingMs > 0 && aa.pauseReason === 'physical_cooldown' && touchMock.down === false;
-    tick(160); tick(40);
-    aa = status().autoAim;
-    check('mem autoAim physical touch: short cooldown after release, then nearest target is re-locked (switchReason physical_touch)',
-        physCooldown && aa.physicalActive === false && aa.target && aa.target.id === 'enemy1' && aa.locked === true && aa.switchReason === 'physical_touch',
-        JSON.stringify({ cool: physCooldown, t: aa.target && aa.target.id, r: aa.switchReason, down: aa.touchDown }));
+    check('mem autoAim physical touch released: no physical_cooldown pause or physical_touch switchReason; tracking continues normally',
+        aa.physicalActive === false && aa.pauseReason !== 'physical_cooldown' && aa.pauseReason !== 'physical_touch' &&
+        aa.switchReason !== 'physical_touch' && aa.target && aa.target.id === 'enemy1' && aa.locked === true,
+        JSON.stringify({ phys: aa.physicalActive, p: aa.pauseReason, r: aa.switchReason, t: aa.target && aa.target.id }));
 
-    // User override via camera delta: unexplained rotation pauses/releases, then re-locks nearest after autoAimUserOverrideMs.
-    forceTouchDown();
-    const yawBefore = touchMock.camYaw, pitchBefore = touchMock.camPitch, upsBeforeUO = touchMock.ups;
+    // Default OFF user override: external camera rotation (human drag) must not pause/release AutoAim; it keeps
+    // assisting with small moves and re-picks the nearest candidate every tick (sticky 0).
+    img.f32(cam + 0x7C, 0.9);
+    tick(20); tick(20);
+    const yawBefore = touchMock.camYaw, pitchBefore = touchMock.camPitch;
+    const movesBeforeDrag = touchMock.moves, upsBeforeDrag = touchMock.ups;
     setFixtureCam(yawBefore + 0.12, pitchBefore);
+    tick(20); tick(20);
+    aa = status().autoAim;
+    check('mem autoAim human camera drag (default userOverrideMs=0): AutoAim is NOT paused/released (no user_override), keeps target and capped moves',
+        aa.overrideEnabled === false && aa.userOverrideEnabled === false && aa.userOverrideActive === false && aa.userOverrideCount === 0 &&
+        aa.pauseReason !== 'user_override' && touchMock.down === true && aa.touchDown === true &&
+        aa.target && aa.locked === true && touchMock.moves > movesBeforeDrag && touchMock.ups === upsBeforeDrag &&
+        Math.sqrt(aa.lastCmdPx[0] * aa.lastCmdPx[0] + aa.lastCmdPx[1] * aa.lastCmdPx[1]) <= 8.01,
+        JSON.stringify({ enabled: aa.overrideEnabled, uo: aa.userOverrideActive, p: aa.pauseReason, down: aa.touchDown, t: aa.target && aa.target.id, moved: touchMock.moves - movesBeforeDrag, ups: touchMock.ups - upsBeforeDrag, cmd: aa.lastCmdPx }));
+    // Continuous human "aim march": external camera movement every tick must never stop AutoAim (no override pause);
+    // AutoAim keeps assisting with <=8px / <=1.5deg per tick and re-picks the nearest valid candidate each tick.
+    const marchStartMoves = touchMock.moves;
+    let marchCapOk = true, marchNoOverride = true, marchMaxPx = 0, marchMaxAng = 0, marchMaxMagField = 0, marchBad = '';
+    for (let i = 0; i < 12; i++) {
+        setFixtureCam(touchMock.camYaw + (i % 2 === 0 ? 0.04 : -0.04), touchMock.camPitch + (i % 3 === 0 ? -0.02 : 0.015));
+        tick(20);
+        const ms = status().autoAim;
+        if (ms.userOverrideActive || ms.userOverrideCount !== 0 || ms.pauseReason === 'user_override' || ms.overrideEnabled !== false) marchNoOverride = false;
+        const mpx = Math.sqrt(ms.lastCmdPx[0] * ms.lastCmdPx[0] + ms.lastCmdPx[1] * ms.lastCmdPx[1]);
+        const mang = Math.max(Math.abs(ms.lastAngularCmdDeg[0]), Math.abs(ms.lastAngularCmdDeg[1]));
+        marchMaxPx = Math.max(marchMaxPx, mpx); marchMaxAng = Math.max(marchMaxAng, mang); marchMaxMagField = Math.max(marchMaxMagField, ms.lastCmdMagPx || 0);
+        if (mpx > 8.01 || mang > 1.5001 || ms.lastCmdMagPx > 8.0001) { marchCapOk = false; marchBad += ` px=${mpx.toFixed(3)} ang=${mang.toFixed(3)} mag=${ms.lastCmdMagPx} cmd=${JSON.stringify(ms.lastCmdPx)};`; }
+    }
+    aa = status().autoAim;
+    const marchMoves = touchMock.moves - marchStartMoves;
+    check('mem autoAim human aim march (external camera rotation every tick, default override OFF): never pauses/stops, continues capped tracking (<=8px, <=1.5deg per tick) on nearest valid target',
+        marchNoOverride && marchCapOk && aa.userOverrideCount === 0 && aa.userOverrideActive === false &&
+        aa.pauseReason !== 'user_override' && aa.target && aa.locked === true && marchMoves >= 6 &&
+        Math.sqrt(aa.lastCmdPx[0] * aa.lastCmdPx[0] + aa.lastCmdPx[1] * aa.lastCmdPx[1]) <= 8.01,
+        JSON.stringify({ noUO: marchNoOverride, cap: marchCapOk, moved: marchMoves, t: aa.target && aa.target.id, p: aa.pauseReason, cmd: aa.lastCmdPx, maxPx: marchMaxPx, maxAng: marchMaxAng, maxMagField: marchMaxMagField, bad: marchBad.slice(0, 300) }));
+
+    // Human externally rotates camera toward another enemy/bot: nearest candidate switches naturally while AutoAim
+    // keeps running (no user_override stop), sticky=0, and continues capped moves.
+    sandbox.espSetConfig({ autoAimIncludeBots: true });
+    img.f32(cam + 0x7C, 0);
+    setFixtureCam(Math.PI, 0);
+    for (let i = 0; i < 10; i++) tick(20);
+    aa = status().autoAim;
+    const preSwitchId = aa.target && aa.target.id;
+    const stBotNow = status();
+    const botEntNow = stBotNow.entities.find((e) => e.id === 'bot1');
+    const dxs = (botEntNow && botEntNow.headPoint ? botEntNow.headPoint[0] : 396.8) - 437;
+    const dys = (botEntNow && botEntNow.headPoint ? botEntNow.headPoint[1] : 180) - 201;
+    const deltaYawRad = (dxs * (aa.gainYawDegPerPt || -0.3006)) * Math.PI / 180;
+    const deltaPitchRad = (dys * (aa.gainPitchDegPerPt || -0.10958)) * Math.PI / 180;
+    const movesBeforeSwitch = touchMock.moves, upsBeforeSwitch = touchMock.ups;
+    setFixtureCam(touchMock.camYaw + deltaYawRad, touchMock.camPitch + deltaPitchRad);
+    tick(20); tick(20);
+    aa = status().autoAim;
+    check('mem autoAim human drag switches target naturally: camera moved to bot center -> nearest valid candidate becomes bot, no user_override pause, moves continue',
+        aa.overrideEnabled === false && aa.userOverrideActive === false && aa.userOverrideCount === 0 &&
+        aa.pauseReason !== 'user_override' && aa.target && aa.target.id === 'bot1' &&
+        preSwitchId && preSwitchId !== 'bot1' && aa.switchReason !== 'user_override' && aa.locked === true &&
+        touchMock.down === true && aa.touchDown === true && touchMock.moves >= movesBeforeSwitch &&
+        Math.sqrt(aa.lastCmdPx[0] * aa.lastCmdPx[0] + aa.lastCmdPx[1] * aa.lastCmdPx[1]) <= 8.01,
+        JSON.stringify({ before: preSwitchId, t: aa.target && aa.target.id, r: aa.switchReason, p: aa.pauseReason, uo: aa.userOverrideActive, delta: [dxs, dys], cmd: aa.lastCmdPx }));
+    sandbox.espSetConfig({ autoAimIncludeBots: false });
+    img.f32(cam + 0x7C, 0);
+    setFixtureCam(Math.PI, 0);
+    for (let i = 0; i < 8; i++) tick(20);
+
+    // Optional explicit override pref (>0) still pauses/releases on unexplained camera delta and re-locks after.
+    sandbox.espSetConfig({ autoAimUserOverrideMs: 300 });
+    forceTouchDown();
+    const yawBeforeOpt = touchMock.camYaw, pitchBeforeOpt = touchMock.camPitch, upsBeforeOpt = touchMock.ups;
+    setFixtureCam(yawBeforeOpt + 0.12, pitchBeforeOpt);
     tick(20);
     aa = status().autoAim;
-    check('mem autoAim user override: unexplained camera rotation releases finger, pauses with user_override, clears target',
-        aa.userOverrideActive === true && aa.paused === true && aa.pauseReason === 'user_override' && aa.autoAimPausedReason === 'user_override' &&
-        aa.userOverrideRemainingMs > 0 && aa.touchDown === false && touchMock.down === false && touchMock.ups > upsBeforeUO && aa.target === null &&
+    check('mem autoAim optional user override (autoAimUserOverrideMs=300): unexplained rotation releases/pauses with diagnostics; after expiry re-locks nearest',
+        aa.overrideEnabled === true && aa.userOverrideActive === true && aa.paused === true && aa.pauseReason === 'user_override' &&
+        aa.touchDown === false && touchMock.down === false && touchMock.ups > upsBeforeOpt && aa.target === null &&
         aa.userOverrideCount >= 1 && !!aa.overrideReason && !!aa.overrideExpected && !!aa.overrideMeasured && !!aa.overrideCheck,
-        JSON.stringify({ uo: aa.userOverrideActive, p: aa.pauseReason, rem: aa.userOverrideRemainingMs, t: aa.target, ups: touchMock.ups - upsBeforeUO, reason: aa.overrideReason, exp: aa.overrideExpected, meas: aa.overrideMeasured }));
+        JSON.stringify({ en: aa.overrideEnabled, uo: aa.userOverrideActive, p: aa.pauseReason, reason: aa.overrideReason, exp: aa.overrideExpected, meas: aa.overrideMeasured }));
     tick(150);
     aa = status().autoAim;
-    const uoStill = aa.userOverrideActive === true && aa.pauseReason === 'user_override' && touchMock.down === false;
-    setFixtureCam(yawBefore, pitchBefore);
+    const optStill = aa.userOverrideActive === true && aa.pauseReason === 'user_override' && touchMock.down === false;
+    setFixtureCam(yawBeforeOpt, pitchBeforeOpt);
     tick(160); tick(60);
     aa = status().autoAim;
-    check('mem autoAim user override: after autoAimUserOverrideMs expires it re-locks the nearest valid target (switchReason user_override)',
-        uoStill && aa.userOverrideActive === false && aa.target && aa.target.id === 'enemy1' && aa.locked === true && aa.switchReason === 'user_override',
-        JSON.stringify({ still: uoStill, t: aa.target && aa.target.id, r: aa.switchReason, uo: aa.userOverrideActive }));
+    check('mem autoAim optional user override: after autoAimUserOverrideMs it re-locks nearest (switchReason user_override)',
+        optStill && aa.userOverrideActive === false && aa.target && aa.locked === true && aa.switchReason === 'user_override',
+        JSON.stringify({ still: optStill, t: aa.target && aa.target.id, r: aa.switchReason, uo: aa.userOverrideActive }));
+    sandbox.espSetConfig({ autoAimUserOverrideMs: 0 });
+    tick(60); tick(60);
+    aa = status().autoAim;
+    check('mem autoAim optional user override switched back OFF: overrideEnabled=false, continues tracking without pause',
+        aa.overrideEnabled === false && aa.pauseReason !== 'user_override' && aa.target && aa.locked === true,
+        JSON.stringify({ en: aa.overrideEnabled, p: aa.pauseReason, t: aa.target && aa.target.id }));
+
 
     // No-progress guard: moves sent but camera does not respond -> release/backoff, no runaway; recovers when camera responds.
     touchMock.simulateCamera = false;

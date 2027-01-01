@@ -451,10 +451,10 @@ var CONFIG_DEFAULTS = {
     boneHz: 20, statsPosition: 'topLeft', lineWidth: 1.0, showHeadMarker: true, predictionMs: 35,
     headFill: false, headColor: '#FF3B30', captureProtection: '通常（スクショ・録画に映る）', captureProtectionMethod: '自動',
     autoAim: false, autoAimRadius: 140, autoAimShowCircle: true, autoAimTargetPoint: 'head',
-    autoAimIncludeBots: true, autoAimIncludeDowned: false, autoAimMaxStepPx: 24, autoAimDeadzonePt: 6,
+    autoAimIncludeBots: true, autoAimIncludeDowned: false, autoAimMaxStepPx: 8, autoAimDeadzonePt: 6,
     autoAimDragX: 0.50, autoAimDragY: 0.50, autoAimMaxDragPt: 80,
     autoAimStickyPx: 0, autoAimPauseOnUi: true, autoAimPauseOnAds: false,
-    autoAimMaxAngularStepDeg: 1.5, autoAimUserOverrideMs: 300,
+    autoAimMaxAngularStepDeg: 1.5, autoAimUserOverrideMs: 0,
     autoAimLead: true, autoAimBulletSpeed: 800, autoAimLeadMaxMs: 1200, autoAimGravity: 0,
     autoAimColor: '#00E5FF', autoAimLockColor: '#FFD60A', visibleCheck: true
 };
@@ -668,7 +668,7 @@ function loadConfig() {
     c.autoAimTargetPoint = normAutoAimTargetPoint(c.autoAimTargetPoint);
     c.autoAimIncludeBots = !!c.autoAimIncludeBots;
     c.autoAimIncludeDowned = !!c.autoAimIncludeDowned;
-    c.autoAimMaxStepPx = clamp(Math.round(Number(c.autoAimMaxStepPx) || 24), 4, 80);
+    c.autoAimMaxStepPx = clamp(Math.round(Number(c.autoAimMaxStepPx) || 8), 4, 80);
     c.autoAimDeadzonePt = clamp(Math.round(Number(c.autoAimDeadzonePt) || 6), 1, 30);
     c.autoAimDragX = clamp(fin(Number(c.autoAimDragX)) ? Number(c.autoAimDragX) : 0.50, AUTO_AIM_SAFE_RECT.xMin, AUTO_AIM_SAFE_RECT.xMax);
     c.autoAimDragY = clamp(fin(Number(c.autoAimDragY)) ? Number(c.autoAimDragY) : 0.50, AUTO_AIM_SAFE_RECT.yMin, AUTO_AIM_SAFE_RECT.yMax);
@@ -677,7 +677,7 @@ function loadConfig() {
     c.autoAimPauseOnUi = !!c.autoAimPauseOnUi;
     c.autoAimPauseOnAds = !!c.autoAimPauseOnAds;
     c.autoAimMaxAngularStepDeg = clamp(fin(Number(c.autoAimMaxAngularStepDeg)) ? Number(c.autoAimMaxAngularStepDeg) : 1.5, 0.2, 5);
-    c.autoAimUserOverrideMs = clamp(Math.round(fin(Number(c.autoAimUserOverrideMs)) ? Number(c.autoAimUserOverrideMs) : 300), 0, 2000);
+    c.autoAimUserOverrideMs = clamp(Math.round(fin(Number(c.autoAimUserOverrideMs)) ? Number(c.autoAimUserOverrideMs) : 0), 0, 2000);
     c.autoAimLead = !!c.autoAimLead;
     c.autoAimBulletSpeed = clamp(Math.round(fin(Number(c.autoAimBulletSpeed)) ? Number(c.autoAimBulletSpeed) : 800), 100, 2000);
     c.autoAimLeadMaxMs = clamp(Math.round(fin(Number(c.autoAimLeadMaxMs)) ? Number(c.autoAimLeadMaxMs) : 1200), 100, 3000);
@@ -819,6 +819,8 @@ var autoAim = {
     settleStartAt: 0, settleMs: 0, errEmaYawDeg: 0, errEmaPitchDeg: 0, lastAngularCmdDeg: [0, 0],
     zeroResponseTicks: 0, camStep: null, lastCamM: null, lastCamAt: 0, lead: null,
     physicalActive: false, physStatusAt: 0, physStatusActive: false, physStatusValueAt: 0,
+    physicalTouchCount: 0, physicalFingerIds: [], physicalDetect: null, physicalSource: 'none', physicalLastActiveAt: 0,
+    physDetailAt: 0, lastDown: null,
     physicalReleaseAt: 0, noProgressSince: 0, noProgressCount: 0, noProgressBackoffUntil: 0, lastNoProgressAt: 0,
     overrideReason: '', overrideCheck: null, overrideExpected: null, overrideMeasured: null,
     manualSwitchPending: false, usesPredictedWorld: false, baseWorldSource: 'world', switchReason: '', touchFingerId: AUTO_AIM_FINGER_ID,
@@ -1703,11 +1705,13 @@ function autoAimControlStep(errYawDeg, errPitchDeg, camStepYawDeg, camStepPitchD
     else ctl.intPitchDeg = clamp((ctl.intPitchDeg || 0) + errPitchDeg * dtSec, -AUTO_AIM_CTRL_INT_CLAMP_DEG, AUTO_AIM_CTRL_INT_CLAMP_DEG);
     var camYaw = fin(camStepYawDeg) ? camStepYawDeg : 0;
     var camPitch = fin(camStepPitchDeg) ? camStepPitchDeg : 0;
-    var uYawDeg = deadYaw ? 0 : (kp * errYawDeg - kd * camYaw + ki * ctl.intYawDeg) * ctrlScale;
-    var uPitchDeg = deadPitch ? 0 : (kp * errPitchDeg - kd * camPitch + ki * ctl.intPitchDeg) * ctrlScale;
     var maxAng = clamp(fin(opts.maxAngularStepDeg) ? opts.maxAngularStepDeg : cfg.autoAimMaxAngularStepDeg, 0.2, 5);
     var boost = clamp(fin(opts.zeroBoost) ? opts.zeroBoost : (1 + Math.min(0.5, Math.max(0, autoAim.zeroResponseTicks || 0) * 0.08)), 1, 1.6);
-    var effMaxAng = clamp(maxAng * boost, 0.2, 5);
+    // Absolute per-tick caps: zero-response boost may accelerate small-error response up to the cap, but it can
+    // NEVER push angular movement beyond autoAimMaxAngularStepDeg or pixel movement beyond autoAimMaxStepPx.
+    var effMaxAng = maxAng;
+    var uYawDeg = deadYaw ? 0 : (kp * errYawDeg - kd * camYaw + ki * ctl.intYawDeg) * ctrlScale * boost;
+    var uPitchDeg = deadPitch ? 0 : (kp * errPitchDeg - kd * camPitch + ki * ctl.intPitchDeg) * ctrlScale * boost;
     var satYaw = Math.abs(uYawDeg) > effMaxAng, satPitch = Math.abs(uPitchDeg) > effMaxAng;
     var cmdYawDeg = clamp(uYawDeg, -effMaxAng, effMaxAng);
     var cmdPitchDeg = clamp(uPitchDeg, -effMaxAng, effMaxAng);
@@ -1716,20 +1720,25 @@ function autoAimControlStep(errYawDeg, errPitchDeg, camStepYawDeg, camStepPitchD
     var maxPx = fin(opts.maxStepPx) ? opts.maxStepPx : cfg.autoAimMaxStepPx;
     var clampedX = Math.abs(dxPx) > maxPx, clampedY = Math.abs(dyPx) > maxPx;
     dxPx = clamp(dxPx, -maxPx, maxPx); dyPx = clamp(dyPx, -maxPx, maxPx);
+    var moveMag = Math.sqrt(dxPx * dxPx + dyPx * dyPx);
+    var clampedMag = moveMag > maxPx + 1e-9;
+    if (clampedMag) { var magScale = maxPx / moveMag; dxPx *= magScale; dyPx *= magScale; }
+    var finalMagPx = Math.sqrt(dxPx * dxPx + dyPx * dyPx);
     var outYawDeg = dxPx * gYdeg, outPitchDeg = dyPx * gPdeg;
     ctl.lastErrYawDeg = errYawDeg; ctl.lastErrPitchDeg = errPitchDeg;
     ctl.lastErrYawPx = errPxYaw; ctl.lastErrPitchPx = errPxPitch;
     ctl.lastCmdPx = [dxPx, dyPx]; ctl.steps++; ctl.lastAt = Date.now();
     ctl.intYawPx = gYdeg !== 0 ? ctl.intYawDeg / gYdeg : 0;
     ctl.intPitchPx = gPdeg !== 0 ? ctl.intPitchDeg / gPdeg : 0;
-    if (satYaw || clampedX) ctl.intYawDeg *= 0.5;
-    if (satPitch || clampedY) ctl.intPitchDeg *= 0.5;
+    if (satYaw || clampedX || clampedMag) ctl.intYawDeg *= 0.5;
+    if (satPitch || clampedY || clampedMag) ctl.intPitchDeg *= 0.5;
     return {
         dxPx: dxPx, dyPx: dyPx, cmdYawDeg: cmdYawDeg, cmdPitchDeg: cmdPitchDeg, outYawDeg: outYawDeg, outPitchDeg: outPitchDeg,
         rawCmdYawDeg: uYawDeg, rawCmdPitchDeg: uPitchDeg,
         errYawDeg: errYawDeg, errPitchDeg: errPitchDeg, errPxYaw: errPxYaw, errPxPitch: errPxPitch,
         deadYaw: deadYaw, deadPitch: deadPitch, inDeadzone: deadYaw && deadPitch,
-        saturated: satYaw || satPitch, clampedX: clampedX, clampedY: clampedY,
+        saturated: satYaw || satPitch, clampedX: clampedX, clampedY: clampedY, clampedMag: clampedMag,
+        maxStepPx: maxPx, moveMagPx: Math.round(finalMagPx * 1000) / 1000,
         camStepYawDeg: camYaw, camStepPitchDeg: camPitch, maxAngularStepDeg: effMaxAng, baseMaxAngularStepDeg: maxAng,
         zeroBoost: boost, ctrlScale: ctrlScale, kp: kp, kd: kd, ki: ki,
         sensPct: sens, activeKey: autoAim.activeKey, bucket: bucketKey, scaleYaw: syS, scalePitch: spS,
@@ -1967,6 +1976,8 @@ function autoAimBeginTouch(now, LW, LH) {
     autoAim.touchDown = true; autoAim.touchApi = (typeof r.api === 'string' && r.api) ? r.api : ''; autoAim.downs++;
     autoAim.touchDownAt = now; autoAim.lastMoveAt = now; autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0;
     autoAim.calAcc = null; autoAim.lastError = ''; autoAim.baseCfg = autoAimCfgKey(LW, LH);
+    autoAim.lastMovePx = [0, 0];
+    autoAim.lastDown = { at: now, x: bx, y: by, baseX: bx, baseY: by, firstMoveAt: 0, movePx: [0, 0], expectedDeg: { yaw: 0, pitch: 0 }, measuredDeg: { yaw: 0, pitch: 0 }, anomaly: null, reason: '' };
     return true;
 }
 // Safe recenter: up at the current position, then down again at the central base (offsets reset to 0). Used when
@@ -2109,38 +2120,88 @@ function autoAimDrawCircleOnly(now, ops, LW, LH) {
     autoAim.counts = { valid: 0, visible: 0, hidden: 0, unknown: 0, excludedDead: 0, excludedDowned: 0, excludedTeam: 0, excludedBot: 0, outside: 0, entities: 0 };
     if (cfg.autoAimShowCircle) autoAimPushCircle(ops, LW / 2, LH / 2, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
 }
+function autoAimCompactPhysicalDetect(d) {
+    if (!d || typeof d !== 'object') return null;
+    var out = {
+        source: String(d.source || 'none'), active: !!d.active,
+        touchCount: fin(d.touchCount) ? d.touchCount : 0,
+        lastActivityAt: fin(d.lastActivityAt) ? d.lastActivityAt : 0,
+        error: String(d.error || '')
+    };
+    try {
+        if (d.hidMonitor && typeof d.hidMonitor === 'object') {
+            var hm = d.hidMonitor;
+            out.hidMonitor = {
+                events: fin(hm.events) ? hm.events : 0, digitizerEvents: fin(hm.digitizerEvents) ? hm.digitizerEvents : 0,
+                fingerEvents: fin(hm.fingerEvents) ? hm.fingerEvents : 0, adds: fin(hm.adds) ? hm.adds : 0,
+                removes: fin(hm.removes) ? hm.removes : 0, updates: fin(hm.updates) ? hm.updates : 0,
+                lastEventAt: fin(hm.lastEventAt) ? hm.lastEventAt : 0, error: String(hm.error || '')
+            };
+        }
+        if (d.enqueueHook && typeof d.enqueueHook === 'object') {
+            var eq = d.enqueueHook;
+            out.enqueueHook = {
+                events: fin(eq.events) ? eq.events : 0, digitizerEvents: fin(eq.digitizerEvents) ? eq.digitizerEvents : 0,
+                fingerEvents: fin(eq.fingerEvents) ? eq.fingerEvents : 0, error: String(eq.error || '')
+            };
+        }
+        if (d.tracker && typeof d.tracker === 'object') {
+            out.tracker = {
+                count: fin(d.tracker.count) ? d.tracker.count : 0, adds: fin(d.tracker.adds) ? d.tracker.adds : 0,
+                removes: fin(d.tracker.removes) ? d.tracker.removes : 0
+            };
+        }
+    } catch (eC) {}
+    return out;
+}
 function autoAimPhysicalActive(now) {
+    var active = false;
     try {
         var g = (typeof globalThis !== 'undefined') ? globalThis : null;
+        var hasFast = false;
         if (typeof touch !== 'undefined' && touch) {
             if (typeof touch.physicalActive === 'function') {
-                var r = touch.physicalActive();
-                if (typeof r === 'boolean') return r;
-                if (r && typeof r === 'object') {
-                    if (typeof r.active === 'boolean') return r.active;
-                    if (typeof r.physicalActive === 'boolean') return r.physicalActive;
-                }
+                try {
+                    var r = touch.physicalActive();
+                    if (typeof r === 'boolean') { active = r; hasFast = true; }
+                    else if (r && typeof r === 'object') {
+                        if (typeof r.active === 'boolean') { active = r.active; hasFast = true; }
+                        else if (typeof r.physicalActive === 'boolean') { active = r.physicalActive; hasFast = true; }
+                    }
+                } catch (eF) {}
             }
-            if (typeof touch.status === 'function') {
-                if (now - (autoAim.physStatusAt || 0) >= 100) {
-                    autoAim.physStatusAt = now;
-                    try {
-                        var st = touch.status();
-                        if (st && typeof st === 'object') {
-                            if (typeof st.physicalActive === 'boolean') { autoAim.physStatusActive = st.physicalActive; autoAim.physStatusValueAt = now; }
-                            else if (st.physical && typeof st.physical.active === 'boolean') { autoAim.physStatusActive = st.physical.active; autoAim.physStatusValueAt = now; }
-                        }
-                    } catch (eS) {}
+            // Rich diagnostic snapshot (counts/fingers/detect) at 100ms; also serves as a fallback active flag
+            // when touch.physicalActive() is not available.
+            if (now - (autoAim.physStatusAt || 0) >= 100) {
+                autoAim.physStatusAt = now;
+                var st = null;
+                try {
+                    if (typeof touch.physicalStatus === 'function') st = touch.physicalStatus();
+                    else if (typeof touch.status === 'function') st = touch.status();
+                } catch (eS) { st = null; }
+                if (st && typeof st === 'object') {
+                    if (typeof st.physicalActive === 'boolean') { autoAim.physStatusActive = st.physicalActive; autoAim.physStatusValueAt = now; }
+                    else if (st.physical && typeof st.physical.active === 'boolean') { autoAim.physStatusActive = st.physical.active; autoAim.physStatusValueAt = now; }
+                    else if (st.active === true) { autoAim.physStatusActive = true; autoAim.physStatusValueAt = now; }
+                    autoAim.physicalTouchCount = fin(st.physicalTouchCount) ? st.physicalTouchCount : (st.physicalFingers && st.physicalFingers.length ? st.physicalFingers.length : 0);
+                    autoAim.physicalFingerIds = Array.isArray(st.physicalFingerIds) ? st.physicalFingerIds.slice() : [];
+                    var det = autoAimCompactPhysicalDetect(st.physicalDetect);
+                    if (det) {
+                        autoAim.physicalDetect = det;
+                        autoAim.physicalSource = det.source || (autoAim.physicalFingerIds.length ? 'touch_status' : 'none');
+                    }
                 }
-                if (autoAim.physStatusValueAt && now - autoAim.physStatusValueAt < 350 && autoAim.physStatusActive) return true;
             }
         }
+        if (!hasFast && autoAim.physStatusValueAt && now - autoAim.physStatusValueAt < 350) active = !!autoAim.physStatusActive;
         if (g) {
-            if (typeof g.autoAimPhysicalActive === 'function') { var gr = g.autoAimPhysicalActive(); if (gr === true) return true; if (gr && gr.active === true) return true; }
-            else if (g.autoAimPhysicalActive === true) return true;
+            if (typeof g.autoAimPhysicalActive === 'function') { try { var gr = g.autoAimPhysicalActive(); if (gr === true || (gr && gr.active === true)) active = true; } catch (eG) {} }
+            else if (g.autoAimPhysicalActive === true) active = true;
         }
     } catch (e) {}
-    return false;
+    autoAim.physicalActive = active;
+    if (active) autoAim.physicalLastActiveAt = now;
+    return active;
 }
 // Pure anomaly check: compare measured raw-camera rotation (deg) with the rotation expected from the last synthetic
 // move (lastMovePx * effective gain). Detects overshoot beyond expected, wrong direction, non-commanded axis movement
@@ -2235,25 +2296,11 @@ function autoAimTick(now, ops, LW, LH) {
         if (autoAim.touchDown) autoAimReleaseTouch('disabled');
         return;
     }
-    if (!autoAim.physicalActive && autoAim.touchDown && autoAim.baseCfg !== autoAimCfgKey(LW, LH)) autoAimReleaseTouch('config-change');
-    // 1. Physical touch (native touch.physicalActive() / touch.status().physicalActive, or global hook): highest priority.
-    var phys = autoAimPhysicalActive(now);
-    autoAim.physicalActive = phys;
-    if (phys) {
-        if (autoAim.touchDown) autoAimReleaseTouch('physical_touch');
-        clearTarget(); resetCtrl(); autoAim.counts = emptyCounts;
-        autoAim.physicalReleaseAt = now; autoAim.overrideReacquire = true; autoAim.lastSwitchReason = 'physical_touch';
-        pause('physical_touch');
-        autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
-        return;
-    }
-    if (autoAim.physicalReleaseAt) { autoAim.physicalReleaseAt = 0; autoAim.physicalCooldownUntil = now + 120; }
-    if (autoAim.physicalCooldownUntil && now < autoAim.physicalCooldownUntil) {
-        if (autoAim.touchDown) autoAimReleaseTouch('physical_cooldown');
-        clearTarget(); resetCtrl(); pause('physical_cooldown');
-        autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
-        return;
-    }
+    if (autoAim.touchDown && autoAim.baseCfg !== autoAimCfgKey(LW, LH)) autoAimReleaseTouch('config-change');
+    // 1. Physical touch detection is DIAGNOSTIC ONLY (v1.1.21): physical firing/movement/ADS must not pause AutoAim.
+    //    AutoAim keeps tracking with the small per-tick movement cap; human camera drag outruns it and the nearest
+    //    valid candidate is re-picked every tick. Optional user override (autoAimUserOverrideMs > 0) remains available.
+    autoAimPhysicalActive(now);
     // 2. Game UI open (inventory/map/settings/pause/result): hide circle + release immediately.
     if (cfg.autoAimPauseOnUi && autoAim.uiOpen) {
         if (autoAim.touchDown) autoAimReleaseTouch('ui_open');
@@ -2274,20 +2321,27 @@ function autoAimTick(now, ops, LW, LH) {
         autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
         return;
     }
-    // 3. User override (camera heuristic; pauses and releases, then re-locks after autoAimUserOverrideMs).
-    if (autoAim.userOverrideActive) {
-        if (now < autoAim.userOverrideUntil) {
-            if (autoAim.touchDown) autoAimReleaseTouch('user_override');
-            clearTarget(); pause('user_override');
+    // 3. Optional user override: DISABLED by default (autoAimUserOverrideMs default 0). Only an explicit pref > 0
+    //    pauses/releases on camera-delta anomalies; the default policy is to keep assisting with a capped step so
+    //    the human can aim/drag and switch targets naturally.
+    if (cfg.autoAimUserOverrideMs <= 0) {
+        if (autoAim.userOverrideActive) { autoAim.userOverrideActive = false; autoAim.userOverrideUntil = 0; clearTarget(); resetCtrl(); }
+        autoAim.overrideReacquire = false;
+    } else {
+        if (autoAim.userOverrideActive) {
+            if (now < autoAim.userOverrideUntil) {
+                if (autoAim.touchDown) autoAimReleaseTouch('user_override');
+                clearTarget(); pause('user_override');
+                autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
+                return;
+            }
+            autoAim.userOverrideActive = false; autoAim.overrideReacquire = true; clearTarget(); resetCtrl();
+        }
+        if (autoAimDetectUserOverride(now)) {
+            pause('user_override');
             autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
             return;
         }
-        autoAim.userOverrideActive = false; autoAim.overrideReacquire = true; clearTarget(); resetCtrl();
-    }
-    if (autoAimDetectUserOverride(now)) {
-        pause('user_override');
-        autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
-        return;
     }
     // 4. No-progress backoff (moves sent but camera/error not responding).
     if (autoAim.noProgressBackoffUntil && now < autoAim.noProgressBackoffUntil) {
@@ -2400,6 +2454,18 @@ function autoAimTick(now, ops, LW, LH) {
     }
     var camYawStep = autoAim.camStep ? autoAim.camStep.yawDeg : 0;
     var camPitchStep = autoAim.camStep ? autoAim.camStep.pitchDeg : 0;
+    if (autoAim.touchDown && autoAim.lastDown && !autoAim.lastDown.firstMoveAt && autoAim.camStep &&
+        autoAim.lastMoveAt && autoAim.lastMoveAt >= autoAim.lastDown.at && autoAim.lastMovePx &&
+        (Math.abs(autoAim.lastMovePx[0]) + Math.abs(autoAim.lastMovePx[1]) > 0.01)) {
+        var ldCheckExpYaw = autoAim.lastMovePx[0] * (autoAim.gYawEffDeg || autoAim.gYawDeg || 0);
+        var ldCheckExpPitch = autoAim.lastMovePx[1] * (autoAim.gPitchEffDeg || autoAim.gPitchDeg || 0);
+        var ldCheck = autoAimOverrideAnomaly(camYawStep, camPitchStep, ldCheckExpYaw, ldCheckExpPitch, autoAim.camStep.dtMs, {});
+        autoAim.lastDown.firstMoveAt = now;
+        autoAim.lastDown.movePx = [Math.round(autoAim.lastMovePx[0] * 100) / 100, Math.round(autoAim.lastMovePx[1] * 100) / 100];
+        autoAim.lastDown.expectedDeg = { yaw: Math.round(ldCheckExpYaw * 1000) / 1000, pitch: Math.round(ldCheckExpPitch * 1000) / 1000 };
+        autoAim.lastDown.measuredDeg = { yaw: Math.round(camYawStep * 1000) / 1000, pitch: Math.round(camPitchStep * 1000) / 1000 };
+        autoAim.lastDown.anomaly = !!ldCheck.trigger; autoAim.lastDown.reason = ldCheck.reason || '';
+    }
     var plan = autoAimControlStep(rawErr.errYawDeg, rawErr.errPitchDeg, camYawStep, camPitchStep, dt);
     autoAim.errPxYaw = plan.errPxYaw; autoAim.errPxPitch = plan.errPxPitch; autoAim.inDeadzone = !!plan.inDeadzone;
     autoAim.ctl = plan.ctl || autoAim.ctl;
@@ -2631,7 +2697,12 @@ function buildAutoAimStatus(now) {
         adsSightSource: autoAim.sightSource || '', adsSight: autoAim.sight || '',
         overrideReason: autoAim.overrideReason || '', overrideExpected: autoAim.overrideExpected || null,
         overrideMeasured: autoAim.overrideMeasured || null, overrideCheck: autoAim.overrideCheck || null,
-        physicalActive: !!autoAim.physicalActive, physicalCooldownRemainingMs: Math.round(physCool),
+        overrideEnabled: cfg.autoAimUserOverrideMs > 0, userOverrideEnabled: cfg.autoAimUserOverrideMs > 0,
+        physicalActive: !!autoAim.physicalActive, physicalTouchDetected: !!autoAim.physicalActive,
+        physicalTouchCount: autoAim.physicalTouchCount || 0, physicalFingerIds: autoAim.physicalFingerIds || [],
+        physicalDetect: autoAim.physicalDetect || null, physicalSource: autoAim.physicalSource || 'none',
+        physicalLastActiveAt: autoAim.physicalLastActiveAt || 0, physicalCooldownRemainingMs: Math.round(physCool),
+        downDiag: autoAim.lastDown || null, lastCmdMagPx: Math.round(Math.sqrt((autoAim.ctl.lastCmdPx ? autoAim.ctl.lastCmdPx[0] : 0) * (autoAim.ctl.lastCmdPx ? autoAim.ctl.lastCmdPx[0] : 0) + (autoAim.ctl.lastCmdPx ? autoAim.ctl.lastCmdPx[1] : 0) * (autoAim.ctl.lastCmdPx ? autoAim.ctl.lastCmdPx[1] : 0)) * 1000) / 1000,
         userOverrideActive: uoActive, userOverrideRemainingMs: uoActive ? Math.max(0, autoAim.userOverrideUntil - now) : 0,
         userOverrideMs: cfg.autoAimUserOverrideMs, userOverrideCount: autoAim.userOverrideCount || 0, lastOverrideAt: autoAim.lastOverrideAt || 0,
         adsSettling: !!autoAim.adsSettling, adsSettleRemainingMs: Math.round(adsRemain), fovChangeCount: autoAim.fovChangeCount || 0, adsSince: autoAim.adsSince || 0,

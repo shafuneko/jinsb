@@ -1029,8 +1029,8 @@ const updPref = pkg.prefs.find((x) => x.key === 'updateHz');
 const predPref = pkg.prefs.find((x) => x.key === 'predictionMs');
 const lwPref = pkg.prefs.find((x) => x.key === 'lineWidth');
 const capPref = pkg.prefs.find((x) => x.key === 'captureProtection');
-check('package v1.1.20 prefs defaults: botColor #FF2D95, palette without green, updateHz 60 (slider 5-120), predictionMs 35 (slider 0-80, 0=OFF), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動, AutoAim defaults OFF/140/頭/bots true/downed false/visibleCheck true, drag center 0.50/0.50 + maxDragPt 80',
-    pkg.version === '1.1.20' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 60 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
+check('package v1.1.21 prefs defaults: botColor #FF2D95, palette without green, updateHz 60 (slider 5-120), predictionMs 35 (slider 0-80, 0=OFF), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動, AutoAim defaults OFF/140/頭/bots true/downed false/visibleCheck true, drag center 0.50/0.50 + maxDragPt 80, maxStepPx 8 (human-priority cap), userOverrideMs 0 (OFF)',
+    pkg.version === '1.1.21' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 60 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
     !!predPref && predPref.kind === 'slider' && predPref.default === 35 && predPref.min === 0 && predPref.max === 80 && predPref.step === 1 &&
     prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' && prefDef('renderFps') === '60' &&
     !!lwPref && lwPref.min === 0.5 && lwPref.max === 3 && lwPref.step === 0.25 && lwPref.default === 1 &&
@@ -1041,13 +1041,14 @@ check('package v1.1.20 prefs defaults: botColor #FF2D95, palette without green, 
     prefDef('palette') === '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA',
     prefDef('autoAim') === false && prefDef('autoAimRadius') === 140 && prefDef('autoAimShowCircle') === true &&
     prefDef('autoAimTargetPoint') === '頭' && prefDef('autoAimIncludeBots') === true && prefDef('autoAimIncludeDowned') === false &&
-    prefDef('autoAimMaxStepPx') === 24 && prefDef('autoAimDeadzonePt') === 6 &&
+    prefDef('autoAimMaxStepPx') === 8 && pkg.prefs.find(x => x.key === 'autoAimMaxStepPx').min === 4 && pkg.prefs.find(x => x.key === 'autoAimMaxStepPx').max === 80 &&
+    prefDef('autoAimDeadzonePt') === 6 &&
     prefDef('autoAimDragX') === 0.5 && prefDef('autoAimDragY') === 0.5 && prefDef('autoAimMaxDragPt') === 80 &&
     pkg.prefs.find(x => x.key === 'autoAimDragX').min === 0.35 && pkg.prefs.find(x => x.key === 'autoAimDragX').max === 0.65 &&
     pkg.prefs.find(x => x.key === 'autoAimDragY').min === 0.30 && pkg.prefs.find(x => x.key === 'autoAimDragY').max === 0.70 &&
     pkg.prefs.find(x => x.key === 'autoAimMaxDragPt').min === 20 && pkg.prefs.find(x => x.key === 'autoAimMaxDragPt').max === 160 &&
     prefDef('autoAimStickyPx') === 0 && prefDef('autoAimPauseOnUi') === true && prefDef('autoAimPauseOnAds') === false &&
-    prefDef('autoAimMaxAngularStepDeg') === 1.5 && prefDef('autoAimUserOverrideMs') === 300 &&
+    prefDef('autoAimMaxAngularStepDeg') === 1.5 && prefDef('autoAimUserOverrideMs') === 0 &&
     prefDef('autoAimLead') === true && prefDef('autoAimBulletSpeed') === 800 && prefDef('autoAimLeadMaxMs') === 1200 && prefDef('autoAimGravity') === 0 &&
     prefDef('autoAimColor') === '#00E5FF' && prefDef('autoAimLockColor') === '#FFD60A' && prefDef('visibleCheck') === true &&
     JSON.stringify({ v: pkg.version, bot: prefDef('botColor'), hz: prefDef('updateHz'), min: updPref.min, max: updPref.max, render: prefDef('renderFps'), stats: prefDef('statsPosition') }));
@@ -1134,6 +1135,14 @@ check('prefs organized into logical sections with NOTE headers and all 55 settin
     ['【概要】','【基本表示】','【頭・ボーン】','【HP・名前・距離】','【対象】','【色】','【統計・進捗】','【性能】','【キャプチャ】','【エイムアシスト】'].every(h => notesAll.some(t => t.indexOf(h) === 0)) &&
     pkg.prefs[0].kind === 'note' && pkg.prefs.filter(r => r.kind === 'note').length === 10,
     JSON.stringify({ keys: prefKeys, notes: notesAll.map(t => t.slice(0, 10)) }));
+const aaNotePref = pkg.prefs.find(r => r.kind === 'note' && String(r.title || '').startsWith('【エイムアシスト】'));
+check('AutoAim NOTE documents per-tick max movement tradeoff (smaller = human priority, larger = stronger assist), defaults (8pt), no stop during aim/physical touch, and physicalActive diagnostic-only',
+    !!aaNotePref &&
+    aaNotePref.title.includes('1tickあたりの最大移動量。小さいほど人間の操作が優先され、大きいほど吸い付きが強くなる') &&
+    aaNotePref.title.includes('既定8pt') && aaNotePref.title.includes('停止せず') &&
+    aaNotePref.title.includes('自動でup→base再down') && aaNotePref.title.includes('物理タッチ検知') &&
+    aaNotePref.title.includes('停止判断には使いません'),
+    aaNotePref ? aaNotePref.title.slice(0, 160) : 'missing');
 check('prefs defaults unchanged for core display/perf/capture keys',
     prefDef('demo') === false && prefDef('showBox') === true && prefDef('showSnapline') === true &&
     prefDef('showHpBar') === true && prefDef('showNames') === false && prefDef('showDistance') === false &&
@@ -1834,11 +1843,11 @@ check('upstream 2.6.0 AppEngine regenerated with new symbols; workflow regenerat
     /python3 tools\/make_stay\.py/.test(workflowM) && /git diff --exit-code -- jinsb\/default_source\.json esp-repo jinsb\/stay\.json/.test(workflowM) &&
     /Version: jinsb 2\.6\.0 base \(upstream 34306\/jinsb 2\.6\.0, 388ee8c\) \+ fork fixes17/.test(workflowM) &&
     /KnivesESP and source\/MCP scripts/.test(workflowM));
-check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.20 auto:true kept, LabelFade updated, 9 built-ins (incl. TouchGuard JS)',
-    builtin.packages.length === 9 && builtinPkg.version === '1.1.20' && builtinPkg.auto === true &&
+check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.21 auto:true kept, LabelFade updated, 9 built-ins (incl. TouchGuard JS)',
+    builtin.packages.length === 9 && builtinPkg.version === '1.1.21' && builtinPkg.auto === true &&
     builtin.packages.some(p => p.id === 'com.shafuneko.touchguard') &&
     /function targetScale/.test(builtin.packages.find(p => p.id === 'com.34306.labelfade').script) &&
-    repoPkgFile && repoPkgFile.version === '1.1.20' && repoPkg && repoPkg.version === '1.1.20');
+    repoPkgFile && repoPkgFile.version === '1.1.21' && repoPkg && repoPkg.version === '1.1.21');
 
 // 6. Synthetic memory-image fixture test of the KnivesESP Python-heap / camera / IEntity / skeleton chains.
 require('./test_knivesesp_mem.js').runMemoryTests(tweakCode, check);
@@ -1992,6 +2001,17 @@ const mkAim = (id, px, py, rec, extra) => Object.assign({
         Math.abs(cAngClamp.cmdYawDeg) <= 1.5001 && cAngClamp.saturated === true &&
         cAngDz.deadYaw === true && cAngDz.dxPx === 0 && cAngMove.deadYaw === false && cAngMove.dxPx < 0,
         JSON.stringify({ cmd: cAngClamp.cmdYawDeg, dz: cAngDz.deadYaw, move: cAngMove.dxPx }));
+    const cCap = aaSB.autoAimControlStep(40, 40, 0, 0, 16.7, {
+        sensPct: 85, bucket: 'utcap', scaleYaw: 1, scalePitch: 1, deadzonePt: 6, maxStepPx: 8, maxAngularStepDeg: 1.5,
+        zeroBoost: 2, ctrlScale: 1, ctl: { lastErrYawDeg: 0, lastErrPitchDeg: 0, intYawDeg: 0.5, intPitchDeg: 0.5 }
+    });
+    const cCapPx = Math.sqrt(cCap.dxPx * cCap.dxPx + cCap.dyPx * cCap.dyPx);
+    check('autoAim cap: per-tick move magnitude <= maxStepPx (8px default) and angular command <= maxAngularStepDeg even with huge error, integral and zero-response boost (hypot absolute cap)',
+        cCap.maxStepPx === 8 && cCapPx <= 8.0001 && cCap.moveMagPx <= 8.0001 &&
+        Math.abs(cCap.outYawDeg) <= 1.5001 && Math.abs(cCap.outPitchDeg) <= 1.5001 &&
+        Math.abs(cCap.cmdYawDeg) <= 1.5001 && Math.abs(cCap.cmdPitchDeg) <= 1.5001 &&
+        cCap.saturated === true && cCap.clampedMag === true,
+        JSON.stringify({ px: cCapPx, mag: cCap.moveMagPx, out: [cCap.outYawDeg, cCap.outPitchDeg], cmd: [cCap.cmdYawDeg, cCap.cmdPitchDeg], sat: cCap.saturated, cm: cCap.clampedMag }));
     aaSB.autoAimResetPI();
     aaSB.autoAimResetCalibration();
     let calF = aaSB.autoAimCalSample(240, 0, -72.153, 0, { sensPct: 85, bucket: 'utc', now: 1000 });
@@ -2024,11 +2044,12 @@ const mkAim = (id, px, py, rec, extra) => Object.assign({
     // New usability/lead/control prefs defaults
     const aaPrefS = makeSandbox({ demo: true }); aaPrefS.tick();
     const ddU = aaPrefS.sandbox.espStatus();
-    check('autoAim usability prefs defaults: sticky 0 (immediate switch), pauseOnUi true, pauseOnAds false, maxAngularStep 1.5deg, userOverride 300ms, lead true, bulletSpeed 800, leadMaxMs 1200, gravity 0',
+    check('autoAim usability prefs defaults: sticky 0 (re-pick nearest every tick), pauseOnUi true, pauseOnAds false, maxStepPx 8 (human-priority cap), maxAngularStep 1.5deg, userOverride 0ms (OFF), lead true, bulletSpeed 800, leadMaxMs 1200, gravity 0',
+        ddU.config.autoAimMaxStepPx === 8 &&
         ddU.config.autoAimStickyPx === 0 && ddU.config.autoAimPauseOnUi === true && ddU.config.autoAimPauseOnAds === false &&
-        ddU.config.autoAimMaxAngularStepDeg === 1.5 && ddU.config.autoAimUserOverrideMs === 300 &&
+        ddU.config.autoAimMaxAngularStepDeg === 1.5 && ddU.config.autoAimUserOverrideMs === 0 &&
         ddU.config.autoAimLead === true && ddU.config.autoAimBulletSpeed === 800 && ddU.config.autoAimLeadMaxMs === 1200 && ddU.config.autoAimGravity === 0,
-        JSON.stringify({ sticky: ddU.config.autoAimStickyPx, ui: ddU.config.autoAimPauseOnUi, ads: ddU.config.autoAimPauseOnAds, ang: ddU.config.autoAimMaxAngularStepDeg, uo: ddU.config.autoAimUserOverrideMs, lead: ddU.config.autoAimLead, bs: ddU.config.autoAimBulletSpeed }));
+        JSON.stringify({ sticky: ddU.config.autoAimStickyPx, ui: ddU.config.autoAimPauseOnUi, ads: ddU.config.autoAimPauseOnAds, maxStep: ddU.config.autoAimMaxStepPx, ang: ddU.config.autoAimMaxAngularStepDeg, uo: ddU.config.autoAimUserOverrideMs, lead: ddU.config.autoAimLead, bs: ddU.config.autoAimBulletSpeed }));
 
     // Ballistic lead: predicted-world base + v*tFlight once (no latency double-add), distance/speed/clamps/gravity
     let lead0 = aaSB.autoAimComputeLead([0, 0, -100], { velValid: false, vel: [10, 0, 0] }, [0, 0, 0], { bulletSpeed: 800 });

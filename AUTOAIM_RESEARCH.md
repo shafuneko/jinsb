@@ -1151,3 +1151,40 @@ v1.1.18 実機でロック・追従自体は動作したが、ドラッグ開始
 - CI run 53182200600（mcp-overlay-build, esp, commit 5e9856e = v1.1.20 7c588ab + origin/esp 8ea46a1 input fixes）: **success**、host tests **819 PASS**。
 - mcp-overlay-latest 更新（2027-01-01T18:46:11Z）: IPA **4,511,588 bytes** / SHA256 51d8d3abc7f7995184eb272fce1ab3a788e1118183230fe730fab73e53403f74、generated-tweaks 709,191 bytes。native input fixes（予約 finger 5/6/7、physicalActive/physicalStatus API、TapSpam off-screen）を同梱。
 - 実機 v1.1.19 で physicalActive が完全不発でも、v1.1.20 の camera 差分 override がフォールバック。Breaker が新 IPA で AUTOAIM.md §12 の (1) drag Y 移行保存 (2) 物理指ドラッグ時の overrideReason/期待角/実測角 (3) ADS の appliedInAds/adsSightSource/bucket を確認する。
+
+## 15. v1.1.21 方針確定（人間優先・AutoAim は止めない）
+
+オーナー確定方針: 「エイム操作中にオートエイムを止めるべきだとは思わない。そのかわり 1tick に動かすピクセル数を制限することで、
+人間の方が多くエイムを動かすことができて制御が効くイメージ。じゃないとオートエイムの標的変えられないんでね」。
+これを受け、v1.1.20 までの「カメラ差分/物理タッチで pause/release」を既定で廃止した。
+
+- **既定で停止しない**:
+  - `autoAimUserOverrideMs` 既定を 300 → **0（OFF）** に変更。`autoAimDetectUserOverride` の pause/release は明示的に >0 の時のみ。
+  - `autoAimPhysicalActive` による一律 pause/release・`physical_touch`/`physical_cooldown` 休止・cooldown を削除。
+    物理タッチ検知は status 診断（`physicalActive`, `physicalTouchDetected`, `physicalTouchCount`, `physicalFingerIds`,
+    `physicalDetect`, `physicalSource`, `physicalLastActiveAt`）専用。`touch.physicalActive()` → 無ければ
+    `touch.physicalStatus()` / `touch.status().physicalActive`（100ms 間隔）→ `globalThis.autoAimPhysicalActive`。
+  - 物理の射撃長押し・移動パッド・ADS 中も AutoAim は id6 合成ドラッグで追従を継続する。
+- **1tick 絶対上限（人間が勝てる速度）**:
+  - `autoAimMaxStepPx` 既定 24 → **8pt**（範囲 4–80 維持）。1tick の出力ベクトルは **hypot(dx,dy) ≤ maxStepPx** に
+    ベクトルスケール適用（斜めでも √2 倍にならない）。
+  - `autoAimMaxAngularStepDeg` 既定 1.5°/tick（0.2–5.0 調整可）。旧 zero-response boost は角度上限を 1.5 倍にしていたが、
+    廃止して **boost は上限内で応答を速めるだけ**にし、最終 clamp は `maxAngularStepDeg` と `maxStepPx` を厳守。
+    PI 積分・飽和・boost でも上限超過なし（`autoAimControlStep` に `clampedMag`, `moveMagPx`, `maxStepPx` を追加）。
+  - 70Hz で 8px/tick ≈ 560px/s。yaw は 1.5°/tick 上限で sens85 では約 5px/tick（≈350px/s）。人間の物理ドラッグ
+    （数百〜千 px/s）が上回り、狙いを変更できる。
+- **毎tick再選択**: `autoAimStickyPx` 既定 0。人間が別の敵を画面中心へ持ってくれば、その tick で最寄り有効候補に切替
+  （`switchReason:"closer_center"` 等）。外部カメラ回転（連続 human march）でも pause せず、8px/1.5° 以内の小さい追従を続ける。
+- **安全解放は維持**: ターゲット消滅/円外/死亡/ダウン除外/可視除外/UI 表示中/エンジン停止/OFF/スクリプト停止/touch 失敗/
+  無進捗（160ms 無応答→up+500ms backoff）は即 up・残留 0。no-progress は人間のカメラドラッグでは応答ありのため通常発動しない。
+- **診断追加**: `overrideEnabled/userOverrideEnabled`, `physicalTouchDetected/Count/FingerIds/Detect/Source/LastActiveAt`,
+  `downDiag`（down 開始位置と最初の合成 move に対する raw カメラ実測/期待回転・anomaly）, `lastCmdMagPx`。既存の
+  `overrideReason/overrideExpected/overrideMeasured/overrideCheck` は任意 override (>0) 時のみ更新。
+- **prefs NOTE**: 「1tickあたりの最大移動量。小さいほど人間の操作が優先され、大きいほど吸い付きが強くなる」を明記。
+  `autoAimMaxStepPx` タイトルに「小さいほど人間優先」、`autoAimStickyPx`「0=毎tick最寄り再選択」、
+  `autoAimUserOverrideMs`「任意: … 0=OFF 既定」。prefs 55 キー維持。
+- **回帰テスト**: pure 絶対上限（40°誤差 + 積分 + zeroBoost=2 で hypot≤8px・角度≤1.5°）、既定 OFF の人間カメラドラッグ/
+  連続12tick march で停止せず追従継続、外部カメラ回転で bot へ自然切替、physicalActive=true でも pause せず診断のみ、
+  任意 override (>0) の診断・解放・再ロック、既存の安全解放/UI/ADS/リード/制振/校正/遷移テスト維持。local **823 PASS**。
+- **残課題**: 物理+合成の HID マルチタッチ配送（cuttlefish 修正中）、native physicalDetect の実機 events=0 報告、
+  武器弾速フック（daggertooth）、ADS FOV マップ実測、UI 状態確定フィールド。CI/Release は最終 push 後に AUTOAIM.md へ追記。
