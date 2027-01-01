@@ -1163,6 +1163,205 @@ function runMemoryTests(tweakCode, check) {
         stLate.detect && stLate.detect.lastDelayMs >= 0 && stLate.detect.lastDelayMs < 600,
         JSON.stringify({ e: lateInfo && { mr: lateInfo.modelResolved, rd: lateInfo.resolveDelayMs }, detect: stLate.detect, drawn: stLate.drawnItems.map((d) => d.id) }));
 
+    // ---- Fixes16: candidate collapse recovery, stale dict/space caches, dict cache TTL, delete -> add ----
+    const readU64At = (a) => { const b = img.read(a, 8); return Number(new DataView(b.buffer, b.byteOffset, 8).getBigUint64(0, true)); };
+    const setDictEntryValue = (d, index, valPtr) => {
+        const keys = readU64At(d + 0x20);
+        const e = keys + 0x28 + index * 16;   // pyDict: kind 1 unicode-key entries, log2Index 3 (8 index bytes), stride 16
+        img.u64(e + 8, valPtr);
+    };
+    function buildAoiWorld(rows) {
+        const av = pyDict(rows.filter((r) => r[0] === 'self1' || r[0] === 'mate1'));
+        const ent = pyDict(rows);
+        const combat = pyDict(rows.filter((r) => r[0] !== 'self1' && r[0] !== 'bot1'));
+        const lookup = pyDict([
+            ['CombatAvatar', combat],
+            ['PlayerCombatAvatar', pyDict([['self1', selfAv.ptr]])],
+            ['HelenBattleRoyaleRobot', pyDict([['bot1', botAv.ptr]])],
+        ]);
+        const robots = pyDict([]);
+        return { avatars: av, entities: ent, lookup: lookup, robots: robots, combatDict: combat };
+    }
+    function setSpaceWorld(w) {
+        img.u64(spaceObj.slots.avatars, w.avatars);
+        img.u64(spaceObj.slots.entities, w.entities);
+        img.u64(spaceObj.slots.lookup_entities, w.lookup);
+        img.u64(spaceObj.slots.robots, w.robots);
+    }
+    const baseRows = [['self1', selfAv.ptr], ['enemy1', enemyAv.ptr], ['mate1', mateAv.ptr], ['bot1', botAv.ptr],
+        ['ph1', phAv.ptr], ['enemy2', enemy2Av.ptr], ['unit1', unitAv.ptr]];
+    // Healthy baseline: 7 candidates (self1 + 1 team + 3 enemies + 2 bots), drawn on screen.
+    const recWorld1 = buildAoiWorld(baseRows);
+    setSpaceWorld(recWorld1);
+    tick(100); tick(100); tick(100); tick(100); tick(100); tick(1600); tick(100);
+    let recSt = status();
+    const recBase = recSt.detect.recoveryCount;
+    check('mem fixture fixes16: healthy baseline for collapse recovery (7 avatars, drawn, detect diagnostics exposed)',
+        recSt.stats.avatars === 7 && recSt.stats.drawn >= 5 && recSt.detect.lastHealthyAvatars === 7 &&
+        typeof recSt.detect.prevAvatars === 'number' && recSt.py && typeof recSt.py.entitiesDictEntries === 'number' &&
+        recSt.py.entitiesDictEntries === 7 && recSt.py.avatarsDictEntries === 2 &&
+        recSt.detect.recoveryCooldownMs === 1600 && recSt.detect.recoveryWindowMs === 20000,
+        JSON.stringify({ stats: recSt.stats, detect: recSt.detect, py: { a: recSt.py.avatarsDictEntries, e: recSt.py.entitiesDictEntries } }));
+
+    // B1: stale dict pointers + stale space-slot cache (old dicts look recycled with keys=0; the real space slots
+    // already point at fresh dicts). The next tick sees avatars 7 -> 0 while self/py/cam are alive: recovery clears
+    // the caches, re-resolves genv/space, re-collects slots and immediately gathers the fresh dicts in the same tick.
+    const recFresh = buildAoiWorld(baseRows);
+    setSpaceWorld(recFresh);
+    for (const d of [recWorld1.avatars, recWorld1.entities, recWorld1.lookup, recWorld1.robots]) img.u64(d + 0x20, 0);
+    vm.runInContext('spaceState.slots = null; spaceState.lastCollectAt = ' + (clock.now + 100000) + ';', sandbox);
+    const recLog1 = logs.length;
+    tick(200);
+    let recSt1 = status();
+    const recLogs1 = logs.slice(recLog1);
+    check('mem fixture fixes16: stale dict/space caches (7 -> 0) trigger candidate collapse recovery and recover in the same tick',
+        recSt1.stats.avatars === 7 && recSt1.drawnItems.length >= 5 &&
+        recSt1.detect.recoveryCount === recBase + 1 &&
+        /^candidate collapse: avatars 7 -> 0 \(pending=0, unresolved=0, kind=(pending\+unresolved-only|avatars<=2), attempt=1\)/.test(recSt1.detect.lastRecoveryReason) &&
+        recSt1.detect.prevAvatars === 7 && recSt1.detect.lastAvatars === 7 && recSt1.detect.lastHealthyAvatars === 7 &&
+        recSt1.detect.recoveryPending === false && recSt1.detect.nextRecoveryInMs === 0 &&
+        /^gather returned 7 candidates in \d+ms/.test(recSt1.detect.lastRecoveryResult) &&
+        recSt1.py.entitiesDictEntries === 7 && recSt1.py.avatarsDictEntries === 2 && recSt1.py.lookupDictEntries === 3 &&
+        recLogs1.some((l) => l.indexOf('[KnivesESP] candidate collapse: avatars 7 -> 0, forcing space/dict rescan') === 0) &&
+        recLogs1.some((l) => l.indexOf('[KnivesESP] candidate recovery: gather returned 7 candidates immediately') === 0),
+        JSON.stringify({ stats: recSt1.stats, detect: recSt1.detect, logs: recLogs1.filter((l) => l.indexOf('candidate') >= 0) }));
+
+    // B2: if the rescan still returns nothing, retry with a cooldown (1.6 s) and exponential backoff instead of
+    // re-solving every tick. The recovery eventually succeeds when fresh dicts appear and the stale space slot cache
+    // is bypassed again.
+    tick(1600);   // healthy ticks: advance past the cooldown, keep baseline 7 / lastHealthyAt fresh
+    const recLog2 = logs.length;
+    for (const d of [recFresh.avatars, recFresh.entities, recFresh.lookup, recFresh.robots]) img.u64(d + 0x20, 0);
+    tick(200);
+    let recSt2 = status();
+    check('mem fixture fixes16: failed rescan schedules a retry with cooldown+backoff (no per-tick rescan)',
+        recSt2.stats.avatars === 0 && recSt2.detect.recoveryCount === recBase + 2 &&
+        recSt2.detect.recoveryPending === true && recSt2.detect.recoveryFailedAttempts === 1 &&
+        recSt2.detect.nextRecoveryInMs > 1200 && recSt2.detect.nextRecoveryInMs <= 1600 &&
+        /rescan returned 0 candidates; retry in 1600ms \(failedAttempts=1\)/.test(recSt2.detect.lastRecoveryResult) &&
+        recSt2.detect.prevAvatars === 7 &&
+        logs.slice(recLog2).some((l) => l.indexOf('[KnivesESP] candidate recovery: no candidates after rescan; retry in 1600ms (attempt 1, backoff=400ms)') === 0),
+        JSON.stringify({ stats: recSt2.stats, detect: recSt2.detect, logs: logs.slice(recLog2).filter((l) => l.indexOf('candidate') >= 0) }));
+    tick(300); tick(300); tick(300);
+    recSt2 = status();
+    check('mem fixture fixes16: while waiting for the retry, ticks do not force another rescan',
+        recSt2.detect.recoveryCount === recBase + 2 && recSt2.detect.recoveryPending === true, JSON.stringify(recSt2.detect));
+    tick(800);   // >= 1600 ms since attempt #1 -> attempt #2 fails; failedAttempts=2, backoff=800, delay=1600
+    let recSt2b = status();
+    check('mem fixture fixes16: retry #2 after cooldown fails and schedules next retry (failedAttempts=2, next~1600ms)',
+        recSt2b.detect.recoveryCount === recBase + 3 && recSt2b.detect.recoveryFailedAttempts === 2 &&
+        recSt2b.detect.recoveryPending === true && recSt2b.detect.nextRecoveryInMs > 1200 && recSt2b.detect.nextRecoveryInMs <= 1600 &&
+        /retry in 1600ms \(failedAttempts=2\)/.test(recSt2b.detect.lastRecoveryResult), JSON.stringify(recSt2b.detect));
+    tick(1650);  // attempt #3 fails: failedAttempts=3, backoff=1600, delay=1600
+    let recSt2c = status();
+    tick(1650);  // attempt #4 fails: failedAttempts=4, backoff=3200, delay=3200 (exponential backoff visible)
+    let recSt2d = status();
+    check('mem fixture fixes16: exponential backoff grows the retry delay after repeated failures (failedAttempts=4, next~3200ms)',
+        recSt2c.detect.recoveryFailedAttempts === 3 && recSt2c.detect.recoveryCount === recBase + 4 &&
+        recSt2d.detect.recoveryFailedAttempts === 4 && recSt2d.detect.recoveryCount === recBase + 5 &&
+        recSt2d.detect.recoveryPending === true && recSt2d.detect.nextRecoveryInMs > 2800 && recSt2d.detect.nextRecoveryInMs <= 3200 &&
+        /retry in 3200ms \(failedAttempts=4\)/.test(recSt2d.detect.lastRecoveryResult),
+        JSON.stringify({ c: recSt2c.detect, d: recSt2d.detect }));
+    // Fresh dicts appear and the stale slot cache is bypassed again; ticks before nextRecoveryAt must not rescan.
+    tick(1000); tick(1000);
+    const recFresh2 = buildAoiWorld(baseRows);
+    setSpaceWorld(recFresh2);
+    vm.runInContext('spaceState.slots = null; spaceState.lastCollectAt = ' + (clock.now + 100000) + ';', sandbox);
+    tick(300); tick(300);
+    let recSt2e = status();
+    check('mem fixture fixes16: during the longer backoff window no retry/rescan happens and candidates stay collapsed (0)',
+        recSt2e.detect.recoveryCount === recBase + 5 && recSt2e.stats.avatars === 0, JSON.stringify({ d: recSt2e.detect, s: recSt2e.stats }));
+    const recLog3 = logs.length;
+    tick(800);   // >= nextRecoveryAt -> recovery attempt #5 resets caches/space and gathers the fresh dicts
+    // The long collapse pruned the old entityCache records, so the 7 returned candidates are registered through the
+    // normal NEW_RECORD_BUDGET=2/tick path over the next 3 ticks.
+    tick(0); tick(0); tick(0);
+    let recSt3 = status();
+    check('mem fixture fixes16: scheduled retry recovers after backoff when fresh space dicts become readable',
+        recSt3.stats.avatars === 7 && recSt3.detect.recoveryCount === recBase + 6 &&
+        recSt3.detect.recoveryPending === false && recSt3.detect.recoveryFailedAttempts === 0 &&
+        recSt3.detect.recoveryAttempts === 0 && recSt3.detect.nextRecoveryInMs === 0 &&
+        /^gather returned 7 candidates in \d+ms/.test(recSt3.detect.lastRecoveryResult) &&
+        recSt3.detect.lastAvatars === 7 && recSt3.detect.lastHealthyAvatars === 7 &&
+        logs.slice(recLog3).some((l) => l.indexOf('[KnivesESP] candidate collapse: avatars 7 -> 0, forcing space/dict rescan') === 0) &&
+        logs.slice(recLog3).some((l) => l.indexOf('[KnivesESP] candidate recovery: gather returned 7 candidates immediately') === 0),
+        JSON.stringify({ stats: recSt3.stats, detect: recSt3.detect, logs: logs.slice(recLog3).filter((l) => l.indexOf('candidate') >= 0) }));
+
+    // B3: delete one avatar and add a brand-new one (normal AOI churn, count stays 7 -> no collapse recovery). The new
+    // CombatAvatar is registered/resolved immediately (250 ms static polling) and drawn; the removed one is not drawn
+    // after the 1.2 s freshness window.
+    const addModel = buildModel([3, 1, -11], [0, 0, 0], skelMain);
+    const newAv = inlineObj(T.CombatAvatar, [['is_in_team', FALSE], ['ori_name', 0], ['model', addModel.ptr]]);
+    const rows3 = [['self1', selfAv.ptr], ['enemy1', enemyAv.ptr], ['mate1', mateAv.ptr], ['bot1', botAv.ptr],
+        ['ph1', phAv.ptr], ['enemy2', enemy2Av.ptr], ['new1', newAv.ptr]];
+    const recWorld3 = buildAoiWorld(rows3);
+    setSpaceWorld(recWorld3);
+    tick(50); tick(100); tick(100); tick(150);
+    const stAddEarly = status();
+    const addEnt = entById(stAddEarly, 'new1');
+    tick(1300);
+    const stAdd = status();
+    check('mem fixture fixes16: delete -> add: new CombatAvatar resolves/draws promptly and removed avatar disappears without collapse recovery',
+        !!addEnt && addEnt.modelResolved === true && addEnt.hasWorld === true &&
+        stAddEarly.drawnItems.some((d) => d.id === 'new1') &&
+        stAdd.stats.avatars === 7 && stAdd.drawnItems.some((d) => d.id === 'new1') &&
+        !stAdd.drawnItems.some((d) => d.id === 'unit1') &&
+        stAdd.detect.recoveryCount === recBase + 6 && stAdd.detect.recoveryPending === false,
+        JSON.stringify({ early: addEnt && { mr: addEnt.modelResolved, rd: addEnt.resolveDelayMs, hw: addEnt.hasWorld }, earlyDrawn: stAddEarly.drawnItems.map((d) => d.id), stats: stAdd.stats, drawn: stAdd.drawnItems.map((d) => d.id), rec: stAdd.detect.recoveryCount }));
+
+    // B4: dict cache TTL. Mutate the mate1 entries to self in avatars/entities/lookup_entities in place WITHOUT bumping
+    // dict version/keys/values/used (a missed version update / reused dict pointer). Within the 2 s TTL the old cached
+    // snapshot is still used; after the TTL the dicts are re-scanned, candidateCache rebuilds on the new scanSeq and
+    // mate1 disappears (candidate 7 -> 6) without triggering collapse recovery.
+    setDictEntryValue(recWorld3.avatars, 1, selfAv.ptr);   // [self1, mate1] -> [self1, self1]
+    setDictEntryValue(recWorld3.entities, 2, selfAv.ptr);  // [self1, enemy1, mate1, ...] -> self1
+    setDictEntryValue(recWorld3.combatDict, 1, selfAv.ptr); // CombatAvatar [enemy1, mate1, ph1, enemy2, new1] -> self1
+    tick(200);   // > gather throttle (150 ms), < dict TTL (2000 ms): cached entries still list mate1
+    const stTtlBefore = status();
+    tick(2100);  // > 2 s TTL: every dict is re-scanned; candidateCache rebuilds; mate1 is gone
+    const stTtlAfter = status();
+    check('mem fixture fixes16: dict cache TTL re-scans in-place-mutated dicts after 2 s and candidateCache rebuilds (mate1 disappears, no collapse recovery)',
+        stTtlBefore.stats.avatars === 7 && stTtlBefore.drawnItems.some((d) => d.id === 'mate1') &&
+        stTtlAfter.stats.avatars === 6 && stTtlAfter.detect.lastAvatars === 6 &&
+        !stTtlAfter.drawnItems.some((d) => d.id === 'mate1') &&
+        stTtlAfter.entities.some((e) => e.id === 'mate1' && e.lastSeenAgeMs > 1200) &&
+        stTtlAfter.detect.recoveryCount === recBase + 6 &&
+        stTtlAfter.py.dictCacheTtlMs === 2000 && stTtlAfter.py.dictScanCacheSize >= 3,
+        JSON.stringify({ before: stTtlBefore.stats, after: stTtlAfter.stats, afterDrawn: stTtlAfter.drawnItems.map((d) => d.id), py: { ttl: stTtlAfter.py.dictCacheTtlMs, scans: stTtlAfter.py.dictScanCacheSize }, rec: stTtlAfter.detect.recoveryCount }));
+
+    // B5: updateSpace no longer keeps the previous dict pointer when a slot value becomes NULL (0): the pointer is
+    // cleared and slots are re-collected, so a removed space attribute cannot stay pinned to a stale dict.
+    img.u64(spaceObj.slots.lookup_entities, 0);
+    tick(300);
+    const stNullSlot = status();
+    img.u64(spaceObj.slots.lookup_entities, recWorld3.lookup);
+    tick(300);
+    const stRestoredSlot = status();
+    check('mem fixture fixes16: updateSpace clears a NULL slot value instead of keeping a stale dict pointer, and picks the pointer up again when restored',
+        stNullSlot.py.lookupDict === '' && stNullSlot.py.lookupDictEntries === 0 &&
+        stNullSlot.stats.avatars === 6 && stNullSlot.detect.recoveryCount === recBase + 6 &&
+        /^0x/.test(stRestoredSlot.py.lookupDict) && stRestoredSlot.py.lookupDictEntries === 3 &&
+        stRestoredSlot.stats.avatars === 6,
+        JSON.stringify({ nullSlot: { lookup: stNullSlot.py.lookupDict, entries: stNullSlot.py.lookupDictEntries, stats: stNullSlot.stats }, restored: { lookup: stRestoredSlot.py.lookupDict, entries: stRestoredSlot.py.lookupDictEntries, stats: stRestoredSlot.stats } }));
+
+    // B6: gradual decay. 6 avatars -> 3 avatars is not a collapse yet (baseline peak 6 is kept, lastHealthyAt refreshed),
+    // then 3 -> 2 (self + bot still in lookup) is <=2 and within the healthy window, so the collapse recovery still
+    // triggers using the last healthy peak (avatars 6 -> 2) instead of losing the baseline at 3.
+    setSpaceWorld(buildAoiWorld([['self1', selfAv.ptr], ['enemy1', enemyAv.ptr], ['bot1', botAv.ptr]]));
+    tick(200); tick(200);
+    const stDecay = status();
+    const decayLog = logs.length;
+    setSpaceWorld(buildAoiWorld([['self1', selfAv.ptr]]));
+    tick(200);
+    const stDecayRec = status();
+    check('mem fixture fixes16: gradual decay (6 -> 3 -> 2) keeps the >=4 healthy peak baseline and still triggers recovery at <=2',
+        stDecay.stats.avatars === 3 && stDecay.detect.lastHealthyAvatars === 6 && stDecay.detect.recoveryCount === recBase + 6 &&
+        stDecayRec.stats.avatars === 2 && stDecayRec.detect.recoveryCount === recBase + 7 &&
+        /^candidate collapse: avatars 6 -> 2 \(/.test(stDecayRec.detect.lastRecoveryReason) &&
+        stDecayRec.detect.prevAvatars === 3 && stDecayRec.detect.lastAvatars === 2 &&
+        logs.slice(decayLog).some((l) => l.indexOf('[KnivesESP] candidate collapse: avatars 6 -> 2, forcing space/dict rescan') === 0),
+        JSON.stringify({ decay: stDecay.stats, rec: stDecayRec.stats, detect: stDecayRec.detect, logs: logs.slice(decayLog).filter((l) => l.indexOf('candidate') >= 0) }));
+
     // 8. Detached target: mem reads are refused for other pids; engine reports no attached target when att=0.
     const mem2 = makeMem(img, PID, BASE);
     // (a) The mock itself can serve another pid only when asked; KnivesESP never asks for one.

@@ -584,3 +584,30 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   `https://raw.githubusercontent.com/shafuneko/jinsb/esp/esp-repo`（または jsDelivr
   `https://cdn.jsdelivr.net/gh/shafuneko/jinsb@esp/esp-repo`）を更新して KnivesESP を UPDATE すれば IPA 不要で反映。
   詳細は [ESP_FIXES15.md](ESP_FIXES15.md)。
+
+## 追加（Fixes16, 2026-12-31）: captureProtection 候補マトリクス / 検知欠落 recovery（KnivesESP v1.1.14）
+
+- **ScriptCanvas captureProtection（ネイティブ・新 IPA が必要）**: `captureProtectionMethod`（自動 + textfield /
+  textfield_fr / textfield_key / textfield_reparent / textfield_root_reparent / textfield_sublayer / textfield_subview /
+  textfield_pixel / textfield_behind / textfield_multi / window_mask / filters / all / window / layersecure）を実装。
+  `auto` は安全フォールバックの通常描画のまま。全候補は secure UITextField（`isSecureTextEntry=YES`, alpha=1, hidden=NO,
+  clear 背景/文字/tint, 非空 text, 空 inputView, 非操作）を軸に、全面/1x1/複数、前面/背面、window/root の既知 secure canvas
+  階層、キャンバス layer の secure canvas/field layer/subview 移設、`window.layer.mask` を構成。適用は undo 優先・例外/guard
+  付きで、解除時は層/mask/filters/field/firstResponder/key window を復元して `capture step: restore: ok=1 ...` を出す。
+  `overlay.status()` / `espStatus().capture` で `captureMethod`, `captureMethodHint`, `captureProtectionMethod`,
+  `captureConfigured`, `captureProtected`, `captureVerified`(常に false), `captureNote`, `captureFirstResponder`,
+  `captureWindowKey`, `captureFieldAlpha/Hidden/Frame/Count/TextLen/InputViewEmpty/Mode/Info`, `captureHierarchy`,
+  `captureLayerReparentKind`, `captureWindowLayerReparented/RootLayerReparented/CanvasReparented`, `captureMask/MaskApplied`,
+  `captureFilters/WindowSetter/LayerSetter`, `captureRestore`, `captureCandidates` を確認できる。
+  `captureProtected` は構成情報（実証ではない）。夜の実機で iPad 画面録画＋スクショ＋物理表示の 3 点判定。
+- **KnivesESP v1.1.14（JS・Sources/script_load で反映）**: 検知崩落 recovery（直近 resolved >=4 → 現在 <=2 / pending+unresolved
+  のみ、self/py/cam living）で candidate/dict/key キャッシュと space slots/pointers を再スキャンし、`gatherCandidates()` を
+  その場で再実行。戻れば同一 tick で継続、戻らなければ 1.6 秒クールダウン＋指数バックオフ（上限 4 秒、20 秒 window）で再試行。
+  ログ `[KnivesESP] candidate collapse: avatars X -> Y, forcing space/dict rescan` / `candidate recovery: ...`。
+  `dictEntries` は 2 秒 TTL（異常ヘッダ 250ms）＋`scanSeq` で candidateCache を再構築、`updateSpace` は NULL slot で stale
+  pointer を保持しない。`espStatus().detect` に `recoveryCount`, `recoveryAttempts`, `recoveryFailedAttempts`,
+  `recoveryPending`, `lastRecoveryReason`, `lastRecoveryResult`, `nextRecoveryInMs`, `prevAvatars`, `lastAvatars`,
+  `lastHealthyAvatars` 等、`espStatus().py` に dict entries（avatars/entities/lookup/robots）と cache サイズ・TTL を追加。
+  5 秒ログに `avRecover=/prevAv=/avDict=/entDict=/avRecoverWhy=`。prefs は v1.1.14（既存 31 キー維持、
+  `captureProtectionMethod` options 拡張、NOTE 更新）。`esp-repo` は `packages/com.34306.knivesesp-1.1.14.json` を配信。
+  詳細・夜の実機検証手順は [ESP_FIXES16.md](ESP_FIXES16.md)。

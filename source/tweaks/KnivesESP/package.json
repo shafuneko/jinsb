@@ -1,7 +1,7 @@
 {
  "id": "com.34306.knivesesp",
  "name": "Knives Out ESP",
- "version": "1.1.13",
+ "version": "1.1.14",
  "author": "jinsb",
  "description": "荒野行動用ESP（Canvasオーバーレイ）。jinsbのKRWエンジンで外部メモリを読み取り専用で参照し、ゲームへの注入は行いません。Sources または MCP script_load でIPAを再インストールせずに更新できます。",
  "section": "Tweaks",
@@ -9,7 +9,7 @@
  "prefs": [
   {
    "kind": "note",
-   "title": "【概要】荒野行動用ESP。Inject＋Start KRW（Logタブ）が必要です。デモ表示をONにするとゲームなしでダミー8体の見た目を確認できます。IPA再インストール不要で、Sources または MCP script_load で更新できます。 KRW: Start KRW（または MCP run_exploit/attach）でKRWセッションが開始されるまでESPは完全休止（overlay非表示・読み/描画なし）。開始を検知すると自動で再開し、Stop KRWで再び休止します。デモ表示はKRW不要です。\n"
+   "title": "【概要】荒野行動用ESP。Inject＋Start KRW（Logタブ）が必要です。デモ表示をONにするとゲームなしでダミー8体の見た目を確認できます。IPA再インストール不要で、Sources または MCP script_load で更新できます。 KRW: Start KRW（または MCP run_exploit/attach）でKRWセッションが開始されるまでESPは完全休止（overlay非表示・読み/描画なし）。開始を検知すると自動で再開し、Stop KRWで再び休止します。デモ表示はKRW不要です。 検知: 候補が急に減った場合（直前まで4体以上→2体以下など）は自動でspace/dictを再スキャンし、必要ならバックオフ付きで再試行します。\n"
   },
   {
    "kind": "note",
@@ -252,7 +252,7 @@
   },
   {
    "kind": "note",
-   "title": "【キャプチャ】画面キャプチャ保護: 通常（既定）=スクショ・画面録画に映る / 保護（実験的・要実機確認）=secure UITextField方式をcaptureProtectionMethodで選んで実機検証（録画とスクショの両方）。自動（既定）は安全フォールバックとして通常描画のみ。textfield=secure field追加、textfield_fr=+firstResponder、textfield_reparent=+window.layerをsecure canvas配下へ再構成（alpha1透過で物理表示を維持する構成）、filters=CALayer.filters=[secure]、all=全部。physical display rendering を最優先し、失敗・未対応時は通常描画にフォールバックします。\n"
+   "title": "【キャプチャ】画面キャプチャ保護: 通常（既定）=スクショ・画面録画に映る / 保護（実験的・要実機確認）=secure UITextField（isSecureTextEntry）方式をcaptureProtectionMethodで選んで実機検証（iPad画面録画＋スクショ＋物理表示の3点で判定）。自動（既定）は安全フォールバックとして通常描画のみ。textfield=全画面透明secure field追加、textfield_fr=+firstResponder、textfield_key=+window key＆firstResponder、textfield_reparent=window.layerをsecure canvas配下へ、textfield_root_reparent=root.layerをsecure canvas配下へ、textfield_sublayer=キャンバスlayerをsecure canvas配下へ、textfield_subview=secure fieldのsubviewにキャンバス、textfield_pixel=1x1 secure field、textfield_behind=secure fieldを背面配置、textfield_multi=複数field配置、window_mask=window.layer.mask、filters=CALayer.filters=[secure]、all=全部、window/layersecure=補助（_setSecure等）。physical display rendering を最優先し、物理表示が消える方式は不採用。失敗・未対応時は通常描画へ復元し、解除時はlayer/window/field/firstResponder/window keyを元に戻します。\n"
   },
   {
    "key": "captureProtection",
@@ -272,9 +272,19 @@
     "自動",
     "textfield",
     "textfield_fr",
+    "textfield_key",
     "textfield_reparent",
+    "textfield_root_reparent",
+    "textfield_sublayer",
+    "textfield_subview",
+    "textfield_pixel",
+    "textfield_behind",
+    "textfield_multi",
+    "window_mask",
     "filters",
-    "all"
+    "all",
+    "window",
+    "layersecure"
    ],
    "default": "自動"
   }

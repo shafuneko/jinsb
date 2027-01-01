@@ -136,14 +136,22 @@ static uint64_t gScreenRemote;
 static double gLastCapturePoll;
 static NSString *gCaptureProtection, *gCaptureProbeSummary;
 static BOOL gCaptureProtectedActive, gCaptureProbeDone, gCaptureUsedFilters, gCaptureUsedField;
-static char gCaptureMethod[256], gCaptureWinSetter[72], gCaptureLayerSetter[72], gCaptureFieldInfo[200];
-static BOOL gCaptureFieldFirstResponder;
+static BOOL gCaptureUsedWindowSetter, gCaptureUsedLayerSetter, gCaptureUsedMask, gCaptureMadeKey;
+static char gCaptureMethod[2048], gCaptureWinSetter[72], gCaptureLayerSetter[72], gCaptureFieldInfo[512];
+static BOOL gCaptureFieldFirstResponder, gCaptureFieldHidden, gCaptureWindowKey, gCaptureFieldInputViewEmpty;
 static float gCaptureFieldAlpha;
-static char gCaptureFieldMode[32], gCaptureHierarchy[256];
-static NSString *gCaptureMethodHint;
-static BOOL gCaptureReparented;
-static uint64_t gWinLayerRemote, gRootLayerRemote, gFieldLayerRemote, gOrigRootLayerSuper;
+static int gCaptureFieldCount, gCaptureFieldTextLen;
+static char gCaptureFieldMode[48], gCaptureHierarchy[768], gCaptureMaskInfo[256], gCaptureFilterInfo[200], gCaptureRestoreInfo[600];
+static char gCaptureFieldFrame[80], gCaptureLayerReparentKind[48];
+static NSString *gCaptureMethodHint, *gCaptureNote;
+static int gCaptureReparentKind;   // 0 none, 1 window.layer->fieldCanvas, 2 root.layer->fieldCanvas, 3 canvas.layer->fieldCanvas, 4 canvas.layer->fieldLayer, 5 canvas.layer->fieldSubview, 6 canvas.layer->1pxFieldCanvas, 7 window.layer.mask=field.layer
+static uint64_t gWinLayerRemote, gRootLayerRemote, gFieldLayerRemote, gOrigRootLayerSuper, gOrigWinLayerSuper;
+static uint64_t gOrigCanvasSuperRemote, gCanvasReparentRemote, gMaskTargetRemote, gMaskOrigRemote;
+static CGRect gOrigCanvasFrame;
 static UITextField *gSecureField;
+static NSMutableArray *gSecureFields;
+static UIView *gCanvasHostView;
+static id gPrevKeyWindow;
 static double gStartTime, gLastTitleChange, gSendEwmaMs, gLastSendMs, gLastSendAt, gLastDropAt;
 static unsigned long gPushes, gDropped, gProbeSends, gBackpressureDrops;
 static BOOL gBackpressured;
@@ -1049,11 +1057,14 @@ void script_canvas_set_record_mode(NSString *mode) {
 NSString *script_canvas_record_mode(void) { return sc_record_mode_name(); }
 
 // ---------------- screen capture protection (captureProtection pref) ----------------
-// "保護（スクショ・画面録画に映らない）": keep the overlay out of screenshots/screen recordings while still
-// visible on the physical display. Candidates are probed and logged at runtime (UIWindow/UIView/UIWindowScene/
-// CALayer methods containing secure/capture/protect/snapshot/record, _UISecureWindow, secure UITextField); the
-// applied path is logged and reported in status().captureMethod / captureProtected. Failures fall back to normal
-// rendering (all private/candidate calls are respondsToSelector-guarded and wrapped in @try).
+// "保護（実験的・要実機確認）": try to keep the overlay out of screenshots/screen recordings while it stays visible
+// on the physical display. The secure UITextField (isSecureTextEntry=YES) is the primary candidate; captureProtectionMethod
+// selects which composition is configured (auto = safe normal rendering fallback, never experimental). Every mode is
+// applied as an "undo first, then compose" transaction and restore is verified (layer hierarchy, masks, filters,
+// fields, first responder, key window). All private/uncertain calls are respondsToSelector-guarded and wrapped in
+// @try so a failed candidate falls back to normal rendering instead of crashing/respringing. captureProtected /
+// captureConfigured only mean "this composition is configured", NOT that screenshots/recordings are actually
+// excluded: that must be verified on device (iPad screen recording + screenshot + physical display).
 static const char *kCapProbe[] = {
     "_setSecure:", "setSecure:", "isSecure", "_isSecure", "secure",
     "_setSecureWindow:", "setSecureWindow:", "_isSecureWindow", "isSecureWindow",
@@ -1074,7 +1085,8 @@ static const char *kCapProbe[] = {
     "_setProtected:", "setProtected:", "isProtected", "_setProtectionMode:", "setProtectionMode:",
     "_setRecordProtected:", "setRecordProtected:", "_setRecordMode:", "setRecordMode:", "recordMode",
     "_setContentProtection:", "setContentProtection:", "_setSecureContents:", "setSecureContents:",
-    "_setSecureContent:", "setSecureContent:", "_setLayerSecure:", "setLayerSecure:", "_setSecureLayer:", "setSecureLayer:",
+    "_setSecureContent:", "setSecureContent:",
+    "_setLayerSecure:", "setLayerSecure:", "_setSecureLayer:", "setSecureLayer:",
     "_setLayerProtected:", "setLayerProtected:", "_setDisableUpdateMask:", "setDisableUpdateMask:", "disableUpdateMask",
     "_setDebug:", "setDebug:", "_setDebugVerbose:", "setDebugVerbose:", "debugDescription",
     "snapshot", "_snapshot", "snapshotViewAfterScreenUpdates:", "_snapshotView", "_setSnapshotView:",
@@ -1128,9 +1140,9 @@ static void sc_probe_capture_candidates(void) {
     uint64_t secureCls = rl_c("objc_getClass", 1, rl_cstr("_UISecureWindow"));
     NSString *secureName = secureCls ? rl_string(rl_c("class_getName", 1, secureCls)) : @"none";
     uint64_t fbScene = rl_c("objc_getClass", 1, rl_cstr("FBScene"));
-    const char *clsNames[] = { "UIWindow", "UIView", "UIWindowScene", "UIApplication", "UIViewController", "CALayer", "FBScene" };
+    const char *clsNames[] = { "UIWindow", "UIView", "UIWindowScene", "UIApplication", "UIViewController", "CALayer", "FBScene", "UITextField" };
     NSMutableString *clsSummary = [NSMutableString string];
-    for (int i = 0; i < 7; i++) {
+    for (int i = 0; i < 8; i++) {
         uint64_t c = (i == 6) ? fbScene : rl_class(clsNames[i]);
         NSString *found = sc_probe_class_methods(c, kCapProbe, n);
         [clsSummary appendFormat:@"%s=%@ ", clsNames[i], found.length ? found : @"-"];
@@ -1159,134 +1171,501 @@ static void sc_append_capture_method(const char *part) {
     if (n + 1 < sizeof gCaptureMethod) strlcpy(gCaptureMethod + n, part, sizeof gCaptureMethod - n);
 }
 
-static void sc_capture_hierarchy_restore(void) {
-    if (!gCaptureReparented) return;
-    RLProxy *wlp = rl_as_proxy(gWin.layer);
-    uint64_t wl = wlp ? wlp.remote : 0;
-    if (wl) {
-        if (gOrigRootLayerSuper) { @try { rl_m(gOrigRootLayerSuper, "addSublayer:", 1, wl); } @catch (id e) {} }
-    }
-    if (gFieldLayerRemote) { @try { rl_m(gFieldLayerRemote, "removeFromSuperlayer", 0); } @catch (id e) {} }
-    gCaptureReparented = NO;
-    gWinLayerRemote = 0; gRootLayerRemote = 0; gFieldLayerRemote = 0; gOrigRootLayerSuper = 0;
-    gCaptureHierarchy[0] = 0;
-    rl_log(@"[scriptcanvas] capture step: hierarchy restored (window.layer back to its superlayer; secure field layer removed)");
+static NSString *sc_layer_class_name(uint64_t layer) {
+    if (!layer) return @"-";
+    uint64_t cn = rl_c("object_getClassName", 1, layer);
+    NSString *cls = cn ? rl_string(cn) : nil;
+    return (cls && cls.length) ? cls : @"?";
 }
 
-static uint64_t sc_find_secure_canvas(uint64_t fieldLayer, char *outClass, size_t outsz, uint64_t *outCount) {
+static uint64_t sc_find_secure_canvas(uint64_t fieldLayer, char *outClass, size_t outsz, uint64_t *outCount, char *outList, size_t outListSz) {
     if (outClass) outClass[0] = 0;
     if (outCount) *outCount = 0;
+    if (outList) outList[0] = 0;
     if (!fieldLayer) return 0;
     uint64_t subs = rl_m(fieldLayer, "sublayers", 0);
     uint64_t n = subs ? rl_m(subs, "count", 0) : 0;
     if (outCount) *outCount = n;
-    uint64_t first = 0;
-    for (uint64_t i = 0; i < n && i < 8; i++) {
+    NSMutableArray *names = [NSMutableArray array];
+    uint64_t first = 0, match = 0;
+    char matchClass[64]; matchClass[0] = 0;
+    for (uint64_t i = 0; i < n && i < 32; i++) {
         uint64_t sub = rl_m(subs, "objectAtIndex:", 1, i);
         if (!sub) continue;
+        NSString *cls = sc_layer_class_name(sub);
+        if (cls.length) [names addObject:cls];
         if (!first) first = sub;
-        uint64_t cn = rl_c("object_getClassName", 1, sub);
-        NSString *cls = cn ? rl_string(cn) : nil;
         const char *c = cls.UTF8String ?: "";
-        if (strstr(c, "Canvas") || strstr(c, "Secure") || strstr(c, "canvas")) {
-            if (outClass) strlcpy(outClass, c, outsz);
-            return sub;
+        if (!match && (strstr(c, "Canvas") || strstr(c, "Secure") || strstr(c, "canvas") || strstr(c, "secure"))) {
+            match = sub;
+            strlcpy(matchClass, c, sizeof matchClass);
         }
     }
+    // Some iOS versions nest the secure canvas below a container sublayer: look one level deeper as well.
+    if (!match && first) {
+        uint64_t deepSubs = rl_m(first, "sublayers", 0);
+        uint64_t dn = deepSubs ? rl_m(deepSubs, "count", 0) : 0;
+        for (uint64_t i = 0; i < dn && i < 16; i++) {
+            uint64_t sub = rl_m(deepSubs, "objectAtIndex:", 1, i);
+            if (!sub) continue;
+            NSString *cls = sc_layer_class_name(sub);
+            const char *c = cls.UTF8String ?: "";
+            if (strstr(c, "Canvas") || strstr(c, "Secure") || strstr(c, "canvas") || strstr(c, "secure")) {
+                match = sub;
+                strlcpy(matchClass, c, sizeof matchClass);
+                break;
+            }
+        }
+    }
+    if (outList && outListSz) {
+        NSString *joined = names.count ? [names componentsJoinedByString:@","] : @"-";
+        strlcpy(outList, joined.UTF8String ?: "-", outListSz);
+    }
+    if (match) {
+        if (outClass) strlcpy(outClass, matchClass, outsz);
+        return match;
+    }
     if (first && outClass) {
-        uint64_t cn = rl_c("object_getClassName", 1, first);
-        NSString *cls = cn ? rl_string(cn) : nil;
-        strlcpy(outClass, cls.UTF8String ?: "?", outsz);
+        NSString *fc = sc_layer_class_name(first);
+        strlcpy(outClass, fc.UTF8String ?: "?", outsz);
     }
     return first;
 }
 
-static void sc_add_secure_field(BOOL add) {
-    if (add) {
-        if (gCaptureUsedField && gSecureField) return;
-        @try {
-            // Full-screen TRANSPARENT secure field. alpha stays 1.0: an alpha 0.01 field made the reparented whole
-            // window nearly invisible on the physical display (fixes14 owner report). The secure flag comes from
-            // isSecureTextEntry=YES on the text field's canvas layer; the field content itself is clear/empty.
-            UITextField *f = [[UITextField alloc] initWithFrame:gBounds];
-            if (!f) return;
-            f.secureTextEntry = YES;
-            f.userInteractionEnabled = NO;
-            f.alpha = 1.0;
-            f.backgroundColor = [UIColor clearColor];
-            f.textColor = [UIColor clearColor];
-            f.tintColor = [UIColor clearColor];
-            f.text = @" ";
-            f.clipsToBounds = YES;
-            UIView *emptyInput = [[UIView alloc] initWithFrame:CGRectZero];
-            f.inputView = emptyInput;
-            f.inputAccessoryView = nil;
-            [gWin addSubview:f];
-            [f setNeedsLayout];
-            [f layoutIfNeeded];
-            const char *mode = gCaptureFieldMode[0] ? gCaptureFieldMode : "textfield";
-            BOOL wantFR = (strstr(mode, "_fr") != NULL) || (strstr(mode, "reparent") != NULL) || !strcmp(mode, "all");
+// Full-screen transparent secure text field. alpha stays 1.0 and hidden NO (an alpha 0.01 field made the reparented
+// window nearly invisible on the physical display in fixes14); the secure flag comes from isSecureTextEntry=YES, the
+// field content itself is clear/empty (text non-empty but clear textColor, empty inputView, no user interaction).
+static UITextField *sc_make_secure_field(CGRect frame, BOOL opaqueWhite, BOOL fullFrame) {
+    UITextField *f = nil;
+    @try {
+        f = [[UITextField alloc] initWithFrame:frame];
+        if (!f) return nil;
+        f.secureTextEntry = YES;
+        f.alpha = 1.0;
+        f.hidden = NO;
+        f.opaque = NO;
+        f.backgroundColor = opaqueWhite ? [UIColor whiteColor] : [UIColor clearColor];
+        f.textColor = [UIColor clearColor];
+        f.tintColor = [UIColor clearColor];
+        f.text = @" ";
+        f.clipsToBounds = fullFrame ? YES : NO;
+        f.userInteractionEnabled = NO;
+        f.autoresizingMask = fullFrame ? (UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight) : UIViewAutoresizingNone;
+        UIView *emptyInput = [[UIView alloc] initWithFrame:CGRectZero];
+        f.inputView = emptyInput;
+        f.inputAccessoryView = nil;
+        [f setNeedsLayout];
+        [f layoutIfNeeded];
+        @try { f.layer.masksToBounds = fullFrame ? YES : NO; } @catch (id e2) {}
+    } @catch (id e) {
+        rl_log(@"[scriptcanvas] capture step: secure UITextField create failed: %@", e);
+        return nil;
+    }
+    return f;
+}
+
+static void sc_layout_secure_field(UITextField *f) {
+    if (!f) return;
+    @try { [f setNeedsLayout]; [f layoutIfNeeded]; } @catch (id e) {}
+}
+
+static void sc_capture_register_field(UITextField *f) {
+    if (!f) return;
+    if (!gSecureFields) gSecureFields = [NSMutableArray array];
+    [gSecureFields addObject:f];
+    gCaptureFieldCount = (int)gSecureFields.count;
+    if (!gSecureField) gSecureField = f;
+}
+
+static BOOL sc_secure_field_become_fr(UITextField *f, BOOL makeKey) {
+    BOOL fr = NO;
+    if (!f) return NO;
+    @try {
+        if (makeKey && gWin) {
+            @try {
+                id prev = nil;
+                @try {
+                    UIApplication *app = [UIApplication sharedApplication];
+                    if ([app respondsToSelector:@selector(keyWindow)]) prev = [app keyWindow];
+                } @catch (id e0) { prev = nil; }
+                if (prev) {
+                    RLProxy *pp = rl_as_proxy(prev), *gp = rl_as_proxy(gWin);
+                    if (pp && gp && pp.remote != gp.remote) gPrevKeyWindow = prev;
+                }
+                if ([gWin respondsToSelector:@selector(makeKeyWindow)]) [gWin makeKeyWindow];
+                else if ([gWin respondsToSelector:@selector(makeKeyAndVisible)]) [gWin makeKeyAndVisible];
+            } @catch (id e1) {}
+        }
+        @try { f.userInteractionEnabled = YES; } @catch (id e2) {}
+        @try { fr = [f becomeFirstResponder] ? YES : NO; } @catch (id e3) { fr = NO; }
+        @try { if (!fr && [f isFirstResponder]) fr = YES; } @catch (id e4) {}
+        @try { f.userInteractionEnabled = NO; } @catch (id e5) {}
+        sc_layout_secure_field(f);
+        if (!fr) { @try { if ([f isFirstResponder]) fr = YES; } @catch (id e6) {} }
+    } @catch (id e) { fr = NO; }
+    return fr;
+}
+
+static void sc_capture_set_kind(int kind, const char *label) {
+    gCaptureReparentKind = kind;
+    strlcpy(gCaptureLayerReparentKind, label ? label : "none", sizeof gCaptureLayerReparentKind);
+}
+
+// Configure one secure-UITextField composition (no undo here; the caller undoes first and on failure).
+static BOOL sc_apply_secure_field_method(NSString *mode) {
+    BOOL useFR = YES, useKey = NO, useMask = NO, pixel = NO, behind = NO, multi = NO, subview = NO;
+    BOOL rootReparent = NO, winReparent = NO, sublayer = NO;
+    if ([mode isEqualToString:@"textfield"]) { useFR = NO; }
+    else if ([mode isEqualToString:@"textfield_fr"]) { useFR = YES; }
+    else if ([mode isEqualToString:@"textfield_key"]) { useFR = YES; useKey = YES; }
+    else if ([mode isEqualToString:@"textfield_behind"]) { useFR = YES; behind = YES; }
+    else if ([mode isEqualToString:@"textfield_reparent"]) { useFR = YES; winReparent = YES; }
+    else if ([mode isEqualToString:@"textfield_root_reparent"]) { useFR = YES; rootReparent = YES; }
+    else if ([mode isEqualToString:@"textfield_sublayer"]) { useFR = YES; sublayer = YES; }
+    else if ([mode isEqualToString:@"textfield_subview"]) { useFR = YES; subview = YES; }
+    else if ([mode isEqualToString:@"textfield_pixel"]) { useFR = YES; pixel = YES; sublayer = YES; }
+    else if ([mode isEqualToString:@"textfield_multi"]) { useFR = YES; multi = YES; sublayer = YES; }
+    else if ([mode isEqualToString:@"window_mask"]) { useFR = YES; useMask = YES; }
+    else return NO;
+    strlcpy(gCaptureFieldMode, mode.UTF8String ?: "textfield", sizeof gCaptureFieldMode);
+    strlcpy(gCaptureLayerReparentKind, "none", sizeof gCaptureLayerReparentKind);
+    BOOL ok = NO;
+    uint64_t subCount = 0;
+    char canvasClass[64] = {0}, subList[192] = {0};
+    CGRect full = gBounds;
+    @try {
+        UITextField *primary = nil;
+        if (multi) {
+            // 1) behind root (full screen), 2) above root (full screen, primary/first responder), 3) 1x1 at origin.
+            UITextField *f0 = sc_make_secure_field(full, NO, YES);
+            if (f0) { [gWin insertSubview:f0 atIndex:0]; sc_layout_secure_field(f0); sc_capture_register_field(f0); }
+            UITextField *f1 = sc_make_secure_field(full, NO, YES);
+            if (f1) { [gWin addSubview:f1]; sc_layout_secure_field(f1); sc_capture_register_field(f1); primary = f1; }
+            UITextField *f2 = sc_make_secure_field(CGRectMake(0, 0, 1, 1), NO, NO);
+            if (f2) { [gWin addSubview:f2]; @try { f2.layer.masksToBounds = NO; } @catch (id e2x) {} sc_layout_secure_field(f2); sc_capture_register_field(f2); }
+        } else {
+            CGRect frame = pixel ? CGRectMake(0, 0, 1, 1) : full;
+            UITextField *f = sc_make_secure_field(frame, NO, !pixel);
+            if (f) {
+                if (behind) [gWin insertSubview:f atIndex:0];
+                else [gWin addSubview:f];
+                sc_layout_secure_field(f);
+                sc_capture_register_field(f);
+                primary = f;
+            }
+        }
+        if (primary) {
+            gSecureField = primary;
             BOOL fr = NO;
-            if (wantFR) { @try { fr = [f becomeFirstResponder] ? YES : NO; } @catch (id e) { fr = NO; } }
-            gSecureField = f;
-            gCaptureUsedField = YES;
+            if (useFR) {
+                fr = sc_secure_field_become_fr(primary, useKey);
+                if (useKey) gCaptureMadeKey = YES;
+                sc_layout_secure_field(primary);
+            }
             gCaptureFieldFirstResponder = fr;
+            @try { gCaptureWindowKey = ([gWin isKeyWindow] ? YES : NO); } @catch (id e) { gCaptureWindowKey = NO; }
             gCaptureFieldAlpha = 1.0f;
-            snprintf(gCaptureFieldInfo, sizeof gCaptureFieldInfo,
-                     "secureUITextField(mode=%s frame=%.0fx%.0f alpha=1.00 firstResponder=%d inputView=empty clearContent=yes)",
-                     mode, gBounds.size.width, gBounds.size.height, fr ? 1 : 0);
-            rl_log(@"[scriptcanvas] capture step: %s", gCaptureFieldInfo);
-            if (strstr(mode, "reparent") || !strcmp(mode, "all")) {
-                // Known secure UITextField hierarchy: move field.layer above window.layer and move window.layer into
-                // the secure field's canvas sublayer. With alpha=1 full-screen field and clear content this renders
-                // normally on the physical display while the secure canvas is excluded from screenshots/recording.
-                RLProxy *flp = rl_as_proxy(f.layer), *wlp = rl_as_proxy(gWin.layer);
-                uint64_t fl = flp ? flp.remote : 0, wl = wlp ? wlp.remote : 0;
+            gCaptureFieldHidden = NO;
+            @try { gCaptureFieldHidden = ([primary isHidden] ? YES : NO); } @catch (id e) {}
+            @try {
+                CGRect frc = [primary frame];
+                snprintf(gCaptureFieldFrame, sizeof gCaptureFieldFrame, "%.0f,%.0f,%.0f,%.0f",
+                         (double)frc.origin.x, (double)frc.origin.y, (double)frc.size.width, (double)frc.size.height);
+            } @catch (id e) {
+                snprintf(gCaptureFieldFrame, sizeof gCaptureFieldFrame, "%.0f,%.0f,%.0f,%.0f",
+                         pixel ? 0.0 : (double)full.origin.x, pixel ? 0.0 : (double)full.origin.y,
+                         pixel ? 1.0 : (double)full.size.width, pixel ? 1.0 : (double)full.size.height);
+            }
+            @try { gCaptureFieldTextLen = (int)(primary.text ? primary.text.length : 0); } @catch (id e) { gCaptureFieldTextLen = 0; }
+            @try { gCaptureFieldInputViewEmpty = (primary.inputView != nil && primary.inputView.subviews.count == 0); } @catch (id e) { gCaptureFieldInputViewEmpty = NO; }
+            RLProxy *flp = rl_as_proxy(primary.layer);
+            uint64_t fl = flp ? flp.remote : 0;
+            gFieldLayerRemote = fl;
+            uint64_t canvas = sc_find_secure_canvas(fl, canvasClass, sizeof canvasClass, &subCount, subList, sizeof subList);
+            if (!canvas) canvas = fl;
+            uint64_t wl = 0, rootLayer = 0;
+            RLProxy *wlp = rl_as_proxy(gWin.layer), *rlp = rl_as_proxy(gRoot.layer);
+            if (wlp) wl = wlp.remote;
+            if (rlp) rootLayer = rlp.remote;
+            NSString *flCls = sc_layer_class_name(fl);
+            const char *canvasCls = canvasClass[0] ? canvasClass : (canvas == fl ? "field.layer(fallback)" : "?");
+            if (!fl) {
+                strlcpy(gCaptureHierarchy, "secure field has no accessible layer", sizeof gCaptureHierarchy);
+                ok = NO;
+            } else if (useMask) {
+                // Known window.layer.mask composition: the secure field's own layer (opaque white background, alpha 1) is
+                // detached from the view layer tree and installed as window.layer.mask. Mask alpha is 1 across the whole
+                // screen, so the ESP stays visible on the physical display; the mask layer itself belongs to a secure
+                // UITextField. Restore sets window.layer.mask back to its previous value.
+                if (!wl) {
+                    strlcpy(gCaptureHierarchy, "window_mask skipped (window.layer unavailable)", sizeof gCaptureHierarchy);
+                    ok = NO;
+                } else {
+                    RLProxy *flp2 = rl_as_proxy(primary.layer);
+                    if (flp2 && flp2.remote) { fl = flp2.remote; gFieldLayerRemote = fl; }
+                    uint64_t origMask = 0;
+                    @try { origMask = rl_m(wl, "mask", 0); } @catch (id e) {}
+                    gMaskTargetRemote = wl; gMaskOrigRemote = origMask; gCaptureUsedMask = YES;
+                    sc_capture_set_kind(7, "window.layer.mask=field.layer");
+                    // Detach the clear field layer first (no white flash on the physical display), then make it opaque
+                    // white so the mask keeps the whole window visible, then install it as window.layer.mask.
+                    rl_m(fl, "removeFromSuperlayer", 0);
+                    @try { primary.backgroundColor = [UIColor whiteColor]; } @catch (id e) {}
+                    sc_layout_secure_field(primary);
+                    rl_m(wl, "setMask:", 1, fl);
+                    NSString *maskCls = sc_layer_class_name(fl);
+                    snprintf(gCaptureMaskInfo, sizeof gCaptureMaskInfo,
+                             "window.layer.mask=secure UITextField.layer(0x%llx class=%s opaqueBg=white alpha=1.00 sublayers=%llu)",
+                             (unsigned long long)fl, maskCls.UTF8String ?: "?", (unsigned long long)subCount);
+                    snprintf(gCaptureHierarchy, sizeof gCaptureHierarchy,
+                             "field.layer(0x%llx class=%s sublayers=%llu[%s])->window.layer.mask; field layer detached from view tree; root.layer untouched (kind=window.layer.mask)",
+                             (unsigned long long)fl, maskCls.UTF8String ?: "?", (unsigned long long)subCount, subList);
+                    ok = YES;
+                }
+            } else if (winReparent) {
+                // Known secure UITextField hierarchy at window level: field.layer above window.layer, window.layer inside
+                // the secure field's canvas sublayer. Falls back to the same hierarchy scoped to gRoot.layer when
+                // window.layer has no superlayer (some SpringBoard window classes).
                 uint64_t wsuper = wl ? rl_m(wl, "superlayer", 0) : 0;
-                char canvasClass[64]; uint64_t subCount = 0;
-                uint64_t canvas = sc_find_secure_canvas(fl, canvasClass, sizeof canvasClass, &subCount);
-                if (fl && wl && wsuper && canvas) {
+                if (wl && rootLayer && wsuper) {
+                    gWinLayerRemote = wl; gOrigWinLayerSuper = wsuper; gCanvasReparentRemote = canvas; gFieldLayerRemote = fl;
+                    sc_capture_set_kind(1, "window.layer->fieldCanvas");
                     rl_m(wsuper, "addSublayer:", 1, fl);
                     rl_m(canvas, "addSublayer:", 1, wl);
-                    gCaptureReparented = YES;
-                    gWinLayerRemote = wl; gFieldLayerRemote = fl; gOrigRootLayerSuper = wsuper;
                     snprintf(gCaptureHierarchy, sizeof gCaptureHierarchy,
-                             "window.layer(0x%llx)->constraints; field.layer(0x%llx)->window.superlayer(0x%llx); window.layer->canvas(0x%llx class=%s sublayers=%llu)",
-                             (unsigned long long)wl, (unsigned long long)fl, (unsigned long long)wsuper,
-                             (unsigned long long)canvas, canvasClass[0] ? canvasClass : "?", (unsigned long long)subCount);
-                    rl_log(@"[scriptcanvas] capture step: layerReparent ok: %s", gCaptureHierarchy);
+                             "window.layer(0x%llx)->fieldCanvas(0x%llx class=%s sublayers=%llu[%s]); field.layer(0x%llx)->window.superlayer(0x%llx); kind=window.layer->fieldCanvas",
+                             (unsigned long long)wl, (unsigned long long)canvas, canvasCls, (unsigned long long)subCount, subList,
+                             (unsigned long long)fl, (unsigned long long)wsuper);
+                    ok = YES;
+                } else if (wl && rootLayer) {
+                    gRootLayerRemote = rootLayer; gOrigRootLayerSuper = wl; gCanvasReparentRemote = canvas; gFieldLayerRemote = fl;
+                    sc_capture_set_kind(2, "root.layer->fieldCanvas");
+                    rl_m(canvas, "addSublayer:", 1, rootLayer);
+                    snprintf(gCaptureHierarchy, sizeof gCaptureHierarchy,
+                             "window.layer.superlayer missing (wl=0x%llx); fallback root.layer(0x%llx)->fieldCanvas(0x%llx class=%s sublayers=%llu[%s]); field.layer(0x%llx)->window.layer(0x%llx); kind=root.layer->fieldCanvas",
+                             (unsigned long long)wl, (unsigned long long)rootLayer, (unsigned long long)canvas, canvasCls,
+                             (unsigned long long)subCount, subList, (unsigned long long)fl, (unsigned long long)wl);
+                    ok = YES;
                 } else {
                     snprintf(gCaptureHierarchy, sizeof gCaptureHierarchy,
-                             "layerReparent skipped (winLayer=0x%llx winSuper=0x%llx fieldLayer=0x%llx canvas=0x%llx class=%s sublayers=%llu)",
-                             (unsigned long long)wl, (unsigned long long)wsuper, (unsigned long long)fl,
-                             (unsigned long long)canvas, canvasClass[0] ? canvasClass : "?", (unsigned long long)subCount);
-                    rl_log(@"[scriptcanvas] capture step: %s", gCaptureHierarchy);
+                             "layerReparent skipped (windowLayer=0x%llx windowSuper=0x%llx rootLayer=0x%llx fieldLayer=0x%llx canvas=0x%llx class=%s sublayers=%llu)",
+                             (unsigned long long)wl, (unsigned long long)wsuper, (unsigned long long)rootLayer,
+                             (unsigned long long)fl, (unsigned long long)canvas, canvasCls, (unsigned long long)subCount);
+                    ok = NO;
+                }
+            } else if (rootReparent) {
+                if (wl && rootLayer) {
+                    gRootLayerRemote = rootLayer; gOrigRootLayerSuper = wl; gCanvasReparentRemote = canvas; gFieldLayerRemote = fl;
+                    sc_capture_set_kind(2, "root.layer->fieldCanvas");
+                    rl_m(canvas, "addSublayer:", 1, rootLayer);
+                    snprintf(gCaptureHierarchy, sizeof gCaptureHierarchy,
+                             "root.layer(0x%llx)->fieldCanvas(0x%llx class=%s sublayers=%llu[%s]); field.layer(0x%llx)->window.layer(0x%llx); window.layer untouched (kind=root.layer->fieldCanvas)",
+                             (unsigned long long)rootLayer, (unsigned long long)canvas, canvasCls, (unsigned long long)subCount, subList,
+                             (unsigned long long)fl, (unsigned long long)wl);
+                    ok = YES;
+                } else {
+                    strlcpy(gCaptureHierarchy, "root_reparent skipped (window/root layer unavailable)", sizeof gCaptureHierarchy);
+                    ok = NO;
+                }
+            } else if (subview) {
+                if (rootLayer) {
+                    UIView *host = [[UIView alloc] initWithFrame:full];
+                    if (host) {
+                        host.backgroundColor = [UIColor clearColor];
+                        host.opaque = NO;
+                        host.userInteractionEnabled = NO;
+                        host.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+                        [primary addSubview:host];
+                        @try { [primary bringSubviewToFront:host]; } @catch (id e) {}
+                        sc_layout_secure_field(primary);
+                        RLProxy *hp = rl_as_proxy(host.layer);
+                        uint64_t hl = hp ? hp.remote : 0;
+                        if (hl) {
+                            gCanvasHostView = host;
+                            gRootLayerRemote = rootLayer; gOrigCanvasSuperRemote = rootLayer; gCanvasReparentRemote = hl;
+                            gOrigCanvasFrame = gBounds; gFieldLayerRemote = fl;
+                            sc_capture_set_kind(5, "canvas.layer->fieldSubview");
+                            rl_m(hl, "addSublayer:", 1, gLayerRemote);
+                            @try { gLayer.frame = gBounds; } @catch (id e) {}
+                            snprintf(gCaptureHierarchy, sizeof gCaptureHierarchy,
+                                     "field.layer(0x%llx class=%s sublayers=%llu[%s])->hostUIView.layer(0x%llx)->canvas.layer(0x%llx); kind=canvas.layer->fieldSubview; root.layer(0x%llx) untouched",
+                                     (unsigned long long)fl, flCls.UTF8String ?: "?", (unsigned long long)subCount, subList,
+                                     (unsigned long long)hl, (unsigned long long)gLayerRemote, (unsigned long long)rootLayer);
+                            ok = YES;
+                        }
+                    }
+                    if (!ok) strlcpy(gCaptureHierarchy, "field subview host could not be created", sizeof gCaptureHierarchy);
+                } else {
+                    strlcpy(gCaptureHierarchy, "field subview skipped (root.layer unavailable)", sizeof gCaptureHierarchy);
+                }
+            } else if (sublayer) {
+                if (rootLayer) {
+                    gRootLayerRemote = rootLayer; gOrigCanvasSuperRemote = rootLayer; gCanvasReparentRemote = canvas;
+                    gOrigCanvasFrame = gBounds; gFieldLayerRemote = fl;
+                    if (pixel || multi) {
+                        @try { rl_m(canvas, "setMasksToBounds:", 1, 0ull); } @catch (id e) {}
+                        @try { rl_m(fl, "setMasksToBounds:", 1, 0ull); } @catch (id e) {}
+                    }
+                    int kind = (canvas == fl) ? 4 : ((pixel || multi) ? 6 : 3);
+                    const char *kindLabel = (kind == 4) ? "canvas.layer->fieldLayer" : ((kind == 6) ? "canvas.layer->smallFieldCanvas" : "canvas.layer->fieldCanvas");
+                    sc_capture_set_kind(kind, kindLabel);
+                    rl_m(canvas, "addSublayer:", 1, gLayerRemote);
+                    @try { gLayer.frame = gBounds; } @catch (id e) {}
+                    snprintf(gCaptureHierarchy, sizeof gCaptureHierarchy,
+                             "canvas.layer(0x%llx)->fieldCanvas(0x%llx class=%s sublayers=%llu[%s]); field.layer(0x%llx)->window.layer(0x%llx); kind=%s; root.layer(0x%llx) untouched%s",
+                             (unsigned long long)gLayerRemote, (unsigned long long)canvas, canvasCls, (unsigned long long)subCount, subList,
+                             (unsigned long long)fl, (unsigned long long)wl, kindLabel, (unsigned long long)rootLayer,
+                             (pixel || multi) ? "; masksToBounds=0 on field/canvas (1x1 field at 0,0)" : "");
+                    ok = YES;
+                } else {
+                    strlcpy(gCaptureHierarchy, "canvas reparent skipped (root.layer unavailable)", sizeof gCaptureHierarchy);
                 }
             } else {
-                snprintf(gCaptureHierarchy, sizeof gCaptureHierarchy, "normal UIView hierarchy (secure field added to window, no layer reparent)");
+                strlcpy(gCaptureHierarchy, "normal UIView hierarchy (secure field added to window, no layer reparent)", sizeof gCaptureHierarchy);
+                ok = YES;
             }
-        } @catch (id e) {
-            rl_log(@"[scriptcanvas] capture step: secure UITextField failed: %@", e);
+            if (ok) {
+                snprintf(gCaptureFieldInfo, sizeof gCaptureFieldInfo,
+                         "secureUITextField(mode=%s count=%d frame=%s alpha=%.2f hidden=%d secure=1 textLen=%d inputView=%s firstResponder=%d keyWindow=%d fieldLayer=0x%llx sublayers=%llu[%s])",
+                         mode.UTF8String ?: "?", gCaptureFieldCount, gCaptureFieldFrame, (double)gCaptureFieldAlpha,
+                         gCaptureFieldHidden ? 1 : 0, gCaptureFieldTextLen, gCaptureFieldInputViewEmpty ? "empty" : "nonempty",
+                         gCaptureFieldFirstResponder ? 1 : 0, gCaptureWindowKey ? 1 : 0,
+                         (unsigned long long)gFieldLayerRemote, (unsigned long long)subCount, subList);
+            }
         }
-    } else {
-        sc_capture_hierarchy_restore();
-        if (gSecureField) {
-            @try {
-                [gSecureField resignFirstResponder];
-                [gSecureField removeFromSuperview];
-            } @catch (id e) {}
-            gSecureField = nil;
+    } @catch (id e) {
+        rl_log(@"[scriptcanvas] capture step: secure UITextField mode %@ failed: %@", mode, e);
+        ok = NO;
+        if (!gCaptureHierarchy[0]) strlcpy(gCaptureHierarchy, "exception during composition", sizeof gCaptureHierarchy);
+    }
+    return ok;
+}
+
+// Restore the layer hierarchy changed by a field composition. Field layers themselves are removed afterwards by
+// sc_capture_remove_fields; here the window/root/canvas layers go back to their original superlayers.
+static void sc_capture_hierarchy_restore(void) {
+    int kind = gCaptureReparentKind;
+    if (!kind) return;
+    @try {
+        if (kind == 1) {
+            uint64_t wl = gWinLayerRemote;
+            if (wl) {
+                @try { rl_m(wl, "removeFromSuperlayer", 0); } @catch (id e) {}
+                if (gOrigWinLayerSuper) { @try { rl_m(gOrigWinLayerSuper, "addSublayer:", 1, wl); } @catch (id e) {} }
+            }
+        } else if (kind == 2) {
+            uint64_t rl = gRootLayerRemote;
+            if (rl) {
+                if (!gOrigRootLayerSuper && gWin) {
+                    RLProxy *wp = rl_as_proxy(gWin.layer);
+                    if (wp) gOrigRootLayerSuper = wp.remote;
+                }
+                @try { rl_m(rl, "removeFromSuperlayer", 0); } @catch (id e) {}
+                if (gOrigRootLayerSuper) { @try { rl_m(gOrigRootLayerSuper, "addSublayer:", 1, rl); } @catch (id e) {} }
+            }
+        } else if (kind == 3 || kind == 4 || kind == 5 || kind == 6) {
+            if (gLayerRemote) {
+                @try { rl_m(gLayerRemote, "removeFromSuperlayer", 0); } @catch (id e) {}
+                uint64_t rootLayer = gOrigCanvasSuperRemote;
+                if (!rootLayer && gRoot) {
+                    RLProxy *rp = rl_as_proxy(gRoot.layer);
+                    if (rp) rootLayer = rp.remote;
+                }
+                if (rootLayer) { @try { rl_m(rootLayer, "addSublayer:", 1, gLayerRemote); } @catch (id e) {} }
+                @try { gLayer.frame = gOrigCanvasFrame; } @catch (id e) {}
+            }
         }
-        gCaptureUsedField = NO;
-        gCaptureFieldFirstResponder = NO;
-        gCaptureFieldAlpha = 0.0f;
-        gCaptureFieldInfo[0] = 0;
-        gCaptureHierarchy[0] = 0;
-        gCaptureFieldMode[0] = 0;
+        rl_log(@"[scriptcanvas] capture step: hierarchy restored (kind=%d %s)", kind, gCaptureLayerReparentKind);
+    } @catch (id e) {
+        rl_log(@"[scriptcanvas] capture step: hierarchy restore exception: %@", e);
     }
 }
 
+static void sc_capture_remove_fields(void) {
+    NSArray *fields = gSecureFields ? [gSecureFields copy] : nil;
+    for (id obj in fields) {
+        UITextField *f = (UITextField *)obj;
+        @try { [f resignFirstResponder]; } @catch (id e) {}
+        @try {
+            RLProxy *fp = rl_as_proxy(f.layer);
+            uint64_t fl = fp ? fp.remote : 0;
+            if (fl) { @try { rl_m(fl, "removeFromSuperlayer", 0); } @catch (id e2) {} }
+        } @catch (id e) {}
+        @try { [f removeFromSuperview]; } @catch (id e) {}
+    }
+    if (gSecureField && (!fields || fields.count == 0)) {
+        @try { [gSecureField resignFirstResponder]; } @catch (id e) {}
+        @try { [gSecureField removeFromSuperview]; } @catch (id e) {}
+    }
+    gSecureFields = nil;
+    gSecureField = nil;
+    gCanvasHostView = nil;
+    gCaptureFieldCount = 0;
+}
+
+static void sc_capture_restore_key_window(void) {
+    if (!gCaptureMadeKey) { gPrevKeyWindow = nil; return; }
+    @try {
+        id prev = gPrevKeyWindow;
+        if (prev && [prev respondsToSelector:@selector(makeKeyWindow)]) {
+            @try { [prev makeKeyWindow]; } @catch (id e) {}
+        } else if (gWin && [gWin respondsToSelector:@selector(resignKeyWindow)]) {
+            @try { [gWin resignKeyWindow]; } @catch (id e) {}
+        }
+    } @catch (id e2) {}
+    gPrevKeyWindow = nil;
+    gCaptureMadeKey = NO;
+}
+
+// Post-restore verification logged as "capture step: restore(...)" and reported in status().captureRestore. It checks
+// the layer hierarchy is back (window.layer in its original superlayer, root.layer/canvas.layer back under the
+// window/root layers), masks/filters are cleared and no secure fields remain.
+static void sc_capture_verify_restore(void) {
+    if (!gWin || !gRoot) { strlcpy(gCaptureRestoreInfo, "restore check skipped (no window)", sizeof gCaptureRestoreInfo); return; }
+    @try {
+        RLProxy *wlp = rl_as_proxy(gWin.layer), *rlp = rl_as_proxy(gRoot.layer);
+        uint64_t wl = wlp ? wlp.remote : 0, rl = rlp ? rlp.remote : 0;
+        uint64_t wsuper = wl ? rl_m(wl, "superlayer", 0) : 0;
+        uint64_t rsuper = rl ? rl_m(rl, "superlayer", 0) : 0;
+        uint64_t lsuper = gLayerRemote ? rl_m(gLayerRemote, "superlayer", 0) : 0;
+        uint64_t wmask = wl ? rl_m(wl, "mask", 0) : 0;
+        uint64_t rmask = rl ? rl_m(rl, "mask", 0) : 0;
+        uint64_t lfilters = gLayerRemote ? rl_m(gLayerRemote, "filters", 0) : 0;
+        BOOL winSuperOk = gOrigWinLayerSuper ? (wsuper == gOrigWinLayerSuper) : YES;
+        BOOL rootSuperOk = (rsuper == wl);
+        BOOL canvasSuperOk = gLayerRemote ? (lsuper == rl) : YES;
+        BOOL maskOk = (wmask == 0) && (rmask == 0);
+        BOOL filtersOk = (lfilters == 0);
+        int fieldsLeft = gSecureFields ? (int)gSecureFields.count : 0;
+        BOOL keyWin = NO;
+        @try { keyWin = [gWin isKeyWindow] ? YES : NO; } @catch (id e) {}
+        BOOL ok = winSuperOk && rootSuperOk && canvasSuperOk && maskOk && filtersOk && fieldsLeft == 0 && gSecureField == nil;
+        snprintf(gCaptureRestoreInfo, sizeof gCaptureRestoreInfo,
+                 "restore: ok=%d windowLayerSuper=0x%llx(orig=0x%llx) rootLayerSuper=0x%llx(windowLayer=0x%llx) canvasLayerSuper=0x%llx(rootLayer=0x%llx) windowMask=0x%llx rootMask=0x%llx filters=0x%llx fieldsLeft=%d keyWindow=%d",
+                 ok ? 1 : 0, (unsigned long long)wsuper, (unsigned long long)gOrigWinLayerSuper,
+                 (unsigned long long)rsuper, (unsigned long long)wl, (unsigned long long)lsuper, (unsigned long long)rl,
+                 (unsigned long long)wmask, (unsigned long long)rmask, (unsigned long long)lfilters, fieldsLeft, keyWin ? 1 : 0);
+        rl_log(@"[scriptcanvas] capture step: %s", gCaptureRestoreInfo);
+    } @catch (id e) {
+        strlcpy(gCaptureRestoreInfo, "restore verify exception", sizeof gCaptureRestoreInfo);
+        rl_log(@"[scriptcanvas] capture step: restore verify exception: %@", e);
+    }
+}
+
+static void sc_capture_clear_apply_diag(void) {
+    gCaptureMethod[0] = 0; gCaptureHierarchy[0] = 0; gCaptureFieldInfo[0] = 0; gCaptureFieldMode[0] = 0;
+    gCaptureMaskInfo[0] = 0; gCaptureFilterInfo[0] = 0; gCaptureLayerReparentKind[0] = 0; gCaptureFieldFrame[0] = 0;
+    gCaptureWinSetter[0] = 0; gCaptureLayerSetter[0] = 0;
+    gCaptureFieldFirstResponder = NO; gCaptureWindowKey = NO; gCaptureFieldAlpha = 0; gCaptureFieldHidden = YES;
+    gCaptureFieldCount = 0; gCaptureFieldTextLen = 0; gCaptureFieldInputViewEmpty = NO;
+    gCaptureUsedFilters = NO; gCaptureUsedMask = NO; gCaptureUsedField = NO;
+    gCaptureUsedWindowSetter = NO; gCaptureUsedLayerSetter = NO;
+    gCaptureReparentKind = 0;
+}
+
 static void sc_capture_protection_undo(void) {
+    BOOL hadState = (gCaptureReparentKind != 0) || gCaptureUsedMask || gCaptureUsedFilters || gCaptureWinSetter[0] || gCaptureLayerSetter[0] ||
+                    gCaptureMadeKey || gCaptureFieldCount > 0 || (gSecureFields && gSecureFields.count > 0) || gSecureField != nil;
     RLProxy *wp = rl_as_proxy(gWin), *lp = rl_as_proxy(gLayer);
     uint64_t w = wp ? wp.remote : 0, l = lp ? lp.remote : 0;
     if (gCaptureWinSetter[0] && w) {
@@ -1295,14 +1674,32 @@ static void sc_capture_protection_undo(void) {
     if (gCaptureLayerSetter[0] && l) {
         @try { rl_m(l, gCaptureLayerSetter, 1, 0ull); } @catch (id e) {}
     }
+    if (gCaptureUsedMask && gMaskTargetRemote) {
+        @try { rl_m(gMaskTargetRemote, "setMask:", 1, gMaskOrigRemote); } @catch (id e) {}
+    }
+    sc_capture_hierarchy_restore();
     if (gCaptureUsedFilters && gLayer) {
         @try { gLayer.filters = nil; } @catch (id e) {}
     }
-    sc_add_secure_field(NO);
+    sc_capture_remove_fields();
+    sc_capture_restore_key_window();
     gCaptureWinSetter[0] = 0; gCaptureLayerSetter[0] = 0;
-    gCaptureUsedFilters = NO;
+    gCaptureUsedFilters = NO; gCaptureUsedMask = NO; gCaptureUsedField = NO;
+    gCaptureUsedWindowSetter = NO; gCaptureUsedLayerSetter = NO;
     gCaptureProtectedActive = NO;
     gCaptureMethod[0] = 0;
+    gCaptureFieldAlpha = 0; gCaptureFieldFirstResponder = NO; gCaptureWindowKey = NO; gCaptureFieldHidden = YES;
+    gCaptureFieldCount = 0; gCaptureFieldFrame[0] = 0; gCaptureFieldTextLen = 0; gCaptureFieldInputViewEmpty = NO;
+    gCaptureFieldInfo[0] = 0; gCaptureFieldMode[0] = 0; gCaptureHierarchy[0] = 0;
+    gCaptureMaskInfo[0] = 0; gCaptureFilterInfo[0] = 0; gCaptureLayerReparentKind[0] = 0;
+    if (hadState) {
+        sc_capture_verify_restore();
+        rl_log(@"[scriptcanvas] capture protection undo: composition removed, normal rendering restored");
+    }
+    gOrigWinLayerSuper = 0; gOrigRootLayerSuper = 0; gOrigCanvasSuperRemote = 0; gCanvasReparentRemote = 0;
+    gWinLayerRemote = 0; gRootLayerRemote = 0; gFieldLayerRemote = 0; gMaskTargetRemote = 0; gMaskOrigRemote = 0;
+    gCaptureReparentKind = 0;
+    gOrigCanvasFrame = CGRectZero;
 }
 
 static NSString *sc_capture_method_norm(void) {
@@ -1310,7 +1707,15 @@ static NSString *sc_capture_method_norm(void) {
     NSString *l = [[m lowercaseString] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if ([l isEqualToString:@"normal"] || [l isEqualToString:@"none"] || [l isEqualToString:@"auto"] || [l isEqualToString:@"自動"] || !l.length) return @"auto";
     if ([l isEqualToString:@"textfield_fr"] || [l isEqualToString:@"textfieldfr"] || [l isEqualToString:@"securetextfield_fr"]) return @"textfield_fr";
+    if ([l isEqualToString:@"textfield_key"] || [l isEqualToString:@"textfieldkey"] || [l isEqualToString:@"key"]) return @"textfield_key";
     if ([l isEqualToString:@"textfield_reparent"] || [l isEqualToString:@"textfieldreparent"] || [l isEqualToString:@"securetextfield_reparent"]) return @"textfield_reparent";
+    if ([l isEqualToString:@"textfield_root_reparent"] || [l isEqualToString:@"root_reparent"] || [l isEqualToString:@"textfieldrootreparent"]) return @"textfield_root_reparent";
+    if ([l isEqualToString:@"textfield_sublayer"] || [l isEqualToString:@"sublayer"] || [l isEqualToString:@"textfieldsublayer"]) return @"textfield_sublayer";
+    if ([l isEqualToString:@"textfield_subview"] || [l isEqualToString:@"subview"] || [l isEqualToString:@"textfieldsubview"]) return @"textfield_subview";
+    if ([l isEqualToString:@"textfield_pixel"] || [l isEqualToString:@"pixel"] || [l isEqualToString:@"textfieldpixel"]) return @"textfield_pixel";
+    if ([l isEqualToString:@"textfield_behind"] || [l isEqualToString:@"behind"] || [l isEqualToString:@"textfieldbehind"]) return @"textfield_behind";
+    if ([l isEqualToString:@"textfield_multi"] || [l isEqualToString:@"multi"] || [l isEqualToString:@"textfieldmulti"]) return @"textfield_multi";
+    if ([l isEqualToString:@"window_mask"] || [l isEqualToString:@"mask"] || [l isEqualToString:@"windowmask"]) return @"window_mask";
     if ([l isEqualToString:@"textfield"] || [l isEqualToString:@"securetextfield"]) return @"textfield";
     if ([l isEqualToString:@"filters"] || [l isEqualToString:@"filter"]) return @"filters";
     if ([l isEqualToString:@"layersecure"] || [l isEqualToString:@"layer"]) return @"layersecure";
@@ -1322,7 +1727,9 @@ static NSString *sc_capture_method_norm(void) {
 static BOOL sc_apply_capture_protection(BOOL enable) {
     if (!enable) {
         sc_capture_protection_undo();
+        sc_capture_clear_apply_diag();
         strlcpy(gCaptureMethod, "off (normal rendering)", sizeof gCaptureMethod);
+        gCaptureNote = @"normal rendering (capture protection off)";
         rl_log(@"[scriptcanvas] capture protection off: normal rendering");
         return YES;
     }
@@ -1330,80 +1737,94 @@ static BOOL sc_apply_capture_protection(BOOL enable) {
     NSString *hint = sc_capture_method_norm();
     if ([hint isEqualToString:@"auto"]) {
         // Safe default: never risk hiding the physical display automatically. Experimental variants must be chosen
-        // explicitly via captureProtectionMethod (textfield / textfield_fr / textfield_reparent / filters / all).
+        // explicitly via captureProtectionMethod.
         sc_capture_protection_undo();
+        sc_capture_clear_apply_diag();
         strlcpy(gCaptureMethod, "none (auto fallback: normal rendering; choose experimental captureProtectionMethod)", sizeof gCaptureMethod);
-        gCaptureHierarchy[0] = 0;
-        gCaptureFieldFirstResponder = NO; gCaptureFieldAlpha = 0;
-        rl_log(@"[scriptcanvas] capture protection requested with method=auto -> normal rendering fallback (experimental methods: textfield|textfield_fr|textfield_reparent|filters|all)");
+        gCaptureNote = @"auto = safe normal rendering only; select an experimental captureProtectionMethod to test";
+        rl_log(@"[scriptcanvas] capture protection requested with method=auto -> normal rendering fallback (experimental methods: textfield|textfield_fr|textfield_key|textfield_reparent|textfield_root_reparent|textfield_sublayer|textfield_subview|textfield_pixel|textfield_behind|textfield_multi|window_mask|filters|all)");
         return NO;
     }
     sc_probe_capture_candidates();
-    gCaptureMethod[0] = 0;
-    gCaptureHierarchy[0] = 0;
-    gCaptureFieldFirstResponder = NO; gCaptureFieldAlpha = 0; gCaptureFieldMode[0] = 0;
+    sc_capture_clear_apply_diag();
     RLProxy *wp = rl_as_proxy(gWin), *lp = rl_as_proxy(gLayer);
     uint64_t w = wp ? wp.remote : 0, l = lp ? lp.remote : 0;
     int nb = (int)(sizeof(kCapBoolSetters) / sizeof(kCapBoolSetters[0]));
     BOOL applied = NO, verified = NO;
     BOOL doWindow = [hint isEqualToString:@"window"] || [hint isEqualToString:@"all"];
     BOOL doLayer = [hint isEqualToString:@"layersecure"] || [hint isEqualToString:@"all"];
-    BOOL doField = [hint isEqualToString:@"textfield"] || [hint isEqualToString:@"textfield_fr"] ||
-                   [hint isEqualToString:@"textfield_reparent"] || [hint isEqualToString:@"all"];
+    BOOL doField = [hint hasPrefix:@"textfield"] || [hint isEqualToString:@"window_mask"] || [hint isEqualToString:@"all"];
     BOOL doFilters = [hint isEqualToString:@"filters"] || [hint isEqualToString:@"all"];
     if (doWindow && sc_find_bool_setter(w, kCapBoolSetters, nb, gCaptureWinSetter, sizeof gCaptureWinSetter)) {
-        @try { rl_m(w, gCaptureWinSetter, 1, 1ull); applied = YES; } @catch (id e) { gCaptureWinSetter[0] = 0; }
+        @try { rl_m(w, gCaptureWinSetter, 1, 1ull); applied = YES; gCaptureUsedWindowSetter = YES; } @catch (id e) { gCaptureWinSetter[0] = 0; }
         @try {
             if (rl_m(w, "respondsToSelector:", 1, rl_sel("isSecure")) & 1) verified = (rl_m(w, "isSecure", 0) & 1) != 0;
             else if (rl_m(w, "respondsToSelector:", 1, rl_sel("_isSecure")) & 1) verified = (rl_m(w, "_isSecure", 0) & 1) != 0;
         } @catch (id e) {}
         if (gCaptureWinSetter[0]) {
-            char step[96]; snprintf(step, sizeof step, "UIWindow.%s(verified=%d)", gCaptureWinSetter, verified ? 1 : 0);
+            char step[128]; snprintf(step, sizeof step, "UIWindow.%s(verified=%d,auxiliary)", gCaptureWinSetter, verified ? 1 : 0);
             sc_append_capture_method(step);
             rl_log(@"[scriptcanvas] capture step: %s", step);
         }
     }
     if (doLayer && sc_find_bool_setter(l, kCapBoolSetters, nb, gCaptureLayerSetter, sizeof gCaptureLayerSetter)) {
-        @try { rl_m(l, gCaptureLayerSetter, 1, 1ull); applied = YES; } @catch (id e) { gCaptureLayerSetter[0] = 0; }
+        @try { rl_m(l, gCaptureLayerSetter, 1, 1ull); applied = YES; gCaptureUsedLayerSetter = YES; } @catch (id e) { gCaptureLayerSetter[0] = 0; }
         if (gCaptureLayerSetter[0]) {
-            char step[96]; snprintf(step, sizeof step, "CALayer.%s", gCaptureLayerSetter);
+            char step[128]; snprintf(step, sizeof step, "CALayer.%s(auxiliary)", gCaptureLayerSetter);
             sc_append_capture_method(step);
             rl_log(@"[scriptcanvas] capture step: %s", step);
         }
     }
     if (doField) {
-        const char *fm = [hint isEqualToString:@"all"] ? "textfield_reparent" : hint.UTF8String;
-        strlcpy(gCaptureFieldMode, fm ?: "textfield", sizeof gCaptureFieldMode);
-        sc_add_secure_field(YES);
-        if (gCaptureUsedField) {
-            applied = YES;
-            sc_append_capture_method(gCaptureFieldInfo[0] ? gCaptureFieldInfo : "secureUITextField");
-            sc_append_capture_method(gCaptureReparented ? "layerReparent" : "layerReparentSKIPPED");
-        } else {
-            sc_append_capture_method("secureUITextFieldFAILED");
+        NSString *fieldMode = [hint isEqualToString:@"all"] ? @"textfield_reparent" : hint;
+        BOOL fieldOk = NO;
+        @try { fieldOk = sc_apply_secure_field_method(fieldMode); } @catch (id e) {
+            rl_log(@"[scriptcanvas] capture step: secure field mode %@ failed: %@", fieldMode, e);
+            fieldOk = NO;
         }
+        if (!fieldOk || gCaptureFieldCount <= 0) {
+            rl_log(@"[scriptcanvas] capture step: secure field mode %@ could not be configured; falling back to normal rendering", fieldMode);
+            sc_capture_protection_undo();
+            sc_capture_clear_apply_diag();
+            strlcpy(gCaptureMethod, "none (fallback: normal rendering)", sizeof gCaptureMethod);
+            gCaptureProtectedActive = NO;
+            gCaptureNote = @"secure field composition failed; normal rendering restored";
+            return NO;
+        }
+        applied = YES;
+        sc_append_capture_method(gCaptureFieldInfo[0] ? gCaptureFieldInfo : "secureUITextField");
+        if (gCaptureHierarchy[0]) sc_append_capture_method(gCaptureHierarchy);
+        if (gCaptureMaskInfo[0]) sc_append_capture_method(gCaptureMaskInfo);
+        rl_log(@"[scriptcanvas] capture step: %s", gCaptureFieldInfo[0] ? gCaptureFieldInfo : "secureUITextField");
+        if (gCaptureHierarchy[0]) rl_log(@"[scriptcanvas] capture step: %s", gCaptureHierarchy);
     }
     if (doFilters && gLayer) {
         @try {
             gLayer.filters = @[@"secure"];
             gCaptureUsedFilters = YES;
             applied = YES;
-            sc_append_capture_method("CALayer.filters=[secure]");
-            rl_log(@"[scriptcanvas] capture step: CALayer.filters=[secure] applied");
+            snprintf(gCaptureFilterInfo, sizeof gCaptureFilterInfo, "CALayer.filters=[@\"secure\"] (auxiliary; CAFilter class available=%d)", (NSClassFromString(@"CAFilter") != nil) ? 1 : 0);
+            sc_append_capture_method(gCaptureFilterInfo);
+            rl_log(@"[scriptcanvas] capture step: %s", gCaptureFilterInfo);
         } @catch (id e) {
             rl_log(@"[scriptcanvas] capture step: CALayer.filters=[secure] failed: %@", e);
         }
     }
     if (applied) {
         gCaptureProtectedActive = YES;
+        gCaptureNote = @"composition configured (not proof of screenshot/recording exclusion); verify on device: iPad recording + screenshot + physical display";
     } else {
         strlcpy(gCaptureMethod, "none (fallback: normal rendering)", sizeof gCaptureMethod);
         gCaptureProtectedActive = NO;
+        gCaptureNote = @"no experimental composition could be applied; normal rendering kept";
     }
-    rl_log(@"[scriptcanvas] capture protection %s: active=%d method=%s hint=%s verified=%d firstResponder=%d fieldAlpha=%.2f hierarchy=%@ candidates=%@",
+    rl_log(@"[scriptcanvas] capture protection %s: active=%d method=%s hint=%s verified=%d firstResponder=%d keyWindow=%d fieldCount=%d fieldAlpha=%.2f hierarchy=%@ mask=%@ candidates=%@",
           gCaptureProtectedActive ? "applied" : "fallback-normal", gCaptureProtectedActive ? 1 : 0,
-          gCaptureMethod, hint.UTF8String, verified ? 1 : 0, gCaptureFieldFirstResponder ? 1 : 0, (double)gCaptureFieldAlpha,
-          gCaptureHierarchy[0] ? [NSString stringWithUTF8String:gCaptureHierarchy] : @"-", gCaptureProbeSummary ?: @"-");
+          gCaptureMethod, hint.UTF8String, verified ? 1 : 0, gCaptureFieldFirstResponder ? 1 : 0, gCaptureWindowKey ? 1 : 0,
+          gCaptureFieldCount, (double)gCaptureFieldAlpha,
+          gCaptureHierarchy[0] ? [NSString stringWithUTF8String:gCaptureHierarchy] : @"-",
+          gCaptureMaskInfo[0] ? [NSString stringWithUTF8String:gCaptureMaskInfo] : @"-",
+          gCaptureProbeSummary ?: @"-");
     return gCaptureProtectedActive;
 }
 
@@ -1790,6 +2211,13 @@ void script_canvas_reset(void) {
     gCaptureProtection = @"通常（スクショ・録画に映る）";
     gCaptureProtectedActive = NO; gCaptureProbeDone = NO; gCaptureProbeSummary = nil; gCaptureMethod[0] = 0; gCaptureMethodHint = nil;
     gCaptureFieldFirstResponder = NO; gCaptureFieldAlpha = 0; gCaptureFieldMode[0] = 0; gCaptureFieldInfo[0] = 0; gCaptureHierarchy[0] = 0;
+    gCaptureFieldHidden = YES; gCaptureWindowKey = NO; gCaptureFieldCount = 0; gCaptureFieldFrame[0] = 0; gCaptureFieldTextLen = 0; gCaptureFieldInputViewEmpty = NO;
+    gCaptureMaskInfo[0] = 0; gCaptureFilterInfo[0] = 0; gCaptureRestoreInfo[0] = 0; gCaptureLayerReparentKind[0] = 0;
+    gCaptureWinSetter[0] = 0; gCaptureLayerSetter[0] = 0; gCaptureNote = nil;
+    gCaptureUsedFilters = NO; gCaptureUsedMask = NO; gCaptureUsedField = NO; gCaptureUsedWindowSetter = NO; gCaptureUsedLayerSetter = NO; gCaptureMadeKey = NO;
+    gCaptureReparentKind = 0; gSecureField = nil; gSecureFields = nil; gCanvasHostView = nil; gPrevKeyWindow = nil;
+    gOrigWinLayerSuper = 0; gOrigRootLayerSuper = 0; gOrigCanvasSuperRemote = 0; gCanvasReparentRemote = 0;
+    gWinLayerRemote = 0; gRootLayerRemote = 0; gFieldLayerRemote = 0; gMaskTargetRemote = 0; gMaskOrigRemote = 0;
     gCaptured = NO; gHiddenForRecording = NO; gLastCapturePoll = 0;
     gCustomHTML = nil;
     gFps = 0; gDrawMs = 0; gOpsCount = 0; gRenderRot = 0; gTargetFps = 0; gDrawFps = 0;
@@ -1966,6 +2394,21 @@ NSDictionary *script_canvas_status(void) {
     NSString *capHierarchySnap = gCaptureHierarchy[0] ? [NSString stringWithUTF8String:gCaptureHierarchy] : @"";
     NSString *capFieldModeSnap = gCaptureFieldMode[0] ? [NSString stringWithUTF8String:gCaptureFieldMode] : @"";
     NSString *capFieldInfoSnap = gCaptureFieldInfo[0] ? [NSString stringWithUTF8String:gCaptureFieldInfo] : @"";
+    NSString *capMaskSnap = gCaptureMaskInfo[0] ? [NSString stringWithUTF8String:gCaptureMaskInfo] : @"";
+    NSString *capFilterSnap = gCaptureFilterInfo[0] ? [NSString stringWithUTF8String:gCaptureFilterInfo] : @"";
+    NSString *capRestoreSnap = gCaptureRestoreInfo[0] ? [NSString stringWithUTF8String:gCaptureRestoreInfo] : @"";
+    NSString *capKindSnap = gCaptureLayerReparentKind[0] ? [NSString stringWithUTF8String:gCaptureLayerReparentKind] : @"none";
+    NSString *capFieldFrameSnap = gCaptureFieldFrame[0] ? [NSString stringWithUTF8String:gCaptureFieldFrame] : @"";
+    NSString *capWinSetterSnap = gCaptureWinSetter[0] ? [NSString stringWithUTF8String:gCaptureWinSetter] : @"";
+    NSString *capLayerSetterSnap = gCaptureLayerSetter[0] ? [NSString stringWithUTF8String:gCaptureLayerSetter] : @"";
+    NSString *capNoteSnap = gCaptureNote ?: @"";
+    int capKindSnapInt = gCaptureReparentKind;
+    BOOL capWinReparentSnap = (capKindSnapInt == 1);
+    BOOL capRootReparentSnap = (capKindSnapInt == 2);
+    BOOL capCanvasReparentSnap = (capKindSnapInt == 3 || capKindSnapInt == 4 || capKindSnapInt == 5 || capKindSnapInt == 6);
+    BOOL capReparentedSnap = (capKindSnapInt != 0);
+    BOOL capMaskAppliedSnap = gCaptureUsedMask ? YES : NO;
+    BOOL capFieldHiddenSnap = (gCaptureFieldCount > 0) ? gCaptureFieldHidden : YES;
     return @{
         @"shown": @(gShown ? YES : NO),
         @"ready": @(titleReady ? YES : NO),
@@ -1993,18 +2436,38 @@ NSDictionary *script_canvas_status(void) {
         @"captureObserver": @(gCaptureObserverRegistered ? YES : NO),
         @"captureProtection": capModeSnap,
         @"captureProtected": @(capProtectedSnap ? YES : NO),
+        @"captureConfigured": @(capProtectedSnap ? YES : NO),
+        @"captureVerified": @NO,
         @"captureSupported": @(capProtectedSnap ? YES : NO),
         @"captureDisabled": @(capProtectedSnap ? NO : YES),
         @"captureMethod": capMethodSnap,
         @"captureMethodHint": script_canvas_capture_protection_method(),
+        @"captureProtectionMethod": script_canvas_capture_protection_method(),
         @"captureCandidates": capProbeSnap,
+        @"captureProbeDone": @(gCaptureProbeDone ? YES : NO),
         @"captureFirstResponder": @(gCaptureFieldFirstResponder ? YES : NO),
+        @"captureWindowKey": @(gCaptureWindowKey ? YES : NO),
         @"captureFieldAlpha": @((double)gCaptureFieldAlpha),
+        @"captureFieldHidden": @(capFieldHiddenSnap ? YES : NO),
+        @"captureFieldFrame": capFieldFrameSnap,
+        @"captureFieldCount": @(gCaptureFieldCount),
+        @"captureFieldTextLen": @(gCaptureFieldTextLen),
+        @"captureFieldInputViewEmpty": @(gCaptureFieldInputViewEmpty ? YES : NO),
         @"captureFieldMode": capFieldModeSnap,
         @"captureFieldInfo": capFieldInfoSnap,
         @"captureHierarchy": capHierarchySnap,
-        @"captureWindowLayerReparented": @(gCaptureReparented ? YES : NO),
-        @"captureReparented": @(gCaptureReparented ? YES : NO),
+        @"captureLayerReparentKind": capKindSnap,
+        @"captureWindowLayerReparented": @(capWinReparentSnap ? YES : NO),
+        @"captureRootLayerReparented": @(capRootReparentSnap ? YES : NO),
+        @"captureCanvasReparented": @(capCanvasReparentSnap ? YES : NO),
+        @"captureReparented": @(capReparentedSnap ? YES : NO),
+        @"captureMask": capMaskSnap,
+        @"captureMaskApplied": @(capMaskAppliedSnap ? YES : NO),
+        @"captureFilters": capFilterSnap,
+        @"captureWindowSetter": capWinSetterSnap,
+        @"captureLayerSetter": capLayerSetterSnap,
+        @"captureRestore": capRestoreSnap,
+        @"captureNote": capNoteSnap,
         @"captureTextField": @((gSecureField != nil) ? YES : NO),
         @"owner": gOwner ?: @"",
         @"title": title ?: @"",

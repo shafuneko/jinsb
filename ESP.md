@@ -357,6 +357,36 @@ script_stop    {"name":"com.34306.knivesesp"}
   `every()` タイマー下限を 0.02s（50Hz 上限）→ **0.004s（250Hz）** に変更（GCD timer は詰まった tick を積み上げず合流）。
   `espStatus().loop` に `requestedHz`/`actualHz`/`ms`、`diag` に `requestedHz`/`actualHz`/`loopMs` を追加し、
   5 秒ログに `reqHz=`、進捗行末尾に ` / loop <実測>Hz` を出す。骨は `boneHz`（既定 20）キャッシュのまま。
+- **captureProtection 候補マトリクス（Fixes16 / KnivesESP v1.1.14）**: ScriptCanvas の `captureProtectionMethod` を
+  `textfield` / `textfield_fr` / `textfield_key` / `textfield_reparent` / `textfield_root_reparent` / `textfield_sublayer` /
+  `textfield_subview` / `textfield_pixel` / `textfield_behind` / `textfield_multi` / `window_mask` / `filters` / `all` /
+  `window` / `layersecure` に拡張（`auto` は安全フォールバックの通常描画のまま）。secure UITextField は
+  `isSecureTextEntry=YES`, `alpha=1.0`, `hidden=NO`, 非空 text（clear 文字色・clear 背景/tint）, 空 `inputView`,
+  `userInteractionEnabled=NO` を共通とし、全面/1x1/複数配置、前面/背面、window/root の既知 secure canvas 階層、
+  キャンバス layer の secure canvas/field layer/subview host 移設、`window.layer.mask` を試せる。適用は undo 優先の
+  トランザクションで、失敗時は通常描画へ復元。解除時は window/root/canvas の superlayer、mask、filters、secure field、
+  firstResponder、key window を戻し、`capture step: restore: ok=1 ...` と `overlay.status().captureRestore` で検証結果を
+  出す。`overlay.status()` は `captureMethod`/`captureMethodHint`/`captureProtectionMethod`/`captureConfigured`/
+  `captureProtected`/`captureVerified`(常に false)/`captureNote`/`captureFirstResponder`/`captureWindowKey`/
+  `captureFieldAlpha`/`captureFieldHidden`/`captureFieldFrame`/`captureFieldCount`/`captureFieldTextLen`/
+  `captureFieldInputViewEmpty`/`captureHierarchy`/`captureFieldInfo`/`captureFieldMode`/`captureLayerReparentKind`/
+  `captureWindowLayerReparented`/`captureRootLayerReparented`/`captureCanvasReparented`/`captureMask`/
+  `captureMaskApplied`/`captureFilters`/`captureWindowSetter`/`captureLayerSetter`/`captureRestore`/`captureCandidates` を返す。
+  `espStatus().capture` にも同内容を出す。**`captureProtected` は構成適用の意味で、実際の録画/スクショ除外の証明ではない**
+  （iPad 画面録画＋スクショ＋物理表示の 3 点で判定。手順は [ESP_FIXES16.md](ESP_FIXES16.md)）。
+- **検知欠落（candidate collapse）の自動回復（Fixes16 / KnivesESP v1.1.14）**: 直近の健全な resolved 数が >=4 だったのに、
+  self/py/cam が生きている状態で `avatars <= 2`（または pending+unresolved のみ）へ急落したら、
+  `candidateGatherList`/`candidateCache`/`dictScanCache`/`keyNameCache` をクリアし、`spaceState` の slots/dict pointers と
+  `py`（`py.ok=false; py.lastTry=0`）を再解決、`gatherCandidates()` をその場で再実行して戻れば同じ tick で描画を継続する。
+  戻らなければ 1.6 秒クールダウン＋指数的バックオフ（`400ms*2^(n-1)`、上限 4 秒、直近健全から 20 秒 window）で再試行し、
+  `[KnivesESP] candidate collapse: avatars X -> Y, forcing space/dict rescan` 等をログする。`dictEntries` に 2 秒 TTL
+  （異常ヘッダは 250ms の短 TTL、再スキャンごとに `scanSeq` を進め `candidateCache` も再構築）、`updateSpace` は NULL slot で
+  前回ポインタを保持せず 0 にして slots を再収集、`readGenvPointers` は NULL/読めない slot で PY 再解決。
+  `espStatus().detect` に `recoveryCount`/`recoveryAttempts`/`recoveryFailedAttempts`/`recoveryPending`/
+  `lastRecoveryReason`/`lastRecoveryResult`/`lastRecoveryAgeMs`/`nextRecoveryInMs`/`prevAvatars`/`lastAvatars`/
+  `lastHealthyAvatars`/`lastHealthyAgeMs`/`recoveryCooldownMs`/`recoveryWindowMs`、`espStatus().py` に `lookupDict`/
+  `lookupDictEntries`/`dictScanCacheSize`/`candidateCacheSize`/`candidateGatherListLength`/`spaceSlotAgeMs`/
+  `dictCacheTtlMs` を追加。5 秒ログに `avRecover=/prevAv=/avDict=/entDict=/avRecoverWhy=` を追加。新規敵の 250ms polling は維持。
 
 ### 4.3 Tweaks 設定（KnivesESP の package.json prefs → スクリプト設定画面）
 
@@ -389,6 +419,8 @@ script_stop    {"name":"com.34306.knivesesp"}
 | `distanceTopN` | 距離表示：近い順N体 | 1..32 | 5 |
 | `renderFps` | 描画FPS（リフレッシュレート） | `自動`/`60`/`90`/`120` → `auto`/`60`/`90`/`120`（端末の `maximumFramesPerSecond` で cap） | `自動` |
 | `updateHz` | 更新レート(Hz) | 5..120（ANE 接続時は 15〜20 推奨、`espStatus().engine.recommendedUpdateHz`） | 30 |
+| `captureProtection` | 画面キャプチャ保護 | `通常（スクショ・録画に映る）` / `保護（実験的・要実機確認）` | `通常（スクショ・録画に映る）` |
+| `captureProtectionMethod` | キャプチャ保護方式（検証用） | `自動` + `textfield` / `textfield_fr` / `textfield_key` / `textfield_reparent` / `textfield_root_reparent` / `textfield_sublayer` / `textfield_subview` / `textfield_pixel` / `textfield_behind` / `textfield_multi` / `window_mask` / `filters` / `all` / `window` / `layersecure`（旧英語値・別名も正規化、未知値は `自動`） | `自動` |
 
 `boneHz` は prefs に出さず実行時上書きのみ（既定 20、clamp 1..60）。
 
@@ -740,6 +772,23 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   4m16s、commit `8802362`）。Release `mcp-overlay-latest` IPA **3,784,639 bytes**、SHA256
   **`0916236396859d990d02965fe5fdf3574f720c84c55cb1f11c379658d718c088`**。詳細・Sources更新手順は
   [ESP_FIXES15.md](ESP_FIXES15.md) を参照。
+- **Fixes16（captureProtection secure UITextField 候補マトリクス / 検知欠落 recovery / KnivesESP v1.1.14）**:
+  ScriptCanvas の `captureProtectionMethod` を 15 方式（textfield / textfield_fr / textfield_key / textfield_reparent /
+  textfield_root_reparent / textfield_sublayer / textfield_subview / textfield_pixel / textfield_behind / textfield_multi /
+  window_mask / filters / window / layersecure / all）に拡張し、`auto` は安全フォールバックの通常描画を維持。secure field は
+  `isSecureTextEntry=YES` 軸で透明（alpha=1, hidden=NO, clear 背景/文字/tint, 非空 text, 空 inputView, 非操作）のまま
+  前面/背面/複数/1x1、既知の window/root secure canvas 階層、キャンバス layer の secure canvas/field layer/subview 移設、
+  `window.layer.mask` を構成可能。適用は undo 優先・例外/respondsToSelector ガード付きで、解除時は層/mask/filters/field/
+  firstResponder/key window を復元し `captureRestore`（`restore: ok=1 ...`）で検証。`overlay.status()`/`espStatus().capture`
+  に方式・field 構成（frame/alpha/hidden/count/textLen/inputViewEmpty/firstResponder/windowKey）・hierarchy・mask・
+  restore・`captureVerified=false`・note を出力。**`captureProtected` は構成情報であり実証ではない**（夜の実機で
+  iPad 画面録画＋スクショ＋物理表示の 3 点判定）。KnivesESP は検知崩落（直近 resolved >=4 → 現在 <=2、self/py/cam living）で
+  キャッシュ/space を再スキャンし、戻れば同一 tick で継続、戻らなければ 1.6 秒クールダウン＋指数バックオフで再試行。
+  `dictEntries` に 2 秒 TTL＋異常ヘッダ短 TTL＋scanSeq、`updateSpace` の NULL slot で stale pointer を破棄、
+  `espStatus().detect` に recovery 診断、`py` に dict entries/cache 診断を追加。KnivesESP **v1.1.14**、`esp-repo`/
+  `default_source.json` を 1.1.14 に更新（`packages/com.34306.knivesesp-1.1.14.json`、Sources UPDATE で JS 反映・
+  ネイティブ capture 変更は新 IPA が必要）。ホストテスト **299 checks PASS**。CI run / IPA size / SHA256 は
+  [ESP_FIXES16.md](ESP_FIXES16.md) を参照。詳細・夜の実機検証手順も同ファイル。
 - **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
   `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`）と、監査前 `80848aa`
   （run 52985513834、SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`）。

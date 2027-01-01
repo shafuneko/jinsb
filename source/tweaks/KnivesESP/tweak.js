@@ -149,6 +149,9 @@ function blob(a, len) {
 var typeCache = {};
 var keyNameCache = new Map();
 var dictScanCache = new Map();
+var DICT_CACHE_TTL_MS = 2000;          // re-scan every dict at least every 2 s even if version/keys/values/used look equal
+var DICT_CACHE_SUSPICIOUS_TTL_MS = 250; // inconsistent headers (stale/reused memory?) are re-checked quickly
+var dictScanSeq = 0;
 var stats = { reads: 0 };
 
 function typeInfoAt(tp) {
@@ -272,6 +275,7 @@ function keyNameOf(keyPtr) {
         var tn = typeName(keyPtr);
         if (tn === 'str') n = pyUnicode(keyPtr, 256);
     }
+    if (keyNameCache.size > 4096) keyNameCache.clear();
     keyNameCache.set(keyPtr, n);
     return n;
 }
@@ -362,24 +366,33 @@ function slotGet(slot) {
     return u64(slot.valSlot);
 }
 
-// All live values of a dict (cached by PyDictObject ma_version_tag + keys + values pointers). Entries cannot change
-// while version/keys/values/used stay the same, so no time-based expiry is needed (and none is used: rescans only
-// happen when the game mutates the dict).
+// All live values of a dict, cached by PyDictObject ma_version_tag + keys + values pointers + used, with a TTL
+// (DICT_CACHE_TTL_MS = 2 s). A version bump normally invalidates immediately, but a stale/reused dict pointer or a
+// missed version update must not pin an old snapshot forever: after the TTL the dict is re-scanned. Inconsistent
+// headers (used > nentries, used > 0 with no keys/entries) are marked suspicious and only cached briefly so a
+// recycled pointer cannot look healthy. Each rescan gets a new scanSeq so candidateCache rebuilds its list too
+// (reusing cached type names by value+key, so unchanged entries cost no extra type reads).
 function dictEntries(dictPtr) {
     if (!isPtr(dictPtr)) return null;
     var hdr = blob(dictPtr + 0x10, 0x20);
     if (!hdr) return null;
     var used = le64(hdr, 0), version = le64(hdr, 8), keys = le64(hdr, 0x10), values = le64(hdr, 0x18);
+    var now = Date.now();
     var cached = dictScanCache.get(dictPtr);
-    if (cached && cached.version === version && cached.keys === keys && cached.values === values && cached.used === used) return cached;
-    var out = { used: used, version: version, keys: keys, values: values, nentries: 0, kind: 0, entries: [] };
+    if (cached && cached.version === version && cached.keys === keys && cached.values === values && cached.used === used &&
+        (now - cached.at) < (cached.ttl || DICT_CACHE_TTL_MS)) return cached;
+    var out = { used: used, version: version, keys: keys, values: values, nentries: 0, kind: 0, entries: [],
+        at: now, ttl: DICT_CACHE_TTL_MS, scanSeq: ++dictScanSeq, corrupt: false, suspicious: false };
+    if (!(used >= 0 && used <= 100000) || (used > 0 && !isPtr(keys))) {
+        out.corrupt = true; out.suspicious = true; out.ttl = DICT_CACHE_SUSPICIOUS_TTL_MS;
+    }
     if (isPtr(keys)) {
         var kh = blob(keys + 0x08, 0x20);
         if (kh) {
             var log2Index = kh[1], kind = kh[2], nentries = le64(kh, 0x10);
             out.kind = kind;
             out.nentries = nentries;
-            if (log2Index <= 20 && nentries >= 0 && nentries <= 4096) {
+            if (log2Index <= 20 && nentries >= 0 && nentries <= 4096 && !(used > nentries) && !(used > 0 && nentries === 0)) {
                 var entriesAddr = keys + 0x20 + Math.pow(2, log2Index);
                 var split = !!values || kind === 2;
                 var capacity = 0, valid = 0;
@@ -408,8 +421,16 @@ function dictEntries(dictPtr) {
                         }
                     }
                 }
+            } else {
+                out.suspicious = true;
             }
+        } else {
+            out.suspicious = true;
         }
+    }
+    if (out.suspicious || (used > 0 && out.entries.length === 0)) {
+        out.suspicious = true;
+        out.ttl = DICT_CACHE_SUSPICIOUS_TTL_MS;
     }
     dictScanCache.set(dictPtr, out);
     if (dictScanCache.size > 256) { var oldestDict = dictScanCache.keys().next().value; if (oldestDict !== undefined) dictScanCache.delete(oldestDict); }
@@ -497,6 +518,35 @@ function normCaptureProtection(v) {
     }
     return '通常（スクショ・録画に映る）';
 }
+// captureProtectionMethod: the prefs choice stores 自動 or the canonical English method token. Older/aliased values
+// and espSetConfig overrides are normalized to the same canonical token; unknown values fall back to 自動 (auto =
+// safe normal rendering, never an experimental overlay composition).
+var CAPTURE_METHOD_OPTIONS = ['自動', 'textfield', 'textfield_fr', 'textfield_key', 'textfield_reparent',
+    'textfield_root_reparent', 'textfield_sublayer', 'textfield_subview', 'textfield_pixel', 'textfield_behind',
+    'textfield_multi', 'window_mask', 'filters', 'all', 'window', 'layersecure'];
+function normCaptureProtectionMethod(v) {
+    if (v === undefined || v === null) return '自動';
+    if (typeof v !== 'string') {
+        if (v === true) return '自動';
+        v = String(v);
+    }
+    var s = v.trim();
+    if (!s) return '自動';
+    var l = s.toLowerCase();
+    if (l === 'auto' || l === 'normal' || l === 'none' || s === '自動') return '自動';
+    var aliases = {
+        securetextfield: 'textfield', textfieldfr: 'textfield_fr', textfieldkey: 'textfield_key',
+        textfieldreparent: 'textfield_reparent', root_reparent: 'textfield_root_reparent',
+        textfieldrootreparent: 'textfield_root_reparent', sublayer: 'textfield_sublayer',
+        textfieldsublayer: 'textfield_sublayer', subview: 'textfield_subview',
+        textfieldsubview: 'textfield_subview', pixel: 'textfield_pixel', textfieldpixel: 'textfield_pixel',
+        behind: 'textfield_behind', textfieldbehind: 'textfield_behind', multi: 'textfield_multi',
+        textfieldmulti: 'textfield_multi', mask: 'window_mask', windowmask: 'window_mask',
+        filter: 'filters', layer: 'layersecure', secure: 'window', '_setsecure:': 'window'
+    };
+    if (aliases.hasOwnProperty(l)) l = aliases[l];
+    return CAPTURE_METHOD_OPTIONS.indexOf(l) >= 0 ? l : '自動';
+}
 // renderFps: 'auto' (device maximum refresh rate) or an explicit fps (15..240; capped to the display maximum
 // when the scene is built). Japanese label 自動 and numeric overrides are accepted; old values stay valid.
 function normRenderFps(v) {
@@ -545,7 +595,7 @@ function loadConfig() {
     c.headColor = validColor(pstr('headColor', CONFIG_DEFAULTS.headColor), '#FF3B30');
     c.statsPosition = normStatsPosition(pstr('statsPosition', CONFIG_DEFAULTS.statsPosition));
     c.captureProtection = normCaptureProtection(pstr('captureProtection', CONFIG_DEFAULTS.captureProtection));
-    c.captureProtectionMethod = pstr('captureProtectionMethod', CONFIG_DEFAULTS.captureProtectionMethod);
+    c.captureProtectionMethod = normCaptureProtectionMethod(pstr('captureProtectionMethod', CONFIG_DEFAULTS.captureProtectionMethod));
     for (var k in overrides) {
         if (overrides.hasOwnProperty(k)) c[k] = overrides[k];
     }
@@ -566,7 +616,7 @@ function loadConfig() {
     c.headColor = validColor(c.headColor, '#FF3B30');
     c.statsPosition = normStatsPosition(c.statsPosition);
     c.captureProtection = normCaptureProtection(c.captureProtection);
-    c.captureProtectionMethod = String(c.captureProtectionMethod || '自動');
+    c.captureProtectionMethod = normCaptureProtectionMethod(c.captureProtectionMethod);
     palette = parsePalette(c.palette, CONFIG_DEFAULTS.palette);
     cfg = c;
     renderInfo.lastTitleAt = 0;
@@ -618,10 +668,13 @@ var engineInfo = { carrier: '', socket: false, bulk: false, lastPollAt: 0 };
 var rotationState = { rot: 90, lastLandscape: 90, logicalW: 874, logicalH: 402, windowW: 402, windowH: 874, source: 'none', device: 0, statusBar: 0, deviceMaxFps: 60 };
 var lastOri = null;
 var entityStats = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0, unresolved: 0 };
-var detectStats = { resolvedCount: 0, delaySum: 0, delayMaxMs: 0, lastDelayMs: -1 };
+var detectStats = { resolvedCount: 0, delaySum: 0, delayMaxMs: 0, lastDelayMs: -1,
+    recoveryCount: 0, recoveryAttempts: 0, recoveryFailedAttempts: 0, recoveryPending: false,
+    lastRecoveryReason: '', lastRecoveryAt: 0, lastCollapseAt: 0, nextRecoveryAt: 0, lastRecoveryResult: '',
+    prevAvatars: 0, lastAvatars: 0, lastHealthyAvatars: 0, lastHealthyAt: 0 };
 var renderInfo = { fps: 0, draw: 0, ops: 0, title: '', lastTitleAt: 0, drawFps: 0, targetFps: 0,
     native: null, renderScale: 0, jsBuildMs: 0, jsDrawMs: 0 };
-var recordInfo = { recording: false, captureProtection: '通常（スクショ・録画に映る）', captureProtected: false, captureSupported: false, captureDisabled: true, visible: true, renderer: '', driver: '', driverReason: '', displayLinkValid: false, lastTickAgeMs: -1, method: '', firstResponder: false, fieldAlpha: 0, hierarchy: '', fieldInfo: '', fieldMode: '', windowLayerReparented: false, candidates: '' };
+var recordInfo = { recording: false, captureProtection: '通常（スクショ・録画に映る）', captureProtected: false, captureConfigured: false, captureVerified: false, captureSupported: false, captureDisabled: true, visible: true, renderer: '', driver: '', driverReason: '', displayLinkValid: false, lastTickAgeMs: -1, method: '', methodHint: '', firstResponder: false, windowKey: false, fieldAlpha: 0, fieldHidden: true, fieldFrame: '', fieldCount: 0, fieldTextLen: 0, inputViewEmpty: false, hierarchy: '', fieldInfo: '', fieldMode: '', windowLayerReparented: false, canvasReparented: false, layerReparentKind: '', mask: '', maskApplied: false, windowSetter: '', layerSetter: '', filters: '', restore: '', note: '', candidates: '' };
 var lastLogAt = 0, tickCount = 0, loopMsAvg = 0, loopFps = 0, progressText = '';
 var lastTickTime = 0, timerStop = null, started = false, lastTickError = '';
 var krwWaiting = false, krwWaitLogged = false;
@@ -794,12 +847,19 @@ function readGenvPointers(now) {
         var fresh = {};
         instanceCollect(py.genv, GENV_ATTRS, fresh);
         if (fresh['space'] || fresh['combat_player']) py.slots = fresh;
+        else {
+            // The genv attribute dict could not be collected (moved/reused memory): force a full PY re-resolve.
+            py.ok = false; py.slots = null; py.lastTry = 0; py.lastCollect = 0;
+            return;
+        }
     }
+    var needPyResolve = false;
     if (py.slots['combat_player']) {
         var v = slotGet(py.slots['combat_player']);
         if (v === null) {
-            if (py.slots['combat_player'].valid === false) { /* py.ok is cleared by the loop below */ }
-            else if (selfState.obj) { selfState.obj = 0; selfState.slots = null; selfState.modelObj = 0; selfState.native = 0; selfState.world = null; selfState.ok = false; }
+            // Unreadable/invalidated slot: never keep the old self pointer; force a PY re-resolve (rate-limited by py.lastTry).
+            selfState.obj = 0; selfState.slots = null; selfState.modelObj = 0; selfState.native = 0; selfState.world = null; selfState.ok = false;
+            needPyResolve = true;
         } else if (v !== selfState.obj) {
             selfState.obj = isPtr(v) ? v : 0; selfState.slots = null; selfState.modelObj = 0; selfState.native = 0; selfState.world = null; selfState.lastResolve = 0;
         }
@@ -807,11 +867,13 @@ function readGenvPointers(now) {
     if (py.slots['space']) {
         var s = slotGet(py.slots['space']);
         if (s === null) {
-            if (py.slots['space'].valid === false) { /* py.ok is cleared by the loop below */ }
-            else if (spaceState.obj) {
-                spaceState.obj = 0; spaceState.slots = null; spaceState.avatarsDict = 0; spaceState.entitiesDict = 0;
-                spaceState.lookupDict = 0; spaceState.robotsDict = 0; spaceState.lastCollectAt = 0;
-            }
+            // Same as self: a NULL/unreadable space slot means the cached space pointers are no longer trustworthy.
+            spaceState.obj = 0; spaceState.slots = null; spaceState.avatarsDict = 0; spaceState.entitiesDict = 0;
+            spaceState.lookupDict = 0; spaceState.robotsDict = 0; spaceState.lastCollectAt = 0;
+            candidateCache = new Map();
+            dictScanCache = new Map();
+            keyNameCache = new Map();
+            needPyResolve = true;
         } else if (s !== spaceState.obj) {
             spaceState.obj = isPtr(s) ? s : 0;
             spaceState.slots = null; spaceState.avatarsDict = 0; spaceState.entitiesDict = 0; spaceState.lookupDict = 0; spaceState.robotsDict = 0; spaceState.lastCollectAt = 0;
@@ -825,6 +887,7 @@ function readGenvPointers(now) {
             py.ok = false; py.slots = null; py.lastTry = 0; break;
         }
     }
+    if (needPyResolve) { py.ok = false; py.slots = null; py.lastTry = 0; py.lastCollect = 0; }
 }
 
 var SPACE_ATTRS = ['avatars', 'entities', 'lookup_entities', 'robots'];
@@ -843,12 +906,15 @@ function updateSpace(now) {
         var slot = spaceState.slots[names[i]];
         if (!slot) { spaceState[props[i]] = 0; continue; }
         var v = slotGet(slot);
-        if (v === null) {
-            if (slot.valid === false) { spaceState[props[i]] = 0; spaceState.lastCollectAt = 0; }
-            // A NULL value in a still-valid slot: keep the previous pointer (the attribute is just unset).
+        if (!isPtr(v)) {
+            // Never keep a previous dict pointer when the slot value is NULL/unreadable: that pinned a stale dict
+            // after the game moved/unset the attribute (candidate collapse). Zero it and refresh the slots soon.
+            spaceState[props[i]] = 0;
+            if (slot && slot.valid === false) spaceState.lastCollectAt = 0;
+            else spaceState.lastCollectAt = now - 750;      // re-collect slots in ~250 ms, not every tick
             continue;
         }
-        spaceState[props[i]] = isPtr(v) ? v : 0;
+        spaceState[props[i]] = v;
     }
 }
 
@@ -2003,7 +2069,7 @@ function avatarCandidatesFromDict(dictPtr, maxEntries) {
     var entries = dictEntries(dictPtr);
     if (!entries) return [];
     var hit = candidateCache.get(dictPtr);
-    if (hit && hit.version === entries.version && hit.keys === entries.keys && hit.values === entries.values && hit.used === entries.used) return hit.avatars;
+    if (hit && hit.scanSeq === entries.scanSeq && hit.version === entries.version && hit.keys === entries.keys && hit.values === entries.values && hit.used === entries.used) return hit.avatars;
     var arr = [];
     var byVal = new Map();
     var prev = hit && hit.byVal ? hit.byVal : null;
@@ -2019,7 +2085,7 @@ function avatarCandidatesFromDict(dictPtr, maxEntries) {
         if (!isAvatarTypeName(tn)) continue;
         arr.push({ ptr: e.val, key: e.key, typeName: tn });
     }
-    candidateCache.set(dictPtr, { version: entries.version, keys: entries.keys, values: entries.values, used: entries.used, avatars: arr, byVal: byVal });
+    candidateCache.set(dictPtr, { version: entries.version, keys: entries.keys, values: entries.values, used: entries.used, scanSeq: entries.scanSeq, avatars: arr, byVal: byVal, at: Date.now() });
     if (candidateCache.size > 128) { var oldestCand = candidateCache.keys().next().value; if (oldestCand !== undefined) candidateCache.delete(oldestCand); }
     return arr;
 }
@@ -2053,7 +2119,10 @@ function gatherCandidates() {
             }
         }
     }
-    if (out.length) { candidateGatherAt = Date.now(); candidateGatherList = out; }
+    // Always cache the latest result (including an empty list) for the 150 ms throttle window: an empty scan must
+    // not fall back to returning a previous non-empty list, and repeated empty ticks must not rescan every tick.
+    candidateGatherAt = Date.now();
+    candidateGatherList = out;
     return out;
 }
 
@@ -2208,8 +2277,101 @@ function entityResolveModel(rec, now) {
 }
 
 var NEW_RECORD_BUDGET = 2;
-function updateEntities(now) {
-    var cands = gatherCandidates();
+// Candidate collapse recovery (fixes16). On device the AOI candidate list occasionally collapsed from many avatars
+// to 1/unresolved while self, Python and the camera were still readable (stale space/dict pointers or a missed
+// cache invalidation). When a tick drops from a recent healthy resolved count (>=4) to <=2 (or only
+// pending+unresolved candidates) with self/py/cam alive, clear the candidate/dict/key caches, re-resolve
+// genv/space and re-run gatherCandidates() right away. If candidates still do not come back, retry with a cooldown
+// (>=1.6 s) and exponential backoff (bounded by a 20 s window since the last healthy count) instead of re-solving
+// every tick. The normal 250 ms new-entity polling is unchanged.
+var CANDIDATE_RECOVERY_MIN_BASELINE = 4;
+var CANDIDATE_RECOVERY_COLLAPSE_MAX = 2;
+var CANDIDATE_RECOVERY_COOLDOWN_MS = 1600;
+var CANDIDATE_RECOVERY_RETRY_BASE_MS = 400;
+var CANDIDATE_RECOVERY_RETRY_MAX_MS = 4000;
+var CANDIDATE_RECOVERY_WINDOW_MS = 20000;
+
+function detectSelfAlive() {
+    // self is "living" as long as the genv combat_player object pointer is resolved and PY/camera were readable
+    // last tick; the self model/world may itself be one of the unresolved candidates during a collapse.
+    return !!(py.ok && cam.valid && isPtr(selfState.obj));
+}
+
+function candidateCollapseKind(st) {
+    if (!st) return '';
+    if (st.avatars === 0 && (st.pending + st.unresolved) > 0) return 'pending+unresolved-only';
+    if (st.avatars <= CANDIDATE_RECOVERY_COLLAPSE_MAX) return 'avatars<=' + CANDIDATE_RECOVERY_COLLAPSE_MAX;
+    return '';
+}
+
+function detectRecoveryReset() {
+    detectStats.recoveryPending = false;
+    detectStats.recoveryFailedAttempts = 0;
+    detectStats.recoveryAttempts = 0;
+    detectStats.nextRecoveryAt = 0;
+}
+
+function forceCandidateRescan(now) {
+    // 1. Drop every candidate/dict/key-name cache.
+    candidateGatherList = []; candidateGatherAt = 0;
+    candidateCache = new Map();
+    dictScanCache = new Map();
+    keyNameCache = new Map();
+    // 2. Forget genv/space/self slot caches so they are re-collected from memory.
+    py.ok = false; py.slots = null; py.lastTry = 0; py.lastCollect = 0;
+    spaceState.obj = 0; spaceState.slots = null; spaceState.avatarsDict = 0; spaceState.entitiesDict = 0;
+    spaceState.lookupDict = 0; spaceState.robotsDict = 0; spaceState.lastCollectAt = 0;
+    selfState.slots = null; selfState.lastScan = 0;
+    // 3. Re-resolve PY/genv/space in place and gather candidates immediately.
+    if (!resolvePython(now)) return [];
+    readGenvPointers(now);
+    updateSpace(now);
+    candidateGatherList = []; candidateGatherAt = 0;
+    return gatherCandidates();
+}
+
+function maybeRecoverCandidateCollapse(now, st) {
+    var baseline = detectStats.lastHealthyAvatars;
+    var healthyAge = detectStats.lastHealthyAt ? (now - detectStats.lastHealthyAt) : -1;
+    var kind = candidateCollapseKind(st);
+    if (baseline < CANDIDATE_RECOVERY_MIN_BASELINE || !kind) return null;
+    if (healthyAge < 0 || healthyAge > CANDIDATE_RECOVERY_WINDOW_MS) return null;
+    if (!detectSelfAlive()) return null;
+    if (now - detectStats.lastRecoveryAt < CANDIDATE_RECOVERY_COOLDOWN_MS) return null;
+    if (detectStats.nextRecoveryAt && now < detectStats.nextRecoveryAt) return null;
+    detectStats.lastRecoveryAt = now;
+    detectStats.recoveryCount++;
+    detectStats.recoveryAttempts++;
+    detectStats.lastCollapseAt = now;
+    detectStats.lastRecoveryReason = 'candidate collapse: avatars ' + baseline + ' -> ' + st.avatars +
+        ' (pending=' + st.pending + ', unresolved=' + st.unresolved + ', kind=' + kind + ', attempt=' + detectStats.recoveryAttempts + ')';
+    log('[KnivesESP] candidate collapse: avatars ' + baseline + ' -> ' + st.avatars +
+        ', forcing space/dict rescan (pending=' + st.pending + ', unresolved=' + st.unresolved + ', kind=' + kind + ', attempt=' + detectStats.recoveryAttempts + ')');
+    var t0 = Date.now();
+    var fresh = [];
+    try { fresh = forceCandidateRescan(now); } catch (e) {
+        fresh = [];
+        detectStats.lastRecoveryResult = 'rescan error: ' + String(e);
+    }
+    if (fresh && fresh.length) {
+        detectStats.recoveryPending = false;
+        detectStats.recoveryFailedAttempts = 0;
+        detectStats.nextRecoveryAt = 0;
+        detectStats.lastRecoveryResult = 'gather returned ' + fresh.length + ' candidates in ' + Math.max(0, Date.now() - t0) + 'ms';
+        log('[KnivesESP] candidate recovery: gather returned ' + fresh.length + ' candidates immediately (attempt ' + detectStats.recoveryAttempts + ')');
+        return { recovered: true, candidates: fresh };
+    }
+    detectStats.recoveryFailedAttempts++;
+    var backoff = Math.min(CANDIDATE_RECOVERY_RETRY_MAX_MS, CANDIDATE_RECOVERY_RETRY_BASE_MS * Math.pow(2, detectStats.recoveryFailedAttempts - 1));
+    var delay = Math.max(CANDIDATE_RECOVERY_COOLDOWN_MS, backoff);
+    detectStats.nextRecoveryAt = now + delay;
+    detectStats.recoveryPending = true;
+    detectStats.lastRecoveryResult = 'rescan returned 0 candidates; retry in ' + delay + 'ms (failedAttempts=' + detectStats.recoveryFailedAttempts + ')';
+    log('[KnivesESP] candidate recovery: no candidates after rescan; retry in ' + delay + 'ms (attempt ' + detectStats.recoveryAttempts + ', backoff=' + backoff + 'ms)');
+    return { recovered: false, candidates: null, retryInMs: delay };
+}
+
+function scanEntityCandidates(cands, now) {
     var budget = NEW_RECORD_BUDGET;
     var st = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0, unresolved: 0 };
     var seen = new Map();
@@ -2269,7 +2431,31 @@ function updateEntities(now) {
         if (rec.onScreen) st.onScreen++;
     }
     st.detected = st.team + st.enemy + st.bot;
+    return { stats: st, seen: seen };
+}
+
+function updateEntities(now) {
+    var prevAvatars = entityStats ? entityStats.avatars : 0;
+    var cands = gatherCandidates();
+    var res = scanEntityCandidates(cands, now);
+    var st = res.stats;
+    var rec = maybeRecoverCandidateCollapse(now, st);
+    if (rec && rec.recovered && rec.candidates && rec.candidates.length) {
+        res = scanEntityCandidates(rec.candidates, now);
+        st = res.stats;
+    }
+    st.detected = st.team + st.enemy + st.bot;
     entityStats = st;
+    detectStats.prevAvatars = prevAvatars;
+    detectStats.lastAvatars = st.avatars;
+    if (st.avatars > CANDIDATE_RECOVERY_COLLAPSE_MAX) {
+        // Keep the last healthy peak (>=4) as the collapse baseline even if the count first decays to 3; refresh the
+        // healthy timestamp for any non-collapsed count so a gradual 7 -> 3 -> 1 drop still triggers recovery.
+        if (st.avatars >= CANDIDATE_RECOVERY_MIN_BASELINE || detectStats.lastHealthyAvatars < CANDIDATE_RECOVERY_MIN_BASELINE) detectStats.lastHealthyAvatars = st.avatars;
+        detectStats.lastHealthyAt = now;
+        if (detectStats.recoveryPending || detectStats.recoveryFailedAttempts || detectStats.recoveryAttempts) detectRecoveryReset();
+    }
+    var seen = res.seen;
     var dead = [];
     entityCache.forEach(function (r, k) {
         if (!seen.has(k) && now - (r.lastSeen || 0) > 3000) dead.push(k);
@@ -2536,14 +2722,32 @@ function pollRenderTitle(now) {
             recordInfo.recording = !!os.recording;
             recordInfo.captureProtection = (typeof os.captureProtection === 'string' && os.captureProtection) ? os.captureProtection : cfg.captureProtection;
             recordInfo.captureProtected = !!os.captureProtected;
+            recordInfo.captureConfigured = (typeof os.captureConfigured === 'boolean') ? os.captureConfigured : !!os.captureProtected;
+            recordInfo.captureVerified = !!os.captureVerified;
             recordInfo.captureSupported = !!os.captureSupported;
             recordInfo.captureDisabled = os.captureDisabled !== false;
             recordInfo.firstResponder = !!os.captureFirstResponder;
+            recordInfo.windowKey = !!os.captureWindowKey;
+            recordInfo.methodHint = os.captureMethodHint || os.captureProtectionMethod || '';
             recordInfo.fieldAlpha = (typeof os.captureFieldAlpha === 'number') ? os.captureFieldAlpha : 0;
+            recordInfo.fieldHidden = (typeof os.captureFieldHidden === 'boolean') ? os.captureFieldHidden : true;
+            recordInfo.fieldFrame = os.captureFieldFrame || '';
+            recordInfo.fieldCount = (typeof os.captureFieldCount === 'number') ? os.captureFieldCount : 0;
+            recordInfo.fieldTextLen = (typeof os.captureFieldTextLen === 'number') ? os.captureFieldTextLen : 0;
+            recordInfo.inputViewEmpty = !!os.captureFieldInputViewEmpty;
             recordInfo.hierarchy = os.captureHierarchy || '';
             recordInfo.fieldInfo = os.captureFieldInfo || '';
             recordInfo.fieldMode = os.captureFieldMode || '';
             recordInfo.windowLayerReparented = !!os.captureWindowLayerReparented;
+            recordInfo.canvasReparented = !!os.captureCanvasReparented;
+            recordInfo.layerReparentKind = os.captureLayerReparentKind || '';
+            recordInfo.mask = os.captureMask || '';
+            recordInfo.maskApplied = !!os.captureMaskApplied;
+            recordInfo.windowSetter = os.captureWindowSetter || '';
+            recordInfo.layerSetter = os.captureLayerSetter || '';
+            recordInfo.filters = os.captureFilters || '';
+            recordInfo.restore = os.captureRestore || '';
+            recordInfo.note = os.captureNote || '';
             recordInfo.candidates = os.captureCandidates || '';
             recordInfo.driverReason = os.driverReason || '';
             recordInfo.displayLinkValid = !!os.displayLinkValid;
@@ -2944,6 +3148,10 @@ function tick() {
                 + ' draws=' + drawCount + ' skipped=' + drawSkipped + ' carrier=' + (engineInfo.carrier || '?')
                 + ' rot=' + rotationState.rot + ' demo=' + (cfg.demo ? 1 : 0)
                 + ' recovers=' + recoverCount + (lastRecoverWhy ? ' [' + lastRecoverWhy + ']' : '')
+                + ' avRecover=' + detectStats.recoveryCount + ' prevAv=' + detectStats.prevAvatars
+                + ' avDict=' + (spaceState.avatarsDict ? (dictEntries(spaceState.avatarsDict) || { entries: [] }).entries.length : 0)
+                + ' entDict=' + (spaceState.entitiesDict ? (dictEntries(spaceState.entitiesDict) || { entries: [] }).entries.length : 0)
+                + (detectStats.lastRecoveryReason ? ' avRecoverWhy=[' + detectStats.lastRecoveryReason + ']' : '')
                 + ' propMap=' + PROP_STATS.mapBuilds + '/' + PROP_STATS.mapFails
                 + (lastErrors.engine ? ' err=' + lastErrors.engine : '') + (lastErrors.py ? ' pyerr=' + lastErrors.py : '')
                 + (lastErrors.cam ? ' camerr=' + lastErrors.cam : ''));
@@ -3016,9 +3224,16 @@ function buildStatus() {
             genv: py.genv ? '0x' + py.genv.toString(16) : '', space: spaceState.obj ? '0x' + spaceState.obj.toString(16) : '',
             avatarsDict: spaceState.avatarsDict ? '0x' + spaceState.avatarsDict.toString(16) : '',
             entitiesDict: spaceState.entitiesDict ? '0x' + spaceState.entitiesDict.toString(16) : '',
+            lookupDict: spaceState.lookupDict ? '0x' + spaceState.lookupDict.toString(16) : '',
+            robotsDict: spaceState.robotsDict ? '0x' + spaceState.robotsDict.toString(16) : '',
             avatarsDictEntries: spaceState.avatarsDict ? (dictEntries(spaceState.avatarsDict) || { entries: [] }).entries.length : 0,
             entitiesDictEntries: spaceState.entitiesDict ? (dictEntries(spaceState.entitiesDict) || { entries: [] }).entries.length : 0,
             robotsDictEntries: spaceState.robotsDict ? (dictEntries(spaceState.robotsDict) || { entries: [] }).entries.length : 0,
+            lookupDictEntries: spaceState.lookupDict ? (dictEntries(spaceState.lookupDict) || { entries: [] }).entries.length : 0,
+            dictScanCacheSize: dictScanCache.size, candidateCacheSize: candidateCache.size,
+            candidateGatherListLength: candidateGatherList.length,
+            spaceSlotAgeMs: spaceState.lastCollectAt ? Math.max(0, Date.now() - spaceState.lastCollectAt) : -1,
+            dictCacheTtlMs: DICT_CACHE_TTL_MS,
             error: lastErrors.py
         },
         self: { obj: selfState.obj ? '0x' + selfState.obj.toString(16) : '', native: selfState.native ? '0x' + selfState.native.toString(16) : '', world: selfState.world, ok: selfState.ok },
@@ -3028,7 +3243,21 @@ function buildStatus() {
             resolved: detectStats.resolvedCount,
             delayAvgMs: detectStats.resolvedCount ? Math.round(detectStats.delaySum / detectStats.resolvedCount * 10) / 10 : 0,
             delayMaxMs: Math.round(detectStats.delayMaxMs * 10) / 10,
-            lastDelayMs: detectStats.lastDelayMs
+            lastDelayMs: detectStats.lastDelayMs,
+            recoveryCount: detectStats.recoveryCount,
+            recoveryAttempts: detectStats.recoveryAttempts,
+            recoveryFailedAttempts: detectStats.recoveryFailedAttempts,
+            recoveryPending: !!detectStats.recoveryPending,
+            lastRecoveryReason: detectStats.lastRecoveryReason,
+            lastRecoveryResult: detectStats.lastRecoveryResult,
+            lastRecoveryAgeMs: detectStats.lastRecoveryAt ? Math.max(0, Date.now() - detectStats.lastRecoveryAt) : -1,
+            nextRecoveryInMs: detectStats.nextRecoveryAt ? Math.max(0, detectStats.nextRecoveryAt - Date.now()) : 0,
+            prevAvatars: detectStats.prevAvatars,
+            lastAvatars: detectStats.lastAvatars,
+            lastHealthyAvatars: detectStats.lastHealthyAvatars,
+            lastHealthyAgeMs: detectStats.lastHealthyAt ? Math.max(0, Date.now() - detectStats.lastHealthyAt) : -1,
+            recoveryCooldownMs: CANDIDATE_RECOVERY_COOLDOWN_MS,
+            recoveryWindowMs: CANDIDATE_RECOVERY_WINDOW_MS
         },
         propStats: {
             mapBuilds: PROP_STATS.mapBuilds, mapFails: PROP_STATS.mapFails, chainFails: PROP_STATS.chainFails,
@@ -3076,6 +3305,8 @@ function buildStatus() {
         capture: {
             mode: cfg.captureProtection,
             protected: !!recordInfo.captureProtected,
+            configured: !!recordInfo.captureConfigured,
+            verified: !!recordInfo.captureVerified,
             supported: !!recordInfo.captureSupported,
             disabled: recordInfo.captureDisabled !== false,
             nativeMode: recordInfo.captureProtection || '',
@@ -3084,13 +3315,29 @@ function buildStatus() {
             renderer: recordInfo.renderer || '',
             driver: recordInfo.driver || '',
             method: recordInfo.method || '',
-            methodHint: cfg.captureProtectionMethod || '自動',
+            methodHint: recordInfo.methodHint || cfg.captureProtectionMethod || '自動',
+            configMethod: cfg.captureProtectionMethod || '自動',
             firstResponder: !!recordInfo.firstResponder,
+            windowKey: !!recordInfo.windowKey,
             fieldAlpha: recordInfo.fieldAlpha || 0,
+            fieldHidden: recordInfo.fieldHidden !== false,
+            fieldFrame: recordInfo.fieldFrame || '',
+            fieldCount: recordInfo.fieldCount || 0,
+            fieldTextLen: recordInfo.fieldTextLen || 0,
+            inputViewEmpty: !!recordInfo.inputViewEmpty,
             hierarchy: recordInfo.hierarchy || '',
             fieldInfo: recordInfo.fieldInfo || '',
             fieldMode: recordInfo.fieldMode || '',
             windowLayerReparented: !!recordInfo.windowLayerReparented,
+            canvasReparented: !!recordInfo.canvasReparented,
+            layerReparentKind: recordInfo.layerReparentKind || '',
+            mask: recordInfo.mask || '',
+            maskApplied: !!recordInfo.maskApplied,
+            windowSetter: recordInfo.windowSetter || '',
+            layerSetter: recordInfo.layerSetter || '',
+            filters: recordInfo.filters || '',
+            restore: recordInfo.restore || '',
+            note: recordInfo.note || '',
             candidates: recordInfo.candidates || ''
         },
         loop: { fps: Math.round(loopFps * 10) / 10, ms: Math.round(loopMsAvg * 100) / 100, ticks: tickCount, requestedHz: cfg.updateHz, actualHz: Math.round(loopFps * 10) / 10 },

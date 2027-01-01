@@ -81,6 +81,7 @@ function makeSandbox(prefs, extra) {
             _shown: false,
             _captureMode: '',
             _captureMethod: '',
+            _captureStatusExtra: null,
             show() { this._shown = true; return true; },
             hide() { this._shown = false; },
             reset() { this._shown = false; },
@@ -92,13 +93,14 @@ function makeSandbox(prefs, extra) {
             draw(scene) { const s = typeof scene === 'string' ? JSON.parse(scene) : scene; draws.push(s); return true; },
             status() {
                 const prot = this._captureMode.indexOf('保護') === 0;
-                return { shown: this._shown, recording: false, captureProtection: this._captureMode || '通常（スクショ・録画に映る）',
+                const base = { shown: this._shown, recording: false, captureProtection: this._captureMode || '通常（スクショ・録画に映る）',
                     captureProtected: false, captureSupported: false, captureDisabled: true,
                     captureMethod: prot ? 'none (auto fallback: normal rendering; choose experimental captureProtectionMethod)' : '',
                     captureCandidates: '', captureFirstResponder: false, captureFieldAlpha: 0, captureHierarchy: '',
                     captureFieldInfo: '', captureFieldMode: '', captureWindowLayerReparented: false,
                     visible: true, renderScale: 1,
                     native: { renderScale: 1, drawMs: 1.23, clearMs: 0.1, renderMs: 0.9, presentMs: 0.2, presentMode: 'mock', remoteCallsPerFrame: 1 } };
+                return Object.assign(base, this._captureStatusExtra || {});
             },
         },
         mem: {
@@ -154,6 +156,58 @@ check('captureProtectionMethod override is forwarded to the native overlay (auto
 capS.sandbox.espSetConfig({ captureProtectionMethod: '自動' });
 capS.tick();
 check('captureProtectionMethod 自動 is sent as auto', capS.sandbox.overlay._captureMethod === 'auto');
+// fixes16: captureProtectionMethod validation (unknown/aliases) and the expanded secure UITextField candidate matrix.
+const capMethodForward = {};
+for (const method of ['textfield', 'textfield_fr', 'textfield_key', 'textfield_reparent', 'textfield_root_reparent',
+    'textfield_sublayer', 'textfield_subview', 'textfield_pixel', 'textfield_behind', 'textfield_multi', 'window_mask',
+    'filters', 'all', 'window', 'layersecure']) {
+    capS.sandbox.espSetConfig({ captureProtectionMethod: method });
+    capS.tick();
+    capMethodForward[method] = capS.sandbox.overlay._captureMethod === method && capS.sandbox.espStatus().config.captureProtectionMethod === method;
+}
+check('fixes16: all 15 captureProtectionMethod candidates are validated and forwarded to the native overlay',
+    Object.keys(capMethodForward).length === 15 && Object.values(capMethodForward).every(Boolean),
+    JSON.stringify(capMethodForward));
+capS.sandbox.espSetConfig({ captureProtectionMethod: 'bogus-method' });
+capS.tick();
+check('fixes16: unknown captureProtectionMethod falls back to 自動 (auto) and is sent as auto',
+    capS.sandbox.espStatus().config.captureProtectionMethod === '自動' && capS.sandbox.overlay._captureMethod === 'auto');
+capS.sandbox.espSetConfig({ captureProtectionMethod: 'root_reparent' });
+capS.tick();
+check('fixes16: captureProtectionMethod aliases normalize (root_reparent -> textfield_root_reparent)',
+    capS.sandbox.espStatus().config.captureProtectionMethod === 'textfield_root_reparent' && capS.sandbox.overlay._captureMethod === 'textfield_root_reparent');
+capS.sandbox.espSetConfig({ captureProtectionMethod: '自動' });
+capS.sandbox.espSetConfig({ captureProtection: '通常（スクショ・録画に映る）' });
+capS.tick();
+check('fixes16: switching captureProtection back to 通常 forwards the normal mode and keeps drawing',
+    capS.sandbox.overlay._captureMode === '通常（スクショ・録画に映る）' && capS.draws.length > drawsBeforeCap);
+const capDiag = makeSandbox({ demo: true });
+capDiag.sandbox.espSetConfig({ captureProtection: '保護（実験的・要実機確認）', captureProtectionMethod: 'textfield_sublayer' });
+capDiag.sandbox.overlay._captureStatusExtra = {
+    captureProtection: '保護（実験的・要実機確認）', captureProtected: true, captureConfigured: true, captureVerified: false,
+    captureSupported: true, captureDisabled: false, captureMethod: 'secureUITextField(...)+canvas.layer->fieldCanvas',
+    captureMethodHint: 'textfield_sublayer', captureCandidates: '_UISecureWindow=none ...',
+    captureFirstResponder: true, captureWindowKey: false, captureFieldAlpha: 1, captureFieldHidden: false,
+    captureFieldFrame: '0,0,402,874', captureFieldCount: 1, captureFieldTextLen: 1, captureFieldInputViewEmpty: true,
+    captureHierarchy: 'canvas.layer(0x1)->fieldCanvas(0x2 class=_UITextFieldCanvasView)',
+    captureFieldInfo: 'secureUITextField(mode=textfield_sublayer ...)', captureFieldMode: 'textfield_sublayer',
+    captureWindowLayerReparented: false, captureCanvasReparented: true, captureLayerReparentKind: 'canvas.layer->fieldCanvas',
+    captureMask: '', captureMaskApplied: false, captureWindowSetter: '', captureLayerSetter: '', captureFilters: '',
+    captureRestore: 'restore: ok=1 ...', captureNote: 'composition configured (not proof)',
+};
+capDiag.tick();
+const capDiagSt = capDiag.sandbox.espStatus().capture;
+check('fixes16: espStatus().capture forwards the full composition diagnostics (method, firstResponder, windowKey, frame/alpha/hidden/count, hierarchy, mask, restore, note)',
+    capDiagSt.configured === true && capDiagSt.verified === false && capDiagSt.protected === true &&
+    capDiagSt.methodHint === 'textfield_sublayer' && capDiagSt.configMethod === 'textfield_sublayer' &&
+    capDiagSt.firstResponder === true && capDiagSt.windowKey === false && capDiagSt.fieldAlpha === 1 &&
+    capDiagSt.fieldHidden === false && capDiagSt.fieldFrame === '0,0,402,874' && capDiagSt.fieldCount === 1 &&
+    capDiagSt.fieldTextLen === 1 && capDiagSt.inputViewEmpty === true &&
+    /fieldCanvas/.test(capDiagSt.hierarchy) && capDiagSt.fieldMode === 'textfield_sublayer' &&
+    capDiagSt.canvasReparented === true && capDiagSt.windowLayerReparented === false &&
+    capDiagSt.layerReparentKind === 'canvas.layer->fieldCanvas' && capDiagSt.maskApplied === false &&
+    /restore: ok=1/.test(capDiagSt.restore) && /not proof/.test(capDiagSt.note) && /_UISecureWindow/.test(capDiagSt.candidates),
+    JSON.stringify(capDiagSt));
 const mRenderSt = m.sandbox.espStatus();
 check('espStatus exposes native render breakdown + scale and JS build timing; diag includes headReadsAvg/headOnlyMode',
     mRenderSt.render.native && mRenderSt.render.native.drawMs === 1.23 && mRenderSt.render.native.renderMs === 0.9 &&
@@ -625,8 +679,8 @@ const prefDef = (k) => { const r = pkg.prefs.find((x) => x.key === k); return r 
 const updPref = pkg.prefs.find((x) => x.key === 'updateHz');
 const lwPref = pkg.prefs.find((x) => x.key === 'lineWidth');
 const capPref = pkg.prefs.find((x) => x.key === 'captureProtection');
-check('package v1.1.13 prefs defaults: botColor #FF2D95, palette without green, updateHz 30 (slider 5-120), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動',
-    pkg.version === '1.1.13' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
+check('package v1.1.14 prefs defaults: botColor #FF2D95, palette without green, updateHz 30 (slider 5-120), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動',
+    pkg.version === '1.1.14' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
     prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' && prefDef('renderFps') === '60' &&
     !!lwPref && lwPref.min === 0.5 && lwPref.max === 3 && lwPref.step === 0.25 && lwPref.default === 1 &&
     prefDef('showHeadMarker') === true && prefDef('headFill') === false && prefDef('headColor') === '#FF3B30' && prefDef('showBones') === false &&
@@ -652,7 +706,7 @@ check('choice labels: rotation 自動/0/90/180/270, boxStyle コーナー枠/四
     JSON.stringify(pkg.prefs.find((r) => r.key === 'statsPosition').options) === JSON.stringify(['左上', '中央上', '右上']) &&
     JSON.stringify(pkg.prefs.find((r) => r.key === 'renderFps').options) === JSON.stringify(['自動', '60', '90', '120']) &&
     JSON.stringify(pkg.prefs.find((r) => r.key === 'captureProtection').options) === JSON.stringify(['通常（スクショ・録画に映る）', '保護（実験的・要実機確認）']) &&
-    JSON.stringify(pkg.prefs.find((r) => r.key === 'captureProtectionMethod').options) === JSON.stringify(['自動', 'textfield', 'textfield_fr', 'textfield_reparent', 'filters', 'all']));
+    JSON.stringify(pkg.prefs.find((r) => r.key === 'captureProtectionMethod').options) === JSON.stringify(['自動', 'textfield', 'textfield_fr', 'textfield_key', 'textfield_reparent', 'textfield_root_reparent', 'textfield_sublayer', 'textfield_subview', 'textfield_pixel', 'textfield_behind', 'textfield_multi', 'window_mask', 'filters', 'all', 'window', 'layersecure']));
 const notesAll = noteRows.map((r) => r.title || '');
 const noteWith = (needle) => notesAll.filter((t) => t.indexOf(needle) >= 0);
 check('NOTE rows exist: overview names 荒野行動用ESP, Start KRW and デモ表示',
@@ -669,7 +723,13 @@ check('NOTE explains captureProtection variants (通常=映る / 保護=実験�
     noteWith('画面キャプチャ保護').length >= 1 && noteWith('通常（既定）=スクショ・画面録画に映る').length >= 1 &&
     noteWith('保護（実験的・要実機確認）').length >= 1 && noteWith('captureProtectionMethod').length >= 1 &&
     noteWith('textfield_reparent').length >= 1 && noteWith('自動（既定）は安全フォールバック').length >= 1 &&
-    noteWith('secure UITextField').length >= 1);
+    noteWith('secure UITextField').length >= 1 && noteWith('textfield_key').length >= 1 &&
+    noteWith('textfield_root_reparent').length >= 1 && noteWith('textfield_sublayer').length >= 1 &&
+    noteWith('textfield_subview').length >= 1 && noteWith('textfield_pixel').length >= 1 &&
+    noteWith('textfield_behind').length >= 1 && noteWith('textfield_multi').length >= 1 &&
+    noteWith('window_mask').length >= 1 && noteWith('iPad画面録画＋スクショ＋物理表示の3点').length >= 1 &&
+    noteWith('window key').length >= 1 && noteWith('候補が急に減った場合').length >= 1 &&
+    noteWith('isSecureTextEntry').length >= 1);
 check('NOTE rows cover 枠 / 色 / スナップライン / HP・名前・距離 / 統計・進捗 / 更新レート / デモ',
     noteWith('コーナー枠＝四隅だけの細い枠').length >= 1 && noteWith('四角枠＝通常の枠').length >= 1 && noteWith('味方は常に緑').length >= 1 &&
     noteWith('ピンクの破線＋半透明').length >= 1 && noteWith('画面上端の中央から各対象へ細い線').length >= 1 &&
@@ -849,8 +909,18 @@ check('ScriptCanvas fixes13/14 driver: CADisplayLink is never permanently replac
 const scriptCanvasH = fs.readFileSync(path.join(root, 'jinsb/ScriptCanvas.h'), 'utf8');
 const scriptMBind = fs.readFileSync(path.join(root, 'jinsb/Script.m'), 'utf8');
 const capApplyFn = sliceBetween(canvasM, 'static BOOL sc_apply_capture_protection(BOOL enable)', 'void script_canvas_set_capture_protection');
-const capAddFn = sliceBetween(canvasM, 'static void sc_add_secure_field(BOOL add)', 'static void sc_capture_protection_undo');
-check('ScriptCanvas fixes14 capture protection secure UITextField variants: auto safe fallback, textfield/textfield_fr/textfield_reparent (alpha=1 transparent full-frame, window.layer under secure canvas, restore), filters/all, diagnostics',
+const capMakeFn = sliceBetween(canvasM, 'static UITextField *sc_make_secure_field(', 'static void sc_layout_secure_field');
+const capFieldFn = sliceBetween(canvasM, 'static BOOL sc_apply_secure_field_method(', 'static void sc_capture_hierarchy_restore');
+const capHierFn = sliceBetween(canvasM, 'static void sc_capture_hierarchy_restore(', 'static void sc_capture_remove_fields');
+const capRemoveFn = sliceBetween(canvasM, 'static void sc_capture_remove_fields(', 'static void sc_capture_restore_key_window');
+const capKeyFn = sliceBetween(canvasM, 'static void sc_capture_restore_key_window(', 'static void sc_capture_verify_restore');
+const capUndoFn = sliceBetween(canvasM, 'static void sc_capture_protection_undo(', 'static NSString *sc_capture_method_norm');
+const capVerifyFn = sliceBetween(canvasM, 'static void sc_capture_verify_restore(', 'static void sc_capture_clear_apply_diag');
+const capNormFn = sliceBetween(canvasM, 'static NSString *sc_capture_method_norm(', 'static BOOL sc_apply_capture_protection');
+const capFrFn = sliceBetween(canvasM, 'static BOOL sc_secure_field_become_fr(', 'static void sc_capture_set_kind');
+const capProbeFn = sliceBetween(canvasM, 'static void sc_probe_capture_candidates(', 'static BOOL sc_find_bool_setter');
+const capRemoveFieldsFn = sliceBetween(canvasM, 'static void sc_capture_remove_fields(', 'static void sc_capture_restore_key_window');
+check('ScriptCanvas fixes14/16 capture protection API: safe auto fallback, undo-before-apply, failed composition restores normal rendering',
     /script_canvas_set_capture_protection/.test(scriptCanvasH) && /script_canvas_capture_protection/.test(scriptCanvasH) &&
     /script_canvas_set_capture_protection_method/.test(scriptCanvasH) &&
     /overlay\[@"setCaptureProtection"\]/.test(scriptMBind) && /script_canvas_set_capture_protection\(mode\)/.test(scriptMBind) &&
@@ -859,23 +929,72 @@ check('ScriptCanvas fixes14 capture protection secure UITextField variants: auto
     /auto fallback: normal rendering; choose experimental captureProtectionMethod/.test(capApplyFn) &&
     /capture protection requested with method=auto -> normal rendering fallback/.test(capApplyFn) &&
     /method=auto/.test(capApplyFn) && /sc_capture_protection_undo\(\);/.test(capApplyFn) &&
-    /textfield_fr/.test(canvasM) && /textfield_reparent/.test(canvasM) &&
-    /f\.secureTextEntry = YES;/.test(capAddFn) && /f\.alpha = 1\.0;/.test(capAddFn) &&
-    /initWithFrame:gBounds/.test(capAddFn) && /f\.backgroundColor = \[UIColor clearColor\]/.test(capAddFn) &&
-    /f\.textColor = \[UIColor clearColor\]/.test(capAddFn) && /f\.clipsToBounds = YES;/.test(capAddFn) &&
-    /f\.inputView = emptyInput;/.test(capAddFn) && /f\.userInteractionEnabled = NO;/.test(capAddFn) &&
-    /becomeFirstResponder/.test(capAddFn) && /alpha=1\.00 firstResponder=%d/.test(capAddFn) &&
-    /rl_m\(wsuper, "addSublayer:", 1, fl\);/.test(capAddFn) && /rl_m\(canvas, "addSublayer:", 1, wl\);/.test(capAddFn) &&
-    /window\.layer->canvas/.test(capAddFn) && /sc_find_secure_canvas/.test(capAddFn) &&
-    !/f\.alpha = 0\.01/.test(capAddFn) &&
-    /sc_capture_hierarchy_restore/.test(canvasM) && /rl_m\(gOrigRootLayerSuper, "addSublayer:", 1, wl\);/.test(canvasM) &&
-    /rl_m\(gFieldLayerRemote, "removeFromSuperlayer", 0\);/.test(canvasM) &&
+    /secure field mode %@ could not be configured; falling back to normal rendering/.test(capApplyFn) &&
+    /sc_capture_clear_apply_diag\(\);/.test(capApplyFn) &&
+    !/f\.alpha = 0\.01/.test(canvasM) &&
+    /composition configured \(not proof of screenshot\/recording exclusion\); verify on device: iPad recording \+ screenshot \+ physical display/.test(capApplyFn));
+check('ScriptCanvas fixes16 captureProtectionMethod normalization accepts all secure-text-field candidates + auxiliary setters',
+    ['textfield_fr', 'textfield_key', 'textfield_reparent', 'textfield_root_reparent', 'textfield_sublayer', 'textfield_subview',
+     'textfield_pixel', 'textfield_behind', 'textfield_multi', 'window_mask', 'textfield', 'filters', 'layersecure', 'window', 'all']
+        .every((tok) => capNormFn.indexOf('@"' + tok + '"') >= 0) &&
+    /return @"auto";/.test(capNormFn) && /@"自動"/.test(capNormFn));
+check('ScriptCanvas fixes16 secure field flags: secureTextEntry=YES, alpha=1, hidden=NO, text content, empty inputView, clear colors, full frame or 1x1, no user interaction',
+    /f\.secureTextEntry = YES;/.test(capMakeFn) && /f\.alpha = 1\.0;/.test(capMakeFn) && /f\.hidden = NO;/.test(capMakeFn) &&
+    /f\.backgroundColor = opaqueWhite \? \[UIColor whiteColor\] : \[UIColor clearColor\];/.test(capMakeFn) &&
+    /f\.textColor = \[UIColor clearColor\];/.test(capMakeFn) && /f\.tintColor = \[UIColor clearColor\];/.test(capMakeFn) &&
+    /f\.text = @" ";/.test(capMakeFn) && /f\.clipsToBounds = fullFrame \? YES : NO;/.test(capMakeFn) &&
+    /f\.inputView = emptyInput;/.test(capMakeFn) && /f\.userInteractionEnabled = NO;/.test(capMakeFn) &&
+    /f\.layer\.masksToBounds = fullFrame \? YES : NO;/.test(capMakeFn) &&
+    /sc_make_secure_field\(CGRectMake\(0, 0, 1, 1\), NO, NO\)/.test(capFieldFn) && /frame = pixel \? CGRectMake\(0, 0, 1, 1\) : full;/.test(capFieldFn));
+check('ScriptCanvas fixes16 candidate placements: front/behind/multi, root/window reparent, canvas under secure canvas/field layer/subview host, window.layer.mask',
+    /\[gWin addSubview:f\]/.test(capFieldFn) && /\[gWin insertSubview:f atIndex:0\]/.test(capFieldFn) &&
+    /\[gWin insertSubview:f0 atIndex:0\]/.test(capFieldFn) && /\[gWin addSubview:f1\]/.test(capFieldFn) && /\[gWin addSubview:f2\]/.test(capFieldFn) &&
+    /\[primary addSubview:host\]/.test(capFieldFn) && /\[primary bringSubviewToFront:host\]/.test(capFieldFn) &&
+    /rl_m\(wsuper, "addSublayer:", 1, fl\);/.test(capFieldFn) && /rl_m\(canvas, "addSublayer:", 1, wl\);/.test(capFieldFn) &&
+    /rl_m\(canvas, "addSublayer:", 1, rootLayer\);/.test(capFieldFn) &&
+    /rl_m\(canvas, "addSublayer:", 1, gLayerRemote\);/.test(capFieldFn) &&
+    /rl_m\(hl, "addSublayer:", 1, gLayerRemote\);/.test(capFieldFn) &&
+    /rl_m\(fl, "removeFromSuperlayer", 0\);/.test(capFieldFn) && /rl_m\(wl, "setMask:", 1, fl\);/.test(capFieldFn) &&
+    /setMasksToBounds:", 1, 0ull/.test(capFieldFn) && /window\.layer\.mask=secure UITextField\.layer/.test(capFieldFn) &&
+    /sc_find_secure_canvas/.test(capFieldFn) && /sc_capture_set_kind\(1, "window\.layer->fieldCanvas"\)/.test(capFieldFn) &&
+    /sc_capture_set_kind\(2, "root\.layer->fieldCanvas"\)/.test(capFieldFn) &&
+    /sc_capture_set_kind\(5, "canvas\.layer->fieldSubview"\)/.test(capFieldFn) && /sc_capture_set_kind\(7, "window\.layer\.mask=field\.layer"\)/.test(capFieldFn));
+check('ScriptCanvas fixes16 firstResponder/window key candidates with guarded makeKeyWindow/resignKeyWindow restore',
+    /becomeFirstResponder/.test(capFrFn) && /isFirstResponder/.test(capFrFn) && /\[gWin makeKeyWindow\]/.test(capFrFn) &&
+    /respondsToSelector:@selector\(makeKeyWindow\)/.test(capFrFn) && /respondsToSelector:@selector\(keyWindow\)/.test(capFrFn) &&
+    /gPrevKeyWindow = prev;/.test(capFrFn) && /useKey = YES;/.test(capFieldFn) && /useFR = NO;/.test(capFieldFn) &&
+    /\[prev makeKeyWindow\]/.test(capKeyFn) && /\[gWin resignKeyWindow\]/.test(capKeyFn) && /gCaptureMadeKey = NO;/.test(capKeyFn));
+check('ScriptCanvas fixes16 restore: masks/filters/setters undone, window/root/canvas layers back to original superlayers, fields resigned+removed, key window restored, restore verified',
+    /gCaptureWinSetter, 1, 0ull/.test(capUndoFn) && /gCaptureLayerSetter, 1, 0ull/.test(capUndoFn) &&
+    /rl_m\(gMaskTargetRemote, "setMask:", 1, gMaskOrigRemote\);/.test(capUndoFn) &&
+    /sc_capture_hierarchy_restore\(\);/.test(capUndoFn) && /gLayer\.filters = nil/.test(capUndoFn) &&
+    /sc_capture_remove_fields\(\);/.test(capUndoFn) && /sc_capture_restore_key_window\(\);/.test(capUndoFn) &&
+    /sc_capture_verify_restore\(\);/.test(capUndoFn) && /gCaptureProtectedActive = NO;/.test(capUndoFn) &&
+    /capture protection undo: composition removed, normal rendering restored/.test(capUndoFn) &&
+    /rl_m\(wl, "removeFromSuperlayer", 0\);/.test(capHierFn) && /rl_m\(gOrigWinLayerSuper, "addSublayer:", 1, wl\);/.test(capHierFn) &&
+    /rl_m\(rl, "removeFromSuperlayer", 0\);/.test(capHierFn) && /rl_m\(gOrigRootLayerSuper, "addSublayer:", 1, rl\);/.test(capHierFn) &&
+    /rl_m\(gLayerRemote, "removeFromSuperlayer", 0\);/.test(capHierFn) && /rl_m\(rootLayer, "addSublayer:", 1, gLayerRemote\);/.test(capHierFn) &&
+    /gLayer\.frame = gOrigCanvasFrame;/.test(capHierFn) &&
+    /\[f resignFirstResponder\]/.test(capRemoveFieldsFn) && /\[f removeFromSuperview\]/.test(capRemoveFieldsFn) &&
+    /gSecureFields = nil;/.test(capRemoveFieldsFn) && /gSecureField = nil;/.test(capRemoveFieldsFn) &&
+    /restore: ok=%d windowLayerSuper=0x%llx\(orig=0x%llx\) rootLayerSuper=0x%llx\(windowLayer=0x%llx\) canvasLayerSuper=0x%llx\(rootLayer=0x%llx\) windowMask=0x%llx rootMask=0x%llx filters=0x%llx fieldsLeft=%d keyWindow=%d/.test(capVerifyFn) &&
+    /rl_log\(@"\[scriptcanvas\] capture step: %s", gCaptureRestoreInfo\)/.test(capVerifyFn));
+check('ScriptCanvas fixes16 probe/status diagnostics: UITextField probe, method/config/fields/mask/hierarchy/restore/note keys, captureVerified=false, auxiliary _setSecure setters',
+    /"UITextField"/.test(capProbeFn) && /for \(int i = 0; i < 8; i\+\+\)/.test(capProbeFn) &&
+    /sc_probe_capture_candidates/.test(canvasM) && /gCaptureMethod\[2048\]/.test(canvasM) && /gCaptureNote/.test(canvasM) &&
     /gLayer\.filters = @\[@"secure"\]/.test(canvasM) && /gLayer\.filters = nil/.test(canvasM) &&
-    /sc_probe_capture_candidates/.test(canvasM) && /script_canvas_set_capture_protection_method/.test(canvasM) &&
-    /@"captureFirstResponder":/.test(canvasM) && /@"captureFieldAlpha":/.test(canvasM) &&
-    /@"captureHierarchy":/.test(canvasM) && /@"captureFieldInfo":/.test(canvasM) &&
-    /@"captureWindowLayerReparented":/.test(canvasM) && /@"captureFieldMode":/.test(canvasM) &&
-    /@"captureSupported":/.test(canvasM) && /@"captureDisabled":/.test(canvasM) &&
+    /CAFilter class available=%d/.test(capApplyFn) && /auxiliary/.test(capApplyFn) &&
+    /@"captureFirstResponder":/.test(canvasM) && /@"captureWindowKey":/.test(canvasM) && /@"captureFieldAlpha":/.test(canvasM) &&
+    /@"captureFieldHidden":/.test(canvasM) && /@"captureFieldFrame":/.test(canvasM) && /@"captureFieldCount":/.test(canvasM) &&
+    /@"captureFieldTextLen":/.test(canvasM) && /@"captureFieldInputViewEmpty":/.test(canvasM) &&
+    /@"captureHierarchy":/.test(canvasM) && /@"captureFieldInfo":/.test(canvasM) && /@"captureFieldMode":/.test(canvasM) &&
+    /@"captureLayerReparentKind":/.test(canvasM) && /@"captureWindowLayerReparented":/.test(canvasM) &&
+    /@"captureRootLayerReparented":/.test(canvasM) && /@"captureCanvasReparented":/.test(canvasM) &&
+    /@"captureReparented":/.test(canvasM) && /@"captureMask":/.test(canvasM) && /@"captureMaskApplied":/.test(canvasM) &&
+    /@"captureFilters":/.test(canvasM) && /@"captureWindowSetter":/.test(canvasM) && /@"captureLayerSetter":/.test(canvasM) &&
+    /@"captureRestore":/.test(canvasM) && /@"captureNote":/.test(canvasM) && /@"captureConfigured":/.test(canvasM) &&
+    /@"captureVerified": @NO/.test(canvasM) && /@"captureProtectionMethod": script_canvas_capture_protection_method\(\)/.test(canvasM) &&
+    /@"captureProbeDone":/.test(canvasM) && /@"captureSupported":/.test(canvasM) && /@"captureDisabled":/.test(canvasM) &&
     /@"captureProtected":/.test(canvasM) && /captureMethod/.test(canvasM) && /captureCandidates/.test(canvasM) &&
     /@"通常（スクショ・録画に映る）"/.test(canvasM) && /@"保護（実験的・要実機確認）"/.test(canvasM) &&
     !/setValue:.*forKey:@"secure"/.test(canvasM));
