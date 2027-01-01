@@ -315,6 +315,13 @@ NOTE【エイムアシスト】更新。設定合計 55、NOTE 10。`espStatus()
 - **Release**: `mcp-overlay-latest` 更新。IPA **4,510,131 bytes** / SHA256 **`198f66c91e90f55331fdd9a4a9af3c9bae36085727ef23fc68fb5b1e6e07ae12`**、generated-tweaks 709,196 bytes。native 側に TouchInject 予約 finger id（5 TapSpam / 6 AutoAim / 7 extra）・物理タッチ検知 API（`touch.physicalActive()` / `touch.physicalStatus()` / `status` physical フィールド）・TapSpam 物理長押し off-screen 退避（layer3）を同梱。
 - **実機検証結果（v1.1.19, iPhone17 / IPA 198f66c9, owner/Breaker）**: (a) `autoAimDragX=0.5` の環境で `autoAimDragY=0.42` が残り `dragBase=(437,168.84)` になる移行漏れ、(b) native 物理タッチ検知が完全不発（`hidMonitor.events=0` / `enqueueHook.events=0`、物理指押下中も `physicalActive=false`）、(c) ADS/スコープ時に偏差リードが視認しにくい（FOV マップ未設定で gain が hip のままになりやすい）、を確認。v1.1.20 で (a) X/Y 個別移行+保存、(b) camera 差分 user override 強化＋`overrideReason/overrideExpected/overrideMeasured`、(c) ADS lead 診断＋gain 不一致グレース＋FOV マップ/弾速 pref 手順を追加した。native 物理検知の修正（cuttlefish）後は物理同時操作（移動/射撃/視点/ADS 中に `pausedReason:"physical_touch"` で即 release、離すと再ロック、`touch.physicalStatus()` の `physicalActive/physicalDetect` 確認）と TAPSPAM.md §2.9 の物理長押し回帰を実施する。
 
+### v1.1.20（実機 v1.1.19 フィードバック修正 + native input fixes 合流, 2027-01-01）
+
+- **CI**: run `53182200600`（https://github.com/shafuneko/jinsb/actions/runs/53182200600, `mcp-overlay-build`, commit `5e9856e` = AutoAim v1.1.20 `7c588ab` + origin/esp `8ea46a1`〔cuttlefish input fixes〕）**success**。Generate / Host tests / Build / Package / Publish release すべて成功。
+- **host tests**: **819 PASS / 0 FAIL**（`ALL KNIVESESP HOST TESTS PASSED`。X/Y 個別移行・setPref 保存・override anomaly の overshoot/逆方向/非指令軸/idle/grace・ADS lead 診断・既存 native input fixes/TouchInject/TapSpam を含む）。
+- **Release**: `mcp-overlay-latest` 更新（2027-01-01T18:46:11Z）。IPA **4,511,588 bytes** / SHA256 **`51d8d3abc7f7995184eb272fce1ab3a788e1118183230fe730fab73e53403f74`**、generated-tweaks **709,191 bytes**。native input fixes（予約 finger id 5/6/7、`touch.physicalActive()/physicalStatus()` API、TapSpam off-screen）を同梱。
+- **実機確認（Breaker / owner）**: 新 IPA で (1) owner 環境の保存 prefs `X=0.5,Y=0.42` が `Y=0.50` に移行・保存され `dragBase.y` が 0.50H になること、(2) 物理指でエイム中に AutoAim が `overrideReason`（`yaw_overshoot`/`yaw_wrong_direction`/`pitch_non_commanded`/`yaw_idle`）で即休止し吹っ飛ばないこと、(3) ADS スコープ中の `lead.appliedInAds:true` / `adsSightSource` / `bucket` / `leadM` と FOV マップ設定（`autoAimSetFovMap`）によるサイト別 gain、を確認する。`touch.physicalStatus()` の `physicalDetect.hidMonitor/enqueueHook` が 0 の場合は native 側の修正状況を報告する。
+
 
 ## 14. 未検証・留意点
 

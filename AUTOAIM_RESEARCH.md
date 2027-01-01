@@ -1144,4 +1144,10 @@ v1.1.18 実機でロック・追従自体は動作したが、ドラッグ開始
    実武器に合わせた `autoAimBulletSpeed` 調整と ADS FOV マップ設定を AUTOAIM.md §12 の実機手順に明記。
 - ホストテスト追加: X/Y 個別移行（owner の X=0.5,Y=0.42 含む）・setPref 保存・カスタム X 非上書き、
   override anomaly の overshoot/逆方向/非指令軸/idle/遅れ/グレース、ADS lead 診断（appliedInAds/adsSightSource/bucket）、
-  既存テストすべて維持（local **793 PASS**）。CI/Release は最終 push 後に AUTOAIM.md へ追記。
+  既存テストすべて維持（local **819 PASS**、native input fixes 合流後）。
+
+### v1.1.20 CI / Release
+
+- CI run 53182200600（mcp-overlay-build, esp, commit 5e9856e = v1.1.20 7c588ab + origin/esp 8ea46a1 input fixes）: **success**、host tests **819 PASS**。
+- mcp-overlay-latest 更新（2027-01-01T18:46:11Z）: IPA **4,511,588 bytes** / SHA256 51d8d3abc7f7995184eb272fce1ab3a788e1118183230fe730fab73e53403f74、generated-tweaks 709,191 bytes。native input fixes（予約 finger 5/6/7、physicalActive/physicalStatus API、TapSpam off-screen）を同梱。
+- 実機 v1.1.19 で physicalActive が完全不発でも、v1.1.20 の camera 差分 override がフォールバック。Breaker が新 IPA で AUTOAIM.md §12 の (1) drag Y 移行保存 (2) 物理指ドラッグ時の overrideReason/期待角/実測角 (3) ADS の appliedInAds/adsSightSource/bucket を確認する。
