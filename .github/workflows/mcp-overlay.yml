@@ -6,7 +6,7 @@ name: mcp-overlay-build
 # `mcp-overlay-latest` (IPA + SHA256 + generated tweak assembly).
 on:
   push:
-    branches: [mcp-overlay, esp]
+    branches: [mcp-overlay, esp, "shafuneko/touchguard"]
     paths-ignore:
       - 'MCP.md'
       - 'README.md'
@@ -29,6 +29,7 @@ on:
       - 'ESP_FIXES17.md'
       - 'JETSAM_INVESTIGATION.md'
       - 'TOUCH_PASSTHROUGH.md'
+      - 'TOUCHGUARD.md'
       - 'jinsb/Tweaks/EspDemo/EspDemo_EspDemo.s'
   workflow_dispatch:
     inputs:
@@ -96,7 +97,7 @@ jobs:
           echo "deploy=$DEPLOY" >> "$GITHUB_OUTPUT"
           echo "runner=${RUNNER_NAME:-unknown}"
 
-      - name: Generate built-in source and tweak assembly (OverlayHUD, EspDemo, ScriptCanvas)
+      - name: Generate built-in source and tweak assembly (OverlayHUD, EspDemo, ScriptCanvas, TouchGuard)
         run: |
           set -e
           python3 tools/make_source.py source --inline jinsb/default_source.json
@@ -119,10 +120,17 @@ jobs:
           else
             echo "tweak_sources/ScriptCanvas not present yet"
           fi
+          if [ -d tweak_sources/TouchGuard ]; then
+            tools/add_tweak.sh tweak_sources/TouchGuard TouchGuard
+          else
+            echo "tweak_sources/TouchGuard not present yet"
+          fi
           mkdir -p build-artifacts
-          tar -czf build-artifacts/generated-tweaks.tar.gz jinsb/Tweaks/OverlayHUD jinsb/Tweaks/EspDemo jinsb/Tweaks/ScriptCanvas 2>/dev/null || true
+          TAR_PATHS="jinsb/Tweaks/OverlayHUD jinsb/Tweaks/EspDemo jinsb/Tweaks/ScriptCanvas"
+          if [ -d jinsb/Tweaks/TouchGuard ]; then TAR_PATHS="$TAR_PATHS jinsb/Tweaks/TouchGuard"; fi
+          tar -czf build-artifacts/generated-tweaks.tar.gz $TAR_PATHS 2>/dev/null || true
 
-      - name: Host tests (generated sources, KnivesESP script, renderer HTML)
+      - name: Host tests (generated sources, KnivesESP script, renderer HTML, TouchGuard core)
         run: |
           set -e
           git diff --exit-code -- jinsb/default_source.json esp-repo || { echo "generated sources are out of date: run tools/make_source.py"; exit 1; }
@@ -181,7 +189,7 @@ jobs:
           PY
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/Build/Products/Release-iphoneos/jinsb.app/Info.plist | tee build-artifacts/bundle-id.txt
           cat build-artifacts/jinsb-mcp-overlay-unsigned.ipa.sha256
-          python3 tools/check_symbols.py "$EXE" _overlay_hud_show _overlay_hud_commit _esp_demo_handle _esp_demo_status _script_canvas_show _script_canvas_draw_json _script_canvas_orientation _script_canvas_status _script_canvas_reset _script_control_load _script_control_eval _script_control_status _script_control_stop | tee build-artifacts/symbols-check.txt
+          python3 tools/check_symbols.py "$EXE" _overlay_hud_show _overlay_hud_commit _esp_demo_handle _esp_demo_status _script_canvas_show _script_canvas_draw_json _script_canvas_orientation _script_canvas_status _script_canvas_reset _script_control_load _script_control_eval _script_control_status _script_control_stop _touchguard_status _touchguard_start_recording _touchguard_stop_recording _touchguard_add_circle _tg_cluster_points _tg_hit_any | tee build-artifacts/symbols-check.txt
           rm -rf build-artifacts/ipa-check
 
       - name: Write job summary
@@ -209,16 +217,22 @@ jobs:
             jinsb/Tweaks/OverlayHUD/*
             jinsb/Tweaks/EspDemo/*
             jinsb/Tweaks/ScriptCanvas/*
+            jinsb/Tweaks/TouchGuard/*
           if-no-files-found: ignore
           retention-days: 30
 
-      - name: Publish release (mcp-overlay-latest)
+      - name: Publish release (mcp-overlay-latest / touchguard-latest)
         if: success() && (github.event_name == 'push' || inputs.publish)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
           TAG=mcp-overlay-latest
+          TITLE="jinsb MCP overlay (unsigned)"
+          if [ "${GITHUB_REF_NAME}" = "shafuneko/touchguard" ]; then
+            TAG=touchguard-latest
+            TITLE="jinsb TouchGuard + MCP overlay (unsigned)"
+          fi
           IPA=jinsb-mcp-overlay-unsigned.ipa
           SHA=$(awk '{print $1}' build-artifacts/$IPA.sha256)
           ARCHS=$(cat build-artifacts/lipo-archs.txt)
@@ -257,6 +271,7 @@ jobs:
             "- Fixes15 KRW waiting gate hotfix (distributed via esp-repo/Sources, no IPA needed for JS): KnivesESP v1.1.13 stays completely dormant until Start KRW / KRW session readiness (no overlay.show, no reads/draws/logs, 5 Hz engineReady poll, overlay hidden); when the KRW session becomes ready it logs '[KnivesESP] KRW session ready: starting ESP' and resumes at the configured updateHz; Stop KRW (engineReady false) pauses/hides again; demo mode bypasses the gate; NOTE documents the behavior; esp-repo/default_source updated to 1.1.13. Host tests 276 PASS." \
             "- Fixes16 captureProtection secure UITextField candidate matrix + candidate collapse auto recovery (KnivesESP v1.1.14 via esp-repo/Sources): ScriptCanvas captureProtectionMethod adds textfield_key, textfield_root_reparent, textfield_sublayer, textfield_subview, textfield_pixel, textfield_behind, textfield_multi and window_mask (plus textfield/textfield_fr/textfield_reparent/filters/all/window/layersecure); auto stays safe normal rendering; every mode is undo-first with @try/respondsToSelector guards, restores layer hierarchy/mask/filters/fields/firstResponder/key window (capture step: restore: ok=1 ... / status captureRestore) and reports captureMethod/captureField*/captureHierarchy/captureMask/captureRestore/captureCandidates/captureConfigured/captureVerified(false)/captureNote. KnivesESP detect collapse recovery: when resolved avatars drop from >=4 recently healthy to <=2 (or pending+unresolved only) while self/py/cam are alive, clears candidate/dict/key caches, re-resolves genv/space, re-runs gatherCandidates() in the same tick and retries with 1.6 s cooldown + exponential backoff (4 s cap, 20 s window); dictEntries TTL 2 s + scanSeq; updateSpace clears NULL slots; espStatus().detect adds recoveryCount/recoveryAttempts/lastRecoveryReason/prevAvatars/etc and py adds lookupDictEntries/dictScanCacheSize/candidateCacheSize/dictCacheTtlMs. Host tests 299 PASS." \
             "- Fixes17 critical background rendering fix (KnivesESP v1.1.15 via esp-repo/Sources; native driver fix in IPA): a CADisplayLink that never ticks while jinsb is in the background is no longer recreated forever. sc_check_driver_health gives a silent CADisplayLink ONE recreate then immediately switches to the dedicated render-queue timer (sc_use_timer_driver CADisplayLink silent (background?)), with no 3-failure wait, no overlay rebuild and no timer destruction; CADisplayLink probes (~5 s) never cancel the timer on creation and only a real tick promotes it back. CADisplayLink is added to SpringBoard main run loop with SpringBoard NSRunLoopCommonModes via the remote bridge (old proxy addToRunLoop kept as fallback). Status adds displayLinkTicks/displayLinkProbe/displayLinkSilentRecreates/lastLinkTickAgeMs/driverFallbackCount/driverRunloop. KnivesESP v1.1.15 JS: stale-rotation recovery requires native tick evidence (lastTickAgeMs>=0 or live title fps; never on fps=0/ops=0/-1 after titleSeen) and recoverOverlay backs off 1.5->3->6->12->15 s (20 s streak reset); espStatus().render adds nativeStarted/driver diagnostics, draw adds recoverStreak/recoverBackoffMs. Host tests 307 PASS." \
+            "- TouchGuard (タッチバグ遮断, compiled tweak TouchGuard, default ON at Inject, prefs pref.TouchGuard.*, logs [touchguard]): dedicated SpringBoard TouchGuardWindow (UIWindow, level Alert + 12 above the ESP overlay at Alert + 5) absorbs touches inside the configured circles (natural portrait pt, rotation-converted when needed) and returns nil outside (pass-through); capture-all recording + C core clustering (jinsb/TouchGuardCore.c, host-tested) auto-creates deduplicated candidate circles; Tweaks page タッチバグ遮断 (recording start/stop, detected candidates, circle add/edit/delete/clear, debug rings, sliders) + MCP touchguard tool; failsafe falls back to pass-through, dead-man hides the window." \
             "- Includes upstream jinsb 2.2.2 + 2.3.0 (31eaece): layout-constraint calls iOS would refuse are left out (rl_refused), Fonts and KeyboardStyle tweaks (Sources: tweak_sources/Fonts, tweak_sources/KeyboardStyle), keyboard (InputUI) live-target support; fork ESP/MCP/ScriptCanvas/logging kept." \
             "- Logging is batched/async by default (log.level 0 quiet / 1 info default / 2 debug; per-read and per-MCP-call logs are suppressed unless debug); use run_action {action:loglevel, level:debug} for verbose logs." \
             "- Sign with a signing tool that keeps arm64e / arm64e.x1 and install directly. Do NOT use LiveContainer." \
@@ -266,8 +281,8 @@ jobs:
             "  panic the kernel (sbflush). Stop the session first: \"Stop KRW\" on the Log tab, or MCP run_action/stop_exploit." \
             "- See README.md and MCP.md in the repository for the tool list, owner steps and limitations.")
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release edit "$TAG" --notes "$NOTE" --title "jinsb MCP overlay (unsigned)" --latest=false
+            gh release edit "$TAG" --notes "$NOTE" --title "$TITLE" --latest=false
           else
-            gh release create "$TAG" --target "$GITHUB_SHA" --title "jinsb MCP overlay (unsigned)" --notes "$NOTE" --latest=false
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "$TITLE" --notes "$NOTE" --latest=false
           fi
           gh release upload "$TAG" build-artifacts/$IPA build-artifacts/$IPA.sha256 build-artifacts/generated-tweaks.tar.gz --clobber

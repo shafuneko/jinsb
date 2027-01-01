@@ -1325,5 +1325,8 @@ check('upstream 2.3.0 runtime guards merged: keyboard/live target paths, rl_star
 // 6. Synthetic memory-image fixture test of the KnivesESP Python-heap / camera / IEntity / skeleton chains.
 require('./test_knivesesp_mem.js').runMemoryTests(tweakCode, check);
 
+// 7. TouchGuard (ghost-touch blocker) tweak: C core (coordinates / hit test / clustering) + wiring checks.
+require('./test_touchguard.js').runTouchGuardTests(check, root);
+
 if (failed) { console.log(failed + ' test(s) FAILED'); process.exit(1); }
 console.log('ALL KNIVESESP HOST TESTS PASSED');

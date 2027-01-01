@@ -12,6 +12,8 @@
 #import "MemoryEngine.h"
 #import "OverlayHUD.h"
 #import "EspDemo.h"
+#import "TouchGuard.h"
+#import "Prefs.h"
 #import "Sources.h"
 #import "Script.h"
 #import "AppLog.h"
@@ -373,13 +375,16 @@ static NSDictionary *MCPToolJinsbStatus(NSDictionary *arguments, BOOL *isError) 
     d[@"engine"] = jinsb_engine_status();
     if (g_rl_ready) {
         NSDictionary *combined = MCPOnTweakQueue(^NSDictionary *{
-            return @{@"overlay": overlay_hud_status() ?: @{}, @"esp_demo": esp_demo_status() ?: @{}};
+            return @{@"overlay": overlay_hud_status() ?: @{}, @"esp_demo": esp_demo_status() ?: @{},
+                     @"touchguard": touchguard_status() ?: @{}};
         }, 2.0);
         d[@"overlay"] = combined[@"overlay"] ?: @{@"ok": @NO, @"error": @"overlay status unavailable"};
         d[@"esp_demo"] = combined[@"esp_demo"] ?: @{@"ok": @NO, @"error": @"esp_demo status unavailable"};
+        d[@"touchguard"] = combined[@"touchguard"] ?: @{@"ok": @NO, @"error": @"touchguard status unavailable"};
     } else {
         d[@"overlay"] = @{@"ok": @YES, @"injected": @NO, @"shown": @NO, @"note": @"not injected"};
         d[@"esp_demo"] = @{@"ok": @YES, @"injected": @NO, @"running": @NO, @"note": @"not injected"};
+        d[@"touchguard"] = @{@"ok": @YES, @"injected": @NO, @"installed": @(rl_tweak_on(@"TouchGuard") ? YES : NO), @"note": @"not injected"};
     }
     JinsbMCP *server = [JinsbMCP shared];
     d[@"mcp"] = @{
@@ -1186,6 +1191,108 @@ static NSDictionary *MCPToolScriptStop(NSDictionary *arguments, BOOL *isError) {
     return r;
 }
 
+// ---- TouchGuard (compiled tweak "TouchGuard" / タッチバグ遮断: ghost-touch blocker) ----
+static NSDictionary *MCPToolTouchGuard(NSDictionary *arguments, BOOL *isError) {
+    if (!g_rl_ready) { *isError = YES; return MCPErrorDict(@"not injected: tap Inject on the Log tab first (or run_action {\"action\":\"inject\"})"); }
+    NSString *action = [[MCPStringArg(arguments, @"action") ?: @"status" lowercaseString] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    double x = MCPDoubleArg(arguments, @"x", 0, NULL), y = MCPDoubleArg(arguments, @"y", 0, NULL), r = MCPDoubleArg(arguments, @"r", 24, NULL);
+    NSInteger index = MCPIntegerArg(arguments, @"index", -1);
+    NSDictionary *result = MCPOnTweakQueue(^NSDictionary *{
+        NSString *err = nil;
+        NSMutableDictionary *out = nil;
+        @try {
+            if ([action isEqualToString:@"status"]) {
+                return touchguard_status();
+            } else if ([action isEqualToString:@"refresh"]) {
+                touchguard_refresh();
+                return touchguard_status();
+            } else if ([action isEqualToString:@"start"] || [action isEqualToString:@"start_recording"] || [action isEqualToString:@"record_start"]) {
+                BOOL ok = touchguard_start_recording(&err);
+                out = [NSMutableDictionary dictionaryWithDictionary:touchguard_status()];
+                out[@"started"] = @(ok);
+                if (!ok) { out[@"ok"] = @NO; out[@"error"] = err ?: @"recording could not start"; }
+                return out;
+            } else if ([action isEqualToString:@"stop"] || [action isEqualToString:@"stop_recording"] || [action isEqualToString:@"record_stop"]) {
+                NSDictionary *stop = touchguard_stop_recording(YES);
+                out = [NSMutableDictionary dictionaryWithDictionary:touchguard_status()];
+                out[@"stop"] = stop ?: @{};
+                if (![stop[@"ok"] boolValue]) out[@"ok"] = @NO;
+                return out;
+            } else if ([action isEqualToString:@"set_enabled"] || [action isEqualToString:@"enable"]) {
+                prefs_set(@"TouchGuard", @"enabled", @(MCPBoolArg(arguments, @"enabled", NO)));
+                touchguard_refresh();
+                return touchguard_status();
+            } else if ([action isEqualToString:@"set_debug"] || [action isEqualToString:@"debug"]) {
+                prefs_set(@"TouchGuard", @"debugRings", @(MCPBoolArg(arguments, @"enabled", NO)));
+                touchguard_refresh();
+                return touchguard_status();
+            } else if ([action isEqualToString:@"add"] || [action isEqualToString:@"add_circle"]) {
+                BOOL ok = touchguard_add_circle(x, y, r, &err);
+                out = [NSMutableDictionary dictionaryWithDictionary:touchguard_status()];
+                out[@"added"] = @(ok);
+                if (!ok) { out[@"ok"] = @NO; out[@"error"] = err ?: @"add_circle failed"; }
+                return out;
+            } else if ([action isEqualToString:@"update"] || [action isEqualToString:@"update_circle"]) {
+                BOOL ok = touchguard_update_circle(index, x, y, r, &err);
+                out = [NSMutableDictionary dictionaryWithDictionary:touchguard_status()];
+                if (!ok) { out[@"ok"] = @NO; out[@"error"] = err ?: @"update_circle failed"; }
+                return out;
+            } else if ([action isEqualToString:@"remove"] || [action isEqualToString:@"remove_circle"]) {
+                BOOL ok = touchguard_remove_circle(index);
+                out = [NSMutableDictionary dictionaryWithDictionary:touchguard_status()];
+                out[@"removed"] = @(ok);
+                if (!ok) { out[@"ok"] = @NO; out[@"error"] = [NSString stringWithFormat:@"no circle at index %ld", (long)index]; }
+                return out;
+            } else if ([action isEqualToString:@"clear"] || [action isEqualToString:@"clear_circles"]) {
+                NSInteger removed = touchguard_clear_circles();
+                out = [NSMutableDictionary dictionaryWithDictionary:touchguard_status()];
+                out[@"removed"] = @(removed);
+                return out;
+            } else if ([action isEqualToString:@"apply_detection"] || [action isEqualToString:@"apply"]) {
+                NSInteger added = touchguard_apply_detection_to_circles();
+                out = [NSMutableDictionary dictionaryWithDictionary:touchguard_status()];
+                out[@"added"] = @(added);
+                return out;
+            } else if ([action isEqualToString:@"set_pref"]) {
+                NSString *key = MCPStringArg(arguments, @"key");
+                id value = arguments[@"value"];
+                if (!key.length || value == nil) {
+                    err = @"key and value are required";
+                } else if ([@[@"enabled", @"debugRings", @"autoAdd"] containsObject:key]) {
+                    BOOL b = MCPBoolArg(arguments, @"value", NO);
+                    prefs_set(@"TouchGuard", key, @(b));
+                    touchguard_refresh();
+                    return touchguard_status();
+                } else if ([@[@"recordSeconds", @"clusterRadius", @"minCount", @"circleRadius"] containsObject:key]) {
+                    BOOL present = NO;
+                    double d = MCPDoubleArg(arguments, @"value", 0, &present);
+                    if (present) {
+                        prefs_set(@"TouchGuard", key, @(d));
+                        touchguard_refresh();
+                        return touchguard_status();
+                    }
+                    err = @"value must be a number";
+                } else {
+                    err = @"unknown pref key (enabled, debugRings, autoAdd, recordSeconds, clusterRadius, minCount, circleRadius)";
+                }
+                out = [NSMutableDictionary dictionaryWithDictionary:touchguard_status()];
+                out[@"ok"] = @NO;
+                out[@"error"] = err ?: @"set_pref failed";
+                return out;
+            }
+            out = [NSMutableDictionary dictionaryWithDictionary:touchguard_status()];
+            out[@"ok"] = @NO;
+            out[@"error"] = [NSString stringWithFormat:@"unknown action: %@ (status, refresh, start, stop, set_enabled, set_debug, add_circle, update_circle, remove_circle, clear_circles, apply_detection, set_pref)", action];
+            return out;
+        } @catch (id e) {
+            return @{@"ok": @NO, @"error": [NSString stringWithFormat:@"touchguard exception: %@", e]};
+        }
+    }, 10.0);
+    if (!result) { *isError = YES; return MCPErrorDict(@"touchguard returned no result"); }
+    if (![result[@"ok"] boolValue]) *isError = YES;
+    return result;
+}
+
 #pragma mark - Tool registry
 
 typedef NSDictionary *(^MCPToolBlock)(NSDictionary *arguments, BOOL *isError);
@@ -1422,6 +1529,19 @@ static void MCPRegisterTools(void) {
             @"Stop a persistent script (removes its live JSContext, cancels its timers, restores always() methods, hides the canvas overlay if it owns it). Args: name or id required; uninstall=true also removes its installed package from Sources.",
             @{@"name": @{@"type": @"string"}, @"id": @{@"type": @"string"}, @"uninstall": @{@"type": @"boolean"}},
             @[], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolScriptStop(a, e); });
+
+        // ---- TouchGuard ghost-touch blocker (compiled tweak "TouchGuard") ----
+        MCPRegisterTool(@"touchguard",
+            @"TouchGuard (タッチバグ遮断, compiled tweak \"TouchGuard\") ghost-touch blocker: a dedicated SpringBoard window (TouchGuardWindow, level Alert + 12, above the ESP overlay at Alert + 5) absorbs touches inside the configured circles and passes all other touches through. Circles are stored in natural portrait points. Actions: status | refresh | start | stop (start/stop recording; stop clusters the recorded points, stores detection results and auto-adds candidates when autoAdd is ON) | set_enabled {enabled} | set_debug {enabled} (debug rings) | add_circle {x,y,r} | update_circle {index,x,y,r} | remove_circle {index} | clear_circles | apply_detection | set_pref {key,value: enabled/debugRings/autoAdd/recordSeconds/clusterRadius/minCount/circleRadius}. Requires Inject and the TouchGuard tweak switch ON. Settings persist in pref.TouchGuard.*; logs use [touchguard].",
+            @{@"action": @{@"type": @"string", @"description": @"status, refresh, start, stop, set_enabled, set_debug, add_circle, update_circle, remove_circle, clear_circles, apply_detection, set_pref (default status)"},
+              @"enabled": @{@"type": @"boolean", @"description": @"For set_enabled / set_debug"},
+              @"x": @{@"type": @"number", @"description": @"Circle center X in natural portrait points"},
+              @"y": @{@"type": @"number", @"description": @"Circle center Y in natural portrait points"},
+              @"r": @{@"type": @"number", @"description": @"Circle radius in points (default 24)"},
+              @"index": @{@"type": @"integer", @"description": @"Circle index for update_circle / remove_circle"},
+              @"key": @{@"type": @"string", @"description": @"Pref key for set_pref"},
+              @"value": @{@"description": @"Pref value for set_pref (boolean or number)"}},
+            @[], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolTouchGuard(a, e); });
     });
 }
 

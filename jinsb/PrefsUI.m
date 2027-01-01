@@ -5,6 +5,7 @@
 #import "Sources.h"
 #import "Script.h"
 #import "AppInject.h"
+#import "TouchGuardUI.h"
 
 // ---------------- one tweak's settings ----------------
 @interface TweakPrefsViewController () <UITextFieldDelegate>
@@ -102,7 +103,7 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
     NSDictionary *package = ip.section ? _installed[ip.row] : nil; NSString *name = package ? package[@"id"] : _names[ip.row]; BOOL settings = prefs_schema(name).count > 0;
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
-    cell.textLabel.text = package ? (package[@"name"] ?: name) : name;
+    cell.textLabel.text = package ? (package[@"name"] ?: name) : ([name isEqualToString:@"TouchGuard"] ? @"タッチバグ遮断" : name);
     cell.detailTextLabel.text = package ? [NSString stringWithFormat:@"%@%@", package[@"version"] ?: @"", settings ? [@" · " stringByAppendingString:T(@"Settings")] : @""] : settings ? T(@"Settings") : nil; cell.detailTextLabel.textColor = UIColor.secondaryLabelColor;
     cell.selectionStyle = settings ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
     if (package) { cell.imageView.image = [UIImage systemImageNamed:@"puzzlepiece.extension"]; __weak UITableViewCell *weak = cell; NSString *shown = cell.textLabel.text;
@@ -124,6 +125,10 @@ static NSString *number_text(double v, double step) { return step >= 1 ? [NSStri
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [tv deselectRowAtIndexPath:ip animated:YES]; NSString *name = ip.section ? _installed[ip.row][@"id"] : _names[ip.row];
     if (!prefs_schema(name).count) return;
+    if (!ip.section && [name isEqualToString:@"TouchGuard"]) {
+        [self.navigationController pushViewController:[[TouchGuardPrefsViewController alloc] init] animated:YES];
+        return;
+    }
     TweakPrefsViewController *page = [[TweakPrefsViewController alloc] initWithTweak:name]; if (ip.section) page.title = _installed[ip.row][@"name"] ?: name;
     [self.navigationController pushViewController:page animated:YES];
 }
