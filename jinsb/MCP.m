@@ -9,6 +9,8 @@
 #import "Bridge.h"
 #import "Inject.h"
 #import "Kernel.h"
+#import "KeepRunning.h"
+#import "LastCall.h"
 #import "MemoryEngine.h"
 #import "OverlayHUD.h"
 #import "EspDemo.h"
@@ -356,6 +358,8 @@ static NSDictionary *MCPToolJinsbStatus(NSDictionary *arguments, BOOL *isError) 
         @"name": @"jinsb",
         @"bundle": NSBundle.mainBundle.bundleIdentifier ?: @"",
         @"version": info[@"CFBundleShortVersionString"] ?: @"",
+        @"base": @"upstream jinsb 2.6.0 (388ee8c)",
+        @"fork": @"fixes17 (KnivesESP v1.1.15)",
         @"build": info[@"CFBundleVersion"] ?: @"",
         @"pid": @(getpid()),
         @"device": @(machine),
@@ -516,13 +520,17 @@ static NSDictionary *MCPToolRunAction(NSDictionary *arguments, BOOL *isError) {
     NSDictionary *args = [arguments[@"args"] isKindOfClass:NSDictionary.class] ? arguments[@"args"] : @{};
     if (!action.length) { *isError = YES; return MCPErrorDict(@"action is required (inject, respring, keepalive, stop_engine, run_exploit, views)"); }
     if ([action isEqualToString:@"inject"]) {
+        if (!g_rl_ready) keep_injecting(YES);
         int rc = jinsb_inject_now();
+        if (rc == 0) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 60 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ if (inj_target_alive()) keep_settled(); });
         BOOL ok = (rc == 0 || rc == 1);
         if (!ok) *isError = YES;
         return @{@"ok": @(ok), @"action": @"inject", @"result": rc == 0 ? @"injected" : rc == 1 ? @"already injected" : rc == -2 ? @"busy (another injection is in progress)" : @"failed",
                  @"bridgeReady": @(g_rl_ready != 0), @"bootstrap": inj_status() ?: @{}};
     }
     if ([action isEqualToString:@"respring"]) {
+        keep_stopping();
+        last_call_stop((int)g_inj_sbpid);
         dispatch_async(dispatch_get_main_queue(), ^{
             UIViewController *host = nil;
             for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {

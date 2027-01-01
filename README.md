@@ -24,7 +24,7 @@ iOS 27.0 - 27.2.1, and the betas from 27.0 beta 3 to 27.2.
 | DuoMirror | for the left hand: dock on the left edge, and Reachability; iPhone Duo only |
 | Cylinder | page effects on the home screen |
 | RealActionButton | one press and two presses of the Action button do what you choose; holding it stays as set in iOS |
-| ClipLog | history of copied text and images, opened with a swipe up on the keyboard |
+| ClipLog | history of copied text and images, opened with a swipe up on the keyboard. iOS may ask "Allow Paste" when something is copied: ClipLog keeps it once you allow it |
 | Themes | icon themes in the SnowBoard / Anemone format, from the Files app: jinsb/Themes |
 | Fonts | another font for SpringBoard: one that iOS has, or your own from the Files app: jinsb/Fonts |
 | KeyboardStyle | black keyboard, or a picture or colour behind the keys, in all apps; pictures from the Files app: jinsb/Keyboard |
@@ -50,9 +50,31 @@ In the Apps tab: choose the app and tap Inject. It lasts until the app is closed
 
 A source of your own: `source_template/`.
 
+## Keeping the tweaks running
+
+In upstream jinsb 2.6.0, tweaks from sources are scripts that can live in SpringBoard itself (`resident.js` / `stay.json`) and go on when jinsb is closed. **In this fork (`esp`), source scripts keep running in jinsb's persistent script engine**: Knives Out ESP and scripts loaded through Sources or MCP need the fork-only `mem.*` (read-only KRW memory) and `overlay.*` (native ScriptCanvas) bindings and are managed by MCP `script_load` / `script_eval` / `script_status` / `script_stop`; `resident.js` has neither API, so routing them there would break ESP. They follow their switch at once and stop when jinsb closes (updates from Sources/MCP hot-reload them without restarting).
+
+Of the tweaks that are part of jinsb, 2nd, NetHUD (the line at the top), ClipLog, RealActionButton and Themes can live in SpringBoard too (upstream `tweak_sources/<name>/stay.js`). "Stay without jinsb" (the gear on the Log tab, on at first) turns that off; a script this does not work for runs in jinsb, like the rest. The effect of Cylinder stays until a respring too. The others run inside jinsb: without more, they stop when it is closed. And no tweak outlives a respring. Three more switches are for that, all off at first:
+
+| switch | what it does |
+|---|---|
+| Keep the tweaks running | swiping jinsb away in the app switcher only removes its card: it goes on in the background. If jinsb ends all the same, and after a respring, it comes back in the background and injects again |
+| Also after a restart of the iPhone | the same after a restart, once the iPhone has been unlocked |
+| Apps with tweaks cannot be swiped away | an app entered in the Apps tab keeps its tweaks until it ends for another reason |
+
+- KeepRunning and the resident engine are upstream 2.6.0 features merged into the fork; see [ESP_UPSTREAM_260.md](ESP_UPSTREAM_260.md) for the fork integration policy, risks and the night device checklist.
+- It needs Background App Refresh (Settings > General) for jinsb; Low Power Mode may switch that off.
+- Coming back takes some ten seconds after jinsb has ended and about half a minute after a respring, at worst some minutes. The tweaks that run in jinsb are off in between; the others only after a respring.
+- Every start is a full injection, with the same risk as a tap on Inject. After a crash during one or in the minute after it, after four such starts without a quiet hour in between, and after a second restart of the iPhone within an hour, jinsb waits for you.
+- Respring in jinsb is the way to turn the tweaks off: they stay off until the next Inject.
+- An app's tweaks are not started again when the app was closed. Do that in the Apps tab.
+
+How it works is at the top of `jinsb/resident.js`, `jinsb/Resident.m` and of `jinsb/KeepRunning.m`.
+
 ## Build
 
     TEAM=<team id> BID=<bundle id> ./build.sh
+    tools/make_stay.py                                                      # before a build in Xcode: jinsb/stay.json (build.sh does it)
     tools/make_fat.sh build/Build/Products/Debug-iphoneos/jinsb.app out     # one app for every device
 
 ## MCP server, memory reference, overlay HUD, screenshots, EspDemo and scripted ESP (`mcp-overlay` / `esp` branches)
@@ -60,7 +82,7 @@ A source of your own: `source_template/`.
 The `mcp-overlay` branch adds a LAN **MCP server**, a persistent **Terminus KRW memory-reference engine**, a
 **SpringBoard overlay HUD** (with the existing jinsb RLTweak/Bridge runtime), **screen capture** and the
 **EspDemo** dummy-data ESP overlay (rendering-mode comparison: canvas / layers / image; FPS/ms readout and logs;
-touch-through) on top of upstream jinsb 2.3.0 (`31eaece`, including 2.2.2/2.3.0 Fonts and KeyboardStyle tweaks and the layout-constraint guard). The existing tweaks (MilkyWay, NetHUD, 2nd, Atria, Dock5, DuoMirror, Cylinder, Fonts, KeyboardStyle,
+touch-through) on top of upstream jinsb **2.6.0** (`388ee8c`: search in sources and installed tweaks, Updates / Update All, 64 MB source index, `setPref()` + Shortcuts Change Tweak Setting, resident script engine for built-in stay.js tweaks, KeepRunning, LastCall crash attribution, MilkyWay keyboard window and the Atria/ClipLog/Themes/KeyboardStyle/2nd/NetHUD updates; merged from the fork's fixes17 base). The existing tweaks (MilkyWay, NetHUD, 2nd, Atria, Dock5, DuoMirror, Cylinder, Fonts, KeyboardStyle,
 and the app tweaks) and the UI are kept as they are; the Log tab only gains a small header with the MCP URL/token
 and **Start KRW** / **Stop KRW** buttons, and the Tweaks tab gains an `EspDemo` entry. The `esp` branch adds a **persistent script
 engine** with generic **read-only `mem`** and **SpringBoard canvas `overlay`** APIs (MCP `script_load` / `script_eval` /
@@ -73,14 +95,14 @@ CADisplayLink (public `preferredFrameRateRange` only, app-side 60 Hz timer fallb
 zero-copy persistent shared-memory CGImages with one remote `setContents:` per frame, CTLine/font caches and draw
 timing diagnostics, 250 ms new/unresolved entity polling + transient HP=0 grace, and an always-applied secure
 UITextField + secure-layer reparent in `captureProtection` (通常（スクショ・録画に映る） default / 保護（スクショ・
-画面録画に映らない）, optional `captureProtectionMethod` override). KnivesESP **v1.1.13** has Japanese settings
+画面録画に映らない）, optional `captureProtectionMethod` override). KnivesESP **v1.1.15** has Japanese settings
 with 9 NOTE sections (概要/基本表示/頭・ボーン/HP・名前・距離/対象/色/統計・進捗/性能/キャプチャ), all 30 keys kept,
 `showHeadMarker`/`headFill`/`headColor`/`lineWidth` prefs, head markers independent of bones, `showBones` defaulting to
 OFF with a lightweight head-only path (early-stop head bone index scan cached per rig, 15-20 Hz single head-local
 reads, entity-height fallback box, neck+0.22 m only when headless), and read gating so props/HP/names/faction and bones
 are only read when their pref is ON and for actual draw candidates. `script_load` now syncs the Sources installed
 package (prefs/version/name) from explicit arguments, a package JSON URL, or the sibling `package.json` of a downloaded
-`tweak.js`, and `esp-repo` is kept current at v1.1.10 so adding
+`tweak.js`, and `esp-repo` is kept current at v1.1.15 so adding
 `https://raw.githubusercontent.com/shafuneko/jinsb/esp/esp-repo` (or jsDelivr
 `https://cdn.jsdelivr.net/gh/shafuneko/jinsb@esp/esp-repo`) as a Source updates script + Tweaks settings without
 reinstalling the IPA; Fixes14 fixes the dpr2 coordinate transform (gBufH y-flip), makes captureProtection an experimental secure-UITextField method matrix (captureProtectionMethod pref; auto = safe normal-rendering fallback), clears stale Game attaches and auto-reattaches the newest Game from allproc, and keeps CADisplayLink alive instead of permanently falling back to a JS-queue timer (see [ESP_FIXES14.md](ESP_FIXES14.md), [ESP_FIXES12.md](ESP_FIXES12.md), [ESP_FIXES11.md](ESP_FIXES11.md),
@@ -97,7 +119,10 @@ Game auto-attach (bounded 8 s walk),
 and the background keeper uses a single background task per background entry to avoid the previous 20 s renewal leak
 (see [ESP_FIXES8.md](ESP_FIXES8.md) and [ESP_FIXES9.md](ESP_FIXES9.md)).
 While KRW is open a CoreLocation background keeper (with silent-audio fallback and periodic RBS/BKS assertion refresh)
-keeps jinsb alive; its mode is in Settings > バックグラウンド維持 (位置情報（推奨）/オーディオ/なし). See [MCP.md](MCP.md), [ESPDEMO.md](ESPDEMO.md) and [ESP.md](ESP.md) for the
+keeps jinsb alive; its mode is in Settings > バックグラウンド維持 (位置情報（推奨）/オーディオ/なし). Upstream 2.6.0's
+resident script engine is used only for the compiled built-in tweaks that ship `stay.js` (2nd, NetHUD, ClipLog,
+RealActionButton, Themes); KnivesESP and source/MCP scripts always stay in jinsb's persistent engine (see
+[ESP_UPSTREAM_260.md](ESP_UPSTREAM_260.md)). See [MCP.md](MCP.md), [ESPDEMO.md](ESPDEMO.md) and [ESP.md](ESP.md) for the
 detailed Japanese reports, tool arguments, measurement table and owner checklist.
 
 ### Unsigned IPA, signing and direct install

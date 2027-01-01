@@ -1,7 +1,8 @@
 // ClipLog: a history of what was copied, text and images, in a panel over any app. After ClipLog by the same author,
 // where a daemon watches the touches; here a long swipe up that starts on the keyboard is seen by a gesture recognizer in
 // SpringBoard's window for system gestures, which gets the touches over every app. Also: a strip at the side of the
-// screen, or the Action button (RealActionButton). SpringBoard reads the pasteboard without a prompt.
+// screen, or the Action button (RealActionButton). iOS can ask before SpringBoard reads
+// what was copied (#119, #121): with "late" on it is only read when the list opens.
 // The history stays in this app's Library/ClipLog (not shown in the Files app): history.plist and one file per image.
 #import <UIKit/UIKit.h>
 #import <CommonCrypto/CommonDigest.h>
@@ -67,10 +68,11 @@ static void clWait(id op, NSInteger change, int left, void (^take)(id)) {
         } @catch (NSException *e) { NSLog(@"[ClipLog] pasteboard: %@", e); }
     });
 }
+static CFAbsoluteTime clAsked;                 // when something was last read: see the hook below
 static void clFetch(id target, SEL sel, id arg, void (^take)(id)) {
     static id queue; if (!queue) { queue = [objc_getClass("NSOperationQueue") new]; [queue setMaxConcurrentOperationCount:3]; }
     id op = [[objc_getClass("NSInvocationOperation") alloc] initWithTarget:target selector:sel object:arg]; if (!op) return;
-    [queue addOperation:op]; clWait(op, clSeen, 80, take);
+    clAsked = CFAbsoluteTimeGetCurrent(); [queue addOperation:op]; clWait(op, clSeen, 80, take);
 }
 static void clTakeText(UIPasteboard *pb) { clFetch(pb, @selector(string), nil, ^(id s) { if ([s length] && [s length] < 100000) clAdd([@{ @"text": [s copy] } mutableCopy]); }); }
 static BOOL clTakeImage(UIPasteboard *pb, NSArray *types) {
@@ -285,10 +287,22 @@ static void clPlaceStrip(void) {
     } @catch (NSException *e) { NSLog(@"[ClipLog] strip: %@", e); }
 }
 
+// iOS's question comes from the process "pasted" as an alert of SpringBoard. With the setting "allow" it is answered here and not
+// shown - only the one for a read of ours: one answer per read, within 5 seconds. What other apps ask is always shown.
+@interface NSObject (ClipLogQuestion) - (void)_sendResponseAndCleanUp:(int)response; @end
+%hook SBAlertItemsController
+- (void)activateAlertItem:(id)item {
+    int how = rl_pref_choice(CL, "allow"); BOOL ours = NO;
+    @try { ours = how > 0 && CFAbsoluteTimeGetCurrent() - clAsked < 5 && [item isKindOfClass:objc_getClass("SBUserNotificationAlert")] && [[item valueForKey:@"alertSource"] isEqual:@"pasted"]; } @catch (NSException *e) { NSLog(@"[ClipLog] question: %@", e); }
+    if (!ours) { %orig; return; } clAsked = 0;
+    dispatch_async(dispatch_get_main_queue(), ^{ @try { [item _sendResponseAndCleanUp:how == 1 ? 1 : 0]; NSLog(@"[ClipLog] the paste was %@", how == 1 ? @"allowed" : @"not allowed"); } @catch (NSException *e) { NSLog(@"[ClipLog] question: %@", e); } });
+}
+%end
+
 %ctor {
     clLoad(); clThumbs = [NSCache new]; clThumbs.countLimit = 60;
     static int t1, t2;
-    notify_register_dispatch("com.apple.pasteboard.notify.changed", &t1, dispatch_get_main_queue(), ^(int t) { clLook(); clLookAgain(clSeen, 0); });       // told of a change: nothing asks all the time
+    notify_register_dispatch("com.apple.pasteboard.notify.changed", &t1, dispatch_get_main_queue(), ^(int t) { if (rl_pref_bool(CL, "late")) return; clLook(); clLookAgain(clSeen, 0); });       // told of a change: nothing asks all the time
     notify_register_dispatch("com.34306.cliplog.toggle", &t2, dispatch_get_main_queue(), ^(int t) { @try { clShow(); } @catch (NSException *e) { NSLog(@"[ClipLog] panel: %@", e); } });
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ @try { clSeen = [UIPasteboard generalPasteboard].changeCount; } @catch (NSException *e) {} clPlaceSwipe(); clPlaceStrip(); });
     rl_pref_changed(CL, ^{ clPlaceSwipe(); clPlaceStrip(); });

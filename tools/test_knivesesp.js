@@ -1302,15 +1302,15 @@ check('Wiring: KRW start/stop keeps the keeper + status, background setting row 
     /バックグラウンド維持/.test(vcM7) && /位置情報（推奨）/.test(vcM7) && /@"オーディオ"/.test(vcM7) && /@"なし"/.test(vcM7) &&
     /jinsb_background_keeper_set_mode\(o\[0\]\)/.test(vcM7) && /carrier_guardian_emergency_restore\(\); respring_present/.test(vcM7));
 
-// 5c. Upstream 2.2.2 / 2.3.0 merge presence (Fonts, KeyboardStyle, layout-constraint guard, version 2.3.0).
+// 5c. Upstream 2.2.2 / 2.3.0 / 2.6.0 merge presence (Fonts, KeyboardStyle, layout-constraint guard, version 2.6.0).
 const pbx = fs.readFileSync(path.join(root, 'jinsb.xcodeproj/project.pbxproj'), 'utf8');
 const bridgeM = fs.readFileSync(path.join(root, 'jinsb/Bridge.m'), 'utf8');
 const bridgeH = fs.readFileSync(path.join(root, 'jinsb/Bridge.h'), 'utf8');
 const injectM = fs.readFileSync(path.join(root, 'jinsb/Inject.m'), 'utf8');
 const appInjectM = fs.readFileSync(path.join(root, 'jinsb/AppInject.m'), 'utf8');
 const appEngine1 = fs.readFileSync(path.join(root, 'jinsb/AppEngine/AppEngine1.h'), 'utf8');
-check('upstream 2.3.0 merged: marketing version 2.3.0 and Fonts/KeyboardStyle sources + assembly present',
-    (pbx.match(/MARKETING_VERSION = 2\.3\.0;/g) || []).length === 2 &&
+check('upstream 2.6.0 merged: marketing version 2.6.0 and Fonts/KeyboardStyle sources + assembly present',
+    (pbx.match(/MARKETING_VERSION = 2\.6\.0;/g) || []).length === 2 &&
     ['jinsb/Fonts.m', 'jinsb/KeyboardStyle.m', 'jinsb/Tweaks/Fonts/Fonts_Tweak.s', 'jinsb/Tweaks/KeyboardStyle/KeyboardStyle_Tweak.s',
      'tweak_sources/Fonts/Tweak.x', 'tweak_sources/KeyboardStyle/Tweak.x'].every(p => fs.existsSync(path.join(root, p))));
 check('upstream 2.2.2 merged: rl_refused guard in Bridge/Script and AppEngine headers carry rl_refused + fork symbols',
@@ -1321,6 +1321,58 @@ check('upstream 2.3.0 runtime guards merged: keyboard/live target paths, rl_star
     /if \(g_inj_excname\) pthread_create/.test(bridgeM) && /keyboard_channel_rest\(void\)/.test(injectM) && /KeyboardApp = @"com\.apple\.InputUI"/.test(appInjectM) &&
     /@"Fonts": @\[/.test(fs.readFileSync(path.join(root, 'jinsb/Prefs.m'), 'utf8')) &&
     /@"KeyboardStyle": @\[/.test(fs.readFileSync(path.join(root, 'jinsb/Prefs.m'), 'utf8')));
+
+// 5d. Upstream 2.6.0 merge integration: resident engine, KeepRunning, LastCall, Sources search/update/64MB and the fork
+// policy that keeps source scripts (KnivesESP, MCP script_load) in jinsb's persistent engine instead of resident.js.
+const readSrc = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+const residentM = readSrc('jinsb/Resident.m'), keepM = readSrc('jinsb/KeepRunning.m'), lastCallM = readSrc('jinsb/LastCall.m');
+const sourcesM = readSrc('jinsb/Sources.m'), workflowM = readSrc('.github/workflows/mcp-overlay.yml'), kernelM = readSrc('jinsb/Kernel.m');
+const mcpMerged = readSrc('jinsb/MCP.m'), hookMerged = readSrc('jinsb/Hook.m'), vcMerged = readSrc('jinsb/ViewController.m');
+const stayJson = JSON.parse(readSrc('jinsb/stay.json'));
+check('upstream 2.6.0 resident engine present: Resident/KeepRunning/LastCall sources, resident.js/stay.json in sync with stay.js',
+    ['jinsb/Resident.h', 'jinsb/Resident.m', 'jinsb/KeepRunning.h', 'jinsb/KeepRunning.m', 'jinsb/KeepRules.h', 'jinsb/LastCall.h', 'jinsb/LastCall.m',
+     'jinsb/resident.js', 'jinsb/stay.json', 'tweak_sources/2nd/stay.js', 'tweak_sources/ClipLog/stay.js', 'tweak_sources/NetHUD/stay.js',
+     'tweak_sources/RealActionButton/stay.js', 'tweak_sources/Themes/stay.js'].every(p => fs.existsSync(path.join(root, p))) &&
+    stayJson.engine === readSrc('jinsb/resident.js') &&
+    ['2nd', 'ClipLog', 'NetHUD', 'RealActionButton', 'Themes'].every(n => stayJson.tweaks[n] === readSrc('tweak_sources/' + n + '/stay.js')) &&
+    /rl_resident_start\(/.test(residentM) && /rl_gone_message\(1500000/.test(keepM) && /keep_restart/.test(keepM) &&
+    /last_call_begin/.test(lastCallM) && /last_call_stayed/.test(lastCallM));
+check('upstream 2.6.0 hook/bridge merge: guardian and gone-message coexist, rl_protect/keepalive valid, resident builtin path',
+    /#define rl_gone_message/.test(appEngine1) && /rl_gone_message/.test(bridgeH) && /rl_gone_clear/.test(bridgeH) &&
+    /rl_guardian_available/.test(bridgeH) && /rl_guardian_set_calls/.test(bridgeH) && /rl_keepalive_valid/.test(bridgeH) && /rl_protect/.test(bridgeH) &&
+    /g_dm_after/.test(hookMerged) && /list_call\(g_dm_after, "usleep", pause_us/.test(hookMerged) &&
+    /rl_m\(gone, "addObject:", 1, gt\)/.test(hookMerged) && /g_dm_after = after/.test(hookMerged) &&
+    /rl_resident_builtin/.test(readSrc('jinsb/TweakRT.m')) && /script_adopt\(\);/.test(bridgeM));
+check('upstream 2.6.0 KeepRunning wired: launch/background URL session, Settings sections, MCP inject/respring hooks, KRW busy guard',
+    /keep_launched\(\)/.test(readSrc('jinsb/AppDelegate.m')) && /handleEventsForBackgroundURLSession/.test(readSrc('jinsb/AppDelegate.m')) &&
+    /kKeepRunning/.test(vcMerged) && /kKeepAfterRestart/.test(vcMerged) && /kKeepApps/.test(vcMerged) && /kResident/.test(vcMerged) && /settled\(\)/.test(vcMerged) &&
+    /keep_injected\(\);/.test(vcMerged) && /keep_injecting\(!g_unasked\)/.test(vcMerged) && /keep_stopping\(\); last_call_stop/.test(vcMerged) &&
+    /バックグラウンド維持/.test(vcMerged) && /keep_injecting\(YES\)/.test(mcpMerged) && /keep_settled\(\)/.test(mcpMerged) &&
+    /keep_stopping\(\);/.test(mcpMerged) && /last_call_stop\(\(int\)g_inj_sbpid\)/.test(mcpMerged) &&
+    /kernel_busy\(void\) \{ return g_sessions \|\| \(jinsb_engine_running\(\) \? 1 : 0\); \}/.test(kernelM) &&
+    /@"base": @"upstream jinsb 2\.6\.0 \(388ee8c\)"/.test(mcpMerged) && /@"fork": @"fixes17 \(KnivesESP v1\.1\.15\)"/.test(mcpMerged) &&
+    /base: upstream jinsb 2\.6\.0 \(388ee8c\) \+ fork fixes17/.test(vcMerged));
+check('upstream 2.6.0 Sources merge: 64MB index, search/updates/Update All/waiting + fork auto-install and live script_reload kept',
+    /kMaxIndex = 64 \* 1024 \* 1024/.test(sourcesM) && /sources_search\(NSString \*query/.test(sourcesM) && /sources_updates\(void\)/.test(sourcesM) &&
+    /sources_update_all\(void/.test(sourcesM) && /sources_waiting\(void\)/.test(sourcesM) && /sources_store_script_package/.test(sourcesM) &&
+    /autoInstall/.test(sourcesM) && /script_reload\(identifier, scriptText\)/.test(sourcesM) && /\[w removeObject:identifier\]/.test(sourcesM) &&
+    /prefs_switches\(void\)/.test(readSrc('jinsb/Prefs.m')) && /@"late", @"Save only when the list opens/.test(readSrc('jinsb/Prefs.m')));
+check('upstream 2.6.0 Script.m merge: setPref/traffic/post + fork mem/overlay and script control kept; source scripts never routed to resident.js',
+    /__setPref/.test(scriptM) && /function setPref\(key, value\)/.test(scriptM) && /__traffic/.test(scriptM) && /__post/.test(scriptM) &&
+    /script_bind_mem_overlay/.test(scriptM) && /script_control_load/.test(scriptM) && /script_canvas_owner/.test(scriptM) &&
+    !/rl_resident_start\(identifier, script\)/.test(scriptM) && !/for \(NSDictionary \*p in sources_installed\(\)\)[^\n]*\[on addObject/.test(scriptM) &&
+    /rl_resident_has\(identifier\)\) \{ rl_resident_stop\(identifier\)/.test(scriptM) &&
+    /Never route a source/.test(scriptM) && /Fork: source scripts run in jinsb/.test(sourcesM));
+check('upstream 2.6.0 AppEngine regenerated with new symbols; workflow regenerates stay.json and marks 2.6.0 base',
+    ['rl_resident_adopt', 'rl_resident_start', 'rl_protect', 'rl_gone_message', 'rl_guardian_available', 'script_adopt', 'script_control_load', 'script_reload', 'script_stop_instance']
+        .every(s => new RegExp('#define ' + s + ' ae1_' + s).test(appEngine1)) &&
+    /python3 tools\/make_stay\.py/.test(workflowM) && /git diff --exit-code -- jinsb\/default_source\.json esp-repo jinsb\/stay\.json/.test(workflowM) &&
+    /Version: jinsb 2\.6\.0 base \(upstream 34306\/jinsb 2\.6\.0, 388ee8c\) \+ fork fixes17/.test(workflowM) &&
+    /KnivesESP and source\/MCP scripts/.test(workflowM));
+check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.15 auto:true kept, LabelFade updated, 8 built-ins',
+    builtin.packages.length === 8 && builtinPkg.version === '1.1.15' && builtinPkg.auto === true &&
+    /function targetScale/.test(builtin.packages.find(p => p.id === 'com.34306.labelfade').script) &&
+    repoPkgFile && repoPkgFile.version === '1.1.15' && repoPkg && repoPkg.version === '1.1.15');
 
 // 6. Synthetic memory-image fixture test of the KnivesESP Python-heap / camera / IEntity / skeleton chains.
 require('./test_knivesesp_mem.js').runMemoryTests(tweakCode, check);

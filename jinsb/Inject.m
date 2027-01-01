@@ -711,8 +711,10 @@ static int bootstrap_main(void) {
     uint64_t X = 0, X_tro = 0; static uint8_t snap[8][WIN]; int usable[8] = {0}, nus = 0;
     // target mode: the target sleeps in the background (suspended: AST_APC, 0x20, is pending on its threads) and the main
     // thread is the one sure to run when the app is opened again
-    const uint32_t apc = g_target ? 0x60 : 0;        // seen on every sleeping thread of a suspended app: 0x60
-    for (int k = 0; k < 50 && g_live; k++) { const uint8_t *m = tw[0] + (O->i_th_mutex - LO); if (!*(uint32_t *)(m - 4) && !*(uint32_t *)(m + 4)) break;      // busy just now
+    // 0x60: seen on every sleeping thread of a suspended app. 0x800000 is AST_DEBUG_ASSERT: only debug kernels act on it and
+    // clear it, so on a phone it stays on a thread for good (InputUI's main thread, issue #108).
+    const uint32_t apc = g_target ? 0x800060 : 0;
+    for (int k = 0; k < 50 && g_live; k++) { const uint8_t *m = tw[0] + (O->i_th_mutex - LO); if (!(*(uint32_t *)(m - 4) & ~apc) && !*(uint32_t *)(m + 4)) break;      // busy just now
         usleep(100000); if (kr(ths[0] + LO, tw[0], WIN)) return -1; }
     for (int i = g_target ? 0 : 1; i < nth; i++) { const uint8_t *m = tw[i] + (O->i_th_mutex - LO), *info = tw[i] + 0x20; static const uint8_t z[24];
         usable[i] = !memcmp(info, z, 24) && !(*(uint32_t *)(m - 4) & ~apc) && !*(uint32_t *)(m + 4) && !*(uint64_t *)(m + 8) && (*(uint32_t *)m >> 24) == 0x22 ? 2 : 0; nus += usable[i] != 0; }

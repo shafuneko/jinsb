@@ -5,6 +5,7 @@
 // Opens kernel read/write, takes read-write sandbox extensions for the data volume (the call pumps are files in
 // /private/var/tmp), runs `hook` with fast kernel I/O open, then closes everything again. 0 = the hook ran.
 int kernel_run(void (*hook)(void));
+int kernel_busy(void);                                          // a session is open: ending this app now would leave it open for ever
 
 // Serializes kernel sessions: only one Terminus session can be open in this app at a time (the bootstrap in
 // kernel_run, and the persistent session of the MCP memory engine in MemoryEngine.m).

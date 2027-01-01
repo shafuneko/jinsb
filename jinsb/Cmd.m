@@ -150,6 +150,11 @@ void rl_cmd_loop(void) {
                         double x = t[1].doubleValue, y = t[2].doubleValue, u = t[3].doubleValue, v = t[4].doubleValue; int n = t.count > 5 ? t[5].intValue : 14; finger(x, y, 0);
                         for (int i = 1; i <= n; i++) { usleep(16000); finger(x + (u - x) * i / n, y + (v - y) * i / n, 1); } finger(u, v, 2); }
                     else if ([t[0] isEqualToString:@"tap"] && t.count > 2) { finger(t[1].doubleValue, t[2].doubleValue, 0); usleep(70000); finger(t[1].doubleValue, t[2].doubleValue, 2); }
+                    else if ([t[0] isEqualToString:@"panels"]) {        // registry numbers of the touch panels
+                        uint64_t c = rl_c("IOHIDEventSystemClientCreate", 1, 0ull), l = c ? rl_c("IOHIDEventSystemClientCopyServices", 1, c) : 0, n = l ? rl_c("CFArrayGetCount", 1, l) : 0; rl_log(@"[CMD]   %llu services", n);
+                        for (uint64_t i = 0; i < n && i < 200; i++) { uint64_t s = rl_c("CFArrayGetValueAtIndex", 2, l, i); if (!(rl_c("IOHIDServiceClientConformsTo", 3, s, 13ull, 4ull) & 1)) continue;
+                            NSMutableArray *owned = [NSMutableArray array]; uint64_t id_ = rl_c("IOHIDServiceClientGetRegistryID", 1, s), pr = rl_c("IOHIDServiceClientCopyProperty", 2, s, rl_export(@"Product", owned)), in = rl_c("IOHIDServiceClientCopyProperty", 2, s, rl_export(@"displayUUID", owned));
+                            rl_log(@"[CMD]   panel %@ %@ %@", id_ ? rl_import(id_, 0, 0) : nil, pr ? rl_import(pr, 0, 1) : nil, in ? rl_import(in, 0, 1) : nil); rl_release_owned(owned); } }
                     else if ([t[0] isEqualToString:@"panel"] && t.count > 1) g_panel = strtoull(t[1].UTF8String, NULL, 0);
                     else if ([t[0] isEqualToString:@"promise"] && t.count > 1) {       // copies an image that is only handed over after so many seconds
                         double sec = t[1].doubleValue; dispatch_async(dispatch_get_main_queue(), ^{
@@ -175,6 +180,7 @@ void rl_cmd_loop(void) {
                         for (UIScene *sc in UIApplication.sharedApplication.connectedScenes) { rl_log(@"[CMD]   SCENE %@ %@ state %ld", sc.class, sc.session.persistentIdentifier, (long)sc.activationState);
                             SEL all = NSSelectorFromString(@"_allWindows"); NSArray *ws = [sc respondsToSelector:all] ? [sc valueForKey:@"_allWindows"] : [sc isKindOfClass:UIWindowScene.class] ? ((UIWindowScene *)sc).windows : nil;
                             for (UIWindow *w in ws) { rl_log(@"[CMD]   WINDOW %@ %@ hidden %d", w.class, NSStringFromCGRect(w.frame), w.hidden); if (t.count > 1 && [NSStringFromClass(w.class) containsString:t[1]]) rl_log(@"[CMD]   %@", [w valueForKey:@"recursiveDescription"]); } } });
+                    else if ([t[0] isEqualToString:@"window"] && t.count > 1) { extern void mw_createWindowForApp(NSString *bundleID, NSString *sceneID); NSString *bid = t[1]; dispatch_async(rl_tweak_queue(), ^{ mw_createWindowForApp(bid, nil); }); }       // MilkyWay: a running app in a window
                     else if ([t[0] isEqualToString:@"apps"]) for (TargetApp *a in app_list()) rl_log(@"[CMD]   %@ %@ (%@)", a.bundle, a.name, a.executable);
                     else if ([t[0] isEqualToString:@"app"] && line.length > 4) rl_log(@"[CMD]   %@", app_eval([line substringFromIndex:4]));       // a line of JavaScript in the app entered last
                     else if ([t[0] isEqualToString:@"apphooks"]) rl_log(@"[CMD]   %@", app_hook_stats());

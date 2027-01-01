@@ -1,5 +1,6 @@
 // Kernel.m - see Kernel.h.
 #import "Kernel.h"
+#import "MemoryEngine.h"
 #import "krw_ext.h"
 #import "krw_private.h"
 #import "sandbox_token.h"
@@ -93,7 +94,7 @@ static void purge_models(void) {
         L(@"[K] %lu models of the session removed in %.1f s", (unsigned long)n, CFAbsoluteTimeGetCurrent() - t0); });
 }
 
-int kernel_run(void (*hook)(void)) {
+static int kernel_session(void (*hook)(void)) {
     kernel_session_lock();
     // The engine's own log: shown as it comes with the launch argument "klog"; else its last lines are kept and
     // shown when the session fails, so that a report of a failure carries them.
@@ -171,6 +172,10 @@ int kernel_run(void (*hook)(void)) {
     kernel_session_unlock();
     return rc;
 }
+// (this app must not end now, see above). Fork: also true while the persistent KRW session is open, so KeepRunning.m
+// never exits/restarts jinsb (or lets SpringBoard's end take it down) with a socket carrier still installed.
+static _Atomic int g_sessions; int kernel_busy(void) { return g_sessions || (jinsb_engine_running() ? 1 : 0); }
+int kernel_run(void (*hook)(void)) { g_sessions++; int r = kernel_session(hook); g_sessions--; return r; }
 
 static void selftest_hook(void) {
     static uint8_t a[0x400], b[0x400]; double t0 = CFAbsoluteTimeGetCurrent();
