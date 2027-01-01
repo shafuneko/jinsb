@@ -120,12 +120,23 @@ function runTouchInjectTests(check, root) {
     // ---- 1. C core is real, portable and host tested ----
     check('TouchInject core: C header/impl exist with coordinate conversion, phase, api and frame packing API',
         /ti_logical_to_natural/.test(coreH) && /ti_natural_to_logical/.test(coreH) && /ti_logical_size/.test(coreH) &&
-        /ti_window_mode/.test(coreH) && /ti_window_to_natural/.test(coreH) && /ti_convert_point/.test(coreH) &&
+        /ti_window_mode/.test(coreH) && /ti_window_to_natural/.test(coreH) && /ti_window_local_to_natural/.test(coreH) &&
+        /ti_convert_point/.test(coreH) && /ti_clamp_test_offset/.test(coreH) && /ti_drag_point/.test(coreH) &&
+        /ti_finger_is_residual/.test(coreH) && /ti_cancel_all_finger_ids/.test(coreH) && /ti_phase_needs_release/.test(coreH) &&
+        /ti_auto_api_order/.test(coreH) && /ti_api_is_auto_candidate/.test(coreH) &&
         /ti_clamp_duration/.test(coreH) && /ti_finger_valid/.test(coreH) &&
         /ti_hand_event_mask/.test(coreH) && /ti_finger_event_mask/.test(coreH) &&
         /ti_pack_finger_frame/.test(coreH) && /ti_pack_parent_frame/.test(coreH) &&
         /#include "TouchInjectCore\.h"/.test(coreC) && /int ti_convert_point\(/.test(coreC) &&
-        /void ti_pack_finger_frame\(/.test(coreC) && /void ti_pack_parent_frame\(/.test(coreC));
+        /void ti_pack_finger_frame\(/.test(coreC) && /void ti_pack_parent_frame\(/.test(coreC) &&
+        /void ti_window_local_to_natural\(/.test(coreC) && /void ti_clamp_test_offset\(/.test(coreC) &&
+        /void ti_drag_point\(/.test(coreC) && /int ti_finger_is_residual\(/.test(coreC) &&
+        /int ti_cancel_all_finger_ids\(/.test(coreC) && /int ti_phase_needs_release\(/.test(coreC));
+    check('TouchInject core: only 3 active API candidates (bks_send removed from enum/names, known aliases return TI_API_DISABLED)',
+        /TI_API_BKS_SEND/.test(coreH) === false && /TI_API_COUNT = 3/.test(coreH) && /TI_API_DISABLED/.test(coreH) &&
+        /TI_AUTO_API_COUNT 2/.test(coreH) && /"iohid_local", "iohid_sb", "sb_enqueue"/.test(coreC) &&
+        /!strcmp\(name, "bks_send"\)/.test(coreC) && /return TI_API_DISABLED;/.test(coreC) &&
+        /int ti_auto_api_order\(int index\)/.test(coreC) && /int ti_api_is_auto_candidate\(int api\)/.test(coreC));
     check('TouchInject core: rotation table matches TouchGuard/ScriptCanvas convention (90 = (W-ly, lx), 270 = (ly, H-lx))',
         /case 90:\s+x = naturalW - ly; y = lx; break;/.test(coreC) && /case 270:\s+x = ly; y = naturalH - lx; break;/.test(coreC) &&
         /case 180:\s+x = naturalW - lx; y = naturalH - ly; break;/.test(coreC) &&
@@ -177,14 +188,19 @@ function runTouchInjectTests(check, root) {
         /IORegistryEntryGetRegistryEntryID/.test(tweak) && /IOObjectRelease/.test(tweak) &&
         /rl_scratch\(8, &taddr\)/.test(tweak) && /TI_SENDER_ID_FALLBACK/.test(tweak) &&
         /gSenderIdOverride/.test(tweak) && /touchinject_config/.test(tweak));
-    check('TouchInject tweak: alternative candidates — UIApplication _enqueueHIDEvent:, BKSHIDEventSendToFocusedProcess, selector probes, PTFakeTouch note',
+    check('TouchInject tweak: bks_send REMOVED — no BKS loading/probing/call, api rejected locally with ok:NO and no remote call; sb_enqueue stays experimental manual-only and safe',
+        !/ti_attempt_bks_send/.test(tweak) && !/TI_FW_BKS/.test(tweak) && !/BackBoardServices/.test(tweak) &&
+        !/gSBHandleBKS/.test(tweak) && !/ti_sb_sym\("BKSHIDEventSendToFocusedProcess"/.test(tweak) &&
+        !/rl_c\("dlsym", 2, [^;]*BKSHIDEvent/.test(tweak) && !/TI_API_BKS_SEND/.test(tweak) && /TI_API_DISABLED/.test(tweak) &&
+        /api bks_send is disabled/.test(tweak) && /rejected api:bks_send \(disabled, no call made\)/.test(tweak) &&
         /ti_attempt_sb_enqueue/.test(tweak) && /_enqueueHIDEvent:/.test(tweak) &&
-        /respondsToSelector:@selector\(_enqueueHIDEvent:/ || /respondsToSelector:", 1, rl_sel\("_enqueueHIDEvent:"\)/.test(tweak) &&
-        /ti_attempt_bks_send/.test(tweak) && /BKSHIDEventSendToFocusedProcess/.test(tweak) &&
-        /BackBoardServices\.framework\/BackBoardServices/.test(tweak) &&
-        /_handleEventQueue:/.test(tweak) && /sendEvent:/.test(tweak) && /ptfake/.test(tweak));
-    check('TouchInject tweak: auto order tries iohid_local -> iohid_sb -> sb_enqueue -> bks_send and an explicit api pins one candidate',
-        /TI_API_IOHID_LOCAL, TI_API_IOHID_SB, TI_API_SB_ENQUEUE, TI_API_BKS_SEND/.test(tweak) &&
+        /respondsToSelector:", 1, rl_sel\("_enqueueHIDEvent:"\)/.test(tweak) &&
+        /sb_enqueue/.test(tweak) && /_handleEventQueue:/.test(tweak) && /sendEvent:/.test(tweak) && /ptfake/.test(tweak) &&
+        !/@"bksSymbols"/.test(tweak));
+    check('TouchInject tweak: auto order is ONLY iohid_local -> iohid_sb (ti_auto_api_order / ti_api_is_auto_candidate); explicit api pins one candidate',
+        /int first = \(gLastGoodApi >= 0 && ti_api_is_auto_candidate\(gLastGoodApi\)\) \? gLastGoodApi : -1;/.test(tweak) &&
+        /for \(int i = 0; i < TI_AUTO_API_COUNT; i\+\+\)/.test(tweak) && /ti_auto_api_order\(i\)/.test(tweak) &&
+        !/TI_API_IOHID_LOCAL, TI_API_IOHID_SB, TI_API_SB_ENQUEUE/.test(tweak) &&
         /requestedApi >= 0/.test(tweak) && /ti_api_from_string/.test(tweak) &&
         /gLastGoodApi/.test(tweak) && /attempts/.test(tweak) && /"deliveredToTestView"|deliveredToTestView/.test(tweak));
     check('TouchInject tweak: every remote path is guarded with @try/@catch; no unguarded SpringBoard mutation / no respring or exit',
@@ -219,17 +235,88 @@ function runTouchInjectTests(check, root) {
         /kTITestWindowLevelOffset = 20\.0/.test(tweak) && /window\.windowLevel = UIWindowLevelAlert \+ kTITestWindowLevelOffset;/.test(tweak) &&
         /window\.hidden = YES;/.test(tweak) && /view\.userInteractionEnabled = YES;/.test(tweak) &&
         /- \(void\)touchesBegan:\(NSSet<UITouch \*> \*\)touches withEvent:\(UIEvent \*\)event/.test(tweak) &&
-        /- \(void\)touchesEnded:/.test(tweak) && /gState\.testTaps \+= 1/.test(tweak) &&
+        /- \(void\)touchesMoved:/.test(tweak) && /- \(void\)touchesEnded:/.test(tweak) &&
+        /- \(void\)touchesCancelled:/.test(tweak) && /gState\.testTaps \+= 1/.test(tweak) &&
+        /gState\.testTouchesMoved \+= 1/.test(tweak) && /gState\.testTouchesEnded \+= 1/.test(tweak) &&
         /locationInView:nil/.test(tweak) && /preciseLocationInView:nil/.test(tweak) &&
-        /ti_window_to_natural\(\(TiWindowMode\)mode, rot, nw, nh, wx, wy, &nx, &ny\)/.test(tweak) &&
-        /ti_natural_to_logical\(rot, nw, nh, nx, ny, &ux, &uy\)/.test(tweak) &&
         /pthread_mutex_trylock\(&gLock\) != 0\) return;/.test(tweak) && /TouchInject テスト/.test(tweak));
-    check('TouchInject tweak: test_tap shows the view if needed, taps its upright centre, waits for delivery and reports deliveredToTestView',
+    check('TouchInject tweak: test view records window-LOCAL touch point + window frame origin (fixes lastPoint mismatch) via ti_window_local_to_natural',
+        /ti_window_local_to_natural\(\(TiWindowMode\)mode, rot, nw, nh, frameX, frameY, wx, wy, &nx, &ny, &ux, &uy\)/.test(tweak) &&
+        /double sx = frameX \+ wx, sy = frameY \+ wy;/.test(tweak) &&
+        /frameX = gState\.testWinFrame\[0\]; frameY = gState\.testWinFrame\[1\];/.test(tweak) &&
+        /gState\.lastTestSX = sx; gState\.lastTestSY = sy;/.test(tweak) &&
+        /gState\.testWinFrame\[0\] = wf\.origin\.x; gState\.testWinFrame\[1\] = wf\.origin\.y;/.test(tweak) &&
+        /gState\.testWinFrame\[2\] = wf\.size\.width; gState\.testWinFrame\[3\] = wf\.size\.height;/.test(tweak) &&
+        /gState\.testWinFrameValid = 1;/.test(tweak) &&
+        /@"screenX": @\(lsx\), @"screenY": @\(lsy\)/.test(tweak) &&
+        /d\[@"windowFrame"\] = @\{@"x": @\(winF\[0\]\)/.test(tweak) &&
+        /pthread_mutex_trylock\(&gLock\) != 0\) return;/.test(tweak) && /TouchInject テスト/.test(tweak));
+    check('TouchInject tweak: test_tap / test_tap_at clamp offsets inside the box, tap the exact upright point, wait and report deliveredToTestView + matchedTestPoint + expectedWindowX/Y',
+        /ti_test_tap_at_impl\(NSString \*api, double offsetX, double offsetY\)/.test(tweak) &&
         /NSDictionary \*touchinject_test_tap\(NSString \*api\)/.test(tweak) &&
+        /NSDictionary \*touchinject_test_tap_at\(NSString \*api, double offsetX, double offsetY\)/.test(tweak) &&
         /if \(!gTestShown\)/.test(tweak) && /ti_test_show\(YES, &err\)/.test(tweak) &&
-        /touchinject_tap_ex\(cx, cy, TI_DEFAULT_DURATION_MS, 0, @"upright", api\)/.test(tweak) &&
+        /ti_clamp_test_offset\(offsetX, offsetY, bw, bh, 10\.0, &ox, &oy\)/.test(tweak) &&
+        /double tx = cx \+ ox, ty = cy \+ oy;/.test(tweak) &&
+        /touchinject_tap_ex\(tx, ty, TI_DEFAULT_DURATION_MS, 0, @"upright", api\)/.test(tweak) &&
         /beforeTestTaps/.test(tweak) && /afterTestTaps/.test(tweak) &&
-        /out\[@"deliveredToTestView"\] = @\(afterTaps > beforeTaps \? YES : NO\)/.test(tweak));
+        /out\[@"deliveredToTestView"\] = @\(afterTaps > beforeTaps \? YES : NO\)/.test(tweak) &&
+        /out\[@"matchedTestPoint"\] = @\(matched \? YES : NO\)/.test(tweak) &&
+        /@"expectedWindowX": @\(expectedWX\), @"expectedWindowY": @\(expectedWY\)/.test(tweak) &&
+        /ti_window_local_to_natural/.test(tweak));
+    check('TouchInject tweak: test_drag sends down -> interpolated moves (ti_drag_point) -> up with the same api and reports touchesMoved delta / matchedEndPoint',
+        /NSDictionary \*touchinject_test_drag\(NSString \*api, double fromDX, double fromDY/.test(tweak) &&
+        /ti_clamp_test_offset\(fromDX, fromDY, bw, bh, 10\.0, &fox, &foy\)/.test(tweak) &&
+        /ti_clamp_test_offset\(toDX, toDY, bw, bh, 10\.0, &tox, &toy\)/.test(tweak) &&
+        /ti_drag_point\(fx, fy, tx, ty, i, steps, &mx, &my\)/.test(tweak) &&
+        /ti_phase_impl\(TI_PHASE_DOWN, fx, fy, @"upright", 0, api, NO, NO\)/.test(tweak) &&
+        /ti_phase_impl\(TI_PHASE_MOVE, mx, my, @"upright", 0, stepApi, NO, NO\)/.test(tweak) &&
+        /ti_phase_impl\(TI_PHASE_UP, tx, ty, @"upright", 0, stepApi, NO, NO\)/.test(tweak) &&
+        /out\[@"movedDelta"\] = @\(aMoved - bMoved\)/.test(tweak) &&
+        /out\[@"deliveredMoved"\] = @\(aMoved > bMoved \? YES : NO\)/.test(tweak) &&
+        /out\[@"deliveredEnded"\] = @\(aEnded > bEnded \? YES : NO\)/.test(tweak) &&
+        /out\[@"matchedEndPoint"\] = @\(matchedEnd \? YES : NO\)/.test(tweak) &&
+        /out\[@"touchesMoved"\]|gState\.testTouchesMoved \+= 1/.test(tweak));
+    check('TouchInject tweak: tap ALWAYS releases after down — emergency cancel/up via ti_tap_emergency_release + ti_phase_needs_release on up failure/exception/attempted down failure',
+        /ti_tap_emergency_release\(double x, double y, NSString \*space, int fingerId/.test(tweak) &&
+        /ti_tap_emergency_release\(x, y, space, fingerId, &cleanupOk, &cleanupError\)/.test(tweak) &&
+        /ti_phase_needs_release\(0, 0, downAttempted \? 1 : 0\)/.test(tweak) &&
+        /ti_phase_needs_release\(1, upOk \? 1 : 0, 1\)/.test(tweak) &&
+        /ti_phase_impl\(TI_PHASE_CANCEL, x, y, space, fingerId, nil, YES, NO\)/.test(tweak) &&
+        /ti_phase_impl\(TI_PHASE_UP, x, y, space, fingerId, nil, NO, NO\)/.test(tweak) &&
+        /out\[@"cleanup"\] = cleanup \?: @\{\}/.test(tweak) && /out\[@"cleanupOk"\]/.test(tweak) &&
+        /out\[@"released"\] = @\(released \? YES : NO\)/.test(tweak) &&
+        /out\[@"residualRisk"\] = @\(released \? NO : YES\)/.test(tweak) &&
+        /tap down exception/.test(tweak) && /tap up exception/.test(tweak) &&
+        /emergency release ok/.test(tweak) && /emergency release FAILED/.test(tweak));
+    check('TouchInject tweak: test_drag releases on move/up failure or exception (emergency cancel/up, released/residualRisk, primaryError)',
+        /ti_phase_needs_release\(0, 0, downAttempted \? 1 : 0\)/.test(tweak) &&
+        /ti_tap_emergency_release\(tx, ty, @"upright", 0, &cleanupOk, &cleanupError\)/.test(tweak) &&
+        /drag move failed|drag up failed|drag exception/.test(tweak) && /drag move failed/.test(tweak) &&
+        /drag up failed/.test(tweak) && /drag exception/.test(tweak) &&
+        /BOOL released = downOk \? \(upOk \|\| cleanupOk\) : \(!downAttempted \|\| cleanupOk\);/.test(tweak) &&
+        /out\[@"downOk"\] = @\(downOk \? YES : NO\)/.test(tweak) && /out\[@"upOk"\] = @\(upOk \? YES : NO\)/.test(tweak) &&
+        /out\[@"released"\] = @\(released \? YES : NO\)/.test(tweak) &&
+        /out\[@"residualRisk"\] = @\(residualRisk \? YES : NO\)/.test(tweak));
+    check('TouchInject tweak: cancel_all releases all synthetic fingers 0..7 (up then cancel, auto safe APIs, bks rejected, state reset even on error)',
+        /NSDictionary \*touchinject_cancel_all\(NSString \*api\)/.test(tweak) &&
+        /ti_cancel_all_finger_ids\(ids, TI_MAX_FINGERS\)/.test(tweak) &&
+        /ti_phase_impl\(TI_PHASE_UP, fx, fy, @"upright", fid, api, NO, NO\)/.test(tweak) &&
+        /ti_phase_impl\(TI_PHASE_CANCEL, fx, fy, @"upright", fid, api, YES, NO\)/.test(tweak) &&
+        /gState\.fingerActive\[fid\] = 0; gState\.fingerDownAt\[fid\] = 0\.0; gState\.fingerHas\[fid\] = 0;/.test(tweak) &&
+        /stateReset/.test(tweak) && /cancel_all: fingers=%d sent=%d errors=%d ok=%d/.test(tweak) &&
+        /parsed == TI_API_DISABLED/.test(tweak) && /finger state reset anyway/.test(tweak));
+    check('TouchInject tweak: Inject/load-time init cleanup calls touchinject_cancel_all(nil), stores initCleanup, resets counters and logs initCleanup',
+        /cleanup = touchinject_cancel_all\(nil\);/.test(tweak) && /Release any synthetic finger left down by an earlier session\/crash/.test(tweak) &&
+        /gInitCleanup = \[ic copy\];/.test(tweak) && /ic\[@"done"\] = @\(cleanup \? YES : NO\)/.test(tweak) &&
+        /gState\.taps = 0; gState\.downs = 0; gState\.moves = 0; gState\.ups = 0;/.test(tweak) &&
+        /initCleanup done=%d/.test(tweak) && /\(cleanup \? 1 : 0\)/.test(tweak));
+    check('TouchInject tweak: status reports downFingers/maxDownMs/residualDown/residualThresholdMs/initCleanup using ti_finger_is_residual and per-finger downAt',
+        /downFingers/.test(tweak) && /ti_finger_is_residual\(downAt, nowSec, TI_RESIDUAL_DOWN_MS\)/.test(tweak) &&
+        /maxDownMs/.test(tweak) && /residualDown/.test(tweak) && /residualCount/.test(tweak) &&
+        /residualThresholdMs/.test(tweak) && /@"initCleanup"\] = gInitCleanup/.test(tweak) &&
+        /downAgeMs/.test(tweak) && /gState\.fingerDownAt\[fingerId\] = now;/.test(tweak) &&
+        /gState\.fingerDownAt\[fingerId\] = 0\.0;/.test(tweak) && /gState\.fingerLastPhase\[fingerId\] = phase;/.test(tweak));
     check('TouchInject tweak: never steals key window / no makeKeyWindow/becomeFirstResponder; dead-man hides the test view; stale proxies retired',
         !/makeKeyWindow|makeKeyAndVisible|becomeFirstResponder/.test(tweak) &&
         /rl_when_app_gone\(window, @selector\(setHidden:\), YES\)/.test(tweak) &&
@@ -237,6 +324,8 @@ function runTouchInjectTests(check, root) {
         /gTestWindowSBpid != g_inj_sbpid/.test(tweak) && /ti_drop_stale_test_window/.test(tweak));
     check('TouchInject tweak: status exposes api/symbols/selectors/orientation/counts/sender/testView/lastError and [touchinject] logs',
         /NSDictionary \*touchinject_status\(void\)/.test(tweak) && /@"availableApis"/.test(tweak) && /@"probe"/.test(tweak) &&
+        /@"autoApis"/.test(tweak) && /@"autoOrder"/.test(tweak) && /@"experimentalApis"/.test(tweak) &&
+        /@"disabledApis"/.test(tweak) && /@"bks_send"\] = @\{@"available": @NO, @"auto": @NO, @"removed": @YES/.test(tweak) &&
         /@"orientation"/.test(tweak) && /@"senderId"/.test(tweak) && /@"testView"/.test(tweak) &&
         /@"lastError"/.test(tweak) && /@"counts"/.test(tweak) && /@"apis"/.test(tweak) &&
         /\[touchinject\]/.test(tweak) && /rl_log\(@"\[touchinject\] %s sent api=%s/.test(tweak) &&
@@ -252,20 +341,23 @@ function runTouchInjectTests(check, root) {
         !/TouchInject/.test(touchguardM) && !/TouchInject/.test(knivesJS));
 
     // ---- 3. Public API header / MCP / app wiring ----
-    check('TouchInject API header declares status/tap/tap_ex/down/move/up/cancel/phase/config/test_view/test_tap',
+    check('TouchInject API header declares status/tap/tap_ex/down/move/up/cancel/phase/config/test_view/test_tap/test_tap_at/test_drag and documents bks_send removal',
         /NSDictionary \*touchinject_status\(void\);/.test(apiH) && /NSDictionary \*touchinject_tap\(double x, double y\);/.test(apiH) &&
         /NSDictionary \*touchinject_tap_ex\(double x, double y, double durationMs, int fingerId,/.test(apiH) &&
         /NSDictionary \*touchinject_down\(double x, double y, int fingerId\);/.test(apiH) &&
         /NSDictionary \*touchinject_move\(double x, double y, int fingerId\);/.test(apiH) &&
         /NSDictionary \*touchinject_up\(double x, double y, int fingerId\);/.test(apiH) &&
         /NSDictionary \*touchinject_cancel\(double x, double y, int fingerId\);/.test(apiH) &&
+        /NSDictionary \*touchinject_cancel_all\(NSString \* _Nullable api\);/.test(apiH) &&
         /NSDictionary \*touchinject_phase\(NSString \*phase, double x, double y, int fingerId,/.test(apiH) &&
         /NSDictionary \*touchinject_config\(NSDictionary \* _Nullable options\);/.test(apiH) &&
         /NSDictionary \*touchinject_test_view\(BOOL show\);/.test(apiH) &&
         /NSDictionary \*touchinject_test_tap\(NSString \* _Nullable api\);/.test(apiH) &&
+        /NSDictionary \*touchinject_test_tap_at\(NSString \* _Nullable api, double offsetX, double offsetY\);/.test(apiH) &&
+        /NSDictionary \*touchinject_test_drag\(NSString \* _Nullable api, double fromDX, double fromDY,/.test(apiH) &&
         /kTouchInjectTweakIdentifier/.test(apiH) && /upright logical points/.test(apiH) &&
         /"natural"/.test(apiH) && /"normalized"/.test(apiH) && /"iohid_local"/.test(apiH) && /"iohid_sb"/.test(apiH) &&
-        /"sb_enqueue"/.test(apiH) && /"bks_send"/.test(apiH));
+        /"sb_enqueue"/.test(apiH) && /REMOVED \/ DISABLED/.test(apiH) && /tries only "iohid_local" -> "iohid_sb"/.test(apiH));
     check('TouchInject public C API functions are marked __attribute__((used)) so the linker keeps them in the IPA symbol table',
         /__attribute__\(\(used\)\) NSDictionary \*touchinject_status\(void\)/.test(tweak) &&
         /__attribute__\(\(used\)\) NSDictionary \*touchinject_tap\(double x, double y\)/.test(tweak) &&
@@ -277,8 +369,11 @@ function runTouchInjectTests(check, root) {
         /__attribute__\(\(used\)\) NSDictionary \*touchinject_phase\(/.test(tweak) &&
         /__attribute__\(\(used\)\) NSDictionary \*touchinject_config\(/.test(tweak) &&
         /__attribute__\(\(used\)\) NSDictionary \*touchinject_test_view\(/.test(tweak) &&
-        /__attribute__\(\(used\)\) NSDictionary \*touchinject_test_tap\(/.test(tweak));
-    check('TouchInject MCP tool registered (touch_inject) with actions status/tap/down/move/up/cancel/test_show/test_hide/test_tap, space/durationMs/id/api/senderId',
+        /__attribute__\(\(used\)\) NSDictionary \*touchinject_test_tap\(/.test(tweak) &&
+        /__attribute__\(\(used\)\) NSDictionary \*touchinject_test_tap_at\(/.test(tweak) &&
+        /__attribute__\(\(used\)\) NSDictionary \*touchinject_test_drag\(/.test(tweak) &&
+        /__attribute__\(\(used\)\) NSDictionary \*touchinject_cancel_all\(/.test(tweak));
+    check('TouchInject MCP tool registered (touch_inject) with actions status/tap/down/move/up/cancel/cancel_all/test_show/test_hide/test_tap/test_drag, space/durationMs/id/api/senderId/dx/dy/drag/all args',
         /#import "TouchInject\.h"/.test(mcpM) && /MCPRegisterTool\(@"touch_inject"/.test(mcpM) &&
         /MCPToolTouchInject/.test(mcpM) && /touchinject_status\(\)/.test(mcpM) &&
         /touchinject_tap_ex\(x, y, duration, finger, space, api\)/.test(mcpM) &&
@@ -286,9 +381,19 @@ function runTouchInjectTests(check, root) {
         /touchinject_phase\(@"cancel", NAN, NAN, finger, space, api\)/.test(mcpM) &&
         /touchinject_test_view\(YES\)/.test(mcpM) && /touchinject_test_view\(NO\)/.test(mcpM) &&
         /touchinject_test_tap\(api\)/.test(mcpM) && /touchinject_config\(/.test(mcpM) &&
+        /touchinject_cancel_all\(api\)/.test(mcpM) && /hasIdArg/.test(mcpM) && /MCPBoolArg\(arguments, @"all", NO\)/.test(mcpM) &&
+        /cancel_all/.test(mcpM) && /@"all"/.test(mcpM) && /downFingers/.test(mcpM) && /residualDown/.test(mcpM) && /initCleanup/.test(mcpM) &&
+        /always sends up\/cancel cleanup on error/.test(mcpM) && /always releases on failure/.test(mcpM) &&
+        /touchinject_test_tap_at\(api, dx, dy\)/.test(mcpM) && /touchinject_test_drag\(api, fromDx, fromDy, toDx, toDy, dragSteps, stepMs\)/.test(mcpM) &&
+        /@"dx"/.test(mcpM) && /@"dy"/.test(mcpM) && /@"fromDx"/.test(mcpM) && /@"toDx"/.test(mcpM) && /@"steps"/.test(mcpM) && /@"stepMs"/.test(mcpM) &&
+        /test_drag/.test(mcpM) && /matchedTestPoint/.test(mcpM) && /movedDelta/.test(mcpM) &&
         /@"durationMs"/.test(mcpM) && /@"space"/.test(mcpM) && /@"api"/.test(mcpM) && /@"senderId"/.test(mcpM) &&
         /@"touch_inject": touchinject_status\(\)/.test(mcpM) && /d\[@"touch_inject"\]/.test(mcpM) &&
         /MCPRegisterTool\(@"touchguard"/.test(mcpM) && /MCPRegisterTool\(@"touch_inject"/.test(mcpM));
+    check('TouchInject MCP rejects api bks_send immediately (no tweak call) and auto description lists only iohid_local -> iohid_sb',
+        /apiLower.*bks_send/.test(mcpM) && /api bks_send is disabled/.test(mcpM) &&
+        /nothing was sent\. Use iohid_local or iohid_sb \(auto\)/.test(mcpM) &&
+        /ONLY iohid_local -> iohid_sb/.test(mcpM) && !/tries iohid_local -> iohid_sb -> sb_enqueue -> bks_send/.test(mcpM));
     check('TouchInject tweak is on by default at Inject (TweakRT kTweaksOnByDefault) while TouchGuard stays listed',
         /kTweaksOnByDefault = @" 2nd NetHUD MilkyWay TouchGuard TouchInject ";/.test(tweakRT));
     check('TouchInject project wiring: sources live in the synchronized jinsb folder (no pbxproj edits needed)',
@@ -298,13 +403,21 @@ function runTouchInjectTests(check, root) {
     check('TouchInject CI workflow: builds tweak assembly, packs/upload artifact, checks symbols, paths-ignore/docs, release notes',
         /tools\/add_tweak\.sh tweak_sources\/TouchInject TouchInject/.test(workflow) &&
         /jinsb\/Tweaks\/TouchInject/.test(workflow) && /TouchInject\/\*/.test(workflow) &&
-        /_touchinject_status _touchinject_tap _touchinject_tap_ex _touchinject_down _touchinject_move _touchinject_up _touchinject_cancel _touchinject_phase _touchinject_test_view _touchinject_test_tap _ti_convert_point _ti_pack_finger_frame _ti_pack_parent_frame/.test(workflow) &&
-        /'TOUCHINJECT\.md'/.test(workflow) && /TouchInject \(合成タッチ注入, compiled tweak TouchInject\)/.test(workflow) &&
+        /_touchinject_status _touchinject_tap _touchinject_tap_ex _touchinject_down _touchinject_move _touchinject_up _touchinject_cancel _touchinject_cancel_all _touchinject_phase _touchinject_test_view _touchinject_test_tap _touchinject_test_tap_at _touchinject_test_drag _ti_convert_point _ti_pack_finger_frame _ti_pack_parent_frame/.test(workflow) &&
+        /'TOUCHINJECT\.md'/.test(workflow) && /TouchInject safety update \(compiled tweak TouchInject\)/.test(workflow) &&
+        /bks_send REMOVED/.test(workflow) && /auto = iohid_local -> iohid_sb only/.test(workflow) &&
+        /cancel-all cleanup/.test(workflow) && /cancel\/cancel_all/.test(workflow) &&
         /tools\/add_tweak\.sh tweak_sources\/TouchGuard TouchGuard/.test(workflow));
-    check('TOUCHINJECT.md report covers implemented APIs, MCP usage, coordinate systems, device test steps (Breaker), limitations and CI results',
+    check('TOUCHINJECT.md report covers safe APIs (bks_send removal reason), MCP usage, coordinate systems/test view fix, device test steps (Breaker), limitations and CI results',
         docs.length > 4000 &&
         /touch_inject/.test(docs) && /iohid_local/.test(docs) && /iohid_sb/.test(docs) &&
-        /sb_enqueue/.test(docs) && /bks_send/.test(docs) &&
+        /sb_enqueue/.test(docs) && /bks_send/.test(docs) && /REMOVED|削除|無効化/.test(docs) &&
+        /cancel_all/.test(docs) && /downFingers/.test(docs) && /residualDown/.test(docs) && /initCleanup/.test(docs) &&
+        /MilkyWay/.test(docs) && /長押し/.test(docs) && /残留/.test(docs) &&
+        /起動時クリーンアップ|Inject.*クリーンアップ|ロード\/Inject/.test(docs) &&
+        /test_drag/.test(docs) && /test_tap/.test(docs) && /matchedTestPoint|matchedEndPoint/.test(docs) &&
+        /touchesMoved/.test(docs) && /window.frame|ウィンドウ.*origin|window-local|ウィンドウローカル/.test(docs) &&
+        /never chosen by|auto.*iohid_local.*iohid_sb|2 候補/.test(docs) &&
         /upright/.test(docs) && /natural/.test(docs) && /normalized/.test(docs) &&
         /test_show/.test(docs) && /test_tap/.test(docs) && /deliveredToTestView/.test(docs) &&
         /\[touchinject\]/.test(docs) && /Breaker/.test(docs) && /senderId/.test(docs) &&
@@ -322,11 +435,15 @@ function runTouchInjectTests(check, root) {
             /__DATA,__rl_ctors/.test(asm) && /\[touchinject\]/.test(asm) &&
             /_touchinject_status/.test(asm) && /_touchinject_tap/.test(asm) && /_touchinject_tap_ex/.test(asm) &&
             /_touchinject_down/.test(asm) && /_touchinject_move/.test(asm) && /_touchinject_up/.test(asm) &&
-            /_touchinject_cancel/.test(asm) && /_touchinject_phase/.test(asm) && /_touchinject_config/.test(asm) &&
+            /_touchinject_cancel/.test(asm) && /_touchinject_cancel_all/.test(asm) && /_touchinject_phase/.test(asm) && /_touchinject_config/.test(asm) &&
             /_touchinject_test_view/.test(asm) && /_touchinject_test_tap/.test(asm) &&
+            /_touchinject_test_tap_at/.test(asm) && /_touchinject_test_drag/.test(asm) &&
             /_ti_convert_point/.test(asm) && /_ti_pack_finger_frame/.test(asm) && /_ti_pack_parent_frame/.test(asm) &&
+            /_ti_finger_is_residual/.test(asm) && /_ti_cancel_all_finger_ids/.test(asm) && /_ti_phase_needs_release/.test(asm) &&
             /IOHIDEventCreateDigitizerFingerEvent/.test(asm) && /IOHIDEventSystemClientDispatchEvent/.test(asm) &&
-            /AppleMultitouchDevice/.test(asm) && /_enqueueHIDEvent:/.test(asm) && /BKSHIDEventSendToFocusedProcess/.test(asm) &&
+            /AppleMultitouchDevice/.test(asm) && /_enqueueHIDEvent:/.test(asm) &&
+            !/BackBoardServices/.test(asm) && !/_ti_attempt_bks_send/.test(asm) && !/_ti_sb_sym.*BKSHID/.test(asm) &&
+            /_ti_window_local_to_natural/.test(asm) && /_ti_clamp_test_offset/.test(asm) && /_ti_drag_point/.test(asm) &&
             /_OBJC_CLASS_\$_RLProxy/.test(asm) && /_ti_pack_parent_frame/.test(asm));
     } else if (process.env.CI) {
         check('TouchInject generated assembly exists after CI tweak generation', false);

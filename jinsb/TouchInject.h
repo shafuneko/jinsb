@@ -20,11 +20,16 @@
 //                         / IOHIDEventSetFloatValue / IOHIDEventAppendEvent), then dispatch with
 //                         IOHIDEventSystemClientDispatchEvent.
 //       - "sb_enqueue":   build the event in SpringBoard like "iohid_sb" and hand it to SpringBoard's
-//                         UIApplication -_enqueueHIDEvent: (probed with respondsToSelector; experimental).
-//       - "bks_send":     build the event in SpringBoard and call BackBoardServices
-//                         BKSHIDEventSendToFocusedProcess(event) (experimental; no BKS digitizer-info binding).
-//     "auto" (the default) tries "iohid_local", "iohid_sb", "sb_enqueue", "bks_send" in that order and
-//     falls back only when a step fails (missing symbol / null event / call error). A dispatch that
+//                         UIApplication -_enqueueHIDEvent: (probed with respondsToSelector). EXPERIMENTAL:
+//                         manual api:"sb_enqueue" only (it did not deliver on iOS 27.2.1 and is never
+//                         chosen by "auto"); it is safe to call (no crash).
+//       - "bks_send":     REMOVED / DISABLED. BKSHIDEventSendToFocusedProcess(event) without
+//                         BKSHIDEventSetDigitizerInfo context binding crashed jinsb on iOS 27.2.1
+//                         (MCP connection dropped, app restarted 401). The symbol is no longer loaded or
+//                         called; api:"bks_send" is rejected with ok:NO and nothing is sent.
+//     "auto" (the default) tries only "iohid_local" -> "iohid_sb" (both verified to deliver to the
+//     SpringBoard test view on iPad13,4 / iOS 27) and falls back only when a step fails (missing symbol /
+//     null event / call error). A dispatch that
 //     returns without error is reported as ok even though delivery itself cannot be proven; use the
 //     test view (touchinject_test_tap) or the game UI to verify delivery.
 //   * Coordinates: x,y are upright logical points by default (the ESP / KnivesESP scene coordinate system,
@@ -58,14 +63,20 @@ extern NSString *const kTouchInjectTweakIdentifier;
 
 /// Full state snapshot (safe to JSON-serialise): ok, tweak, installed, injected, api (last successful
 /// api or "auto"), lastApi, coords (last converted coordinates), error, lastError, lastAction,
-/// senderId ("0x..."), senderIdSource, senderIdOverride, availableApis, apis {name: {available, sends,
-/// failures, lastAt}}, probe {local {ok, path, symbols}, springboard {symbols, selectors, classes,
-/// bksSymbols}, available, notes}, orientation {rotation, source, naturalWidth, naturalHeight,
+/// senderId ("0x..."), senderIdSource, senderIdOverride, availableApis (auto candidates available,
+/// only iohid_local/iohid_sb), autoApis (always ["iohid_local","iohid_sb"]), apis {name: {available,
+/// auto, sends, failures, lastAt}}, probe {local {ok, path, symbols}, springboard {symbols, selectors,
+/// classes}, available, notes}, orientation {rotation, source, naturalWidth, naturalHeight,
 /// uprightWidth, uprightHeight, device, statusBar, scene, active, fbs}, counts {taps, downs, moves,
 /// ups, cancels, sends, failures}, taps, sends, failures, fingers [{id, active, uprightX, uprightY}],
+/// downFingers [{id, active, downAgeMs, downAt, residual, lastPhase, uprightX, uprightY}], downFingerCount,
+/// maxDownMs, residualDown, residualCount, residualThresholdMs (TI_RESIDUAL_DOWN_MS = 5000),
+/// initCleanup {done, at, ok, sent, errors, error, fingers [...] (Inject/load-time residual touch cleanup)},
 /// testView {exists, shown, windowClass, viewClass, level, taps, touchesBegan, touchesMoved,
 /// touchesEnded, touchesCancelled, frameUpright, centerUpright, centerNatural, rectNatural,
-/// lastPoint, windowMode, windowWidth, windowHeight}, config {senderIdOverride,
+/// windowFrame, windowFrameValid, lastPoint {windowX/Y = window-local touch point, screenX/Y = local +
+/// window frame origin, naturalX/Y, uprightX/Y, phase}, windowMode, windowWidth, windowHeight},
+/// config {senderIdOverride,
 /// defaultDurationMs, maxFingers}, logTag. Coordinates inside are upright/natural points and raw
 /// normalized values as documented above.
 NSDictionary *touchinject_status(void);
@@ -75,22 +86,37 @@ NSDictionary *touchinject_status(void);
 NSDictionary *touchinject_tap(double x, double y);
 
 /// Full tap: `durationMs` (<=0/NaN -> 30, clamped 1..5000), `fingerId` 0..7, `space` nil/"upright"/
-/// "natural"/"normalized", `api` nil/"auto"/"iohid_local"/"iohid_sb"/"sb_enqueue"/"bks_send".
+/// "natural"/"normalized", `api` nil/"auto"/"iohid_local"/"iohid_sb"/"sb_enqueue" (experimental).
+/// "bks_send" is permanently disabled: returns ok:NO with an error and sends nothing.
 /// Returns @{ok, api, requestedApi, action, space, coords, fingerId, fingerIndex, identity,
 /// durationMs, requestedDurationMs, sent, steps [downResult, upResult], attempts [...], elapsedMs,
-/// error, logTag}. `api` is the api actually used ("" on failure); `coords` holds the converted
+/// cleanup, cleanupOk, cleanupError, released, residualRisk, error, logTag}. After a down the up is
+/// ALWAYS attempted; if up fails or a down attempt may have left a finger down, an emergency cancel/up
+/// (auto: iohid_local -> iohid_sb) is sent so no synthetic finger stays pressed. `api` is the api
+/// actually used ("" on failure); `coords` holds the converted
 /// coordinates (raw x/y = raw HID normalized natural axes, plus natural/upright points, rotation,
 /// sizes, space, senderId).
 NSDictionary *touchinject_tap_ex(double x, double y, double durationMs, int fingerId,
                                  NSString * _Nullable space, NSString * _Nullable api);
 
 /// Drag / multi-step building blocks for future TapSpam and AutoAim. Coordinates default to upright
-/// logical points; api defaults to "auto" (reuses the last successful api first). Each returns the
-/// same shape as touchinject_tap_ex (without durationMs/steps).
+/// logical points; api defaults to "auto" (reuses the last successful iohid_local/iohid_sb api first;
+/// sb_enqueue is never auto-selected). Each returns the same shape as touchinject_tap_ex (without
+/// durationMs/steps).
 NSDictionary *touchinject_down(double x, double y, int fingerId);
 NSDictionary *touchinject_move(double x, double y, int fingerId);
 NSDictionary *touchinject_up(double x, double y, int fingerId);
 NSDictionary *touchinject_cancel(double x, double y, int fingerId);
+
+/// Release EVERY synthetic finger id 0..7: for each finger sends an up (range=0 touch=0) and a cancel
+/// (plus Cancel bit 0x80) event via the safe APIs (auto: iohid_local -> iohid_sb, or explicit
+/// "iohid_local"/"iohid_sb"/"sb_enqueue"; "bks_send" is rejected), then resets all local finger state
+/// even if a send fails. Called automatically at Inject/load (initCleanup in status) to clear residual
+/// downs from an earlier session/crash, and available from MCP touch_inject {"action":"cancel"} (no id)
+/// or {"action":"cancel_all"}. Returns @{ok, api, requestedApi, action:"cancel_all", coords, fingers
+/// [{id, uprightX, uprightY, upOk, cancelOk, upError, cancelError, api}], fingerCount, sent, errors,
+/// stateReset, released, residualRisk, counts, error, logTag}.
+NSDictionary *touchinject_cancel_all(NSString * _Nullable api);
 
 /// Generic phase entry used by MCP: phase "down"|"move"|"up"|"cancel", with explicit space/api.
 /// For "cancel", non-finite x/y reuse the finger's last upright position (or the upright screen
@@ -109,8 +135,25 @@ NSDictionary *touchinject_test_view(BOOL show);
 /// Show the test view if needed, inject a default 30 ms tap at its upright centre using `api` (nil =
 /// "auto"), wait briefly for SpringBoard to deliver the touch, and return the tap result extended
 /// with testView, beforeTestTaps, afterTestTaps and deliveredToTestView (YES when the test view's tap
-/// counter incremented). Use this to verify which injection API and coordinate convention work on
-/// the device before tapping the game UI.
+/// counter incremented) and testPoint. Use this to verify which injection API and coordinate
+/// convention work on the device before tapping the game UI.
 NSDictionary *touchinject_test_tap(NSString * _Nullable api);
+
+/// Like touchinject_test_tap() but taps at the test view centre offset by (offsetX, offsetY) in upright
+/// logical points, clamped to stay inside the test rectangle (10 pt margin). The touch is recorded by
+/// the test view via window-local point + window frame origin, so testView.lastPoint.uprightX/Y must
+/// match testPoint.uprightX/Y (host-tested); the result carries matchedTestPoint and
+/// expectedWindowX/Y. Use offsets such as (±80, ±45) to check corners/edges.
+NSDictionary *touchinject_test_tap_at(NSString * _Nullable api, double offsetX, double offsetY);
+
+/// Drag test on the test view: down at centre+(fromDX,fromDY), `steps` moves linearly interpolated to
+/// centre+(toDX,toDY), then up, with `stepMs` between phases (default 4 steps / 30 ms when out of
+/// range). Endpoints are clamped inside the test rectangle (10 pt margin). Returns ok, api, steps
+/// (down/move.../up results), testPoint [from, to], before/after testView counters, movedDelta,
+/// endedDelta, deliveredMoved (touchesMoved increased), deliveredEnded and testView. Verifies that
+/// continuous moves arrive as distinct touch events. If any move/up fails (or throws) an emergency
+/// cancel/up is sent and reported in cleanup/cleanupOk/released/residualRisk so the finger is released.
+NSDictionary *touchinject_test_drag(NSString * _Nullable api, double fromDX, double fromDY,
+                                    double toDX, double toDY, int steps, double stepMs);
 
 NS_ASSUME_NONNULL_END

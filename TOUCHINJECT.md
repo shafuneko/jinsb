@@ -1,10 +1,38 @@
-# TouchInject（合成タッチ注入）— SpringBoard からのシステム全体タッチ注入 最小プロトタイプ
+# TouchInject（合成タッチ注入）— SpringBoard からのシステム全体タッチ注入
 
-対象: `shafuneko/jinsb` / ブランチ `esp`（作業ブランチ `shafuneko/cuttlefish`、基点 `origin/esp` = `a95253c`）。
-端末: iPad13,4（24B119, iOS 27）/ iPhone 17（iOS 27.2.1）想定。**ワーカーは実機 MCP には触っていない**。
-設計・実装・ホストテスト・CI・IPA ビルドまでを端末なしで行い、実機確認手順は §7 にまとめた。
+対象: `shafuneko/jinsb` / ブランチ `esp`（作業ブランチ `shafuneko/cuttlefish`、基点 `origin/esp` = `a4fc840`、TouchGuard 四角統一 `0c3b494` / `e861aee` 合流済み）。
+端末: iPad13,4（24B119, iOS 27）/ iPhone 17（iOS 27.2.1）想定。**ワーカーは実機 MCP には触っていない**（実機結果はオーナー報告を反映）。
+第 1 版（IPA `7ee2f7a4` / 4,324,560 bytes）の実機テストで判明した **`bks_send` クラッシュ** と **残留ダウン（MilkyWay 誤長押し疑い）** への安全化修正を反映した版。
 
 関連: [TOUCHGUARD.md](TOUCHGUARD.md) / [ESP.md](ESP.md) / [MCP.md](MCP.md)
+
+---
+
+## 0. 実機テスト結果（第 1 版 IPA `7ee2f7a4`）と今回の修正点
+
+オーナーによる iPad13,4 / iOS 27 実機テスト（Inject 済み `injected=1`、KRW engineReady=false）:
+
+| 項目 | 実機結果 | 判定・対応 |
+|---|---|---|
+| `touch_inject status` | `availableApis: [iohid_local, iohid_sb, sb_enqueue, bks_send]`、`senderIdSource: ioregistry:AppleMultitouchDevice` | senderID 自動取得は成功。bks_send は今回**完全削除**。 |
+| `test_show` | OK、test view `level 2020`、`centerUpright (597,417)` / `centerNatural (417,597)` | 座標計算は正しい。 |
+| `test_tap api=iohid_local` | **成功** `afterTestTaps 0→1`、`touchesBegan=1`、`counts downs=1/ups=1/sends=2` | **auto の第一候補として維持**。 |
+| `test_tap api=iohid_sb` | **成功** `afterTestTaps 1→2`、`touchesBegan=2`、`touchesEnded=1` | **auto の第二候補として維持**。 |
+| `test_tap api=sb_enqueue` | 変化なし（`taps=2` のまま、未配送） | **auto から除外**。実験用に手動 `api:"sb_enqueue"` のみ残す（安全・クラッシュなし）。 |
+| `test_tap api=bks_send` | **MCP 切断 → jinsb クラッシュ／再起動（401）** | **`bks_send` を全面削除・無効化**（`BKSHIDEventSendToFocusedProcess(event)` を digitizer info/context 未設定で呼んだのが原因と判断）。フレームワークの dlopen/probe/呼び出しを全削除し、`api:"bks_send"` は MCP・C API とも即エラーで何も送らない。 |
+| `testView.lastPoint` | `windowX=68, windowY=110, uprightX=110, uprightY=766` と中心 `(597,417)` に不一致 | **バグを特定・修正**。`-[UITouch locationInView:nil]` は小窓の**ウィンドウローカル座標** `(68,110)` を返し、旧実装がウィンドウ frame origin `(349,487)` を足さずに変換していた（旧計算 → `(110,766)` が実機値と完全一致）。新実装は `local + window.frame origin` を足してから変換するため、中心タップは `natural (417,597)` / `upright (597,417)` を記録する（ホストテストで回転 0/90/180/270・natural/rotated 両ウィンドウモードを検証）。 |
+| 再起動後の `[MilkyWayReborn] Long press detected ...` 反復 | 長押ししていないのに Settings で発生 | **残留ダウンの疑い**。`bks_send` クラッシュ時は down 後に up が送れず合成 finger がダウン状態で残った可能性が高い。今回 (1) tap/drag の **finally up 保証**、(2) Inject/ロード時の **全 finger cancel/up クリーンアップ**、(3) `cancel`/`cancel_all` の強化、(4) status の残留ダウン可視化を追加。§7 で切り分け手順を明記。 |
+
+### 今回の安全化修正（要約）
+
+1. **`bks_send` 完全削除**: `TiApi` から `TI_API_BKS_SEND` を削除（`TI_API_COUNT=3`）。BackBoardServices の dlopen / dlsym / `BKSHIDEventSendToFocusedProcess` / `BKSHIDEventSetDigitizerInfo` 等のプローブを全削除。`bks_send`（および別名 `bks`/`bkks`/`bks_focused`）はコアで `TI_API_DISABLED (-2)` を返し、tweak の送信入口と `cancel_all` で **remote 呼び出し前に拒否**、MCP でも `apiLower` チェックで即 `isError` 返却。`status.apis.bks_send` は `removed:true, available:false`、`disabledApis` に理由を返す。
+2. **auto は `iohid_local` → `iohid_sb` の 2 候補のみ**: `TI_AUTO_API_COUNT=2`、`ti_auto_api_order(0)=iohid_local, (1)=iohid_sb`、`ti_api_is_auto_candidate()` はこの 2 つだけ true。直近成功 api の優先も auto 候補に限定。`sb_enqueue` は手動 `api:"sb_enqueue"` のみ（auto に入れない）。
+3. **tap / test_tap / test_drag の finally up 保証**:
+   - down 成功後は必ず up を試行。up が失敗/例外、または down が「試行後失敗」（タイムアウト・例外など dispatch された可能性がある失敗）の場合は、`ti_phase_needs_release()` が 1 を返し `ti_tap_emergency_release()` が **auto（iohid_local → iohid_sb）で cancel → 失敗なら up** を送る。
+   - 結果に `cleanup`, `cleanupOk`, `cleanupError`, `released`, `residualRisk` を追加（`test_drag` は `downOk`, `upOk` も）。事前検証エラー（`bks_send` 拒否・範囲外座標など）は `attempted:false` のため何も送らない。
+   - 連続 tap で down/up が漏れないこと、途中エラー時の up 保証、drag 途中失敗時の解放をホストテストで検証。
+4. **Inject/ロード時の起動時クリーンアップ**: tweak constructor（Inject 後、tweak キュー）で probe の直後に `touchinject_cancel_all(nil)` を実行し、**合成 finger id 0..7 全てに up（range=0,touch=0）→ cancel（+Cancel bit 0x80）** を送って前回セッション/クラッシュの残留ダウンを解除する。結果は `status.initCleanup`（`done`, `ok`, `sent`, `errors`, `fingers` 等）に残し、`[touchinject] ready: ... initCleanup done=1 ...` をログ。初期化クリーンアップはユーザー向け送信カウントを汚さないよう完了後にカウンタを 0 に戻す。
+5. **`cancel` / `cancel_all` 強化 + status 残留可視化**: §4・§6 参照。`status` に `downFingers`, `downFingerCount`, `maxDownMs`, `residualDown`, `residualCount`, `residualThresholdMs`（5000ms）, `initCleanup` を追加。`touch_inject {"action":"cancel"}`（id 省略または `all:true`）と `{"action":"cancel_all"}` で全 finger を up+cancel し、送信失敗があってもローカル finger 状態を必ずリセットして `errors`/`error` に報告する。
 
 ---
 
@@ -12,406 +40,318 @@
 
 | ファイル | 役割 |
 |---|---|
-| `jinsb/TouchInjectCore.h` / `jinsb/TouchInjectCore.c` | 移植可能な C コア。座標変換（upright / natural / normalized → raw HID 正規化）、回転表、フェーズ別 eventMask、`IOHIDEventCreateDigitizer*` を SpringBoard で呼ぶための AAPCS64 コールフレーム生成。UIKit/Foundation 非依存でホストテストと共用。 |
-| `jinsb/TouchInject.h` | アプリ側 public C API 宣言（`touchinject_status/tap/tap_ex/down/move/up/cancel/phase/config/test_view/test_tap`）と座標・API 仕様の説明。 |
-| `tweak_sources/TouchInject/TouchInject.m` | 新 compiled tweak **TouchInject**。IOKit / SpringBoard のシンボルを実行時解決し、`IOHIDEventSystemClientDispatchEvent` 等で合成タッチを送出。テスト用 `TouchInjectTestWindow` / `TouchInjectTestView` とタップカウンタも持つ。 |
-| `jinsb/TweakRT.m` | `kTweaksOnByDefault` に `TouchInject` を追加（Inject 直後から MCP `touch_inject` が使える。Tweaks の外側スイッチは従来どおり）。 |
-| `jinsb/MCP.m` | MCP ツール **`touch_inject`** 追加、`jinsb_status` に `touch_inject` を追加。 |
-| `.github/workflows/mcp-overlay.yml` | `tools/add_tweak.sh tweak_sources/TouchInject TouchInject` 追加、生成 tweak の tar/artifact に `jinsb/Tweaks/TouchInject` 追加、`check_symbols.py` に touchinject シンボル追加、`TOUCHINJECT.md` を paths-ignore とリリースノートに追加。 |
-| `tools/test_touchinject_core.c` | C コアのホストテスト（座標変換・回転・境界・フェーズ mask・フレーム配置）。 |
-| `tools/test_touchinject.js` | 上記 C テストのコンパイル実行＋ tweak / API / MCP / workflow / docs / 生成 assembly の静的検証。 |
-| `tools/test_knivesesp.js` | `test_touchinject.js` を呼ぶよう追記（CI ホストテストに組み込み）。 |
-| `tools/test_touchguard.js` | `kTweaksOnByDefault` の期待文字列に `TouchInject` を追加。 |
+| `jinsb/TouchInjectCore.h` / `jinsb/TouchInjectCore.c` | 移植可能 C コア。座標変換（upright/natural/normalized → raw HID 正規化）、回転表、**ウィンドウローカル座標 + frame origin 変換**、テスト矩形オフセット clamp、ドラッグ補間、フェーズ別 eventMask、`IOHIDEventCreateDigitizer*` 用 AAPCS64 フレーム生成、**残留ダウン判定 (`ti_finger_is_residual`)**、**cancel-all finger 列挙 (`ti_cancel_all_finger_ids`)**、**up 解放要否 (`ti_phase_needs_release`)**、API 名/auto 候補テーブル。UIKit/Foundation 非依存でホストテストと共用。 |
+| `jinsb/TouchInject.h` | アプリ側 public C API 宣言（`touchinject_status/tap/tap_ex/down/move/up/cancel/cancel_all/phase/config/test_view/test_tap/test_tap_at/test_drag`）。 |
+| `tweak_sources/TouchInject/TouchInject.m` | 新 compiled tweak **TouchInject**。実行時シンボル解決（dlopen/dlsym + rl_fn + SpringBoard dlopen/dlsym）、IOHID 送出、senderID 自動取得、テストビュー、finally 解放、起動時クリーンアップ、cancel_all。 |
+| `jinsb/TweakRT.m` | `kTweaksOnByDefault` に `TouchInject` を追加（既定 ON）。 |
+| `jinsb/MCP.m` | MCP ツール **`touch_inject`**（bks_send 早期拒否、cancel/cancel_all、test_tap dx/dy、test_drag）、`jinsb_status.touch_inject`。 |
+| `.github/workflows/mcp-overlay.yml` | `add_tweak.sh tweak_sources/TouchInject TouchInject`、artifact/tar、`check_symbols.py`（touchinject 新規シンボル含む）、`TOUCHINJECT.md` paths-ignore、リリースノート。 |
+| `tools/test_touchinject_core.c` | C コアのホストテスト（変換・テストビュー窓座標・回転・clamp・drag・残留判定・cancel-all・up 保証・複数 finger 等 **74 チェック**）。 |
+| `tools/test_touchinject.js` | C テストのコンパイル実行＋ tweak/API/MCP/workflow/docs/生成 assembly の静的検証。 |
+| `tools/test_knivesesp.js` | `test_touchinject.js` を呼ぶ（CI ホストテスト）。 |
+| `tools/test_touchguard.js` | `kTweaksOnByDefault` 文字列に `TouchInject` を許容。 |
 | `TOUCHINJECT.md` | 本レポート。 |
+| `jinsb/Tweaks/TouchInject/TouchInject_TouchInject.s` | CI 生成 assembly（assembly sync で同梱）。`__attribute__((used))` により public API は `.no_dead_strip`。 |
 
-> `jinsb.xcodeproj` は `PBXFileSystemSynchronizedRootGroup`（`jinsb` フォルダ自動取り込み）なので pbxproj 編集は不要。
-> `jinsb/Tweaks/TouchInject/TouchInject_TouchInject.s` は CI の `tools/add_tweak.sh` が生成し、成果物 artifact / Release の
-> `generated-tweaks.tar.gz` に含まれる（§10 の assembly sync 参照）。
+> `jinsb.xcodeproj` は `PBXFileSystemSynchronizedRootGroup` のため pbxproj 編集不要。
+> `TouchGuard` は四角統一（`0c3b494` / `e861aee`、吸収=表示 x±r,y±r）を合流済みで、TouchInject は Alert+20 の別窓・別クラスのまま（TouchGuard は Alert+12）。ESP は Alert+5 のまま。
 
 ---
 
-## 2. 実装した注入 API 候補
+## 2. 実装した注入 API（安全な候補のみ）
 
-すべて **SpringBoard 側で HID イベントを送出**する。Game プロセスへの注入は一切行わず、KnivesESP / ESP は従来の
-read-only 外部読みのまま。tweak コード自体は jinsb 内で動き、`RLTweak` / `Bridge` の `rl_c` / `rl_m` / `rl_raw` で
-SpringBoard の関数を呼ぶ（既存 TouchGuard / ClipLog / Cmd.m と同じ方式）。
-
-シンボルは実行時に `dlopen`/`dlsym`（jinsb 側 IOKit）と `rl_fn` + SpringBoard 内 `dlopen`/`dlsym` で解決し、
-見つからない場合は status の `probe` に記録してエラー返却する。全 remote 呼び出しは `@try/@catch` でガード。
+すべて **SpringBoard 側で HID イベントを送出**。Game プロセスへの注入は一切行わず、KnivesESP / ESP は read-only 外部読みのまま。
 
 ### 2.1 候補一覧
 
-| `api` 名 | 方式 | 生成場所 | 送出 | 状態・備考 |
+| `api` 名 | 方式 | 状態 |
+|---|---|---|
+| `iohid_local` | jinsb で `IOHIDEventCreateDigitizerEvent`(hand)+`IOHIDEventCreateDigitizerFingerEvent`(finger) を生成 → `IOHIDEventCreateData` バイト列化 → SpringBoard で `IOHIDEventCreateWithBytes` → `IOHIDEventSetSenderID` → `IOHIDEventSystemClientDispatchEvent`（`Cmd.m finger()` と同一経路） | **auto 第一候補・実機成功** |
+| `iohid_sb` | SpringBoard 内で直接 `IOHIDEventCreateDigitizerEvent`/`FingerEvent` を `rl_raw` AAPCS64 フレームで呼ぶ → `IOHIDEventSetIntegerValue`/`SetFloatValue`/`AppendEvent` → `IOHIDEventSetSenderID` → `IOHIDEventSystemClientDispatchEvent` | **auto 第二候補・実機成功** |
+| `sb_enqueue` | `iohid_sb` と同イベントを `UIApplication -_enqueueHIDEvent:` へ渡す | **実験用・手動指定のみ**（実機未配送、auto から除外、安全） |
+| `bks_send` | — | **完全削除・無効化**（`BKSHIDEventSendToFocusedProcess` を `BKSHIDEventSetDigitizerInfo` 無しで呼び jinsb クラッシュ）。dlopen/probe/呼び出しなし。`TI_API_DISABLED` で拒否。 |
+| UITouch 生成（PTFakeTouch 風） | — | 未実装（probe のみ） |
+
+- `auto`（既定）: **`iohid_local` → `iohid_sb` の 2 候補のみ**（`TI_AUTO_API_COUNT=2` / `ti_auto_api_order`）。直近成功 api がこの 2 つなら優先。**`sb_enqueue` は決して auto で選ばれない**。フォールバックは送出前の失敗（シンボル欠落・イベント生成 NULL・rl_raw 失敗）のみ。
+- `sb_enqueue` を明示指定した場合のみ `class_respondsToSelector` / `respondsToSelector:` を確認して `_enqueueHIDEvent:` を呼ぶ（安全・クラッシュなし）。`_handleEventQueue:` / `sendEvent:` は probe のみ。
+- 注意: dispatch 呼び出しが返れば `ok:true` だが配送は保証しない。テストビュー（`test_tap`/`test_drag`）かゲーム UI で確認する。
+
+### 2.2 使用 IOHID シンボル・フィールド・mask
+
+- `IOHIDEventSystemClientCreate` / `IOHIDEventSystemClientDispatchEvent`
+- `IOHIDEventCreateDigitizerEvent(alloc, ts, type=3(hand), index=0, identity=1, handMask, buttonMask=0, x,y,z=0, tipPressure=0, barrelPressure=0, range=0, touch, options=0)`
+- `IOHIDEventCreateDigitizerFingerEvent(alloc, ts, index=fingerId+1, identity=fingerId+3, fingerMask, x,y,z=0, tipPressure=0, twist=0, range, touch, options=0)`
+- `IOHIDEventAppendEvent(hand, finger, copy)`、`IOHIDEventSetSenderID`、`IOHIDEventSetIntegerValue`（`0xB0019=1`, `4=1`）、`IOHIDEventSetFloatValue`（`0xB0014/0xB0015=0.04`）、`IOHIDEventCreateData` / `IOHIDEventCreateWithBytes`
+- senderID: SpringBoard 内で `AppleMultitouchDevice` の IORegistry entry ID を取得（`IOServiceMatching` → `IOServiceGetMatchingService(0, ...)` → `IORegistryEntryGetRegistryEntryID` → `IOObjectRelease`）。失敗時 `0x8000000817319372` フォールバック。`config`/`senderId` で上書き可。実機で `ioregistry:AppleMultitouchDevice` 取得を確認済み。
+
+| phase | hand mask | hand range/touch | finger mask | finger range/touch |
 |---|---|---|---|---|
-| `iohid_local` | ローカルで `IOHIDEventCreateDigitizerEvent`（hand）+ `IOHIDEventCreateDigitizerFingerEvent`（finger）を生成 → `IOHIDEventCreateData` でバイト列化 → SpringBoard で `IOHIDEventCreateWithBytes` → `IOHIDEventSetSenderID` → `IOHIDEventSystemClientDispatchEvent` | jinsb（IOKit を `dlopen`） | SpringBoard | **auto の第一候補**。既存 `jinsb/Cmd.m` の `finger()` テストヘルパと同一経路。 |
-| `iohid_sb` | SpringBoard 内で直接 `IOHIDEventCreateDigitizerEvent` / `IOHIDEventCreateDigitizerFingerEvent` を呼ぶ（`rl_raw` に AAPCS64 フレームを渡す）。`IOHIDEventSetIntegerValue` / `IOHIDEventSetFloatValue` / `IOHIDEventAppendEvent` → `IOHIDEventSetSenderID` → `IOHIDEventSystemClientDispatchEvent` | SpringBoard | SpringBoard | **auto の第二候補**。`IOHIDEventCreateWithBytes` が無い環境でも動く。hand イベントは引数が 8 個を超えるため、フレーム末尾（+0xE0/+0xE8）に `touch`/`options` を置く（`Hook.m` の `fcntl` と同じ `___invoking___` スタック引数規約）。 |
-| `sb_enqueue` | 上記 `iohid_sb` と同じイベントを生成し、SpringBoard の `UIApplication -_enqueueHIDEvent:` に渡す | SpringBoard | SpringBoard | 実験候補。`class_respondsToSelector` と `respondsToSelector:` で存在確認してから呼ぶ。`_enqueueHIDEvent:` は context バインド（`BKSHIDEventSetDigitizerInfo`）無しでは届かない可能性あり。`_handleEventQueue:` / `sendEvent:` は存在確認のみ status に出す。 |
-| `bks_send` | 上記 `iohid_sb` と同じイベントを生成し、SpringBoard 内で BackBoardServices の `BKSHIDEventSendToFocusedProcess(event)` を呼ぶ | SpringBoard | SpringBoard | 実験候補。BKS の `BKSHIDEventSetDigitizerInfo` / `BKSHIDEventSetSimpleDeliveryInfo` はシグネチャ不確実なため**呼ばず**、シンボル存在確認のみ status に出す。 |
-| UITouch 生成（PTFakeTouch 風） | — | — | — | **未実装**。iOS 27 の private UIKit 内部構造依存でクラッシュリスクが高く、IOHID 経路を優先。status の `probe.classes`（UITouch/UIEvent）と `probe.selectors` で探索材料だけ出す。 |
+| down | `0x02` | 0 / 1 | `0x03` | 1 / 1 |
+| move | `0x04` | 0 / 1 | `0x04` | 1 / 1 |
+| up | `0x02` | 0 / 0 | `0x03` | 0 / 0 |
+| cancel | `0x02` | 0 / 0 | `0x83` (Cancel bit) | 0 / 0 |
 
-参考実装:
-- `jinsb/Cmd.m` の `finger()`（同一リポジトリ。`IOHIDEventCreateDigitizerEvent`/`FingerEvent` の iOS 26/27 向け typedef、field 値、senderID 既定 `0x8000000817319372`、`IOHIDEventCreateWithBytes`、`IOHIDEventSystemClientDispatchEvent`）。
-- ZXTouch / iOS13-SimulateTouch（`IOHIDEvent` digitizer hand+finger、eventMask 3/4/2）。
-- AuiTO（`SimulateTouch` 経路、`IOHIDEventSetIntegerValue` の `0xB0019`/`4`、`IOHIDEventSetFloatValue` の `0xB0014`/`0xB0015`、`IOHIDEventCreateDigitizerFingerEvent` の 13 引数 typedef、`AppleMultitouchDevice` の IORegistry entry ID を senderID に使う方法）。
-- TouchSynthesis（`IOHIDEventCreateDigitizerEvent` 15 引数 typedef の確認）。
-- TouchGuard（SpringBoard twin クラス、`activeInterfaceOrientation` 検出、`rl_tweak_queue`、respring 時の stale proxy 退役パターン）。
-
-### 2.2 使用している IOHID シンボル・フィールド
-
-- `IOHIDEventSystemClientCreate(CFAllocatorRef)`（SpringBoard 内で 1 回生成して保持）
-- `IOHIDEventSystemClientDispatchEvent(client, event)`（SpringBoard）
-- `IOHIDEventCreateDigitizerEvent(alloc, ts, type=3(hand), index=0, identity=1, handMask, buttonMask=0, x, y, z=0, tipPressure=0, barrelPressure=0, range=0, touch, options=0)`
-- `IOHIDEventCreateDigitizerFingerEvent(alloc, ts, index=fingerId+1, identity=fingerId+3, fingerMask, x, y, z=0, tipPressure=0, twist=0, range, touch, options=0)`
-- `IOHIDEventAppendEvent(hand, finger, copy)`
-- `IOHIDEventSetIntegerValue(event, field, value)`: `0xB0019=1`（built-in digitizer）、`4=1`（legacy built-in / display integrated）を hand と finger の両方に設定（`Cmd.m` と同じ）。
-- `IOHIDEventSetFloatValue(finger, 0xB0014, 0.04)` / `0xB0015, 0.04`（major/minor radius。`Cmd.m` と同じ）。
-- `IOHIDEventSetSenderID(event, senderId)`
-- `IOHIDEventCreateData` / `IOHIDEventCreateWithBytes`（`iohid_local` 経路）
-- 追加解決：`IOServiceMatching` / `IOServiceGetMatchingService` / `IORegistryEntryGetRegistryEntryID` / `IOObjectRelease`（senderID 自動取得）
-
-イベント mask（`TouchInjectCore.c`、`ti_*_event_mask`）:
-
-| phase | hand eventMask | hand range/touch | finger eventMask | finger range/touch |
-|---|---|---|---|---|
-| down | `0x02` (Touch) | 0 / 1 | `0x03` (Range\|Touch) | 1 / 1 |
-| move | `0x04` (Position) | 0 / 1 | `0x04` (Position) | 1 / 1 |
-| up | `0x02` (Touch) | 0 / 0 | `0x03` (Range\|Touch) | 0 / 0 |
-| cancel | `0x02` (Touch) | 0 / 0 | `0x83` (Range\|Touch\|Cancel) | 0 / 0 |
-
-finger id は 0..7（8 本）。IOHID の index = id+1、identity = id+3（`Cmd.m` の id=0 → index=1, identity=3 と一致）。
-tap は down → `durationMs` 待機（`nanosleep`）→ up。up は down で使った api をそのまま使う。
-
-### 2.3 senderID（重要）
-
-`IOHIDEventSetSenderID` には本物のタッチパネルの registry entry ID が必要（`Cmd.m` の既定 `0x8000000817319372` は
-ある起動時の値で、再起動で変わり得る。AuiTO も `AppleMultitouchDevice` の IORegistry entry ID を取得している）。
-TouchInject は SpringBoard 内で:
-
-1. `IOServiceMatching("AppleMultitouchDevice")` → `IOServiceGetMatchingService(0, matching)` → `IORegistryEntryGetRegistryEntryID(service, &out)` を呼び、得られた entry ID を senderID として使う（`senderIdSource = "ioregistry:AppleMultitouchDevice"`）。
-2. 失敗時は `0x8000000817319372` にフォールバック（`senderIdSource = "fallback:0x8000000817319372"`）。
-3. `touchinject_config(@{@"senderId": ...})` / MCP `{"action":"config","senderId":"0x..."}`（または各 action の `senderId` 引数）で明示上書き可。`0` で自動に戻る（`senderIdSource = "override"`）。
-
-status の `senderId` / `senderIdSource` / `senderIdOverride` で現在値を確認できる。
-
-### 2.4 `api: "auto"` の挙動と限界
-
-- 試行順: `iohid_local` → `iohid_sb` → `sb_enqueue` → `bks_send`（直近成功 api を先頭に優先）。
-- フォールバックするのは **送出前の失敗**（シンボル欠落、イベント生成 NULL、`rl_raw` タイムアウト等）のみ。
-  `IOHIDEventSystemClientDispatchEvent` や `_enqueueHIDEvent:` は戻り値が void のため、呼び出しが返れば `ok:true` とし、
-  **実配送は保証しない**。必ずテストビュー（`test_tap` の `deliveredToTestView` / `testView.taps`）かゲーム UI で確認する。
-- 届かない場合は `api` を明示指定して 1 候補ずつ試す（§7）。`attempts` に各候補の ok/error が入る。
+finger id 0..7（8 本）。index=id+1、identity=id+3。**起動時クリーンアップと `cancel_all` は id 0..7 全てに up→cancel を送る**（touch/range=0 なので新しい押下は作らない）。
 
 ---
 
-## 3. 座標系
+## 3. 座標系とテストビューの座標記録（修正済み）
 
-MCP / C API の `x,y` は既定で **upright logical points（現在の UI 向きの論理座標）**。ESP / KnivesESP のシーン座標
-（例: iPad13,4 ランドスケープ 1194×834、iPhone 17 ランドスケープ 874×402）と同じ系。
+MCP / C API の `x,y` は既定で **upright logical points**（現在の UI 向きの論理座標。ESP シーン座標と同じ。例 iPad13,4 ランドスケープ 1194×834、iPhone 17 ランドスケープ 874×402）。
 
 | `space` | 入力の意味 |
 |---|---|
 | `upright`（既定） | 現在の UI 向きの論理 pt。`(0,0)` がユーザーから見た左上。 |
-| `natural` | デバイス自然向き（ポートレート）の pt。`(0,0)` が自然ポートレート左上、幅=短辺、高さ=長辺（iPad13,4 は 834×1194、iPhone 17 は 402×874）。 |
+| `natural` | 自然向き（ポートレート）の pt（iPad13,4 は 834×1194、iPhone 17 は 402×874）。 |
 | `normalized` | 現在の upright 画面に対する 0..1（x は upright 幅、y は upright 高さ）。 |
 
-内部変換（`TouchInjectCore.c`）:
+- 回転は `-[UIApplication activeInterfaceOrientation]`（1→0°, 2→180°, 3→90°, 4→270°）優先、`UIDevice` → `FBSOrientationObserver` → active `UIWindowScene` → 前回値。natural サイズは `[UIScreen mainScreen].bounds`。
+- 回転表（TouchGuardCore / ScriptCanvas と同じ）: 90 → natural `(natW - ly, lx)`、180 → `(natW - lx, natH - ly)`、270 → `(ly, natH - lx)`。
+- **raw HID 座標**は natural ポートレート軸の 0..1（`rawX = naturalX / naturalW`, `rawY = naturalY / naturalH`）。DPR（2x/3x）は logical pt に影響しない（raw 正規化は scale 非依存。ホストテストで確認）。例: iPad13,4 ランドスケープ中心 upright `(597,417)` → natural `(417,597)` → raw `(0.5,0.5)`。
 
-1. 向き `rotation` は SpringBoard の `-[UIApplication activeInterfaceOrientation]`（UIInterfaceOrientation 1→0°,
-   2→180°, 3→90°, 4→270°）を最優先。失敗時は `UIDevice.orientation` → `FBSOrientationObserver` → 接続中
-   `UIWindowScene.interfaceOrientation` → 前回値の順。`orientation.source` にどれを使ったか出る。
-2. natural サイズは `[UIScreen mainScreen].bounds` の短辺/長辺（SpringBoard は自然ポートレートの bounds を返す）。
-3. upright → natural 変換（TouchGuardCore / ScriptCanvas と同じ回転規約）:
+### 3.1 `testView.lastPoint` の不一致原因と修正（重要）
 
-| rotation | natural = natural_of(upright) | upright = upright_of(natural) |
-|---|---|---|
-| 0 | `(lx, ly)` | `(x, y)` |
-| 90 | `(naturalW - ly, lx)` | `(y, naturalW - x)` |
-| 180 | `(naturalW - lx, naturalH - ly)` | `(naturalW - x, naturalH - y)` |
-| 270 | `(ly, naturalH - lx)` | `(naturalH - y, x)` |
-
-4. **raw HID 座標**（`IOHIDEvent` の digitizer x/y に実際に入れる値）は **natural ポートレート軸の 0..1**:
-   `rawX = naturalX / naturalW`, `rawY = naturalY / naturalH`。
-   例: iPad13,4 ランドスケープ（rot=90, upright 1194×834, natural 834×1194）の中心 `(597,417)` →
-   natural `(417,597)` → raw `(0.5, 0.5)`。upright `(0,0)` → natural `(834,0)` → raw `(1,0)`。
-   iPhone 17 ランドスケープ（rot=270, upright 874×402, natural 402×874）の中心 `(437,201)` →
-   natural `(201,437)` → raw `(0.5,0.5)`。
-
-返り値の `coords`（すべての送信結果に含まれる）:
-
-```json
-{
-  "x": 0.5, "y": 0.5, "rawX": 0.5, "rawY": 0.5, "unit": "normalized",
-  "naturalX": 417, "naturalY": 597, "naturalWidth": 834, "naturalHeight": 1194,
-  "uprightX": 597, "uprightY": 417, "uprightWidth": 1194, "uprightHeight": 834,
-  "rotation": 90, "space": "upright", "input": {"x": 597, "y": 417},
-  "senderId": "0x...", "senderIdSource": "ioregistry:AppleMultitouchDevice"
-}
-```
-
-**キャリブレーション**: もし実機で「右にずれる」「上下左右が逆」「90°回っている」等があれば、まず
-`space:"natural"` と `space:"normalized"` で切り分ける（§7）。raw 軸の解釈が端末で異なる場合は、その結果を
-持って `TouchInjectCore.c` の回転表または raw の割り当てを修正する。
+- テストビューは中央の**小窓**（upright 最大 220×136pt、自然ウィンドウでは frame `(349,487,136,220)`）。`-[UITouch locationInView:nil]` は画面座標ではなく**そのウィンドウのローカル座標**を返す（中心タップで `(68,110)`）。
+- 旧実装は `(68,110)` をそのまま画面座標として変換し、`natural (68,110)` → `upright (110,766)` を記録していた（実機の `lastPoint` と一致）。
+- 新実装: `ti_window_local_to_natural(mode, rot, natW, natH, frameX, frameY, localX, localY, &nx, &ny, &ux, &uy)` で **window-local + window.frame origin** を足してから変換。
+  - natural モード窓: `screen = frame + local` → natural = screen → upright = natural_to_logical。
+  - rotated モード窓: `screen = frame + local` → upright = screen → natural = logical_to_natural。
+  - 中心タップ `(68,110)` + origin `(349,487)` = `(417,597)` natural → `(597,417)` upright（正しい）。
+- `lastPoint` は `windowX/Y`（window-local）, `screenX/Y`（local+origin）, `naturalX/Y`, `uprightX/Y`, `phase` を返す。`testView.windowFrame` / `windowFrameValid` も status に追加。
+- 座標再検証用に MCP `test_tap` は `dx`/`dy`（upright 中心からのオフセット、テスト矩形内に 10pt margin で clamp）を受け付け、`testPoint` と `matchedTestPoint`（`lastPoint.upright` が `testPoint` と ±3pt 以内）、`expectedWindowX/Y` を返す。中心・四隅（例 `dx:±100, dy:±58`）で `taps` と `lastPoint` が一致することをホストテスト（回転 0/90/180/270 × natural/rotated 両モード）で確認済み。
+- ドラッグ検証用に MCP `test_drag` を追加。`fromDx/fromDy` → `toDx/toDy` を `steps` 点で線形補間（`ti_drag_point`）して down→move…→up を送り、テストビューの `touchesMoved`/`touchesEnded`/`touchesBegan` の前後差分（`movedDelta`, `endedDelta`, `beganDelta`, `tapsDelta`）と `deliveredMoved`/`deliveredEnded`/`deliveredToTestView`/`matchedEndPoint` を返す。move 中に失敗しても緊急 cancel/up で解放する。
 
 ---
 
 ## 4. MCP ツール `touch_inject`
 
-`jinsb/MCP.m` に登録。Inject 済み（`g_rl_ready != 0`）かつ TouchInject tweak が ON（既定 ON）で使える。
-全アクションは tweak キューで実行（timeout 15 s）。
+`jinsb/MCP.m` 登録。Inject 済み + TouchInject 有効（既定 ON）で使用。tweak キュー timeout 15s。
 
 ### 4.1 引数
 
-| 引数 | 型 | 既定 | 説明 |
-|---|---|---|---|
-| `action` | string | `status` | `status` / `tap` / `down` / `move` / `up` / `cancel` / `test_show` / `test_hide` / `test_tap` / `config` |
-| `x`, `y` | number | — | 座標。`space` に従う。`tap`/`down`/`move`/`up` は必須。`cancel` は省略可（その finger の最後の位置、無ければ upright 画面中心）。 |
-| `space` | string | `upright` | `upright` / `natural` / `normalized` |
-| `durationMs` | number | `30` | `tap` の down→up 間隔（1..5000 に clamp。NaN/≤0 は 30）。`duration` も別名として可。 |
-| `id` | integer | `0` | finger id 0..7。 |
-| `api` | string | `auto` | `auto` / `iohid_local` / `iohid_sb` / `sb_enqueue` / `bks_send`。 |
-| `senderId` | string/number | — | 指定時は senderID を上書き（`0` で自動探索に戻す）。 |
+| 引数 | 既定 | 説明 |
+|---|---|---|
+| `action` | `status` | `status` / `tap` / `down` / `move` / `up` / `cancel` / `cancel_all` / `test_show` / `test_hide` / `test_tap` / `test_drag` / `config` |
+| `x`,`y` | — | `space` に従う座標。`tap`/`down`/`move`/`up` 必須。`cancel` は単指指定時のみ省略可（最後の位置/中心）。 |
+| `space` | `upright` | `upright` / `natural` / `normalized` |
+| `durationMs` (`duration`) | `30` | tap の down→up 間隔（1..5000 に clamp）。 |
+| `id` | `0`（tap/down/move/up） | finger id 0..7。**`cancel` では id 省略で全 finger 解放**。 |
+| `all` | `false` | `cancel` で true なら id があっても全 finger 解放。 |
+| `api` | `auto` | `auto`（**iohid_local → iohid_sb のみ**）/ `iohid_local` / `iohid_sb` / `sb_enqueue`（実験・手動のみ）。**`bks_send` は即拒否（何も送らない）。** |
+| `senderId` | — | 指定時は senderID 上書き（`0` で自動探索へ）。 |
+| `dx`,`dy` | `0` | `test_tap`: テストビュー中心からの upright オフセット（矩形内に clamp）。 |
+| `fromDx`,`fromDy`,`toDx`,`toDy` | `-60,0,60,0` | `test_drag`: テストビュー中心からの開始/終了 upright オフセット。 |
+| `steps` | `4` | `test_drag`: move 補間ステップ数（1..20）。 |
+| `stepMs` | `30` | `test_drag`: 各フェーズ間の待機 ms（5..1000）。 |
 
 ### 4.2 アクション
 
 - `status`: フル status（§4.3）。
-- `tap {x,y}`: down → `durationMs` → up。`steps` に down/up の各結果、`sent`（通常 2）、`durationMs`、`coords`、`api`（実際に使った候補）、`attempts`、`error`。
-- `down {x,y}` / `move {x,y}` / `up {x,y}`: ドラッグ・長押し用の個別フェーズ。同じ `id` で down → move… → up。各呼び出しで api 自動（直近成功 api 優先）。
-- `cancel {x,y?}`: up 相当＋ finger mask に Cancel ビット（0x80）。座標省略時は直近位置。
-- `test_show` / `test_hide`: テストビューの表示/非表示（§5）。
-- `test_tap {api?}`: テストビューを必要なら表示し、その upright 中心を 30ms タップして、`deliveredToTestView` / `beforeTestTaps` / `afterTestTaps` / `testView` を返す。
-- `config {senderId}`: senderID 上書き設定。status を返す。
+- `tap {x,y}`: down → `durationMs` → up。**down 後は必ず up を試行し、失敗/例外/試行済み down 失敗時は auto で cancel/up の緊急解放**。`cleanup`, `cleanupOk`, `released`, `residualRisk` を返す。
+- `down` / `move` / `up`: ドラッグ・長押し用。同じ `id` で down → move… → up。失敗等で残った場合は `cancel`（全 finger）か `cancel_all` で解放する。
+- `cancel`: **id 省略（または `all:true`）で全 finger 0..7 を up+cancel し状態リセット**（`cancel_all` と同じ）。`id` 指定時はその finger のみ cancel（座標省略時は最後の位置/中心）。
+- `cancel_all`: 全 finger を up+cancel、状態リセット、結果に `fingers[{id, upOk, cancelOk, ...}]`, `sent`, `errors`, `stateReset`, `released`, `residualRisk`。`api:"bks_send"` は拒否。
+- `test_show` / `test_hide` / `test_tap {dx?,dy?,api?}`: テストビュー表示/非表示/中心またはオフセット位置タップ。`testPoint`, `matchedTestPoint`, `deliveredToTestView`, `before/afterTestTaps`, `testView` を返す。
+- `test_drag {fromDx?,fromDy?,toDx?,toDy?,steps?,stepMs?,api?}`: ドラッグ検証。`steps`（down/move…/up の各結果）, `before/after`, `movedDelta`, `endedDelta`, `deliveredMoved`, `deliveredEnded`, `matchedEndPoint`, `released`, `residualRisk`, `testView`。
+- `config {senderId}`: senderID 上書き。status を返す。
 
 ### 4.3 返り値
 
-送信系（tap/down/move/up/cancel）:
+送信系は必ず `ok`, `api`, `coords`, `error` を含む（失敗時 `api:""`, MCP `isError:true`）。
 
 ```json
 {
-  "ok": true,
-  "api": "iohid_local",
-  "requestedApi": "auto",
-  "action": "tap",
-  "space": "upright",
-  "coords": { "...": "§3 参照" },
+  "ok": true, "api": "iohid_local", "requestedApi": "auto", "action": "tap", "space": "upright",
+  "coords": { "x": 0.5, "y": 0.5, "rawX": 0.5, "rawY": 0.5, "naturalX": 417, "naturalY": 597,
+              "naturalWidth": 834, "naturalHeight": 1194, "uprightX": 597, "uprightY": 417,
+              "uprightWidth": 1194, "uprightHeight": 834, "rotation": 90, "senderId": "0x...",
+              "senderIdSource": "ioregistry:AppleMultitouchDevice" },
   "fingerId": 0, "fingerIndex": 1, "identity": 3,
-  "durationMs": 30, "requestedDurationMs": 30,
-  "sent": 2,
-  "steps": [ { "action": "down", "...": "..." }, { "action": "up", "...": "..." } ],
+  "durationMs": 30, "sent": 2, "attempted": true,
+  "steps": [ { "action": "down" }, { "action": "up" } ],
   "attempts": [ { "api": "iohid_local", "ok": true, "error": "" } ],
+  "cleanup": {}, "cleanupOk": false, "cleanupError": "", "released": true, "residualRisk": false,
   "counts": { "taps": 1, "downs": 1, "moves": 0, "ups": 1, "cancels": 0, "sends": 2, "failures": 0 },
-  "error": "",
-  "logTag": "[touchinject]"
+  "error": "", "logTag": "[touchinject]"
 }
 ```
 
-失敗時も `ok:false` / `api:""` / `coords` / `error` を必ず含む（MCP の `isError` も true）。`attempts` に全候補のエラーが残る。
-
 `status` の主なキー:
-
-- `ok`, `installed`, `injected`, `api`（直近成功または `"auto"`）, `lastApi`, `coords`, `error`, `lastError`, `lastAction`
-- `availableApis`, `apis { name: { available, sends, failures, lastAt } }`
-- `probe { local { ok, path, handle, symbols }, springboard { symbols, selectors { UIApplication.sharedApplication, _enqueueHIDEvent:, _handleEventQueue:, sendEvent: }, classes, bksSymbols }, available, availableApis, notes }`
-- `orientation { rotation, source, naturalWidth, naturalHeight, uprightWidth, uprightHeight, geometryKnown, device, statusBar, scene, active, fbs }`
+- 基本: `ok`, `installed`, `injected`, `api`, `lastApi`, `coords`, `error`, `lastError`, `lastAction`
+- API: `availableApis`（auto 候補のうち利用可能）, `autoApis` (`["iohid_local","iohid_sb"]`), `autoOrder`, `experimentalApis`（`sb_enqueue` 利用可能時）, `disabledApis` (`bks_send` 理由), `apis {name: {available, auto, sends, failures, lastAt}}`（`bks_send` は `removed:true` エントリ）
+- `probe { local {ok, path, symbols}, springboard {symbols, selectors, classes}, available, notes }`（BKS プローブなし）
+- `orientation {rotation, source, naturalWidth, naturalHeight, uprightWidth, uprightHeight, geometryKnown, ...}`
 - `senderId`, `senderIdSource`, `senderIdOverride`
-- `counts { taps, downs, moves, ups, cancels, sends, failures }`, `taps`, `sends`, `failures`, `fingers`
-- `testView { exists, shown, windowClass, viewClass, level, taps, touchesBegan, touchesMoved, touchesEnded, touchesCancelled, frameUpright, centerUpright, rectNatural, centerNatural, lastPoint, windowMode, windowWidth, windowHeight, rectValid }`
-- `config { senderIdOverride, defaultDurationMs, maxFingers }`, `logTag`
+- カウンタ: `counts {taps, downs, moves, ups, cancels, sends, failures}`, `fingers`
+- **残留ダウン**: `downFingers [{id, active, downAgeMs, downAt, residual, lastPhase, uprightX, uprightY}]`, `downFingerCount`, `maxDownMs`, `residualDown`, `residualCount`, `residualThresholdMs`（5000ms）
+- **起動時クリーンアップ**: `initCleanup {done, at, ok, sent, errors, error, fingers [...], ...}`
+- `testView {exists, shown, level, taps, touchesBegan, touchesMoved, touchesEnded, touchesCancelled, frameUpright, centerUpright, centerNatural, rectNatural, windowFrame, windowFrameValid, lastPoint {windowX, windowY, screenX, screenY, naturalX, naturalY, uprightX, uprightY, phase}, windowMode, windowWidth, windowHeight, rectValid}`
+- `config {senderIdOverride, defaultDurationMs, maxFingers}`, `logTag`
 
-ログはすべて `[touchinject]` タグ:
-
-- `[touchinject] TouchInject tweak loaded ...`（constructor）
-- `[touchinject] local IOKit: path=... ok=... create=... finger=...`（ローカルシンボル解決）
-- `[touchinject] ready: availableApis=...`（起動時 probe）
-- `[touchinject] senderId resolved: 0x... source=...`
-- `[touchinject] down sent api=... finger=0 space=upright raw=(...) natural=(...) upright=(...) rot=... sender=0x...`
-- `[touchinject] tap failed at (...) ...: ...` / `[touchinject] up sent ...`
-- `[touchinject] test view created/shown/hidden ...`
+ログは `[touchinject]` タグ:
+- `TouchInject tweak loaded ...` / `local IOKit: ...` / `SpringBoard dlopen IOKit ...` / `senderId resolved: 0x... source=...`
+- `ready: availableApis=... installed=... injected=... initCleanup done=1 ok=1 sent=16 errors=0`
+- `cancel_all: fingers=8 sent=16 errors=0 ok=1`
+- `down sent api=... finger=0 space=upright raw=(...) natural=(...) upright=(...) rot=... sender=0x...`
+- `tap failed at (...) ...: ...` / `emergency release ok: finger=0 phase=cancel|up` / `emergency release FAILED: ...`
+- `rejected api:bks_send (disabled, no call made)`
+- `test view created/shown/hidden ...` / `test window coordinate space: ...`
 
 ### 4.4 呼び出し例
 
 ```json
-// 1) 状態確認
 {"action": "status"}
-
-// 2) テストビューを出して 1 タップ（自動 API 選択）
 {"action": "test_show"}
-{"action": "test_tap"}
-
-// 3) 候補を明示して 1 つずつ検証
-{"action": "test_tap", "api": "iohid_local"}
+{"action": "test_tap"}                          // 中心
+{"action": "test_tap", "dx": -100, "dy": -58}  // 左上寄り（clamp 後）
 {"action": "test_tap", "api": "iohid_sb"}
-{"action": "test_tap", "api": "sb_enqueue"}
-{"action": "test_tap", "api": "bks_send"}
-
-// 4) ゲーム UI をタップ（upright logical points = ESP シーン座標）
+{"action": "test_drag", "fromDx": -60, "toDx": 60, "steps": 4, "stepMs": 30}
+{"action": "test_drag", "api": "iohid_local", "fromDx": -80, "fromDy": -40, "toDx": 80, "toDy": 40, "steps": 6}
+{"action": "test_hide"}
 {"action": "tap", "x": 597, "y": 417}
-
-// 5) ドラッグ（AutoAim 用の土台）
 {"action": "down", "x": 500, "y": 400, "id": 0}
 {"action": "move", "x": 520, "y": 402, "id": 0}
-{"action": "move", "x": 540, "y": 404, "id": 0}
-{"action": "up",   "x": 540, "y": 404, "id": 0}
-
-// 6) キャンセル / テストビューを隠す / senderID 固定
-{"action": "cancel", "id": 0}
-{"action": "test_hide"}
+{"action": "up",   "x": 520, "y": 402, "id": 0}
+{"action": "cancel"}                            // 全 finger 解放（id 省略）
+{"action": "cancel", "id": 0}                   // finger 0 のみ
+{"action": "cancel_all"}
 {"action": "config", "senderId": "0x8000000817319372"}
+{"action": "test_tap", "api": "bks_send"}       // 即エラー（何も送らない）
 ```
 
 ---
 
-## 5. テスト用ビュー（当たり判定カウンタ）
+## 5. テスト用ビュー
 
-- `TouchInjectTestWindow : UIWindow`（windowLevel `UIWindowLevelAlert + 20`。ESP オーバーレイ Alert+5、TouchGuard Alert+12 より上）＋ `TouchInjectTestView : UIView`（オレンジ半透明、角丸、中央にラベル `TouchInject テスト / タップ: N`）。
-- **既定は非表示**。MCP `test_show` か `test_tap` を呼んだときだけ表示される。`test_hide` で隠す。
-- ウィンドウは **テストボックス（upright 画面中央、最大 220×136 pt）と同じ大きさの小窓**として配置する（全画面ではない）。ボックス外のタッチは下のゲーム / SpringBoard へそのまま届く。TouchGuard の塗りつぶし遮断窓と同じ「小さい UIWindow」方式。
-- `TouchInjectTestView` の `touchesBegan/Moved/Ended/Cancelled` が SpringBoard から twin 経由で呼ばれ、`testTaps`（Began ごと）・`touchesBegan/Moved/Ended/Cancelled`・最後のタッチ位置（window / natural / upright）を更新する。コールバックは `trylock` で、SpringBoard をブロックしない。
-- `test_tap` はテストビュー中心をタップし、`beforeTestTaps`/`afterTestTaps`/`deliveredToTestView` を返す。`deliveredToTestView:true` なら注入タッチが SpringBoard の UIKit 配送まで届いた証拠。
-- `rl_when_app_gone(window, @selector(setHidden:), YES)` で jinsb 終了時に非表示（dead-man）。`makeKeyWindow`/`becomeFirstResponder` は一切呼ばない。
-- 注意: TouchGuard のレコーディング中（capture-all）は `sendEvent:` フックが全タッチを吸収するため、テストビューにも届かない。テストビュー確認時は TouchGuard レコーディングを停止しておく。TouchGuard の遮断円は Alert+12 なので Alert+20 のテストビューが上に立ち、円と重なってもテストビューがタッチを受ける。
+- `TouchInjectTestWindow : UIWindow`（`UIWindowLevelAlert + 20`。ESP Alert+5、TouchGuard Alert+12 より上）＋ `TouchInjectTestView : UIView`（オレンジ、角丸、ラベル `TouchInject テスト / タップ: N`）。
+- **既定は非表示**。`test_show` または `test_tap`/`test_drag` で表示。**小窓**（upright 最大 220×136pt）で、ボックス外のタッチは下へ素通し。`makeKeyWindow`/`becomeFirstResponder` は呼ばない。`rl_when_app_gone(window, @selector(setHidden:), YES)` で jinsb 終了時に非表示。
+- タッチコールバック（`touchesBegan/Moved/Ended/Cancelled`）は SpringBoard twin 経由で、`testTaps`（Began ごと）・`touchesBegan/Moved/Ended/Cancelled`・最後の位置を更新（trylock、SpringBoard をブロックしない）。座標は **window-local + window frame origin** で natural/upright に変換（§3.1）。
+- TouchGuard レコーディング中（capture-all）は TouchGuard の `sendEvent:` フックが全タッチを吸収するためテストビューにも届かない。テスト時は TouchGuard レコーディングを停止する。
 
 ---
 
-## 6. セキュリティ / 権限 / 安全性
+## 6. 残留タッチの解除と起動時クリーンアップ（MilkyWay 誤長押し対策）
 
-- **Game プロセスへは注入しない**。合成タッチは SpringBoard 内の IOHID イベント送出のみで、KnivesESP の read-only 外部読み（KRW）など既存機能は変更しない。
-- **エンタイトルメント追加不要**。従来の jinsb → SpringBoard ブリッジ（既存 Inject）で SpringBoard の IOKit 関数を呼ぶ。TXM により SpringBoard に独自コードをロードする方式は使わない。
-- **外部 API ガード**: 全シンボルを `dlopen`/`dlsym` + `rl_fn` + SpringBoard `dlopen`/`dlsym` で実行時解決し、欠落はエラー dict と status `probe` に返す。全 remote 呼び出しは `@try/@catch`。フック（`MSHookMessageEx` 等）による既存クラス改変なし、respring / exit 呼び出しなし。
-- **arm64e PAC**: SpringBoard の `dlsym` で得た関数ポインタは `g_pump_sign` で key A / modifier 0 に正規化してから `rl_raw` に渡す（`rl_fn` 経由も同様に再署名）。
-- **respring 耐性**: SpringBoard pid（`g_inj_sbpid`）が変わったら、キャッシュ済みシンボル・event client・senderID・probe を破棄し、テストビューの Window/View/Label proxy は `gRetiredProxies` に退役させて解放しない（TouchGuard と同じ）。bridge 未準備（`g_rl_ready==0` / `g_inj_ready==0`）時は remote 呼び出しを行わずエラー返却。
-- **所有権**: `iohid_local` は `IOHIDEventCreateWithBytes` の結果を `CFRelease`、`iohid_sb` は finger を Append(copy=1) 後に `CFRelease`、parent を dispatch 後に `CFRelease`。`sb_enqueue` は AuiTO と同様に enqueue 後に `CFRelease`（二重解放の可能性は未検証。もし SpringBoard 側で落ちる場合は release を外す）。`bks_send` は BKS 呼び出し後に `CFRelease`。
-- **失敗時**: `ok:false`, `api:""`, `coords`, `error`, `attempts`, `lastError`, `[touchinject] ... failed` ログ。MCP は `isError:true`。
-- **既存機能への影響**: ESP ScriptCanvas は Alert+5 の別ウィンドウのまま、TouchGuard は Alert+12 のまま（TouchInject は触らない）。テストビューは Alert+20・既定非表示・小窓で、表示中もテストボックス外は素通し。
+### 6.1 なぜ残留ダウンが起き得るか
+
+- 合成 touch は `down` を送った後に `up`/`cancel` を送るまで UIKit 上で押下状態のまま。第 1 版では `bks_send` が down 送出直後に jinsb をクラッシュさせ、up が送られなかった。`testView touchesEnded=0` も up 未達を示唆していた。
+- 押しっぱなしの合成タッチは画面上の任意のビュー（例: Settings の `SBAppSwitcherPageView`）に到達し、`UILongPressGestureRecognizer` を誤発火させ得る。`[MilkyWayReborn] Long press detected on SBAppSwitcherPageView` の反復はこの残留ダウンの典型的な症状。jinsb を再起動しても **SpringBoard 側の HID/UITouch 状態はリセットされない**ため、そのまま再 Inject せずに放置すると長押しが続くことがある。
+
+### 6.2 今回の保証
+
+1. **tap/test_tap/test_drag の finally 解放**: down 後は必ず up。up 失敗・例外・試行済み down 失敗では auto（iohid_local→iohid_sb）で cancel → だめなら up を送る（`released`, `residualRisk`, `cleanup` を返す）。事前検証エラーでは何も送らない。
+2. **Inject/ロード時の起動時クリーンアップ**: tweak constructor（Inject 後）で `touchinject_cancel_all(nil)` を自動実行。finger 0..7 全てに up → cancel を送って前回の残留ダウンを解除し、`status.initCleanup` に結果を残す（`done:true, ok:true, sent:16, errors:0` 期待）。新 IPA をインストールして **Inject した時点で残留ダウンが掃除される**。
+3. **`cancel` / `cancel_all`**: MCP `{"action":"cancel"}`（id 省略 or `all:true`）と `{"action":"cancel_all"}`、C API `touchinject_cancel_all(api)` が全 finger を up+cancel。**送信に失敗してもローカル finger 状態は必ずリセット**し、`errors`/`error` に失敗を返す（安全性優先）。`api:"bks_send"` は拒否。
+4. **status の残留可視化**: `downFingers`（各 finger の `downAgeMs`/`downAt`/`residual`/`lastPhase`/座標）、`downFingerCount`、`maxDownMs`、`residualDown`（down が 5000ms 超または残存）、`residualCount`、`residualThresholdMs`、`initCleanup`。
+5. **bks_send 再発防止**: §2 のとおり完全削除。危険候補はビルド/コードから除去し、`api` 指定でも MCP・C API で即拒否。
+
+### 6.3 MilkyWay 誤長押しとの関係・切り分け手順（オーナー向け）
+
+1. **新 IPA を入れ、jinsb を起動 → Log タブで Inject**。Inject 直後のログで `[touchinject] ready: ... initCleanup done=1 ok=1 sent=16 errors=0` を確認（`touch_inject {"action":"status"}` の `initCleanup.done/ok/sent/errors` でも確認可能）。これで過去の残留ダウンは解放される。
+2. **Inject 直後に `touch_inject {"action":"cancel"}` を 1 回送る**（保険。16 イベント再送、`ok:true, errors:0` を確認）。`status` で `downFingers: []`, `residualDown: false`, `downFingerCount: 0` を確認。
+3. その状態で Settings / ホーム画面を操作し、`[MilkyWayReborn] Long press detected on SBAppSwitcherPageView` が **消えるか** 確認する。
+   - **消えた場合**: 原因は残留合成ダウンだった可能性が高い（新 IPA の Inject クリーンアップ/`cancel` で解消）。
+   - **消えない場合**: 残留タッチ以外の MilkyWay / TouchGuard / 実機タッチバグ / OS 側長押しの可能性。`touch_inject status` の `downFingers`/`residualDown`/`initCleanup`、TouchGuard の遮断円（Settings の `SBAppSwitcherPageView` 付近を遮断していないか）、`get_logs` の `[MilkyWayReborn]`・`[touchinject]`・`[touchguard]` を確認して報告。
+4. 再発時は **Inject → `touch_inject {"action":"status"}` → `{"action":"cancel"}`** の順で状態を確認。`downFingers` が空なのに長押しが出る場合は残留タッチ以外を疑う。`cancel` が `ok:false` の場合は `errors` と `[touchinject]` ログを報告。
+5. テスト中に `bks_send` を指定しない（指定しても即拒否され何も送られない）。`test_tap`/`tap`/`test_drag` が失敗しても `released`/`residualRisk`/`cleanup` を確認し、不安なら `cancel` を送る。
 
 ---
 
-## 7. 実機テスト手順（Breaker / オーナー向け）
+## 7. 実機テスト手順（Breaker / オーナー向け・更新版）
 
-前提: この IPA（ESP + TouchGuard + TouchInject 同梱）をインストール。jinsb 起動 → Log タブで **Inject**。
-TouchInject は compiled tweak として既定 ON（Tweaks → Built in に `TouchInject` が出る。OFF なら ON にして再 Inject）。
-**TouchGuard のレコーディングは停止**しておく。ESP はそのままで良い。
+前提: 新 IPA（ESP + TouchGuard 四角統一 + TouchInject 安全化版）をインストール。jinsb 起動 → Log タブで **Inject**。TouchInject は既定 ON（Tweaks → Built in）。TouchGuard レコーディングは停止。ESP はそのまま。KRW は不要（engineReady=false で可）。
 
-### Step 1: 状態確認
+### Step 1: 状態確認と起動時クリーンアップ確認
 
-MCP で `touch_inject`:
 ```json
 {"action": "status"}
 ```
-確認項目:
 - `installed: true`, `injected: true`
-- `availableApis`（例: `["iohid_local","iohid_sb","sb_enqueue"]`）
-- `probe.local.ok` と `probe.springboard.symbols`（`IOHIDEventSystemClientCreate`, `IOHIDEventSystemClientDispatchEvent`, `IOHIDEventCreateDigitizerEvent`, `IOHIDEventCreateDigitizerFingerEvent`, `IOHIDEventSetSenderID`, `IOHIDEventCreateWithBytes`, `IOHIDEventSetIntegerValue`, `IOHIDEventSetFloatValue`, `IOHIDEventAppendEvent`）
-- `probe.springboard.selectors`（`UIApplication._enqueueHIDEvent:` の有無）
-- `probe.springboard.bksSymbols`（`BKSHIDEventSendToFocusedProcess` の有無）
-- `orientation`（`rotation`, `source`, `naturalWidth/Height`, `uprightWidth/Height`）— iPad13,4 ランドスケープなら rot=90 または 270、upright 1194×834、natural 834×1194 を期待。
-- `senderId` / `senderIdSource`（`ioregistry:AppleMultitouchDevice` が理想。`fallback:...` なら §7 Step 6 参照）
+- `availableApis` が `["iohid_local","iohid_sb"]`（両方利用可能）、`autoApis: ["iohid_local","iohid_sb"]`、`experimentalApis: ["sb_enqueue"]`、`disabledApis` に `bks_send` 理由
+- `initCleanup.done: true`, `initCleanup.ok: true`, `initCleanup.sent: 16`, `initCleanup.errors: 0`（起動時クリーンアップ成功）
+- `downFingers: []`, `residualDown: false`, `maxDownMs: 0`
+- `orientation`（iPad13,4 ランドスケープ: rot=90 or 270、upright 1194×834、natural 834×1194）
+- `senderIdSource: "ioregistry:AppleMultitouchDevice"`
 
-### Step 2: テストビューで候補 API を切り分け（最優先）
+### Step 2: テストビュー中心・複数座標タップ（座標再検証）
 
-1. `{"action": "test_show"}` → 画面中央にオレンジの `TouchInject テスト タップ: 0` が出る（出ない場合は `testView.shown` / `lastError` を確認）。
-2. `{"action": "test_tap"}` → 戻り値の `deliveredToTestView` と `testView.taps` を確認。`deliveredToTestView:true` なら**合成タッチがシステムに届いている**。
-3. 候補ごとに明示テストして、どの `api` が届くか記録する:
-   - `{"action": "test_tap", "api": "iohid_local"}`
-   - `{"action": "test_tap", "api": "iohid_sb"}`
-   - `{"action": "test_tap", "api": "sb_enqueue"}`
-   - `{"action": "test_tap", "api": "bks_send"}`
-   各結果の `ok`, `api`, `coords`, `error`, `deliveredToTestView`, `testView.taps`, `testView.lastPoint`, `attempts` を控える。
-   `testView.taps` が増えなかった候補は「dispatch は返ったが未配送」。`ok:false` の候補は `error` に欠落シンボル/生成失敗が出る。
-4. `{"action": "status"}` で `apis.<name>.sends/failures` と `testView.taps` を再確認。
+1. `{"action": "test_show"}` → 中央にオレンジのテストビュー（小窓）。
+2. `{"action": "test_tap"}` → `deliveredToTestView:true`, `matchedTestPoint:true`, `testView.taps` 増加、`testView.lastPoint.uprightX/Y` が `testPoint.uprightX/Y`（中心 `(597,417)` 前後）と一致、`windowX/Y` が `(68,110)` 前後、`screenX/Y` が `(417,597)` 前後。
+3. 四隅寄り（clamp 確認込み）:
+   - `{"action": "test_tap", "dx": -100, "dy": -58}`
+   - `{"action": "test_tap", "dx": 100, "dy": -58}`
+   - `{"action": "test_tap", "dx": -100, "dy": 58}`
+   - `{"action": "test_tap", "dx": 100, "dy": 58}`
+   各結果で `testPoint.uprightX/Y`、`testView.lastPoint.uprightX/Y`、`matchedTestPoint:true`、`clamped`（範囲外を指定した場合 true）を確認。
+4. 候補別: `{"action": "test_tap", "api": "iohid_local"}` と `{"action": "test_tap", "api": "iohid_sb"}` が両方 `deliveredToTestView:true` / `matchedTestPoint:true`。`api:"sb_enqueue"` は実験用（未配送でも可）。`api:"bks_send"` は `isError` + エラー文で即拒否され、クラッシュしないことを確認。
+5. 連続タップ: `{"action": "test_tap"}` を 10 回程度 → 毎回 `afterTestTaps` が +1、`status.downFingers` が空、`taps` 増加。最後に `{"action": "cancel"}` で `ok:true, errors:0, stateReset:true`。
 
-### Step 3: 座標系の確認
+### Step 3: ドラッグ検証（touchesMoved 追従）
 
-テストビューが出ている状態で、画面の四隅寄りを狙う場合:
-- upright 座標: `{"action": "tap", "x": 100, "y": 100}` → テストボックスの外（左上）ならテストビューは増えず、下の画面（ゲーム/ホーム）に届く。`testView.taps` が増えるなら座標変換がずれている。
-- 中央付近を細かく狙う: `{"action": "test_tap"}` の `testPoint`（upright 中心）と同じ座標を `tap` で直接送り、`testView.taps` が増えるか確認。
-- ずれがある場合:
-  1. `{"action": "tap", "x": 0.5, "y": 0.5, "space": "normalized"}` → 画面中央に届くか。
-  2. `{"action": "tap", "x": 417, "y": 597, "space": "natural"}`（iPad13,4 の自然中心）→ 中央に届くか。
-  3. `{"action": "tap", "x": 0.5, "y": 0.5, "space": "normalized"}` は届くが upright/natural が回転している場合 → `coords.rotation` と `orientation.source` を控えて報告（回転表の符号または activeInterfaceOrientation の解釈を修正）。
-- 画面の向きをポートレート/逆ランドスケープに変えて同様に確認（`orientation.rotation` が追従するか）。
+1. `{"action": "test_drag"}`（既定: 中心から左右 ±60、4 steps、30ms）→ `ok:true`, `deliveredToTestView:true`, `deliveredMoved:true`, `deliveredEnded:true`, `movedDelta >= 1`（通常 steps 前後、UIKit の coalescing で数が減ることはある）、`matchedEndPoint:true`（最終 `lastPoint` が終点と一致）。
+2. 斜めドラッグ: `{"action": "test_drag", "fromDx": -80, "fromDy": -40, "toDx": 80, "toDy": 40, "steps": 6, "stepMs": 30}` → `movedDelta`, `testView.lastPoint`, `testPoint.toUprightX/Y` を確認。
+3. `api` 明示でも同様: `{"action": "test_drag", "api": "iohid_sb"}` / `"iohid_local"`。
+4. 終了後 `{"action": "status"}` で `downFingers: []`, `residualDown:false` を確認。
+5. 手動 drag: `{"action": "down", "x": 500, "y": 400}` → `move` ×数回 → `up`（または途中で `cancel`）。`status` の `downFingers` が down 中に 1 件（`downAgeMs` 増加）、up/cancel 後に 0 件になることを確認。
 
 ### Step 4: ゲーム UI への到達確認（オーナー最終確認）
 
-1. `{"action": "test_hide"}` でテストビューを隠す（**必須**。出したままだと中央の小窓だけタッチを奪う）。
-2. ゲーム（Knives Out の射撃場など）を前面にし、ESP のシーン座標（upright logical points）で目的のボタン座標を指定:
-   ```json
-   {"action": "tap", "x": 597, "y": 417}
-   ```
-   射撃ボタンや UI ボタンが反応するか確認。`api` を明示して Step 2 で当たった候補を使う。
-3. 連打（TapSpam の素）: `{"action": "tap", "x": ..., "y": ..., "durationMs": 30}` を複数回、または `down` → wait → `up` を繰り返す。
-4. ドラッグ（AutoAim の素）:
-   ```json
-   {"action": "down", "x": 500, "y": 400, "id": 0}
-   {"action": "move", "x": 530, "y": 395, "id": 0}
-   {"action": "move", "x": 560, "y": 390, "id": 0}
-   {"action": "up",   "x": 560, "y": 390, "id": 0}
-   ```
-   エイム/カメラが動くか確認。`cancel` で中断できるかも確認。
-5. もし座標がずれる場合は §3 / Step 3 の切り分けを実施。
+1. `{"action": "test_hide"}` でテストビューを隠す（必須）。
+2. ゲーム前面で ESP シーン座標（upright logical points）を指定: `{"action": "tap", "x": 597, "y": 417}`。射撃/UI ボタンが反応するか確認（`api` は Step 2 で当たった方、既定 auto は iohid_local→iohid_sb）。
+3. 連打（TapSpam の素）: `tap` 連続、または `down`→`up` 反復。
+4. ドラッグ（AutoAim の素）: `down` → `move` 複数 → `up` / `cancel`。エイム/カメラが動くか確認。
+5. 座標がずれる場合は `space:"natural"` / `"normalized"` で切り分け、`coords.rotation`・`orientation.source`・`lastPoint` を報告。
 
-### Step 5: 安定性・共存確認
+### Step 5: 残留ダウン / MilkyWay 長押しの切り分け
 
-- Tap を 20〜50 回連続で送り、respring / クラッシュ / タッチバグが起きないこと。
-- ESP オーバーレイと TouchGuard（遮断円・レコーディング）が従来どおり動くこと。
-- respring 後: Log タブで再 Inject → `touch_inject status` が `installed:true, injected:true` を返し、テストタップが再び届くこと（キャッシュ・テストビューが再作成される）。
-- TouchGuard レコーディング中に `touch_inject tap` を送った場合、TouchGuard が吸収するためゲーム/テストビューには届かない（仕様どおり。共存確認用）。
+§6.3 の手順を実施: Inject 後 `status` の `initCleanup` 確認 → `{"action":"cancel"}` → Settings で `[MilkyWayReborn] Long press detected ...` が消えるか確認 → 消えない場合のログ/状態を報告（`downFingers`, `residualDown`, `initCleanup`, TouchGuard 遮断円, `get_logs`）。
 
-### Step 6: senderID が fallback の場合
+### Step 6: 不具合時に報告してほしいもの
 
-`status` で `senderIdSource` が `fallback:0x8000000817319372` かつテストタップが未配送なら:
-1. `{"action": "config", "senderId": "0x8000000817319372"}`（既に同じなら変化なし）
-2. それでも駄目なら、`status.probe.springboard.symbols` の `IOServiceMatching` / `IOServiceGetMatchingService` / `IORegistryEntryGetRegistryEntryID` が false でないか確認。true なら `status.senderId` が実際の registry entry ID になっているはず。
-3. どうしても届かない場合は、既存の `Cmd.m` の `panels` コマンド等で実際の panel registry ID を調べ、`config` で上書きして試す。
-
-### Step 7: 不具合時に報告してほしいもの
-
-- 端末・iOS バージョン・画面向き
-- `touch_inject status` の JSON（特に `availableApis`, `probe`, `orientation`, `senderId`, `senderIdSource`, `apis`, `testView`）
-- `test_tap` 各 `api` の戻り値（`ok`, `error`, `attempts`, `deliveredToTestView`, `testView.taps`, `testView.lastPoint`）
-- `get_logs` の `[touchinject]` 行（`local IOKit`, `ready`, `senderId resolved`, `down sent`, `failed` 等）
-- ゲーム/UI で反応したか、座標のずれ方（x/y 入れ替わり・上下左右反転・90°回転など）
+- 端末・iOS・向き、`touch_inject status` JSON（`availableApis`, `autoApis`, `disabledApis`, `probe`, `orientation`, `senderId`, `senderIdSource`, `initCleanup`, `downFingers`, `maxDownMs`, `residualDown`, `counts`, `testView`）
+- `test_tap` / `test_tap dx/dy` / `test_drag` の結果（`ok`, `api`, `deliveredToTestView`, `matchedTestPoint`/`matchedEndPoint`, `movedDelta`, `testPoint`, `testView.lastPoint`, `cleanup`, `released`, `residualRisk`, `error`）
+- `get_logs` の `[touchinject]` 行（`initCleanup`, `cancel_all`, `emergency release`, `rejected api:bks_send`, `test window coordinate space`, `down sent` 等）と `[MilkyWayReborn]` / `[touchguard]` 行
+- ゲーム/UI の反応、座標のずれ方、長押し発生の有無とタイミング
 
 ---
 
 ## 8. 既知の制限・未検証点
 
-- **実機未検証**: ワーカーは実機 MCP を触っていない。iOS 27.2.1（iPhone 17）/ iOS 27（iPad13,4）でどの候補が実際に配送されるかは §7 の確認待ち。特に `iohid_sb` のスタック引数フレーム（`touch`/`options` を +0xE0 以降に置く）は `Hook.m` の `fcntl` と `Pump.h` の規約に基づく実装で、実機での動作は未確認（だから auto の第一候補は `iohid_local`）。
-- **配送の成否は dispatch の戻り値では判定できない**: `ok:true` は「エラーなく送出呼び出しが返った」の意味。テストビューのカウンタ / ゲーム UI で確認する。
-- **マルチタッチ未実装**: 1 イベントに finger 1 本のみ（hand イベントに finger 1 個を append）。`id` で index/identity を分けるが、同時に複数 finger を 1 イベントに同梱しない。TapSpam/AutoAim は単指で足りるため最小構成とした。
-- **ドラッグの補間・タイマーなし**: `down`→`move`→`up` を呼び出し側が送る。`touchinject_tap_ex` のみ内部で `nanosleep` する。
-- **無効/範囲外座標**: 画面外は `TI_ERR_RANGE` で拒否（±0.5pt の境界許容、clamp）。`normalized` は 0..1（±0.001 許容）。
-- **`testView` の座標系**: SpringBoard のウィンドウが natural 座標系か rotated 座標系かは初回 layout 時の window bounds で判定して保持する。テストビュー表示中に画面を回転した場合、位置は再計算するが座標系判定は表示開始時のものを引き継ぐ（気になる場合は再 Inject で作り直す）。
-- **TouchGuard レコーディング中は吸収される**（TouchGuard の `sendEvent:` フックが全タッチを飲む）。テスト時は TouchGuard レコーディング停止。
-- **`sb_enqueue` / `bks_send` は実験候補**: `_enqueueHIDEvent:` は BKS digitizer info / context バインドが無いと配送されない可能性、`BKSHIDEventSendToFocusedProcess` はイベントの BKS メタデータ未設定のため配送されない可能性がある。`sb_enqueue` は enqueue 後の `CFRelease` の所有権が未検証（クラッシュ時は release を外す）。
-- **UITouch 生成（PTFakeTouch 風）は未実装**（private UIKit 内部依存のため）。`_handleEventQueue:` / `sendEvent:` は探索のみ。
-- **prefs / Tweaks UI なし**: 設定は MCP / C API のみ。senderID 上書きも実行時のみ（永続化しない）。
-- **テストビューは中央の小窓**: 表示中はその矩形だけタッチを奪う。ゲーム確認前に `test_hide` 必須。
+- **第 2 版の実機未検証**: bks_send 削除・finally up・起動時クリーンアップ・`testView.lastPoint` 修正・`test_drag` はホストテストと clang 構文チェックまで。実機確認は §7 のとおり Breaker/オーナー待ち。第 1 版の実機結果（iohid_local/iohid_sb 成功、sb_enqueue 未配送、bks_send クラッシュ、lastPoint 不一致）は §0 に記録。
+- **配送成否は dispatch 戻り値では判定不可**: `ok:true` は呼び出しがエラーなく返った意味。テストビューまたはゲーム UI で確認。
+- **マルチタッチ未実装**: 1 イベント 1 finger。`cancel_all` は id 0..7 を順に個別イベントで解放する（同時 press はしない）。
+- **ドラッグ補間は呼び出し側**: `test_drag` と `touchinject_tap_ex` のみ内部で sleep/補間。`down`/`move`/`up` は個別呼び出し。
+- **`sb_enqueue`**: 実機未配送のため auto から除外。手動指定時のみ安全に呼ぶ。enqueue 後 `CFRelease` の所有権は未検証（クラッシュ報告なし）。
+- **MilkyWay 誤長押しが残留タッチ以外の原因である可能性**: 新 IPA の起動時クリーンアップ/`cancel` で消えない場合は TouchGuard/OS/ハードウェア要因を切り分ける必要がある（§6.3）。
+- **TouchGuard レコーディング中は吸収される**。テスト時は停止。
+- **テストビューの座標系判定**: 初回 layout 時の window bounds で natural/rotated を判定して保持。表示中に画面回転した場合は再 Inject で作り直すのが確実。
+- **prefs / Tweaks UI なし**（MCP / C API のみ）。senderID 上書きは実行時のみ。
 
 ---
 
 ## 9. 将来の TapSpam / AutoAim の土台
 
-- 低レベル API: `touchinject_down/move/up/cancel(x, y, fingerId)`（既定 upright・auto api）と `touchinject_phase(phase, x, y, id, space, api)`。座標変換・api 選択・カウンタ・ログ・エラー整形を共通化済み。
-- 単発: `touchinject_tap(x, y)` / `touchinject_tap_ex(x, y, durationMs, fingerId, space, api)`。
-- TapSpam は `touchinject_tap_ex` を連続呼び出し、または `down`→`up` を短い duration で繰り返すだけで作れる。AutoAim は `down` で押さえ、`move` を 30〜60Hz で送り、`up`/`cancel` で離す。いずれも同じ finger id を使えば index/identity が安定する。
-- `api` は一度当たった候補（`gLastGoodApi`）を auto が優先するので、実機で当たった候補を自動的に使い続ける。固定したい場合は `api` を明示する。
-- C API は `jinsb/TouchInject.h` に分離済み（Game 側のスクリプトや将来の SpringBoard 内ロジックから呼べる）。
+- `touchinject_down/move/up/cancel(x,y,id)`、`touchinject_phase(...)`、`touchinject_cancel_all(...)`、`touchinject_tap_ex(...)` を C API（`jinsb/TouchInject.h`）として分離。
+- TapSpam: `touchinject_tap_ex` 連続、または down/up 反復。失敗時も finally 解放される。
+- AutoAim: down → move を 30〜60Hz → up/cancel。ドラッグ中の緊急解放は `cancel_all` / `test_drag` と同じ仕組み。
+- auto は実機で成功した `iohid_local` を優先し、失敗時に `iohid_sb` へフォールバック。`gLastGoodApi` は auto 候補（local/sb）のみ優先。
 
 ---
 
 ## 10. ビルド・CI・成果物
 
-- CI 緑コミット: `6d43a89c900f8331c2d5a6928d8a31d5397160aa`（`origin/esp`。`TouchInject: mark public C API functions __attribute__((used)) ...`）
-- CI run: https://github.com/shafuneko/jinsb/actions/runs/53155495756 （**success**、全 step 成功。runner `macos-26-intel`）
-- 初回 run https://github.com/shafuneko/jinsb/actions/runs/53155213637 は tweak assembly 生成・ホストテスト・app build まで成功したが、IPA 検証の `check_symbols.py` で未参照の C API wrapper 5 関数（`_touchinject_tap`, `_touchinject_down`, `_touchinject_move`, `_touchinject_up`, `_touchinject_cancel`）が linker の dead-code stripping で消えていた。11 個の public API 関数に `__attribute__((used))` を付けて再 push（`6d43a89`）し、緑化。初回は Publish step 到達前に失敗したため Release 上書きは 2 回目 run の **1 回のみ**。
-- Release: `mcp-overlay-latest`（`esp` push で更新。Release body に TouchInject 行と SHA256 を反映、asset `jinsb-mcp-overlay-unsigned.ipa` / `.sha256` / `generated-tweaks.tar.gz` を差し替え）
-- IPA: `jinsb-mcp-overlay-unsigned.ipa` **4,324,560 bytes**（4.1M）/ SHA256 **`7ee2f7a4e2e06952c09db43ccba3219ec4db451ca7ff8cf54e90085705b30b9c`**。fat arm64e + arm64e.x1（cpusubtypes `[2, 12]`、FAT CHECK OK）、bundle id `com.shafuneko.jinsb.mcp`
-- host tests: **553 PASS / 0 FAIL**（CI `node tools/test_knivesesp.js`。TouchInject C コア 46 チェック＋静的検証＋生成 assembly 検証を含む）
-- `check_symbols.py`: `SYMBOL CHECK OK`。`_touchinject_status _touchinject_tap _touchinject_tap_ex _touchinject_down _touchinject_move _touchinject_up _touchinject_cancel _touchinject_phase _touchinject_config _touchinject_test_view _touchinject_test_tap _ti_convert_point _ti_pack_finger_frame _ti_pack_parent_frame` を含む（`_touchguard_*` / `_tg_*` / `_script_*` / `_esp_demo_*` / `_overlay_hud_*` も従来どおり存在）
-- 生成 assembly: `jinsb/Tweaks/TouchInject/TouchInject_TouchInject.s`（750,646 bytes、CI run 53155495756 の `generated-tweaks.tar.gz` から同期して同梱。public API 関数に `.no_dead_strip` 付き。TouchGuard の assembly は CI 生成物と一致していたため変更なし）
-- assembly/docs 同期コミットは `[skip ci]` で push（追加の CI / Release 上書きなし）
+（この節は今回の CI 完了後に実測値へ更新する。第 1 版の記録: CI 53155495756 success / host tests 553 PASS / IPA 4,324,560 bytes / SHA256 `7ee2f7a4e2e06952c09db43ccba3219ec4db451ca7ff8cf54e90085705b30b9c` / TouchGuard 合流前）
 
-### 変更ファイル
+- CI 緑コミット: `（記入予定）`
+- CI run: `（記入予定）`
+- Release: `mcp-overlay-latest`（`esp` push で 1 回上書き）
+- IPA: `jinsb-mcp-overlay-unsigned.ipa` size `（記入予定）` bytes / SHA256 `（記入予定）`
+- host tests: `（記入予定）` PASS / 0 FAIL（`node tools/test_knivesesp.js`。TouchInject C コア 74 チェック＋静的検証＋生成 assembly 検証を含む）
+- `check_symbols.py`: `_touchinject_status _touchinject_tap _touchinject_tap_ex _touchinject_down _touchinject_move _touchinject_up _touchinject_cancel _touchinject_cancel_all _touchinject_phase _touchinject_test_view _touchinject_test_tap _touchinject_test_tap_at _touchinject_test_drag _ti_convert_point _ti_pack_finger_frame _ti_pack_parent_frame _ti_finger_is_residual _ti_cancel_all_finger_ids _ti_phase_needs_release` を含む
+- 生成 assembly: `jinsb/Tweaks/TouchInject/TouchInject_TouchInject.s`（CI 生成→同期コミット）
+- TouchGuard 四角統一 `0c3b494` / `e861aee`（CI 53156576296）、VisibleCheck レポート `a4fc840` を合流済み
 
-- 新規: `tweak_sources/TouchInject/TouchInject.m`, `jinsb/TouchInject.h`, `jinsb/TouchInjectCore.h`, `jinsb/TouchInjectCore.c`, `tools/test_touchinject_core.c`, `tools/test_touchinject.js`, `TOUCHINJECT.md`
-- 変更: `jinsb/MCP.m`, `jinsb/TweakRT.m`, `.github/workflows/mcp-overlay.yml`, `tools/test_knivesesp.js`, `tools/test_touchguard.js`, `MCP.md`
+### 変更ファイル（第 2 版）
+
+- 変更: `tweak_sources/TouchInject/TouchInject.m`, `jinsb/TouchInject.h`, `jinsb/TouchInjectCore.h`, `jinsb/TouchInjectCore.c`, `jinsb/MCP.m`, `.github/workflows/mcp-overlay.yml`, `tools/test_touchinject_core.c`, `tools/test_touchinject.js`, `TOUCHINJECT.md`, `MCP.md`
+- CI 後同期: `jinsb/Tweaks/TouchInject/TouchInject_TouchInject.s`

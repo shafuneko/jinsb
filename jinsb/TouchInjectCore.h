@@ -37,6 +37,7 @@ extern "C" {
 #define TI_DEFAULT_DURATION_MS 30.0
 #define TI_MIN_DURATION_MS 1.0
 #define TI_MAX_DURATION_MS 5000.0
+#define TI_RESIDUAL_DOWN_MS 5000.0       // a synthetic finger down longer than this is flagged residualDown in status
 
 // Call frame layout the pump / Bridge use for ___invoking___: x0-x7 at +0x00, x8 at +0x40, q0-q7 at
 // +0x50 (16 bytes each), stack arguments at +0xE0 (8 bytes each).
@@ -86,12 +87,13 @@ typedef enum {
 typedef enum {
     TI_API_IOHID_LOCAL = 0,      // build in jinsb, IOHIDEventCreateWithBytes + dispatch in SpringBoard
     TI_API_IOHID_SB = 1,         // build + dispatch entirely in SpringBoard
-    TI_API_SB_ENQUEUE = 2,       // build in SpringBoard, UIApplication _enqueueHIDEvent:
-    TI_API_BKS_SEND = 3,         // build in SpringBoard, BackBoardServices BKSHIDEventSendToFocusedProcess
-    TI_API_COUNT = 4,
+    TI_API_SB_ENQUEUE = 2,       // experimental only (manual api:"sb_enqueue"; never chosen by "auto")
+    TI_API_COUNT = 3,
 } TiApi;
 
 #define TI_API_AUTO (-1)
+#define TI_API_DISABLED (-2)     // known name removed for safety: bks_send (crashed SpringBoard on iOS 27.2.1)
+#define TI_AUTO_API_COUNT 2      // "auto" only tries iohid_local -> iohid_sb
 
 typedef struct {
     double x, y;
@@ -140,6 +142,8 @@ int ti_phase_from_string(const char *name);
 const char *ti_phase_name(int phase);
 int ti_api_from_string(const char *name);
 const char *ti_api_name(int api);
+int ti_auto_api_order(int index);       // 0 -> iohid_local, 1 -> iohid_sb, else -1
+int ti_api_is_auto_candidate(int api);  // 1 for iohid_local / iohid_sb only
 
 // Convert an input point in `space` to upright, natural and raw HID normalized (natural axes) coordinates.
 // `rotation` is 0/90/180/270 (anything else is normalised; -1/auto falls back to 0).
@@ -147,6 +151,36 @@ const char *ti_api_name(int api);
 // except that naturalW/H and rotation are filled in when the geometry was valid).
 int ti_convert_point(double x, double y, int space, int rotation, double naturalW, double naturalH,
                      TiConversion *out);
+
+// Convert a touch point in a SpringBoard window's LOCAL coordinate system (what -[UITouch locationInView:nil]
+// returns) to natural portrait and upright logical points. `frameX/frameY` is the window's frame origin in
+// the window coordinate space (natural portrait points for TI_WINDOW_NATURAL windows, upright logical points
+// for TI_WINDOW_ROTATED windows). Full-screen windows have origin (0,0); the TouchInject test view is a
+// small window whose origin must be added (otherwise the recorded point is offset by the window origin).
+void ti_window_local_to_natural(TiWindowMode mode, int rotation, double naturalW, double naturalH,
+                                double frameX, double frameY, double localX, double localY,
+                                double *nx, double *ny, double *ux, double *uy);
+
+// Clamp an offset (dx, dy) from the centre of a test rectangle (width x height) so the point stays at least
+// `margin` points inside the rectangle (used by test_tap / test_drag on the small SpringBoard test view).
+void ti_clamp_test_offset(double dx, double dy, double width, double height, double margin, double *ox, double *oy);
+
+// Interpolated drag point for `index` in 0..count (count >= 1): index 0 = from, index count = to.
+void ti_drag_point(double fromX, double fromY, double toX, double toY, int index, int count, double *ox, double *oy);
+
+// Residual-down detection for touchinject_status(): 1 when a finger has been down (downAtSec > 0) for more
+// than thresholdMs milliseconds at nowSec (both CACurrentMediaTime seconds). Non-finite / threshold <= 0
+// falls back to TI_RESIDUAL_DOWN_MS. A cleared finger has downAtSec <= 0 and is never residual.
+int ti_finger_is_residual(double downAtSec, double nowSec, double thresholdMs);
+
+// Fills ids with 0..min(max,TI_MAX_FINGERS)-1 for cancel-all cleanup and returns the number written
+// (0 when ids is NULL or max <= 0). cancel-all sends up + cancel for every synthetic finger id 0..7.
+int ti_cancel_all_finger_ids(int *ids, int max);
+
+// Whether a tap/drag must send an emergency cancel/up after its primary phases:
+//   1 when down succeeded but up failed (upOk == 0), or down was attempted (may have dispatched) and failed;
+//   0 for a clean down+up or a pre-flight validation error (downAttempted == 0, downOk == 0).
+int ti_phase_needs_release(int downOk, int upOk, int downAttempted);
 
 // Tap down-up duration: non-finite / <= 0 -> default 30 ms; clamped to 1..5000 ms.
 double ti_clamp_duration(double ms);

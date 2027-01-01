@@ -163,13 +163,21 @@ static void test_rotation_and_conversion(void) {
           ti_phase_from_string("cancel") == TI_PHASE_CANCEL && ti_phase_from_string("bogus") == -1 &&
           !strcmp(ti_phase_name(TI_PHASE_UP), "up"));
 
-    CHECK("api names: 4 candidates in order + aliases + auto (-1)",
+    CHECK("api names: 3 active candidates + aliases + auto (-1); bks_send is permanently disabled (-2)",
           ti_api_from_string("iohid_local") == TI_API_IOHID_LOCAL && ti_api_from_string("iohid_sb") == TI_API_IOHID_SB &&
-          ti_api_from_string("sb_enqueue") == TI_API_SB_ENQUEUE && ti_api_from_string("bks_send") == TI_API_BKS_SEND &&
+          ti_api_from_string("sb_enqueue") == TI_API_SB_ENQUEUE &&
+          ti_api_from_string("bks_send") == TI_API_DISABLED && ti_api_from_string("bks") == TI_API_DISABLED &&
+          ti_api_from_string("bkks") == TI_API_DISABLED && ti_api_from_string("bks_focused") == TI_API_DISABLED &&
           ti_api_from_string("auto") == -1 && ti_api_from_string("local") == TI_API_IOHID_LOCAL &&
           ti_api_from_string("sb") == TI_API_IOHID_SB && ti_api_from_string("unknown-api") == -1 &&
           !strcmp(ti_api_name(TI_API_IOHID_LOCAL), "iohid_local") && !strcmp(ti_api_name(TI_API_IOHID_SB), "iohid_sb") &&
-          !strcmp(ti_api_name(TI_API_SB_ENQUEUE), "sb_enqueue") && !strcmp(ti_api_name(TI_API_BKS_SEND), "bks_send"));
+          !strcmp(ti_api_name(TI_API_SB_ENQUEUE), "sb_enqueue") && !strcmp(ti_api_name(TI_API_DISABLED), "bks_send") &&
+          TI_API_COUNT == 3);
+    CHECK("auto order is exactly iohid_local -> iohid_sb (sb_enqueue experimental is not an auto candidate)",
+          TI_AUTO_API_COUNT == 2 && ti_auto_api_order(0) == TI_API_IOHID_LOCAL && ti_auto_api_order(1) == TI_API_IOHID_SB &&
+          ti_auto_api_order(2) == -1 && ti_auto_api_order(-1) == -1 &&
+          ti_api_is_auto_candidate(TI_API_IOHID_LOCAL) && ti_api_is_auto_candidate(TI_API_IOHID_SB) &&
+          !ti_api_is_auto_candidate(TI_API_SB_ENQUEUE) && !ti_api_is_auto_candidate(TI_API_DISABLED));
 }
 
 static void test_window_mode_and_capture(void) {
@@ -185,6 +193,109 @@ static void test_window_mode_and_capture(void) {
     ti_window_to_natural(TI_WINDOW_ROTATED, 90, 834.0, 1194.0, 100.0, 200.0, &nx, &ny);
     CHECK("rotated window point -> natural point uses logical_to_natural",
           near(nx, 834.0 - 200.0, 1e-9) && near(ny, 100.0, 1e-9));
+
+    // Regression of the iOS 27.2.1 device report: the test view is a small window at natural frame
+    // (349,487,136,220) (upright box 220x136 at centre (597,417), iPad13,4 landscape rot=90).
+    // -[UITouch locationInView:nil] returned the window-LOCAL centre (68,110). Without the window frame
+    // origin that converted to upright (110,766) (the observed wrong lastPoint); adding the origin gives
+    // natural (417,597) and upright (597,417), exactly the injected centre.
+    double ux = 0, uy = 0, lx = 0, ly = 0;
+    ti_natural_to_logical(90, 834.0, 1194.0, 68.0, 110.0, &lx, &ly);
+    CHECK("regression: old window-local (68,110) without frame origin gives the observed wrong upright (110,766)",
+          near(lx, 110.0, 1e-9) && near(ly, 766.0, 1e-9));
+    ti_window_local_to_natural(TI_WINDOW_NATURAL, 90, 834.0, 1194.0, 349.0, 487.0, 68.0, 110.0, &nx, &ny, &ux, &uy);
+    CHECK("natural-mode small test window: local (68,110) + frame origin (349,487) -> natural (417,597), upright (597,417)",
+          near(nx, 417.0, 1e-9) && near(ny, 597.0, 1e-9) && near(ux, 597.0, 1e-9) && near(uy, 417.0, 1e-9));
+    ti_window_local_to_natural(TI_WINDOW_ROTATED, 90, 834.0, 1194.0, 487.0, 349.0, 110.0, 68.0, &nx, &ny, &ux, &uy);
+    CHECK("rotated-mode small test window: local (110,68) + frame origin (487,349) -> upright (597,417), natural (417,597)",
+          near(ux, 597.0, 1e-9) && near(uy, 417.0, 1e-9) && near(nx, 417.0, 1e-9) && near(ny, 597.0, 1e-9));
+}
+
+static void test_test_view_coordinates(void) {
+    const double natW = 834.0, natH = 1194.0;
+    const int rots[4] = {0, 90, 180, 270};
+    int roundOk = 1, insideOk = 1, rawOk = 1;
+    // Simulate test_tap at the centre and near the four corners of the 220x136 upright test box on
+    // iPad13,4 in every rotation, for both possible SpringBoard window coordinate spaces.
+    const double offs[5][2] = {{0, 0}, {-100, -58}, {100, -58}, {-100, 58}, {100, 58}};
+    for (int ri = 0; ri < 4; ri++) {
+        for (int mode = 0; mode < 2; mode++) {
+            double lw = 0, lh = 0;
+            ti_logical_size(rots[ri], natW, natH, &lw, &lh);
+            double cx = lw / 2.0, cy = lh / 2.0;
+            double bw = 220.0, bh = 136.0;
+            double nrx = 0, nry = 0;
+            ti_logical_to_natural(rots[ri], natW, natH, cx, cy, &nrx, &nry);
+            double fw = bw, fh = bh;
+            double winCX = cx, winCY = cy;
+            if (mode == TI_WINDOW_NATURAL) {
+                winCX = nrx; winCY = nry;
+                if (rots[ri] == 90 || rots[ri] == 270) { fw = bh; fh = bw; }
+            }
+            double frameX = winCX - fw / 2.0, frameY = winCY - fh / 2.0;
+            for (int i = 0; i < 5; i++) {
+                double ox = 0, oy = 0;
+                ti_clamp_test_offset(offs[i][0], offs[i][1], bw, bh, 10.0, &ox, &oy);
+                double tx = cx + ox, ty = cy + oy;
+                TiConversion c;
+                if (ti_convert_point(tx, ty, TI_SPACE_UPRIGHT, rots[ri], natW, natH, &c) != TI_OK) { roundOk = 0; continue; }
+                // raw HID normalized -> natural point (what the digitizer delivers)
+                double delivNX = c.rawX * natW, delivNY = c.rawY * natH;
+                if (!near(delivNX, c.naturalX, 1e-9) || !near(delivNY, c.naturalY, 1e-9)) rawOk = 0;
+                double localX = 0, localY = 0;
+                if (mode == TI_WINDOW_NATURAL) {
+                    localX = delivNX - frameX; localY = delivNY - frameY;
+                } else {
+                    localX = tx - frameX; localY = ty - frameY;
+                }
+                if (localX < -1e-6 || localY < -1e-6 || localX > fw + 1e-6 || localY > fh + 1e-6) insideOk = 0;
+                double rnx = 0, rny = 0, rux = 0, ruy = 0;
+                ti_window_local_to_natural((TiWindowMode)mode, rots[ri], natW, natH, frameX, frameY, localX, localY,
+                                           &rnx, &rny, &rux, &ruy);
+                if (!near(rnx, c.naturalX, 1e-6) || !near(rny, c.naturalY, 1e-6) ||
+                    !near(rux, tx, 1e-6) || !near(ruy, ty, 1e-6)) roundOk = 0;
+            }
+        }
+    }
+    CHECK("test view tap points (centre + 4 corners) round-trip upright -> raw -> window-local -> upright in rotations 0/90/180/270 and both window modes", roundOk);
+    CHECK("test view tap points stay inside the small test window bounds (natural and rotated coordinate spaces)", insideOk);
+    CHECK("raw HID normalized coordinates deliver exactly the intended natural point (DPR-independent logical points)", rawOk);
+
+    // iPhone 17 landscape (402x874 natural, rot=270, upright 874x402), natural window: local centre (68,110)
+    // with frame origin (201-68=133, 437-110=327) must recover upright (437,201).
+    double nx = 0, ny = 0, ux = 0, uy = 0;
+    ti_window_local_to_natural(TI_WINDOW_NATURAL, 270, 402.0, 874.0, 133.0, 327.0, 68.0, 110.0, &nx, &ny, &ux, &uy);
+    CHECK("iPhone17 landscape 270 natural test window centre -> upright (437,201), natural (201,437)",
+          near(ux, 437.0, 1e-9) && near(uy, 201.0, 1e-9) && near(nx, 201.0, 1e-9) && near(ny, 437.0, 1e-9));
+
+    // Offset clamping inside the 220x136 test rectangle with a 10 pt margin.
+    double ox = 99, oy = 99;
+    ti_clamp_test_offset(0, 0, 220.0, 136.0, 10.0, &ox, &oy);
+    CHECK("ti_clamp_test_offset keeps centre (0,0) unchanged", near(ox, 0.0, 1e-9) && near(oy, 0.0, 1e-9));
+    ti_clamp_test_offset(-100, -58, 220.0, 136.0, 10.0, &ox, &oy);
+    CHECK("ti_clamp_test_offset allows corner offsets up to width/2-margin = 100 and height/2-margin = 58",
+          near(ox, -100.0, 1e-9) && near(oy, -58.0, 1e-9));
+    ti_clamp_test_offset(999, -999, 220.0, 136.0, 10.0, &ox, &oy);
+    CHECK("ti_clamp_test_offset clamps far offsets to (100,-58)", near(ox, 100.0, 1e-9) && near(oy, -58.0, 1e-9));
+    ti_clamp_test_offset(NAN, INFINITY, 220.0, 136.0, 10.0, &ox, &oy);
+    CHECK("ti_clamp_test_offset treats NaN/Inf as 0", near(ox, 0.0, 1e-9) && near(oy, 0.0, 1e-9));
+
+    double px = 0, py = 0;
+    ti_drag_point(-60, 0, 60, 20, 0, 4, &px, &py);
+    CHECK("ti_drag_point index 0 = start", near(px, -60.0, 1e-9) && near(py, 0.0, 1e-9));
+    ti_drag_point(-60, 0, 60, 20, 2, 4, &px, &py);
+    CHECK("ti_drag_point midpoint = (0,10)", near(px, 0.0, 1e-9) && near(py, 10.0, 1e-9));
+    ti_drag_point(-60, 0, 60, 20, 4, 4, &px, &py);
+    CHECK("ti_drag_point index count = end", near(px, 60.0, 1e-9) && near(py, 20.0, 1e-9));
+    ti_drag_point(-60, 0, 60, 20, 9, 4, &px, &py);
+    CHECK("ti_drag_point clamps index to count", near(px, 60.0, 1e-9) && near(py, 20.0, 1e-9));
+    // 4 steps produce 4 distinct move points from (-60,0) to (60,0): -30, 0, 30, 60.
+    int distinctOk = 1;
+    for (int i = 1; i <= 4; i++) {
+        ti_drag_point(-60, 0, 60, 0, i, 4, &px, &py);
+        if (!near(px, -60.0 + 30.0 * i, 1e-9) || !near(py, 0.0, 1e-9)) distinctOk = 0;
+    }
+    CHECK("test_drag 4 steps produce distinct move points (-30, 0, 30, 60)", distinctOk);
 }
 
 static void test_phase_masks_and_validation(void) {
@@ -258,11 +369,85 @@ static void test_frame_packing(void) {
           read_x(pf, 7) == 1u && read_stack(pf, 0) == 0u);
 }
 
+static void test_residual_and_cleanup_helpers(void) {
+    // Residual-down detection: a finger down longer than thresholdMs (default 5000 ms) is residual.
+    CHECK("ti_finger_is_residual: down 2 s / threshold 5 s is not residual; 5.1 s is residual",
+          ti_finger_is_residual(10.0, 12.0, 5000.0) == 0 && ti_finger_is_residual(10.0, 15.0, 5000.0) == 0 &&
+          ti_finger_is_residual(10.0, 15.1, 5000.0) == 1);
+    CHECK("ti_finger_is_residual: cleared finger (downAt <= 0), non-finite and clock skew are not residual",
+          ti_finger_is_residual(0.0, 100.0, 5000.0) == 0 && ti_finger_is_residual(-1.0, 100.0, 5000.0) == 0 &&
+          ti_finger_is_residual(NAN, 100.0, 5000.0) == 0 && ti_finger_is_residual(10.0, 5.0, 5000.0) == 0 &&
+          ti_finger_is_residual(INFINITY, 100.0, 5000.0) == 0);
+    CHECK("ti_finger_is_residual: invalid threshold falls back to TI_RESIDUAL_DOWN_MS (5000 ms)",
+          TI_RESIDUAL_DOWN_MS == 5000.0 && ti_finger_is_residual(1.0, 5.0, 0.0) == 0 &&
+          ti_finger_is_residual(1.0, 6.1, -1.0) == 1 && ti_finger_is_residual(1.0, 6.1, NAN) == 1);
+
+    // cancel-all enumerates all 8 synthetic finger ids.
+    int ids[TI_MAX_FINGERS];
+    for (int i = 0; i < TI_MAX_FINGERS; i++) ids[i] = -1;
+    CHECK("ti_cancel_all_finger_ids fills ids 0..7 (TI_MAX_FINGERS = 8) and returns 8",
+          ti_cancel_all_finger_ids(ids, TI_MAX_FINGERS) == 8 && TI_MAX_FINGERS == 8);
+    int idsOk = 1;
+    for (int i = 0; i < TI_MAX_FINGERS; i++) if (ids[i] != i) idsOk = 0;
+    CHECK("ti_cancel_all_finger_ids values are 0,1,2,3,4,5,6,7", idsOk);
+    int small[3] = {-1, -1, -1};
+    CHECK("ti_cancel_all_finger_ids respects max and NULL/0 safely",
+          ti_cancel_all_finger_ids(small, 3) == 3 && small[0] == 0 && small[1] == 1 && small[2] == 2 &&
+          ti_cancel_all_finger_ids(NULL, 8) == 0 && ti_cancel_all_finger_ids(ids, 0) == 0);
+
+    // Up-guarantee truth table used by tap/drag cleanup after failed primary phases.
+    CHECK("ti_phase_needs_release: clean down+up -> 0; up failure -> 1; attempted down failure -> 1; pre-flight validation error -> 0",
+          ti_phase_needs_release(1, 1, 1) == 0 && ti_phase_needs_release(1, 0, 1) == 1 &&
+          ti_phase_needs_release(0, 0, 1) == 1 && ti_phase_needs_release(0, 0, 0) == 0 &&
+          ti_phase_needs_release(0, 1, 0) == 0);
+
+    // Multi-finger cancel: every finger id 0..7 has a distinct index/identity and the cancel/up masks
+    // have range=0 touch=0 so the cleanup releases rather than presses.
+    int framesOk = 1;
+    for (int id = 0; id < TI_MAX_FINGERS; id++) {
+        uint8_t f[TI_FRAME_SIZE];
+        ti_pack_finger_frame(f, 100ULL, (uint32_t)(id + 1), (uint32_t)(id + 3), ti_finger_event_mask(TI_PHASE_CANCEL),
+                             0.5, 0.5, 0.0, 0.0, 0.0, ti_finger_range(TI_PHASE_CANCEL), ti_finger_touch(TI_PHASE_CANCEL), 0);
+        if (read_x(f, 2) != (uint64_t)(id + 1) || read_x(f, 3) != (uint64_t)(id + 3) ||
+            read_x(f, 4) != (uint64_t)ti_finger_event_mask(TI_PHASE_CANCEL) ||
+            read_x(f, 5) != 0u || read_x(f, 6) != 0u) framesOk = 0;
+        ti_pack_finger_frame(f, 101ULL, (uint32_t)(id + 1), (uint32_t)(id + 3), ti_finger_event_mask(TI_PHASE_UP),
+                             0.5, 0.5, 0.0, 0.0, 0.0, ti_finger_range(TI_PHASE_UP), ti_finger_touch(TI_PHASE_UP), 0);
+        if (read_x(f, 5) != 0u || read_x(f, 6) != 0u) framesOk = 0;
+    }
+    CHECK("multi-finger cancel/up: ids 0..7 map to index 1..8 / identity 3..10 with range=0 touch=0 and cancel bit 0x80", framesOk);
+
+    // Simulated continuous taps (10x down -> up) and error paths:
+    //  - successful taps clear downAt each time -> never residual;
+    //  - an error after down (up missing) is detected as residual after the threshold and is cleared by
+    //    the emergency release / cancel-all reset.
+    double downAt = 0.0;
+    int continuousOk = 1;
+    for (int i = 0; i < 10; i++) {
+        double tDown = 100.0 + i * 0.1;
+        downAt = tDown;                                       // down succeeded
+        if (ti_finger_is_residual(downAt, tDown + 0.03, 5000.0) != 0) continuousOk = 0;
+        if (ti_phase_needs_release(1, 1, 1) != 0) continuousOk = 0;
+        downAt = 0.0;                                         // up succeeded
+        if (ti_finger_is_residual(downAt, tDown + 0.03, 5000.0) != 0) continuousOk = 0;
+    }
+    CHECK("continuous taps (10x down/up) never leave a residual down", continuousOk);
+    downAt = 200.0;                                           // down succeeded, up failed
+    CHECK("failed up: stale finger becomes residual after 5 s and needs release",
+          ti_phase_needs_release(1, 0, 1) == 1 && ti_finger_is_residual(downAt, 204.0, 5000.0) == 0 &&
+          ti_finger_is_residual(downAt, 205.1, 5000.0) == 1);
+    downAt = 0.0;                                             // emergency cancel/up or cancel-all reset
+    CHECK("emergency release / cancel-all reset clears the residual flag",
+          ti_finger_is_residual(downAt, 205.1, 5000.0) == 0);
+}
+
 int main(void) {
     test_rotation_and_conversion();
     test_window_mode_and_capture();
+    test_test_view_coordinates();
     test_phase_masks_and_validation();
     test_frame_packing();
+    test_residual_and_cleanup_helpers();
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

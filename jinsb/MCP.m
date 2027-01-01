@@ -1310,10 +1310,25 @@ static NSDictionary *MCPToolTouchInject(NSDictionary *arguments, BOOL *isError) 
     NSString *action = [[MCPStringArg(arguments, @"action") ?: @"status" lowercaseString] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     NSString *space = MCPStringArg(arguments, @"space");
     NSString *api = MCPStringArg(arguments, @"api");
+    NSString *apiLower = [[api ?: @"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+    if ([apiLower isEqualToString:@"bks_send"] || [apiLower isEqualToString:@"bks"] || [apiLower isEqualToString:@"bkks"] || [apiLower isEqualToString:@"bks_focused"]) {
+        *isError = YES;
+        return @{@"ok": @NO, @"api": @"", @"coords": @{}, @"logTag": @"[touchinject]",
+                 @"error": @"api bks_send is disabled: calling BKSHIDEventSendToFocusedProcess(event) without digitizer-info/context binding crashed jinsb on iPad13,4 / iOS 27.2.1; nothing was sent. Use iohid_local or iohid_sb (auto)"};
+    }
     int finger = (int)MCPIntegerArg(arguments, @"id", 0);
+    BOOL hasIdArg = MCPHasArg(arguments, @"id");
     BOOL presentX = NO, presentY = NO;
     double x = MCPDoubleArg(arguments, @"x", 0, &presentX);
     double y = MCPDoubleArg(arguments, @"y", 0, &presentY);
+    double dx = MCPDoubleArg(arguments, @"dx", 0, NULL);
+    double dy = MCPDoubleArg(arguments, @"dy", 0, NULL);
+    double fromDx = MCPDoubleArg(arguments, @"fromDx", -60.0, NULL);
+    double fromDy = MCPDoubleArg(arguments, @"fromDy", 0.0, NULL);
+    double toDx = MCPDoubleArg(arguments, @"toDx", 60.0, NULL);
+    double toDy = MCPDoubleArg(arguments, @"toDy", 0.0, NULL);
+    int dragSteps = (int)MCPIntegerArg(arguments, @"steps", 4);
+    double stepMs = MCPDoubleArg(arguments, @"stepMs", 30.0, NULL);
     double duration = MCPDoubleArg(arguments, @"durationMs", 30.0, NULL);
     if (!MCPHasArg(arguments, @"durationMs")) duration = MCPDoubleArg(arguments, @"duration", 30.0, NULL);
     BOOL hasSender = NO;
@@ -1338,7 +1353,13 @@ static NSDictionary *MCPToolTouchInject(NSDictionary *arguments, BOOL *isError) 
                 return touchinject_test_view(NO);
             }
             if ([action isEqualToString:@"test_tap"] || [action isEqualToString:@"tap_test"]) {
+                if (MCPHasArg(arguments, @"dx") || MCPHasArg(arguments, @"dy")) {
+                    return touchinject_test_tap_at(api, dx, dy);
+                }
                 return touchinject_test_tap(api);
+            }
+            if ([action isEqualToString:@"test_drag"] || [action isEqualToString:@"drag_test"]) {
+                return touchinject_test_drag(api, fromDx, fromDy, toDx, toDy, dragSteps, stepMs);
             }
             if ([action isEqualToString:@"config"] || [action isEqualToString:@"set_sender"]) {
                 NSMutableDictionary *opts = [NSMutableDictionary dictionary];
@@ -1357,7 +1378,15 @@ static NSDictionary *MCPToolTouchInject(NSDictionary *arguments, BOOL *isError) 
                 }
                 return touchinject_phase(action, x, y, finger, space, api);
             }
+            if ([action isEqualToString:@"cancel_all"] || [action isEqualToString:@"cancelall"] || [action isEqualToString:@"release_all"] || [action isEqualToString:@"release"]) {
+                return touchinject_cancel_all(api);
+            }
             if ([action isEqualToString:@"cancel"]) {
+                if (!hasIdArg || MCPBoolArg(arguments, @"all", NO)) {
+                    // No finger id (or all=true): release every synthetic finger (up + cancel for ids 0..7)
+                    // and reset local finger state. This is the reliable way to clear a residual down touch.
+                    return touchinject_cancel_all(api);
+                }
                 if (!presentX || !presentY) {
                     // reuse the finger's last upright position, else the upright screen centre
                     return touchinject_phase(@"cancel", NAN, NAN, finger, space, api);
@@ -1365,7 +1394,7 @@ static NSDictionary *MCPToolTouchInject(NSDictionary *arguments, BOOL *isError) 
                 return touchinject_phase(@"cancel", x, y, finger, space, api);
             }
             NSMutableDictionary *out = [NSMutableDictionary dictionaryWithDictionary:@{@"ok": @NO, @"api": @"", @"coords": @{}, @"logTag": @"[touchinject]"}];
-            out[@"error"] = [NSString stringWithFormat:@"unknown action: %@ (status, tap, down, move, up, cancel, test_show, test_hide, test_tap, config)", action];
+            out[@"error"] = [NSString stringWithFormat:@"unknown action: %@ (status, tap, down, move, up, cancel, cancel_all, test_show, test_hide, test_tap, test_drag, config)", action];
             return out;
         } @catch (id e) {
             return @{@"ok": @NO, @"api": @"", @"coords": @{}, @"error": [NSString stringWithFormat:@"touch_inject exception: %@", e], @"logTag": @"[touchinject]"};
@@ -1628,14 +1657,23 @@ static void MCPRegisterTools(void) {
 
         // ---- TouchInject synthetic touch injection (compiled tweak "TouchInject") ----
         MCPRegisterTool(@"touch_inject",
-            @"TouchInject (合成タッチ注入, compiled tweak \"TouchInject\") synthetic system-wide touch injection from SpringBoard (no game injection; KnivesESP stays read-only). Actions: status | tap {x,y} (down -> wait durationMs (default 30) -> up) | down {x,y} | move {x,y} | up {x,y} | cancel {x,y optional} | test_show | test_hide | test_tap (shows the SpringBoard test view at the upright centre if needed, taps it and reports deliveredToTestView) | config {senderId}. x,y default to upright logical points (ESP scene coordinates, e.g. 1194x834 landscape on iPad13,4); space: \"upright\" (default) | \"natural\" (natural portrait points) | \"normalized\" (0..1 of the upright display). id = finger index 0..7 (default 0). api: \"auto\" (default; tries iohid_local -> iohid_sb -> sb_enqueue -> bks_send) | \"iohid_local\" | \"iohid_sb\" | \"sb_enqueue\" | \"bks_send\"; test each explicitly to find which one delivers on the device. senderId optionally pins the HID sender ID (0 = auto-discover AppleMultitouchDevice registry entry ID). Returns ok, api (used), coords (converted raw HID normalized x/y + natural/upright points + rotation + senderId), error and diagnostics. Logs use [touchinject]. Requires Inject and the TouchInject tweak switch ON (default ON).",
-            @{@"action": @{@"type": @"string", @"description": @"status, tap, down, move, up, cancel, test_show, test_hide, test_tap, config (default status)"},
+            @"TouchInject (合成タッチ注入, compiled tweak \"TouchInject\") synthetic system-wide touch injection from SpringBoard (no game injection; KnivesESP stays read-only). Actions: status (includes downFingers/maxDownMs/residualDown/initCleanup) | tap {x,y} (down -> wait durationMs (default 30) -> up; always sends up/cancel cleanup on error) | down {x,y} | move {x,y} | up {x,y} | cancel {id optional; without id or with all:true releases ALL synthetic fingers 0..7 with up+cancel and resets state} | cancel_all | test_show | test_hide | test_tap {dx,dy optional offsets inside the test box; reports deliveredToTestView + matchedTestPoint + testView.lastPoint} | test_drag {fromDx,fromDy,toDx,toDy,steps,stepMs; reports movedDelta + deliveredMoved + matchedEndPoint; always releases on failure} | config {senderId}. x,y default to upright logical points (ESP scene coordinates, e.g. 1194x834 landscape on iPad13,4); space: \"upright\" (default) | \"natural\" (natural portrait points) | \"normalized\" (0..1 of the upright display). id = finger index 0..7 (default 0). api: \"auto\" (default; ONLY iohid_local -> iohid_sb, both verified on device) | \"iohid_local\" | \"iohid_sb\" | \"sb_enqueue\" (experimental manual-only, does not deliver); api \"bks_send\" is DISABLED and rejected (it crashed jinsb on iOS 27.2.1). On Inject/load TouchInject sends up+cancel for all synthetic fingers to clear residual downs from earlier sessions. senderId optionally pins the HID sender ID (0 = auto-discover AppleMultitouchDevice registry entry ID). Returns ok, api (used), coords (converted raw HID normalized x/y + natural/upright points + rotation + senderId), error and diagnostics. Logs use [touchinject]. Requires Inject and the TouchInject tweak switch ON (default ON).",
+            @{@"action": @{@"type": @"string", @"description": @"status, tap, down, move, up, cancel (all fingers when id omitted / all:true; single finger when id given), cancel_all, test_show, test_hide, test_tap, test_drag, config (default status)"},
               @"x": @{@"type": @"number", @"description": @"X in the selected space (default upright logical points, ESP scene coordinates)"},
               @"y": @{@"type": @"number", @"description": @"Y in the selected space (default upright logical points, ESP scene coordinates)"},
+              @"dx": @{@"type": @"number", @"description": @"test_tap: upright X offset from the test view centre (clamped inside the test rectangle)"},
+              @"dy": @{@"type": @"number", @"description": @"test_tap: upright Y offset from the test view centre (clamped inside the test rectangle)"},
+              @"fromDx": @{@"type": @"number", @"description": @"test_drag: start X offset from the test view centre (default -60)"},
+              @"fromDy": @{@"type": @"number", @"description": @"test_drag: start Y offset from the test view centre (default 0)"},
+              @"toDx": @{@"type": @"number", @"description": @"test_drag: end X offset from the test view centre (default 60)"},
+              @"toDy": @{@"type": @"number", @"description": @"test_drag: end Y offset from the test view centre (default 0)"},
+              @"steps": @{@"type": @"integer", @"description": @"test_drag: number of interpolated move events (default 4, 1..20)"},
+              @"stepMs": @{@"type": @"number", @"description": @"test_drag: delay between phases in ms (default 30, 5..1000)"},
               @"space": @{@"type": @"string", @"description": @"upright (default) | natural | normalized"},
               @"durationMs": @{@"type": @"number", @"description": @"Tap down-up hold in ms (default 30, clamped 1..5000)"},
-              @"id": @{@"type": @"integer", @"description": @"Finger id 0..7 (default 0; IOHID index = id+1, identity = id+3)"},
-              @"api": @{@"type": @"string", @"description": @"auto (default) | iohid_local | iohid_sb | sb_enqueue | bks_send"},
+              @"id": @{@"type": @"integer", @"description": @"Finger id 0..7 (default 0 for tap/down/move/up; for cancel, omitting id cancels ALL fingers; IOHID index = id+1, identity = id+3)"},
+              @"all": @{@"type": @"boolean", @"description": @"cancel: true forces cancel of all synthetic fingers 0..7"},
+              @"api": @{@"type": @"string", @"description": @"auto (default; iohid_local -> iohid_sb only) | iohid_local | iohid_sb | sb_enqueue (experimental manual-only; bks_send is disabled and rejected)"},
               @"senderId": @{@"type": @"string", @"description": @"Optional override for the HID sender ID (decimal or 0x hex; 0 = auto-discover)"}},
             @[], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolTouchInject(a, e); });
     });

@@ -20,12 +20,16 @@
 //         call frame (rl_raw), set fields (IOHIDEventSetIntegerValue / IOHIDEventSetFloatValue /
 //         IOHIDEventAppendEvent), then IOHIDEventSetSenderID + IOHIDEventSystemClientDispatchEvent.
 //       - "sb_enqueue": build in SpringBoard and call UIApplication -_enqueueHIDEvent: (probed with
-//         respondsToSelector / -respondsToSelector:; experimental).
-//       - "bks_send": build in SpringBoard and call BackBoardServices BKSHIDEventSendToFocusedProcess
-//         (single pointer argument; experimental, without BKS digitizer-info context binding).
-//     "auto" tries iohid_local, iohid_sb, sb_enqueue, bks_send in that order; a fallback happens only
-//     when a step fails before dispatch (missing symbol, null event, call timeout). Delivery itself is
-//     reported through the test view counter (touchinject_test_tap / MCP action test_tap).
+//         respondsToSelector / -respondsToSelector:). EXPERIMENTAL: manual api:"sb_enqueue" only; it did
+//         not deliver on iPad13,4 / iOS 27.2.1 and is never chosen by "auto". Safe to call (no crash).
+//       - "bks_send": REMOVED AND DISABLED. On iPad13,4 / iOS 27.2.1 calling
+//         BKSHIDEventSendToFocusedProcess(event) without BKSHIDEventSetDigitizerInfo context binding
+//         crashed jinsb immediately (MCP connection dropped, 401 after restart). All BKS loading,
+//         probing and sending was deleted; api:"bks_send" is rejected locally with ok:NO and no remote
+//         call is made. Do not re-enable without full digitizer-info/context binding.
+//     "auto" tries only iohid_local -> iohid_sb (both verified to deliver to the test view on device);
+//     a fallback happens only when a step fails before dispatch (missing symbol, null event, call
+//     timeout). Delivery itself is reported through the test view counter (test_tap / test_drag).
 //   * Coordinates: x,y are upright logical points by default (ESP scene coordinates). space can be
 //     "upright" (default), "natural" (natural portrait points) or "normalized" (0..1 of the upright
 //     display). Rotation comes from SpringBoard's activeInterfaceOrientation (fallbacks: UIDevice,
@@ -35,10 +39,12 @@
 //     possible (IOHIDEventSetSenderID with the touch panel's registry ID, as AuiTO does); if that
 //     fails it falls back to 0x8000000817319372 (Cmd.m default). touchinject_config(@{@"senderId":...})
 //     pins an explicit value (0 = auto again).
-//   * Test view: TouchInjectTestWindow (UIWindow, Alert + 20, hidden by default) with an orange
-//     TouchInjectTestView in the upright centre. Touch callbacks increment testTaps etc. so the owner
-//     can verify delivery without the game. It is opt-in via MCP test_show/test_tap and never touches
-//     the ESP overlay (Alert + 5) or TouchGuard windows (Alert + 12); it never becomes key window.
+//   * Test view: TouchInjectTestWindow (UIWindow, Alert + 20, hidden by default) is a SMALL window
+//     covering only the orange TouchInjectTestView box in the upright centre. -[UITouch locationInView:nil]
+//     returns window-LOCAL coordinates, so the recorded point adds the window frame origin before
+//     converting (TouchInjectCore ti_window_local_to_natural). test_tap/test_drag report lastPoint and
+//     matchedTestPoint; they never touch the ESP overlay (Alert + 5) or TouchGuard windows (Alert + 12)
+//     and never become key window.
 //   * Respring safety: window proxies are retired (kept alive, never released into a new SpringBoard)
 //     when g_inj_sbpid changes; cached SpringBoard symbol addresses / event client / sender ID are
 //     dropped on the same change. If the bridge is not ready no remote call is made.
@@ -134,21 +140,26 @@ typedef struct {
     long long taps, downs, moves, ups, cancels, sends, failures;
     /* per-finger last state (upright logical points) */
     double fingerX[TI_MAX_FINGERS], fingerY[TI_MAX_FINGERS];
+    double fingerDownAt[TI_MAX_FINGERS];    // CACurrentMediaTime() when the finger went down (0 = not down)
     int fingerHas[TI_MAX_FINGERS];
     int fingerActive[TI_MAX_FINGERS];
+    int fingerLastPhase[TI_MAX_FINGERS];
     /* last injected touch */
     double lastX, lastY;
     double lastRawX, lastRawY;
     double lastAt;
     int lastFinger, lastPhase, lastValid;
-    /* test view counters / geometry (window coords = window point of the touch) */
+    /* test view counters / geometry (window coords = window-LOCAL point returned by locationInView:nil) */
     long long testTaps, testTouchesBegan, testTouchesMoved, testTouchesEnded, testTouchesCancelled;
     double lastTestWX, lastTestWY, lastTestNX, lastTestNY, lastTestX, lastTestY;
+    double lastTestSX, lastTestSY;          // window-local point + test window frame origin (screen / scene space)
     int lastTestPhase, lastTestValid;
     double testRectUpright[4];              // x,y,w,h in upright logical points
     double testCenterUpright[2];
     double testRectNatural[4];              // x,y,w,h in natural portrait points
     double testCenterNatural[2];
+    double testWinFrame[4];                 // test window frame x,y,w,h in its window coordinate space
+    int testWinFrameValid;
     int testRectValid;
 } TiState;
 
@@ -162,6 +173,7 @@ static NSString *gLastAction;
 static NSDictionary *gLastCoords;
 static int gLastGoodApi = TI_API_AUTO;
 static uint64_t gSenderIdOverride;          // 0 = auto discover
+static NSDictionary *gInitCleanup;          // result of the Inject/load-time residual touch cleanup
 static long long gApiSends[TI_API_COUNT];
 static long long gApiFails[TI_API_COUNT];
 static double gApiLastAt[TI_API_COUNT];
@@ -385,11 +397,11 @@ static void ti_load_local_hid(void) {
 }
 
 // ---------------- SpringBoard symbol resolution / raw calls ----------------
-enum { TI_FW_IOKIT = 0, TI_FW_BKS = 1, TI_FW_DEFAULT = 2 };
+enum { TI_FW_IOKIT = 0, TI_FW_DEFAULT = 1 };
 
 static NSMutableDictionary *gSBCache;
 static uint64_t gSBCacheSBpid;
-static uint64_t gSBHandleIOKit, gSBHandleBKS, gSBHandleDefault;
+static uint64_t gSBHandleIOKit, gSBHandleDefault;
 static uint64_t gSBClient;
 static uint64_t gSBClientPid;
 static uint64_t gSenderId;
@@ -401,7 +413,7 @@ static void ti_sb_reset_generation(void) {
     // SpringBoard changed (respring): drop cached target addresses and objects without any remote call.
     [gSBCache removeAllObjects];
     gSBCacheSBpid = g_inj_sbpid;
-    gSBHandleIOKit = 0; gSBHandleBKS = 0; gSBHandleDefault = 0;
+    gSBHandleIOKit = 0; gSBHandleDefault = 0;
     gSBClient = 0; gSBClientPid = 0;
     gSenderId = 0; gSenderIdSource = nil; gSenderIdPid = 0;
     gSBDefaultTried = NO;
@@ -427,12 +439,6 @@ static uint64_t ti_sb_sym(const char *name, int fw) {
                 rl_log(@"[touchinject] SpringBoard dlopen IOKit handle=0x%llx", (unsigned long long)gSBHandleIOKit);
             }
             if (gSBHandleIOKit) addr = rl_c("dlsym", 2, gSBHandleIOKit, rl_cstr(name));
-        } else if (!addr && fw == TI_FW_BKS) {
-            if (!gSBHandleBKS) {
-                gSBHandleBKS = rl_c("dlopen", 2, rl_cstr("/System/Library/PrivateFrameworks/BackBoardServices.framework/BackBoardServices"), 2ull);
-                rl_log(@"[touchinject] SpringBoard dlopen BackBoardServices handle=0x%llx", (unsigned long long)gSBHandleBKS);
-            }
-            if (gSBHandleBKS) addr = rl_c("dlsym", 2, gSBHandleBKS, rl_cstr(name));
         }
         if (!addr && (fw == TI_FW_DEFAULT || fw == TI_FW_IOKIT)) {
             if (!gSBDefaultTried || fw == TI_FW_IOKIT) {
@@ -619,7 +625,8 @@ static BOOL gApiAvailable[TI_API_COUNT];
 static NSDictionary *ti_probe_capabilities(BOOL force) {
     if (!force && gProbeResult && gProbeSBpid == g_inj_sbpid) return gProbeResult;
     if (g_rl_ready == 0 || g_inj_ready == 0) {
-        gProbeResult = @{@"ok": @NO, @"error": @"not injected", @"available": @{}, @"availableApis": @[]};
+        gProbeResult = @{@"ok": @NO, @"error": @"not injected", @"available": @{}, @"availableApis": @[],
+                         @"experimentalApis": @[], @"autoApis": @[@"iohid_local", @"iohid_sb"]};
         gProbeSBpid = g_inj_sbpid;
         for (int i = 0; i < TI_API_COUNT; i++) gApiAvailable[i] = NO;
         return gProbeResult;
@@ -648,11 +655,6 @@ static NSDictionary *ti_probe_capabilities(BOOL force) {
         }
         uint64_t cfRelease = ti_sb_sym("CFRelease", TI_FW_DEFAULT);
         sbSyms[@"CFRelease"] = @(cfRelease != 0);
-        const char *bksNames[] = { "BKSHIDEventSendToFocusedProcess", "BKSHIDEventSetDigitizerInfo", "BKSHIDEventSetSimpleDeliveryInfo" };
-        NSMutableDictionary *bksSyms = [NSMutableDictionary dictionary];
-        for (size_t i = 0; i < sizeof bksNames / sizeof bksNames[0]; i++) {
-            bksSyms[@(bksNames[i])] = @(ti_sb_sym(bksNames[i], TI_FW_BKS) != 0);
-        }
         NSDictionary *selectors = @{
             @"UIApplication.sharedApplication": @(ti_class_has_class_sel("UIApplication", "sharedApplication")),
             @"UIApplication._enqueueHIDEvent:": @(ti_class_has_sel("UIApplication", "_enqueueHIDEvent:")),
@@ -677,26 +679,31 @@ static NSDictionary *ti_probe_capabilities(BOOL force) {
         BOOL availLocal = (localOk && sbClientCreate && sbDispatch && sbCreateBytes && sbSetSender);
         BOOL availSB = sbBuildOk && (cfRelease != 0);
         BOOL availEnqueue = sbBuildOk && [selectors[@"UIApplication._enqueueHIDEvent:"] boolValue] && [classes[@"UIApplication"] boolValue];
-        BOOL availBks = sbBuildOk && [bksSyms[@"BKSHIDEventSendToFocusedProcess"] boolValue];
         gApiAvailable[TI_API_IOHID_LOCAL] = availLocal;
         gApiAvailable[TI_API_IOHID_SB] = availSB;
         gApiAvailable[TI_API_SB_ENQUEUE] = availEnqueue;
-        gApiAvailable[TI_API_BKS_SEND] = availBks;
         NSMutableDictionary *available = [NSMutableDictionary dictionary];
         NSMutableArray *availableApis = [NSMutableArray array];
+        NSMutableArray *experimentalApis = [NSMutableArray array];
         for (int i = 0; i < TI_API_COUNT; i++) {
             available[@(ti_api_name(i))] = @(gApiAvailable[i] ? YES : NO);
-            if (gApiAvailable[i]) [availableApis addObject:@(ti_api_name(i))];
+            if (!gApiAvailable[i]) continue;
+            if (ti_api_is_auto_candidate(i)) [availableApis addObject:@(ti_api_name(i))];
+            else [experimentalApis addObject:@(ti_api_name(i))];
         }
+        NSArray *autoApis = @[@"iohid_local", @"iohid_sb"];
         NSDictionary *probe = @{
             @"ok": @YES,
             @"local": @{@"ok": @(localOk), @"path": @(gLocalHID.path), @"handle": @(gLocalHID.handle != NULL), @"symbols": localSyms},
-            @"springboard": @{@"symbols": sbSyms, @"selectors": selectors, @"classes": classes, @"bksSymbols": bksSyms},
+            @"springboard": @{@"symbols": sbSyms, @"selectors": selectors, @"classes": classes},
             @"available": available,
             @"availableApis": availableApis,
+            @"experimentalApis": experimentalApis,
+            @"autoApis": autoApis,
             @"notes": @{
                 @"ptfake": @"UITouch fabrication (PTFakeTouch style) is not implemented: it needs private UIKit internals and was judged too risky for iOS 27; the SpringBoard UIApplication HID enqueue path is probed instead (UIApplication._enqueueHIDEvent:).",
-                @"bks": @"bks_send only calls BKSHIDEventSendToFocusedProcess(event); BKSHIDEventSetDigitizerInfo / context binding is not applied.",
+                @"bks": @"bks_send was REMOVED: calling BKSHIDEventSendToFocusedProcess(event) without BKSHIDEventSetDigitizerInfo context binding crashed jinsb on iPad13,4 / iOS 27.2.1. The BKS framework is no longer loaded, probed or called; api:\"bks_send\" is rejected locally.",
+                @"sb_enqueue": @"Experimental manual-only candidate: UIApplication -_enqueueHIDEvent: did not deliver to the test view on iOS 27.2.1; never selected by auto. Safe to call.",
             },
         };
         gProbeResult = probe;
@@ -992,35 +999,11 @@ static BOOL ti_attempt_sb_enqueue(int phase, const TiConversion *c, int fingerId
     }
 }
 
-static BOOL ti_attempt_bks_send(int phase, const TiConversion *c, int fingerId, uint64_t senderId, NSString **errorOut) {
-    uint64_t fnBks = ti_sb_sym("BKSHIDEventSendToFocusedProcess", TI_FW_BKS);
-    if (!fnBks) {
-        if (errorOut) *errorOut = @"BKSHIDEventSendToFocusedProcess not found in SpringBoard BackBoardServices";
-        return NO;
-    }
-    NSString *buildErr = nil;
-    uint64_t event = ti_sb_build_event(phase, c, fingerId, senderId, &buildErr);
-    if (!event) {
-        if (errorOut) *errorOut = buildErr ?: @"SpringBoard event build failed";
-        return NO;
-    }
-    BOOL callOk = NO;
-    ti_sb_call(fnBks, event, 0, 0, 1, &callOk);
-    uint64_t fnRelease = ti_sb_sym("CFRelease", TI_FW_DEFAULT);
-    if (fnRelease) ti_sb_call(fnRelease, event, 0, 0, 1, NULL);
-    if (!callOk) {
-        if (errorOut) *errorOut = @"BKSHIDEventSendToFocusedProcess call failed";
-        return NO;
-    }
-    return YES;
-}
-
 static BOOL ti_attempt_api(int api, int phase, const TiConversion *c, int fingerId, uint64_t senderId, NSString **errorOut) {
     switch (api) {
         case TI_API_IOHID_LOCAL: return ti_attempt_iohid_local(phase, c, fingerId, senderId, errorOut);
         case TI_API_IOHID_SB: return ti_attempt_iohid_sb(phase, c, fingerId, senderId, errorOut);
         case TI_API_SB_ENQUEUE: return ti_attempt_sb_enqueue(phase, c, fingerId, senderId, errorOut);
-        case TI_API_BKS_SEND: return ti_attempt_bks_send(phase, c, fingerId, senderId, errorOut);
         default: if (errorOut) *errorOut = @"unknown api"; return NO;
     }
 }
@@ -1043,8 +1026,14 @@ static NSDictionary *ti_phase_impl(int phase, double x, double y, NSString *spac
     int requestedApi = TI_API_AUTO;
     if (apiName.length && ![apiName isEqualToString:@"auto"]) {
         requestedApi = ti_api_from_string(apiName.UTF8String);
+        if (requestedApi == TI_API_DISABLED) {
+            NSString *msg = @"api bks_send is disabled: BKSHIDEventSendToFocusedProcess(event) without BKSHIDEventSetDigitizerInfo context binding crashed jinsb on iPad13,4 / iOS 27.2.1; nothing was sent. Use iohid_local or iohid_sb (auto)";
+            ti_set_last_error(msg);
+            rl_log(@"[touchinject] rejected api:bks_send (disabled, no call made)");
+            return ti_error_result(msg, ti_input_error_coords(x, y));
+        }
         if (requestedApi < 0) {
-            return ti_error_result([NSString stringWithFormat:@"unknown api: %@ (use auto, iohid_local, iohid_sb, sb_enqueue, bks_send)", apiArg ?: @""], ti_input_error_coords(x, y));
+            return ti_error_result([NSString stringWithFormat:@"unknown api: %@ (use auto, iohid_local, iohid_sb, or experimental sb_enqueue)", apiArg ?: @""], ti_input_error_coords(x, y));
         }
     }
     @try {
@@ -1084,15 +1073,16 @@ static NSDictionary *ti_phase_impl(int phase, double x, double y, NSString *spac
         if (requestedApi >= 0) {
             attempts[na++] = requestedApi;
         } else {
-            int order[TI_API_COUNT] = { TI_API_IOHID_LOCAL, TI_API_IOHID_SB, TI_API_SB_ENQUEUE, TI_API_BKS_SEND };
-            if (gLastGoodApi >= 0 && gLastGoodApi < TI_API_COUNT) {
-                int first = gLastGoodApi;
-                attempts[na++] = first;
-                for (int i = 0; i < TI_API_COUNT; i++) if (order[i] != first) attempts[na++] = order[i];
-            } else {
-                for (int i = 0; i < TI_API_COUNT; i++) attempts[na++] = order[i];
+            // "auto" is restricted to iohid_local -> iohid_sb (both verified on device). sb_enqueue is
+            // manual-only (did not deliver); bks_send was removed after crashing SpringBoard.
+            int first = (gLastGoodApi >= 0 && ti_api_is_auto_candidate(gLastGoodApi)) ? gLastGoodApi : -1;
+            if (first >= 0) attempts[na++] = first;
+            for (int i = 0; i < TI_AUTO_API_COUNT; i++) {
+                int a = ti_auto_api_order(i);
+                if (a >= 0 && a != first) attempts[na++] = a;
             }
         }
+        BOOL attempted = (na > 0) ? YES : NO;
 
         NSMutableArray *attemptLogs = [NSMutableArray array];
         int usedApi = -1;
@@ -1139,10 +1129,21 @@ static NSDictionary *ti_phase_impl(int phase, double x, double y, NSString *spac
             if (phase == TI_PHASE_DOWN || phase == TI_PHASE_MOVE || phase == TI_PHASE_UP) {
                 gState.fingerX[fingerId] = conv.uprightX; gState.fingerY[fingerId] = conv.uprightY;
                 gState.fingerHas[fingerId] = 1;
-                if (phase == TI_PHASE_DOWN || phase == TI_PHASE_MOVE) gState.fingerActive[fingerId] = 1;
-                else gState.fingerActive[fingerId] = 0;
+                gState.fingerLastPhase[fingerId] = phase;
+                if (phase == TI_PHASE_DOWN) {
+                    gState.fingerActive[fingerId] = 1;
+                    gState.fingerDownAt[fingerId] = now;
+                } else if (phase == TI_PHASE_MOVE) {
+                    if (!gState.fingerActive[fingerId]) gState.fingerActive[fingerId] = 1;
+                    if (gState.fingerDownAt[fingerId] <= 0.0) gState.fingerDownAt[fingerId] = now;
+                } else {
+                    gState.fingerActive[fingerId] = 0;
+                    gState.fingerDownAt[fingerId] = 0.0;
+                }
             } else {
+                gState.fingerLastPhase[fingerId] = phase;
                 gState.fingerActive[fingerId] = 0;
+                gState.fingerDownAt[fingerId] = 0.0;
             }
             sends = gState.sends; failures = gState.failures; taps = gState.taps;
             downs = gState.downs; moves = gState.moves; ups = gState.ups; cancels = gState.cancels;
@@ -1189,6 +1190,7 @@ static NSDictionary *ti_phase_impl(int phase, double x, double y, NSString *spac
         out[@"fingerIndex"] = @(fingerId + 1);
         out[@"identity"] = @(fingerId + 3);
         out[@"sent"] = @(usedApi >= 0 ? 1 : 0);
+        out[@"attempted"] = @(attempted ? YES : NO);
         out[@"attempts"] = attemptLogs;
         out[@"counts"] = @{@"taps": @(taps), @"downs": @(downs), @"moves": @(moves), @"ups": @(ups), @"cancels": @(cancels), @"sends": @(sends), @"failures": @(failures)};
         out[@"error"] = errorText;
@@ -1206,22 +1208,26 @@ static NSDictionary *ti_phase_impl(int phase, double x, double y, NSString *spac
 static NSDictionary *ti_test_info(void) {
     long long testTaps = 0, began = 0, moved = 0, ended = 0, cancelled = 0;
     double rectU[4] = {0, 0, 0, 0}, centerU[2] = {0, 0}, rectN[4] = {0, 0, 0, 0}, centerN[2] = {0, 0};
-    double lx = 0, ly = 0, nlx = 0, nly = 0, lwx = 0, lwy = 0, lphase = 0;
-    int lastValid = 0, rectValid = 0, winMode = 0;
+    double winF[4] = {0, 0, 0, 0};
+    double lx = 0, ly = 0, nlx = 0, nly = 0, lwx = 0, lwy = 0, lsx = 0, lsy = 0, lphase = 0;
+    int lastValid = 0, rectValid = 0, winMode = 0, winFrameValid = 0;
     double winW = 0, winH = 0;
     pthread_mutex_lock(&gLock);
     testTaps = gState.testTaps; began = gState.testTouchesBegan; moved = gState.testTouchesMoved;
     ended = gState.testTouchesEnded; cancelled = gState.testTouchesCancelled;
     for (int i = 0; i < 4; i++) { rectU[i] = gState.testRectUpright[i]; rectN[i] = gState.testRectNatural[i]; }
+    for (int i = 0; i < 4; i++) winF[i] = gState.testWinFrame[i];
     for (int i = 0; i < 2; i++) { centerU[i] = gState.testCenterUpright[i]; centerN[i] = gState.testCenterNatural[i]; }
     lastValid = gState.lastTestValid;
     if (lastValid) {
         lx = gState.lastTestX; ly = gState.lastTestY;
         nlx = gState.lastTestNX; nly = gState.lastTestNY;
         lwx = gState.lastTestWX; lwy = gState.lastTestWY;
+        lsx = gState.lastTestSX; lsy = gState.lastTestSY;
         lphase = (double)gState.lastTestPhase;
     }
     rectValid = gState.testRectValid; winMode = gState.winMode; winW = gState.winW; winH = gState.winH;
+    winFrameValid = gState.testWinFrameValid;
     pthread_mutex_unlock(&gLock);
     NSMutableDictionary *d = [NSMutableDictionary dictionary];
     d[@"exists"] = @(gTestWin != nil);
@@ -1242,9 +1248,12 @@ static NSDictionary *ti_test_info(void) {
     d[@"windowMode"] = winMode == (int)TI_WINDOW_ROTATED ? @"rotated" : @"natural";
     d[@"windowWidth"] = @(winW);
     d[@"windowHeight"] = @(winH);
+    d[@"windowFrame"] = @{@"x": @(winF[0]), @"y": @(winF[1]), @"width": @(winF[2]), @"height": @(winF[3])};
+    d[@"windowFrameValid"] = @(winFrameValid ? YES : NO);
     if (lastValid) {
         d[@"lastPoint"] = @{@"uprightX": @(lx), @"uprightY": @(ly), @"naturalX": @(nlx), @"naturalY": @(nly),
-                            @"windowX": @(lwx), @"windowY": @(lwy), @"phase": @((int)lphase)};
+                            @"windowX": @(lwx), @"windowY": @(lwy),
+                            @"screenX": @(lsx), @"screenY": @(lsy), @"phase": @((int)lphase)};
     } else {
         d[@"lastPoint"] = @{};
     }
@@ -1268,6 +1277,9 @@ static void ti_test_touch(NSSet *touches, int phase) {
     int rot = 0, mode = 0, haveWin = 0;
     if (pthread_mutex_trylock(&gLock) != 0) return;
     double nw = gState.naturalW, nh = gState.naturalH;
+    double frameX = 0.0, frameY = 0.0;
+    int frameValid = gState.testWinFrameValid;
+    if (frameValid) { frameX = gState.testWinFrame[0]; frameY = gState.testWinFrame[1]; }
     rot = gState.rotation; mode = gState.winMode; haveWin = gState.haveWinGeometry;
     pthread_mutex_unlock(&gLock);
     if (!(nw > 1.0) || !(nh > 1.0) || !haveWin) return;
@@ -1296,9 +1308,10 @@ static void ti_test_touch(NSSet *touches, int phase) {
         }
     } @catch (id e) { got = NO; }
     if (!got) return;
+    if (!frameValid) { frameX = 0.0; frameY = 0.0; }
+    double sx = frameX + wx, sy = frameY + wy;
     double nx = 0.0, ny = 0.0, ux = 0.0, uy = 0.0;
-    ti_window_to_natural((TiWindowMode)mode, rot, nw, nh, wx, wy, &nx, &ny);
-    ti_natural_to_logical(rot, nw, nh, nx, ny, &ux, &uy);
+    ti_window_local_to_natural((TiWindowMode)mode, rot, nw, nh, frameX, frameY, wx, wy, &nx, &ny, &ux, &uy);
     long long taps = 0;
     if (pthread_mutex_trylock(&gLock) == 0) {
         switch (phase) {
@@ -1308,6 +1321,7 @@ static void ti_test_touch(NSSet *touches, int phase) {
             default: gState.testTouchesCancelled += 1; break;
         }
         gState.lastTestWX = wx; gState.lastTestWY = wy;
+        gState.lastTestSX = sx; gState.lastTestSY = sy;
         gState.lastTestNX = nx; gState.lastTestNY = ny;
         gState.lastTestX = ux; gState.lastTestY = uy;
         gState.lastTestPhase = phase;
@@ -1376,6 +1390,9 @@ static void ti_test_layout(void) {
         gState.testRectNatural[0] = nrx - rw / 2.0; gState.testRectNatural[1] = nry - rh / 2.0;
         gState.testRectNatural[2] = rw; gState.testRectNatural[3] = rh;
         gState.testCenterNatural[0] = nrx; gState.testCenterNatural[1] = nry;
+        gState.testWinFrame[0] = wf.origin.x; gState.testWinFrame[1] = wf.origin.y;
+        gState.testWinFrame[2] = wf.size.width; gState.testWinFrame[3] = wf.size.height;
+        gState.testWinFrameValid = 1;
         gState.testRectValid = 1;
         pthread_mutex_unlock(&gLock);
     } @catch (id e) {
@@ -1395,6 +1412,7 @@ static void ti_test_window_retire(void) {
     gTestWindowMode = 0;
     pthread_mutex_lock(&gLock);
     gState.haveWinGeometry = 0;
+    gState.testWinFrameValid = 0;
     pthread_mutex_unlock(&gLock);
 }
 
@@ -1518,7 +1536,8 @@ __attribute__((used)) NSDictionary *touchinject_status(void) {
             if (gTestWin) ti_test_layout();
         }
         NSDictionary *probe = (g_rl_ready && g_inj_ready) ? ti_probe_capabilities(NO)
-                                                           : @{@"ok": @NO, @"error": @"not injected", @"available": @{}, @"availableApis": @[]};
+                                                           : @{@"ok": @NO, @"error": @"not injected", @"available": @{}, @"availableApis": @[],
+                                                               @"experimentalApis": @[], @"autoApis": @[@"iohid_local", @"iohid_sb"]};
         NSString *senderSource = nil;
         uint64_t senderId = 0;
         if (g_rl_ready && g_inj_ready) senderId = ti_effective_sender_id(&senderSource);
@@ -1527,6 +1546,10 @@ __attribute__((used)) NSDictionary *touchinject_status(void) {
         double natW = 0.0, natH = 0.0;
         int rot = 0, haveGeo = 0;
         NSMutableArray *fingers = [NSMutableArray array];
+        NSMutableArray *downFingers = [NSMutableArray array];
+        double nowSec = CACurrentMediaTime();
+        double maxDownMs = 0.0;
+        int residualCount = 0;
         pthread_mutex_lock(&gLock);
         taps = gState.taps; downs = gState.downs; moves = gState.moves; ups = gState.ups;
         cancels = gState.cancels; sends = gState.sends; failures = gState.failures;
@@ -1535,6 +1558,17 @@ __attribute__((used)) NSDictionary *touchinject_status(void) {
             if (gState.fingerActive[i] || gState.fingerHas[i]) {
                 [fingers addObject:@{@"id": @(i), @"active": @(gState.fingerActive[i] ? YES : NO),
                                      @"uprightX": @(gState.fingerX[i]), @"uprightY": @(gState.fingerY[i])}];
+            }
+            if (gState.fingerActive[i]) {
+                double downAt = gState.fingerDownAt[i];
+                double ageMs = (downAt > 0.0 && nowSec > downAt) ? (nowSec - downAt) * 1000.0 : 0.0;
+                int residual = ti_finger_is_residual(downAt, nowSec, TI_RESIDUAL_DOWN_MS);
+                if (ageMs > maxDownMs) maxDownMs = ageMs;
+                if (residual) residualCount++;
+                [downFingers addObject:@{@"id": @(i), @"active": @YES, @"downAgeMs": @(ageMs),
+                                         @"downAt": @(downAt), @"residual": @(residual ? YES : NO),
+                                         @"lastPhase": @(gState.fingerLastPhase[i]),
+                                         @"uprightX": @(gState.fingerX[i]), @"uprightY": @(gState.fingerY[i])}];
             }
         }
         pthread_mutex_unlock(&gLock);
@@ -1548,8 +1582,11 @@ __attribute__((used)) NSDictionary *touchinject_status(void) {
                 if ([av isKindOfClass:NSDictionary.class] && av[@(ti_api_name(i))]) avail = [av[@(ti_api_name(i))] boolValue];
             }
             apis[@(ti_api_name(i))] = @{@"available": @(avail ? YES : NO), @"sends": @(gApiSends[i]),
+                                         @"auto": @(ti_api_is_auto_candidate(i) ? YES : NO),
                                          @"failures": @(gApiFails[i]), @"lastAt": @(gApiLastAt[i])};
         }
+        apis[@"bks_send"] = @{@"available": @NO, @"auto": @NO, @"removed": @YES, @"sends": @(0), @"failures": @(0), @"lastAt": @(0),
+                              @"error": @"removed: BKSHIDEventSendToFocusedProcess(event) without digitizer info crashed jinsb on iPad13,4 / iOS 27.2.1; disabled"};
         NSMutableDictionary *out = [NSMutableDictionary dictionary];
         out[@"ok"] = @YES;
         out[@"tweak"] = kTITweak;
@@ -1570,6 +1607,10 @@ __attribute__((used)) NSDictionary *touchinject_status(void) {
         out[@"senderIdOverride"] = [NSString stringWithFormat:@"0x%llx", (unsigned long long)gSenderIdOverride];
         out[@"apis"] = apis;
         out[@"availableApis"] = probe[@"availableApis"] ?: @[];
+        out[@"autoApis"] = probe[@"autoApis"] ?: @[@"iohid_local", @"iohid_sb"];
+        out[@"autoOrder"] = @[@"iohid_local", @"iohid_sb"];
+        out[@"experimentalApis"] = probe[@"experimentalApis"] ?: @[];
+        out[@"disabledApis"] = @{@"bks_send": @"removed: crashed SpringBoard on iPad13,4 / iOS 27.2.1 (BKSHIDEventSendToFocusedProcess without digitizer info); api rejected locally, no remote call"};
         out[@"probe"] = probe;
         out[@"orientation"] = @{@"rotation": @(rot), @"source": gRotationSource ?: @"none",
                                 @"naturalWidth": @(natW), @"naturalHeight": @(natH),
@@ -1583,6 +1624,13 @@ __attribute__((used)) NSDictionary *touchinject_status(void) {
         out[@"sends"] = @(sends);
         out[@"failures"] = @(failures);
         out[@"fingers"] = fingers;
+        out[@"downFingers"] = downFingers;
+        out[@"downFingerCount"] = @(downFingers.count);
+        out[@"maxDownMs"] = @(maxDownMs);
+        out[@"residualDown"] = @(residualCount > 0 ? YES : NO);
+        out[@"residualCount"] = @(residualCount);
+        out[@"residualThresholdMs"] = @(TI_RESIDUAL_DOWN_MS);
+        out[@"initCleanup"] = gInitCleanup ?: @{@"done": @NO};
         out[@"testView"] = ti_test_info();
         out[@"config"] = @{@"senderIdOverride": [NSString stringWithFormat:@"0x%llx", (unsigned long long)gSenderIdOverride],
                            @"defaultDurationMs": @(TI_DEFAULT_DURATION_MS), @"maxFingers": @(TI_MAX_FINGERS)};
@@ -1609,31 +1657,117 @@ __attribute__((used)) NSDictionary *touchinject_phase(NSString *phase, double x,
     return r;
 }
 
+// Emergency release used by tap/test_tap/test_drag when up fails or a dispatch attempt may have left a
+// synthetic finger down: sends cancel with auto (iohid_local -> iohid_sb only), then up with auto if the
+// cancel failed. Never selects the disabled bks_send and never throws.
+static NSDictionary *ti_tap_emergency_release(double x, double y, NSString *space, int fingerId,
+                                              BOOL *okOut, NSString **errorOut) {
+    if (okOut) *okOut = NO;
+    if (errorOut) *errorOut = @"";
+    NSDictionary *result = nil;
+    BOOL ok = NO;
+    NSString *err = nil;
+    @try {
+        result = ti_phase_impl(TI_PHASE_CANCEL, x, y, space, fingerId, nil, YES, NO);
+        ok = [result[@"ok"] boolValue];
+        if (!ok) {
+            err = result[@"error"] ?: @"cancel cleanup failed";
+            NSDictionary *up = ti_phase_impl(TI_PHASE_UP, x, y, space, fingerId, nil, NO, NO);
+            if ([up[@"ok"] boolValue]) {
+                ok = YES;
+                result = up;
+                err = nil;
+            } else {
+                result = up ?: result;
+                err = up[@"error"] ?: err;
+            }
+        }
+    } @catch (id e) {
+        err = [NSString stringWithFormat:@"emergency release exception: %@", e];
+        if (!result) result = @{@"ok": @NO, @"api": @"", @"coords": @{}, @"error": err, @"logTag": @"[touchinject]"};
+    }
+    if (ok) rl_log(@"[touchinject] emergency release ok: finger=%d phase=cancel|up", fingerId);
+    else rl_log(@"[touchinject] emergency release FAILED: finger=%d error=%@", fingerId, err ?: @"");
+    if (okOut) *okOut = ok;
+    if (errorOut) *errorOut = err ?: @"";
+    return result ?: @{};
+}
+
 __attribute__((used)) NSDictionary *touchinject_tap_ex(double x, double y, double durationMs, int fingerId, NSString *space, NSString *api) {
     if (!gInstalled) return ti_error_result(@"TouchInject tweak is not loaded (enable its switch in Tweaks and Inject)", nil);
     if (g_rl_ready == 0 || g_inj_ready == 0) return ti_error_result(@"not injected: tap Inject on the Log tab first (or run_action {\"action\":\"inject\"})", nil);
     double effMs = ti_clamp_duration(durationMs);
     @try {
-        NSDictionary *down = ti_phase_impl(TI_PHASE_DOWN, x, y, space, fingerId, api, NO, NO);
-        if (![down[@"ok"] boolValue]) {
+        NSDictionary *down = nil;
+        @try {
+            down = ti_phase_impl(TI_PHASE_DOWN, x, y, space, fingerId, api, NO, NO);
+        } @catch (id e) {
+            NSString *msg = [NSString stringWithFormat:@"tap down exception: %@", e];
+            down = @{@"ok": @NO, @"api": @"", @"coords": @{}, @"error": msg, @"attempted": @YES,
+                     @"sent": @0, @"attempts": @[], @"logTag": @"[touchinject]"};
+        }
+        BOOL downOk = [down[@"ok"] boolValue];
+        BOOL downAttempted = [down[@"attempted"] boolValue];
+        NSDictionary *up = nil;
+        BOOL upOk = NO;
+        NSMutableArray *steps = [NSMutableArray arrayWithObject:down];
+        NSMutableArray *attempts = [NSMutableArray array];
+        if ([down[@"attempts"] isKindOfClass:NSArray.class]) [attempts addObjectsFromArray:down[@"attempts"]];
+        if (!downOk) {
+            // A failed down that was actually attempted (timeout / exception after the remote call) may
+            // have left a synthetic finger down: always release it before returning.
+            NSDictionary *cleanup = nil;
+            BOOL cleanupOk = NO;
+            NSString *cleanupError = nil;
+            if (ti_phase_needs_release(0, 0, downAttempted ? 1 : 0)) {
+                cleanup = ti_tap_emergency_release(x, y, space, fingerId, &cleanupOk, &cleanupError);
+                if (cleanup) [steps addObject:cleanup];
+            }
+            ti_set_last_error(down[@"error"] ?: @"tap down failed");
+            gLastAction = @"tap";
             NSMutableDictionary *out = [down mutableCopy];
             out[@"action"] = @"tap";
+            out[@"ok"] = @NO;
             out[@"durationMs"] = @(effMs);
             out[@"requestedDurationMs"] = @(durationMs);
-            out[@"steps"] = @[down];
+            out[@"steps"] = steps;
             out[@"failedStage"] = @"down";
             out[@"error"] = down[@"error"] ?: @"tap down failed";
+            out[@"cleanup"] = cleanup ?: @{};
+            out[@"cleanupOk"] = @(cleanupOk ? YES : NO);
+            out[@"released"] = @((cleanupOk || !downAttempted) ? YES : NO);
+            out[@"residualRisk"] = @((cleanupOk || !downAttempted) ? NO : YES);
             return out;
         }
         NSString *usedApi = down[@"api"];
-        struct timespec ts;
-        ts.tv_sec = (time_t)(effMs / 1000.0);
-        ts.tv_nsec = (long)((effMs - (double)ts.tv_sec * 1000.0) * 1000000.0);
-        if (ts.tv_nsec < 0) ts.tv_nsec = 0;
-        if (ts.tv_nsec >= 1000000000L) ts.tv_nsec = 999999999L;
-        nanosleep(&ts, NULL);
-        NSDictionary *up = ti_phase_impl(TI_PHASE_UP, x, y, space, fingerId, usedApi.length ? usedApi : api, NO, NO);
-        BOOL bothOk = [up[@"ok"] boolValue];
+        @try {
+            struct timespec ts;
+            ts.tv_sec = (time_t)(effMs / 1000.0);
+            ts.tv_nsec = (long)((effMs - (double)ts.tv_sec * 1000.0) * 1000000.0);
+            if (ts.tv_nsec < 0) ts.tv_nsec = 0;
+            if (ts.tv_nsec >= 1000000000L) ts.tv_nsec = 999999999L;
+            nanosleep(&ts, NULL);
+            up = ti_phase_impl(TI_PHASE_UP, x, y, space, fingerId, usedApi.length ? usedApi : api, NO, NO);
+            upOk = [up[@"ok"] boolValue];
+        } @catch (id e) {
+            NSString *msg = [NSString stringWithFormat:@"tap up exception: %@", e];
+            up = @{@"ok": @NO, @"api": @"", @"coords": @{}, @"error": msg, @"attempted": @YES,
+                   @"sent": @0, @"attempts": @[], @"logTag": @"[touchinject]"};
+            upOk = NO;
+        }
+        if (up) [steps addObject:up];
+        if ([up[@"attempts"] isKindOfClass:NSArray.class]) [attempts addObjectsFromArray:up[@"attempts"]];
+        NSDictionary *cleanup = nil;
+        BOOL cleanupOk = NO;
+        NSString *cleanupError = nil;
+        // @finally-equivalent: if up failed (or threw) after a successful down, send cancel/up with auto
+        // (iohid_local / iohid_sb) so the synthetic finger can never stay down.
+        if (ti_phase_needs_release(1, upOk ? 1 : 0, 1)) {
+            cleanup = ti_tap_emergency_release(x, y, space, fingerId, &cleanupOk, &cleanupError);
+            if (cleanup) { [steps addObject:cleanup]; if ([cleanup[@"attempts"] isKindOfClass:NSArray.class]) [attempts addObjectsFromArray:cleanup[@"attempts"]]; }
+        }
+        BOOL bothOk = upOk;
+        BOOL released = bothOk || cleanupOk;
         if (bothOk) {
             pthread_mutex_lock(&gLock);
             gState.taps += 1;
@@ -1645,20 +1779,27 @@ __attribute__((used)) NSDictionary *touchinject_tap_ex(double x, double y, doubl
         out[@"api"] = down[@"api"] ?: @"";
         out[@"durationMs"] = @(effMs);
         out[@"requestedDurationMs"] = @(durationMs);
-        out[@"steps"] = @[down, up];
-        long long sent = [down[@"sent"] longLongValue] + [up[@"sent"] longLongValue];
+        out[@"steps"] = steps;
+        long long sent = 0;
+        for (NSDictionary *s in steps) sent += [s[@"sent"] longLongValue];
         out[@"sent"] = @(sent);
-        NSMutableArray *attempts = [NSMutableArray array];
-        if ([down[@"attempts"] isKindOfClass:NSArray.class]) [attempts addObjectsFromArray:down[@"attempts"]];
-        if ([up[@"attempts"] isKindOfClass:NSArray.class]) [attempts addObjectsFromArray:up[@"attempts"]];
         out[@"attempts"] = attempts;
+        out[@"cleanup"] = cleanup ?: @{};
+        out[@"cleanupOk"] = @(cleanupOk ? YES : NO);
+        out[@"cleanupError"] = cleanupError ?: @"";
+        out[@"released"] = @(released ? YES : NO);
+        out[@"residualRisk"] = @(released ? NO : YES);
         if (!bothOk) {
             out[@"failedStage"] = @"up";
             out[@"error"] = up[@"error"] ?: @"tap up failed";
+            ti_set_last_error(out[@"error"]);
         } else {
             out[@"error"] = @"";
         }
-        out[@"counts"] = up[@"counts"] ?: down[@"counts"];
+        NSDictionary *lastStep = steps.lastObject;
+        out[@"counts"] = (lastStep && [lastStep[@"counts"] isKindOfClass:NSDictionary.class]) ? lastStep[@"counts"] : (down[@"counts"] ?: @{});
+        gLastAction = @"tap";
+        if ([down[@"coords"] isKindOfClass:NSDictionary.class]) gLastCoords = down[@"coords"];
         return out;
     } @catch (id e) {
         NSString *msg = [NSString stringWithFormat:@"touchinject_tap exception: %@", e];
@@ -1686,6 +1827,112 @@ __attribute__((used)) NSDictionary *touchinject_up(double x, double y, int finge
 
 __attribute__((used)) NSDictionary *touchinject_cancel(double x, double y, int fingerId) {
     return touchinject_phase(@"cancel", x, y, fingerId, @"upright", nil);
+}
+
+// Cancel/up every synthetic finger id 0..7 (residual down cleanup). For each finger an up event (range=0,
+// touch=0) and then a cancel event (plus Cancel bit 0x80) are sent using the last known upright point of
+// that finger or the upright centre. Only safe APIs (iohid_local -> iohid_sb via auto, or an explicit
+// safe api) are used; the disabled bks_send is rejected. Local finger state is reset for all fingers even
+// if a send fails (the failure is reported in errors/error), because this is the safety cleanup path.
+__attribute__((used)) NSDictionary *touchinject_cancel_all(NSString *api) {
+    if (!gInstalled) return ti_error_result(@"TouchInject tweak is not loaded (enable its switch in Tweaks and Inject)", nil);
+    if (g_rl_ready == 0 || g_inj_ready == 0) return ti_error_result(@"not injected: tap Inject on the Log tab first (or run_action {\"action\":\"inject\"})", nil);
+    NSString *apiName = ti_trim_lower(api);
+    if (apiName.length && ![apiName isEqualToString:@"auto"]) {
+        int parsed = ti_api_from_string(apiName.UTF8String);
+        if (parsed == TI_API_DISABLED) {
+            NSString *msg = @"api bks_send is disabled: nothing was sent. Use auto / iohid_local / iohid_sb";
+            ti_set_last_error(msg);
+            return ti_error_result(msg, nil);
+        }
+        if (parsed < 0) {
+            return ti_error_result([NSString stringWithFormat:@"unknown api: %@ (use auto, iohid_local, iohid_sb, or experimental sb_enqueue)", api ?: @""], nil);
+        }
+    }
+    @try {
+        int rot = ti_refresh_geometry();
+        if (rot < 0) return ti_error_result(@"not injected: bridge is not ready", nil);
+        double natW = 0.0, natH = 0.0;
+        pthread_mutex_lock(&gLock);
+        natW = gState.naturalW; natH = gState.naturalH; rot = gState.rotation;
+        pthread_mutex_unlock(&gLock);
+        double lw = 0.0, lh = 0.0;
+        ti_logical_size(rot, natW, natH, &lw, &lh);
+        int ids[TI_MAX_FINGERS];
+        int n = ti_cancel_all_finger_ids(ids, TI_MAX_FINGERS);
+        NSMutableArray *rows = [NSMutableArray array];
+        int sent = 0, errors = 0;
+        for (int k = 0; k < n; k++) {
+            int fid = ids[k];
+            double fx = lw / 2.0, fy = lh / 2.0;
+            pthread_mutex_lock(&gLock);
+            if (gState.fingerHas[fid]) { fx = gState.fingerX[fid]; fy = gState.fingerY[fid]; }
+            pthread_mutex_unlock(&gLock);
+            NSDictionary *up = ti_phase_impl(TI_PHASE_UP, fx, fy, @"upright", fid, api, NO, NO);
+            BOOL upOk = [up[@"ok"] boolValue];
+            NSDictionary *ca = ti_phase_impl(TI_PHASE_CANCEL, fx, fy, @"upright", fid, api, YES, NO);
+            BOOL caOk = [ca[@"ok"] boolValue];
+            if (upOk) sent++;
+            if (caOk) sent++;
+            if (!upOk || !caOk) errors++;
+            NSString *rowApi = [up[@"api"] isKindOfClass:NSString.class] && [up[@"api"] length] ? up[@"api"]
+                             : ([ca[@"api"] isKindOfClass:NSString.class] ? ca[@"api"] : @"");
+            [rows addObject:@{@"id": @(fid), @"uprightX": @(fx), @"uprightY": @(fy),
+                              @"upOk": @(upOk ? YES : NO), @"cancelOk": @(caOk ? YES : NO),
+                              @"upError": up[@"error"] ?: @"", @"cancelError": ca[@"error"] ?: @"",
+                              @"api": rowApi ?: @""}];
+            // Reset this finger's local state regardless of the send result (safety); a failed clean-up is
+            // still reported in errors/error so status shows it (see initCleanup / lastError).
+            pthread_mutex_lock(&gLock);
+            gState.fingerActive[fid] = 0; gState.fingerDownAt[fid] = 0.0; gState.fingerHas[fid] = 0;
+            gState.fingerX[fid] = 0.0; gState.fingerY[fid] = 0.0; gState.fingerLastPhase[fid] = -1;
+            pthread_mutex_unlock(&gLock);
+        }
+        long long downs = 0, moves = 0, ups = 0, cancels = 0, sends = 0, failures = 0, taps = 0;
+        pthread_mutex_lock(&gLock);
+        for (int i = 0; i < TI_MAX_FINGERS; i++) {
+            gState.fingerActive[i] = 0; gState.fingerDownAt[i] = 0.0; gState.fingerHas[i] = 0;
+            gState.fingerLastPhase[i] = -1;
+        }
+        downs = gState.downs; moves = gState.moves; ups = gState.ups; cancels = gState.cancels;
+        sends = gState.sends; failures = gState.failures; taps = gState.taps;
+        pthread_mutex_unlock(&gLock);
+        BOOL ok = (sent > 0 && errors == 0) ? YES : NO;
+        NSString *errorText = ok ? @"" : [NSString stringWithFormat:@"cancel_all: %d of %d finger releases failed (finger state reset anyway)", errors, n];
+        if (!ok) ti_set_last_error(errorText);
+        gLastAction = @"cancel_all";
+        rl_log(@"[touchinject] cancel_all: fingers=%d sent=%d errors=%d ok=%d", n, sent, errors, ok ? 1 : 0);
+        NSDictionary *first = rows.firstObject;
+        NSMutableDictionary *out = [NSMutableDictionary dictionary];
+        out[@"ok"] = @(ok ? YES : NO);
+        out[@"api"] = (first && [first[@"api"] isKindOfClass:NSString.class]) ? first[@"api"] : @"";
+        out[@"requestedApi"] = apiName.length ? apiName : @"auto";
+        out[@"action"] = @"cancel_all";
+        out[@"coords"] = @{};
+        out[@"fingers"] = rows;
+        out[@"fingerCount"] = @(n);
+        out[@"sent"] = @(sent);
+        out[@"errors"] = @(errors);
+        out[@"stateReset"] = @YES;
+        out[@"released"] = @(ok ? YES : NO);
+        out[@"residualRisk"] = @(ok ? NO : YES);
+        out[@"counts"] = @{@"taps": @(taps), @"downs": @(downs), @"moves": @(moves), @"ups": @(ups),
+                           @"cancels": @(cancels), @"sends": @(sends), @"failures": @(failures)};
+        out[@"error"] = errorText;
+        out[@"logTag"] = @"[touchinject]";
+        return out;
+    } @catch (id e) {
+        // Safety first: reset local finger state even when an exception escapes.
+        pthread_mutex_lock(&gLock);
+        for (int i = 0; i < TI_MAX_FINGERS; i++) {
+            gState.fingerActive[i] = 0; gState.fingerDownAt[i] = 0.0; gState.fingerHas[i] = 0; gState.fingerLastPhase[i] = -1;
+        }
+        pthread_mutex_unlock(&gLock);
+        NSString *msg = [NSString stringWithFormat:@"touchinject_cancel_all exception: %@", e];
+        ti_set_last_error(msg);
+        rl_log(@"[touchinject] cancel_all exception: %@", e);
+        return ti_error_result(msg, nil);
+    }
 }
 
 __attribute__((used)) NSDictionary *touchinject_config(NSDictionary *options) {
@@ -1742,7 +1989,7 @@ __attribute__((used)) NSDictionary *touchinject_test_view(BOOL show) {
     }
 }
 
-__attribute__((used)) NSDictionary *touchinject_test_tap(NSString *api) {
+static NSDictionary *ti_test_tap_at_impl(NSString *api, double offsetX, double offsetY) {
     if (!gInstalled) return ti_error_result(@"TouchInject tweak is not loaded (enable its switch in Tweaks and Inject)", nil);
     if (g_rl_ready == 0 || g_inj_ready == 0) return ti_error_result(@"not injected: tap Inject on the Log tab first (or run_action {\"action\":\"inject\"})", nil);
     @try {
@@ -1754,30 +2001,240 @@ __attribute__((used)) NSDictionary *touchinject_test_tap(NSString *api) {
             }
         }
         ti_test_layout();
-        double cx = 0.0, cy = 0.0;
+        double cx = 0.0, cy = 0.0, bw = 0.0, bh = 0.0;
+        double winFrame[4] = {0, 0, 0, 0};
+        double natW = 0.0, natH = 0.0;
+        int rot = 0, winMode = 0, winFrameValid = 0;
         int valid = 0;
-        long long beforeTaps = 0;
+        long long beforeTaps = 0, beforeBegan = 0;
         pthread_mutex_lock(&gLock);
         valid = gState.testRectValid;
         cx = gState.testCenterUpright[0]; cy = gState.testCenterUpright[1];
+        bw = gState.testRectUpright[2]; bh = gState.testRectUpright[3];
+        natW = gState.naturalW; natH = gState.naturalH; rot = gState.rotation;
+        for (int i = 0; i < 4; i++) winFrame[i] = gState.testWinFrame[i];
+        winMode = gState.winMode; winFrameValid = gState.testWinFrameValid;
         beforeTaps = gState.testTaps;
+        beforeBegan = gState.testTouchesBegan;
         pthread_mutex_unlock(&gLock);
         if (!valid) return ti_error_result(@"test view is not laid out yet", nil);
-        NSDictionary *res = touchinject_tap_ex(cx, cy, TI_DEFAULT_DURATION_MS, 0, @"upright", api);
+        double ox = 0.0, oy = 0.0;
+        ti_clamp_test_offset(offsetX, offsetY, bw, bh, 10.0, &ox, &oy);
+        double tx = cx + ox, ty = cy + oy;
+        TiConversion tc;
+        int rc = ti_convert_point(tx, ty, TI_SPACE_UPRIGHT, rot, natW, natH, &tc);
+        if (rc != TI_OK) return ti_error_result([NSString stringWithFormat:@"coordinate error: %s", ti_error_string(rc)], ti_input_error_coords(tx, ty));
+        BOOL clamped = (fabs(ox - offsetX) > 1e-6 || fabs(oy - offsetY) > 1e-6) ? YES : NO;
+        NSDictionary *res = touchinject_tap_ex(tx, ty, TI_DEFAULT_DURATION_MS, 0, @"upright", api);
         usleep((useconds_t)kTITestPhaseDelayUs);
-        long long afterTaps = 0;
+        long long afterTaps = 0, afterBegan = 0;
         pthread_mutex_lock(&gLock);
         afterTaps = gState.testTaps;
+        afterBegan = gState.testTouchesBegan;
         pthread_mutex_unlock(&gLock);
+        NSDictionary *tv = ti_test_info();
+        NSDictionary *last = [tv[@"lastPoint"] isKindOfClass:NSDictionary.class] ? tv[@"lastPoint"] : @{};
+        BOOL matched = NO;
+        if ([last[@"uprightX"] isKindOfClass:NSNumber.class] && [last[@"uprightY"] isKindOfClass:NSNumber.class]) {
+            double lux = [last[@"uprightX"] doubleValue], luy = [last[@"uprightY"] doubleValue];
+            if (fabs(lux - tx) <= 3.0 && fabs(luy - ty) <= 3.0) matched = YES;
+        }
+        double expectedWX = (winMode == (int)TI_WINDOW_ROTATED) ? (tx - winFrame[0]) : (tc.naturalX - winFrame[0]);
+        double expectedWY = (winMode == (int)TI_WINDOW_ROTATED) ? (ty - winFrame[1]) : (tc.naturalY - winFrame[1]);
         NSMutableDictionary *out = [res mutableCopy];
-        out[@"testView"] = ti_test_info();
+        out[@"testView"] = tv;
         out[@"beforeTestTaps"] = @(beforeTaps);
         out[@"afterTestTaps"] = @(afterTaps);
         out[@"deliveredToTestView"] = @(afterTaps > beforeTaps ? YES : NO);
-        out[@"testPoint"] = @{@"uprightX": @(cx), @"uprightY": @(cy), @"space": @"upright"};
+        out[@"beforeTouchesBegan"] = @(beforeBegan);
+        out[@"afterTouchesBegan"] = @(afterBegan);
+        out[@"matchedTestPoint"] = @(matched ? YES : NO);
+        out[@"testPoint"] = @{@"uprightX": @(tx), @"uprightY": @(ty), @"space": @"upright",
+                              @"centerUprightX": @(cx), @"centerUprightY": @(cy),
+                              @"offsetX": @(ox), @"offsetY": @(oy),
+                              @"requestedOffsetX": @(offsetX), @"requestedOffsetY": @(offsetY),
+                              @"clamped": @(clamped),
+                              @"naturalX": @(tc.naturalX), @"naturalY": @(tc.naturalY),
+                              @"rawX": @(tc.rawX), @"rawY": @(tc.rawY),
+                              @"windowMode": winMode == (int)TI_WINDOW_ROTATED ? @"rotated" : @"natural",
+                              @"windowFrameValid": @(winFrameValid ? YES : NO),
+                              @"expectedWindowX": @(expectedWX), @"expectedWindowY": @(expectedWY)};
         return out;
     } @catch (id e) {
         NSString *msg = [NSString stringWithFormat:@"touchinject_test_tap exception: %@", e];
+        ti_set_last_error(msg);
+        return ti_error_result(msg, nil);
+    }
+}
+
+__attribute__((used)) NSDictionary *touchinject_test_tap(NSString *api) {
+    return ti_test_tap_at_impl(api, 0.0, 0.0);
+}
+
+__attribute__((used)) NSDictionary *touchinject_test_tap_at(NSString *api, double offsetX, double offsetY) {
+    return ti_test_tap_at_impl(api, offsetX, offsetY);
+}
+
+__attribute__((used)) NSDictionary *touchinject_test_drag(NSString *api, double fromDX, double fromDY,
+                                                          double toDX, double toDY, int steps, double stepMs) {
+    if (!gInstalled) return ti_error_result(@"TouchInject tweak is not loaded (enable its switch in Tweaks and Inject)", nil);
+    if (g_rl_ready == 0 || g_inj_ready == 0) return ti_error_result(@"not injected: tap Inject on the Log tab first (or run_action {\"action\":\"inject\"})", nil);
+    if (!isfinite(stepMs) || stepMs <= 0.0) stepMs = 30.0;
+    if (stepMs < 5.0) stepMs = 5.0;
+    if (stepMs > 1000.0) stepMs = 1000.0;
+    if (steps <= 0) steps = 4;
+    if (steps > 20) steps = 20;
+    @try {
+        NSString *err = nil;
+        if (!gTestShown) {
+            if (!ti_test_show(YES, &err)) return ti_error_result(err ?: @"test view could not be shown", nil);
+        }
+        ti_test_layout();
+        double cx = 0.0, cy = 0.0, bw = 0.0, bh = 0.0, natW = 0.0, natH = 0.0;
+        int rot = 0, valid = 0;
+        long long bBegan = 0, bMoved = 0, bEnded = 0, bCancelled = 0, bTaps = 0;
+        pthread_mutex_lock(&gLock);
+        valid = gState.testRectValid;
+        cx = gState.testCenterUpright[0]; cy = gState.testCenterUpright[1];
+        bw = gState.testRectUpright[2]; bh = gState.testRectUpright[3];
+        natW = gState.naturalW; natH = gState.naturalH; rot = gState.rotation;
+        bBegan = gState.testTouchesBegan; bMoved = gState.testTouchesMoved; bEnded = gState.testTouchesEnded;
+        bCancelled = gState.testTouchesCancelled; bTaps = gState.testTaps;
+        pthread_mutex_unlock(&gLock);
+        if (!valid) return ti_error_result(@"test view is not laid out yet", nil);
+        double fox = 0.0, foy = 0.0, tox = 0.0, toy = 0.0;
+        ti_clamp_test_offset(fromDX, fromDY, bw, bh, 10.0, &fox, &foy);
+        ti_clamp_test_offset(toDX, toDY, bw, bh, 10.0, &tox, &toy);
+        double fx = cx + fox, fy = cy + foy, tx = cx + tox, ty = cy + toy;
+        NSMutableArray *stepResults = [NSMutableArray array];
+        NSString *usedApi = nil;
+        BOOL allOk = YES;
+        BOOL downOk = NO, upOk = NO, cleanupOk = NO;
+        NSString *cleanupError = nil;
+        NSString *primaryError = nil;
+        NSDictionary *cleanup = nil;
+        NSDictionary *down = nil;
+        @try {
+            down = ti_phase_impl(TI_PHASE_DOWN, fx, fy, @"upright", 0, api, NO, NO);
+        } @catch (id e) {
+            NSString *msg = [NSString stringWithFormat:@"drag down exception: %@", e];
+            down = @{@"ok": @NO, @"api": @"", @"coords": @{}, @"error": msg, @"attempted": @YES,
+                     @"sent": @0, @"attempts": @[], @"logTag": @"[touchinject]"};
+        }
+        [stepResults addObject:down];
+        downOk = [down[@"ok"] boolValue];
+        BOOL downAttempted = [down[@"attempted"] boolValue];
+        if (!downOk) {
+            allOk = NO;
+            primaryError = down[@"error"] ?: @"drag down failed";
+            if (ti_phase_needs_release(0, 0, downAttempted ? 1 : 0)) {
+                cleanup = ti_tap_emergency_release(fx, fy, @"upright", 0, &cleanupOk, &cleanupError);
+                if (cleanup) [stepResults addObject:cleanup];
+            }
+        } else {
+            usedApi = [down[@"api"] isKindOfClass:NSString.class] ? down[@"api"] : nil;
+            NSString *stepApi = usedApi.length ? usedApi : api;
+            @try {
+                for (int i = 1; i <= steps && allOk; i++) {
+                    struct timespec ts;
+                    ts.tv_sec = (time_t)(stepMs / 1000.0);
+                    ts.tv_nsec = (long)((stepMs - (double)ts.tv_sec * 1000.0) * 1000000.0);
+                    if (ts.tv_nsec < 0) ts.tv_nsec = 0;
+                    if (ts.tv_nsec >= 1000000000L) ts.tv_nsec = 999999999L;
+                    nanosleep(&ts, NULL);
+                    double mx = 0.0, my = 0.0;
+                    ti_drag_point(fx, fy, tx, ty, i, steps, &mx, &my);
+                    NSDictionary *mv = ti_phase_impl(TI_PHASE_MOVE, mx, my, @"upright", 0, stepApi, NO, NO);
+                    [stepResults addObject:mv];
+                    if (![mv[@"ok"] boolValue]) { allOk = NO; primaryError = mv[@"error"] ?: @"drag move failed"; break; }
+                }
+                if (allOk) {
+                    struct timespec ts;
+                    ts.tv_sec = (time_t)(stepMs / 1000.0);
+                    ts.tv_nsec = (long)((stepMs - (double)ts.tv_sec * 1000.0) * 1000000.0);
+                    if (ts.tv_nsec < 0) ts.tv_nsec = 0;
+                    if (ts.tv_nsec >= 1000000000L) ts.tv_nsec = 999999999L;
+                    nanosleep(&ts, NULL);
+                    NSDictionary *up = ti_phase_impl(TI_PHASE_UP, tx, ty, @"upright", 0, stepApi, NO, NO);
+                    if (up) [stepResults addObject:up];
+                    upOk = [up[@"ok"] boolValue];
+                    if (!upOk) { allOk = NO; primaryError = up[@"error"] ?: @"drag up failed"; }
+                }
+            } @catch (id e) {
+                allOk = NO;
+                primaryError = [NSString stringWithFormat:@"drag exception: %@", e];
+            }
+            if (upOk) {
+                cleanupOk = YES;
+            } else {
+                // @finally-equivalent: a drag that was down and failed before up must still release the finger.
+                cleanup = ti_tap_emergency_release(tx, ty, @"upright", 0, &cleanupOk, &cleanupError);
+                if (cleanup) [stepResults addObject:cleanup];
+            }
+        }
+        BOOL released = downOk ? (upOk || cleanupOk) : (!downAttempted || cleanupOk);
+        BOOL residualRisk = !released;
+        if (!allOk && primaryError.length) ti_set_last_error(primaryError);
+        usleep((useconds_t)kTITestPhaseDelayUs);
+        long long aBegan = 0, aMoved = 0, aEnded = 0, aCancelled = 0, aTaps = 0;
+        pthread_mutex_lock(&gLock);
+        aBegan = gState.testTouchesBegan; aMoved = gState.testTouchesMoved; aEnded = gState.testTouchesEnded;
+        aCancelled = gState.testTouchesCancelled; aTaps = gState.testTaps;
+        pthread_mutex_unlock(&gLock);
+        NSDictionary *tv = ti_test_info();
+        NSDictionary *last = [tv[@"lastPoint"] isKindOfClass:NSDictionary.class] ? tv[@"lastPoint"] : @{};
+        BOOL matchedEnd = NO;
+        if ([last[@"uprightX"] isKindOfClass:NSNumber.class] && [last[@"uprightY"] isKindOfClass:NSNumber.class]) {
+            double lux = [last[@"uprightX"] doubleValue], luy = [last[@"uprightY"] doubleValue];
+            if (fabs(lux - tx) <= 3.0 && fabs(luy - ty) <= 3.0) matchedEnd = YES;
+        }
+        TiConversion fc, tc2;
+        ti_convert_point(fx, fy, TI_SPACE_UPRIGHT, rot, natW, natH, &fc);
+        ti_convert_point(tx, ty, TI_SPACE_UPRIGHT, rot, natW, natH, &tc2);
+        NSDictionary *lastStep = stepResults.lastObject;
+        NSDictionary *lastCoords = (lastStep && [lastStep[@"coords"] isKindOfClass:NSDictionary.class]) ? lastStep[@"coords"] : @{};
+        NSMutableDictionary *out = [NSMutableDictionary dictionary];
+        out[@"ok"] = @(allOk ? YES : NO);
+        out[@"api"] = usedApi ?: @"";
+        out[@"requestedApi"] = api.length ? ti_trim_lower(api) : @"auto";
+        out[@"action"] = @"test_drag";
+        out[@"space"] = @"upright";
+        out[@"coords"] = allOk ? lastCoords : @{};
+        out[@"steps"] = stepResults;
+        out[@"stepCount"] = @(stepResults.count);
+        out[@"requestedSteps"] = @(steps);
+        out[@"stepMs"] = @(stepMs);
+        out[@"fingerId"] = @(0);
+        out[@"testPoint"] = @{@"fromUprightX": @(fx), @"fromUprightY": @(fy), @"toUprightX": @(tx), @"toUprightY": @(ty),
+                              @"fromOffsetX": @(fox), @"fromOffsetY": @(foy), @"toOffsetX": @(tox), @"toOffsetY": @(toy),
+                              @"fromNaturalX": @(fc.naturalX), @"fromNaturalY": @(fc.naturalY),
+                              @"toNaturalX": @(tc2.naturalX), @"toNaturalY": @(tc2.naturalY)};
+        out[@"before"] = @{@"touchesBegan": @(bBegan), @"touchesMoved": @(bMoved), @"touchesEnded": @(bEnded),
+                           @"touchesCancelled": @(bCancelled), @"taps": @(bTaps)};
+        out[@"after"] = @{@"touchesBegan": @(aBegan), @"touchesMoved": @(aMoved), @"touchesEnded": @(aEnded),
+                          @"touchesCancelled": @(aCancelled), @"taps": @(aTaps)};
+        out[@"beganDelta"] = @(aBegan - bBegan);
+        out[@"movedDelta"] = @(aMoved - bMoved);
+        out[@"endedDelta"] = @(aEnded - bEnded);
+        out[@"cancelledDelta"] = @(aCancelled - bCancelled);
+        out[@"tapsDelta"] = @(aTaps - bTaps);
+        out[@"deliveredToTestView"] = @(aBegan > bBegan ? YES : NO);
+        out[@"deliveredMoved"] = @(aMoved > bMoved ? YES : NO);
+        out[@"deliveredEnded"] = @(aEnded > bEnded ? YES : NO);
+        out[@"matchedEndPoint"] = @(matchedEnd ? YES : NO);
+        out[@"testView"] = tv;
+        out[@"downOk"] = @(downOk ? YES : NO);
+        out[@"upOk"] = @(upOk ? YES : NO);
+        out[@"cleanup"] = cleanup ?: @{};
+        out[@"cleanupOk"] = @(cleanupOk ? YES : NO);
+        out[@"cleanupError"] = cleanupError ?: @"";
+        out[@"released"] = @(released ? YES : NO);
+        out[@"residualRisk"] = @(residualRisk ? YES : NO);
+        out[@"error"] = allOk ? @"" : (primaryError.length ? primaryError : @"drag failed");
+        out[@"logTag"] = @"[touchinject]";
+        return out;
+    } @catch (id e) {
+        NSString *msg = [NSString stringWithFormat:@"touchinject_test_drag exception: %@", e];
         ti_set_last_error(msg);
         return ti_error_result(msg, nil);
     }
@@ -1788,12 +2245,13 @@ static void ti_reset_runtime(void) {
     // Called from the constructor (tweak queue, bridge ready). Old SpringBoard proxies are retired first.
     if (gTestWin || gTestView || gTestLabel) ti_test_window_retire();
     gLastError = nil; gLastAction = nil; gLastCoords = nil; gLastGoodApi = TI_API_AUTO;
+    gInitCleanup = nil;
     gSenderIdOverride = 0;
     for (int i = 0; i < TI_API_COUNT; i++) { gApiSends[i] = 0; gApiFails[i] = 0; gApiLastAt[i] = 0; }
     gOrientNotifStarted = NO; gHaveRotation = NO; gLastOrientPoll = 0; gDetectedRotation = 0; gRotationSource = @"none";
     gDetectRawDevice = gDetectRawUI = gDetectRawScene = gDetectRawActive = gDetectRawFBS = 0;
     if (gSBCache) [gSBCache removeAllObjects];
-    gSBCacheSBpid = 0; gSBHandleIOKit = 0; gSBHandleBKS = 0; gSBHandleDefault = 0;
+    gSBCacheSBpid = 0; gSBHandleIOKit = 0; gSBHandleDefault = 0;
     gSBClient = 0; gSBClientPid = 0; gSenderId = 0; gSenderIdSource = nil; gSenderIdPid = 0;
     gProbeResult = nil; gProbeSBpid = 0;
     for (int i = 0; i < TI_API_COUNT; i++) gApiAvailable[i] = NO;
@@ -1816,8 +2274,28 @@ __attribute__((constructor)) static void touchinject_ctor(void) {
                 ti_sb_cache_check();
                 NSDictionary *probe = ti_probe_capabilities(YES);
                 NSArray *avail = probe[@"availableApis"] ?: @[];
-                rl_log(@"[touchinject] ready: availableApis=%@ installed=%d injected=%d",
-                      [avail componentsJoinedByString:@","], gInstalled ? 1 : 0, (g_rl_ready && g_inj_ready) ? 1 : 0);
+                NSDictionary *cleanup = nil;
+                if (g_rl_ready && g_inj_ready) {
+                    // Release any synthetic finger left down by an earlier session/crash (e.g. the removed
+                    // bks_send crash) before anything else can be injected in this SpringBoard.
+                    cleanup = touchinject_cancel_all(nil);
+                    // Do not let the init clean-up pollute the user-visible injection counters.
+                    pthread_mutex_lock(&gLock);
+                    gState.taps = 0; gState.downs = 0; gState.moves = 0; gState.ups = 0;
+                    gState.cancels = 0; gState.sends = 0; gState.failures = 0;
+                    gState.lastValid = 0;
+                    pthread_mutex_unlock(&gLock);
+                    for (int i = 0; i < TI_API_COUNT; i++) { gApiSends[i] = 0; gApiFails[i] = 0; gApiLastAt[i] = 0; }
+                    gLastGoodApi = TI_API_AUTO; gLastError = nil; gLastAction = nil; gLastCoords = nil;
+                }
+                NSMutableDictionary *ic = cleanup ? [cleanup mutableCopy] : [NSMutableDictionary dictionary];
+                ic[@"done"] = @(cleanup ? YES : NO);
+                ic[@"at"] = @([[NSDate date] timeIntervalSince1970]);
+                if (!cleanup) ic[@"error"] = @"skipped: bridge not ready";
+                gInitCleanup = [ic copy];
+                rl_log(@"[touchinject] ready: availableApis=%@ installed=%d injected=%d initCleanup done=%d ok=%@ sent=%@ errors=%@",
+                      [avail componentsJoinedByString:@","], gInstalled ? 1 : 0, (g_rl_ready && g_inj_ready) ? 1 : 0,
+                      (cleanup ? 1 : 0), ic[@"ok"] ?: @NO, ic[@"sent"] ?: @0, ic[@"errors"] ?: @0);
             } @catch (id e) {
                 gLastError = [NSString stringWithFormat:@"init: %@", e];
                 rl_log(@"[touchinject] initial probe exception: %@", e);

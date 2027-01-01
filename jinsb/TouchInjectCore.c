@@ -86,6 +86,70 @@ void ti_window_to_natural(TiWindowMode mode, int rotation, double naturalW, doub
     }
 }
 
+void ti_window_local_to_natural(TiWindowMode mode, int rotation, double naturalW, double naturalH,
+                                double frameX, double frameY, double localX, double localY,
+                                double *nx, double *ny, double *ux, double *uy) {
+    double sx = frameX + localX;
+    double sy = frameY + localY;
+    if (mode == TI_WINDOW_ROTATED) {
+        // rotated window: frame + local are upright logical coordinates of the current orientation
+        if (ux) *ux = sx;
+        if (uy) *uy = sy;
+        ti_logical_to_natural(rotation, naturalW, naturalH, sx, sy, nx, ny);
+    } else {
+        // natural window: frame + local are natural portrait coordinates
+        if (nx) *nx = sx;
+        if (ny) *ny = sy;
+        ti_natural_to_logical(rotation, naturalW, naturalH, sx, sy, ux, uy);
+    }
+}
+
+void ti_clamp_test_offset(double dx, double dy, double width, double height, double margin, double *ox, double *oy) {
+    if (!isfinite(dx)) dx = 0.0;
+    if (!isfinite(dy)) dy = 0.0;
+    if (!(width > 2.0 * margin + 1.0)) margin = (width > 2.0) ? (width / 2.0 - 0.5) : 0.0;
+    if (!(height > 2.0 * margin + 1.0)) margin = (height > 2.0) ? (height / 2.0 - 0.5) : 0.0;
+    if (margin < 0.0) margin = 0.0;
+    double maxX = width / 2.0 - margin;
+    double maxY = height / 2.0 - margin;
+    if (maxX < 0.0) maxX = 0.0;
+    if (maxY < 0.0) maxY = 0.0;
+    if (dx < -maxX) dx = -maxX;
+    if (dx > maxX) dx = maxX;
+    if (dy < -maxY) dy = -maxY;
+    if (dy > maxY) dy = maxY;
+    if (ox) *ox = dx;
+    if (oy) *oy = dy;
+}
+
+void ti_drag_point(double fromX, double fromY, double toX, double toY, int index, int count, double *ox, double *oy) {
+    if (count < 1) count = 1;
+    if (index < 0) index = 0;
+    if (index > count) index = count;
+    double t = (double)index / (double)count;
+    if (ox) *ox = fromX + (toX - fromX) * t;
+    if (oy) *oy = fromY + (toY - fromY) * t;
+}
+
+int ti_finger_is_residual(double downAtSec, double nowSec, double thresholdMs) {
+    if (!isfinite(downAtSec) || !isfinite(nowSec) || downAtSec <= 0.0) return 0;
+    if (!isfinite(thresholdMs) || thresholdMs <= 0.0) thresholdMs = TI_RESIDUAL_DOWN_MS;
+    if (nowSec <= downAtSec) return 0;
+    return ((nowSec - downAtSec) * 1000.0 > thresholdMs) ? 1 : 0;
+}
+
+int ti_cancel_all_finger_ids(int *ids, int max) {
+    if (!ids || max <= 0) return 0;
+    int n = max < TI_MAX_FINGERS ? max : TI_MAX_FINGERS;
+    for (int i = 0; i < n; i++) ids[i] = i;
+    return n;
+}
+
+int ti_phase_needs_release(int downOk, int upOk, int downAttempted) {
+    if (downOk) return upOk ? 0 : 1;
+    return downAttempted ? 1 : 0;
+}
+
 int ti_space_from_string(const char *name) {
     if (!name) return -1;
     if (!strcmp(name, "upright") || !strcmp(name, "logical") || !strcmp(name, "points") || !strcmp(name, "pt")) return TI_SPACE_UPRIGHT;
@@ -123,7 +187,7 @@ const char *ti_phase_name(int phase) {
 }
 
 static const char *const kTiApiNames[TI_API_COUNT] = {
-    "iohid_local", "iohid_sb", "sb_enqueue", "bks_send"
+    "iohid_local", "iohid_sb", "sb_enqueue"
 };
 
 int ti_api_from_string(const char *name) {
@@ -136,13 +200,26 @@ int ti_api_from_string(const char *name) {
     if (!strcmp(name, "local") || !strcmp(name, "bytes") || !strcmp(name, "sb_bytes")) return TI_API_IOHID_LOCAL;
     if (!strcmp(name, "sb") || !strcmp(name, "sb_hid") || !strcmp(name, "frame")) return TI_API_IOHID_SB;
     if (!strcmp(name, "enqueue") || !strcmp(name, "sb_enqueue_hid")) return TI_API_SB_ENQUEUE;
-    if (!strcmp(name, "bks") || !strcmp(name, "bkks") || !strcmp(name, "bks_focused")) return TI_API_BKS_SEND;
+    // bks_send is known but permanently disabled: calling BKSHIDEventSendToFocusedProcess(event) without
+    // BKSHIDEventSetDigitizerInfo/context binding crashed jinsb on iOS 27.2.1.
+    if (!strcmp(name, "bks_send") || !strcmp(name, "bks") || !strcmp(name, "bkks") || !strcmp(name, "bks_focused")) return TI_API_DISABLED;
     return -1;
 }
 
 const char *ti_api_name(int api) {
+    if (api == TI_API_DISABLED) return "bks_send";
     if (api < 0 || api >= TI_API_COUNT) return "auto";
     return kTiApiNames[api];
+}
+
+int ti_auto_api_order(int index) {
+    if (index == 0) return TI_API_IOHID_LOCAL;
+    if (index == 1) return TI_API_IOHID_SB;
+    return -1;
+}
+
+int ti_api_is_auto_candidate(int api) {
+    return (api == TI_API_IOHID_LOCAL || api == TI_API_IOHID_SB) ? 1 : 0;
 }
 
 int ti_convert_point(double x, double y, int space, int rotation, double naturalW, double naturalH,
