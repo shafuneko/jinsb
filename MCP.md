@@ -697,3 +697,38 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   <https://github.com/shafuneko/jinsb/actions/runs/53142712050> および fixes18 込みの
   <https://github.com/shafuneko/jinsb/actions/runs/53141980335> が `success`、Release `mcp-overlay-latest` の IPA は
   4,085,156 bytes / SHA256 `ee0d7925a429e9700dd20162d10e239ef7f8aa7b842451251c2a623465e5e99d`。
+
+## 追加（Fixes19, 2026-12-31）: Canvas scene 送信の完了待ち廃止・約2秒周期0.5秒停止の修正（KnivesESP v1.1.17）
+
+- **原因（実機 fixes18 / KnivesESP 1.1.16、iPad13,4）**: `overlay.status()` は `mode=webview`, `fps≈60`, `loopHz≈60/120`,
+  `pushes` 増加なのに **`send_timeouts` が増え続け**（75→103）、`window.__frame` の到着が **約2.1秒ごとに約500ms 途切れる**
+  （recvGaps 541/517/499ms、rAF は 60fps 継続）。原因は fixes18 `sc_webview_send_latest()` が
+  `evaluateJavaScript:completionHandler:` の完了を `gSendInFlight` で待ち、遅延時に `SC_SEND_TIMEOUT_S=0.5` まで次 scene を
+  送らなかったこと。MCP JS ホットフィックス（`overlay.eval('window.__frame(' + JSON.stringify(scene) + ');')` 直送）で
+  500ms ギャップが消えることを確認済み。
+- **native 修正（新 IPA が必要）**: `gSendInFlight`/`gSendStartedAt`/`SC_SEND_TIMEOUT_S`/completion block を削除し、
+  最新 pending scene 1個（`gLatestSceneJSON` 上書き、`gCoalesced++`）を **`evaluateJavaScript:code completionHandler:nil`** で
+  **最大60Hz（`SC_CANVAS_SEND_MIN_MS=15`）** に送信。15ms 以上経過なら即時、未満なら `dispatch_after` を `rl_tweak_queue()` に
+  予約し（`gFlushScheduled`/`gSceneDelayed++`/`gFlushSerial` serial ガード、早着時は残り時間で再予約）、その間の新 scene は
+  pending 上書き coalesce。古い scene のキューは持たない。teardown/reset で flush serial を進めて無効化。
+  `overlay.status()`（mode=webview）: `sendEngine="latest-60hz-nil-completion"`, `sendMinIntervalMs=15`, `scheduled`,
+  `delayedSends`, `inFlight=false`（常時）, `send_timeouts=0`（互換キー、増えない）、`pushes`（draw_json 受理）,
+  `sends`（evaluateJavaScript 呼び出し）, `coalesced`（送信前上書き）, `sceneSeq`/`sentSeq`, `pending`,
+  `last_scene_age_ms`, `last_send_ms`/`send_ewma_ms`（同期呼び出し時間）, `last_send_age_ms`, `send_rtt_ms=0`（互換）,
+  `loopHz`, `captureProtection` 等維持。
+- **KnivesESP v1.1.17**: `isWebviewRenderer()` は `recordInfo.renderer/mode` を優先し、起動直後など未取得時は
+  `overlay.status()` から `mode`/`renderer`/`sendEngine` を取得して判定（取れなければ `overlay.draw` fallback）。
+  `publishSceneToOverlay(scene)`: 新 native WebView（`sendEngine=latest-60hz-nil-completion`）は非ブロッキングな
+  `overlay.draw`（native coalesce 計測が残る）、旧 fixes18 native WebView（`sendEngine` なし）は
+  `overlay.eval('window.__frame(' + JSON.stringify(scene) + ');')` 直送（completionHandler:nil、検証済みホットフィックス）を
+  正式フォールバックとして使用し、`overlay.eval` 失敗時は `overlay.draw`、`overlay.draw` 失敗時は `overlay.eval` に相互 fallback。
+  `recordInfo.sendEngine/scheduled/delayedSends` を取り込み、`espStatus().render` に `sendEngine`, `scheduled`, `delayedSends`
+  を追加、5秒ログに `sendEng=` を追加。【性能】NOTE に「scene送信はevaluateJavaScriptの完了待ちをせず最大60Hz・最新のみで行い、
+  完了コールバック遅延による約2秒周期の停止を防ぎます。」を追記。version **1.1.17**、prefs 31キー維持、updateHz 既定60、
+  renderFps Canvas 60上限、fixes18 async publish/最新scene、fixes17 recovery、fixes16 capture/detect 維持。
+  `esp-repo/repo.json` は KnivesESP 1.1.17 + TouchGuard JS 1.0.0 の 2 パッケージ（`packages/com.34306.knivesesp-1.1.17.json`、
+  旧 1.1.16 は削除）。
+- **TouchGuard 合流**: push 前に `origin/esp`（TouchGuard JS primitive API/Sources JS package 含む）へ rebase し
+  `esp-repo/repo.json`・`tools/test_knivesesp.js` の競合を解消。1 つの IPA に ESP(Canvas fixes19) + TouchGuard(native+JS) を同梱。
+  host tests **442 PASS / 0 FAIL**（KnivesESP / Canvas / TouchGuard native+JS、共存テスト含む）。詳細・CI/IPA/夜の実機確認手順は
+  [ESP_FIXES19.md](ESP_FIXES19.md)。

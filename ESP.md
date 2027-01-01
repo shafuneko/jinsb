@@ -421,6 +421,21 @@ script_stop    {"name":"com.34306.knivesesp"}
   captureProtection API/prefs は維持し Canvas では通常描画フォールバックを status に明示。詳細・実機手順は
   [ESP_FIXES18.md](ESP_FIXES18.md)。
 
+- **Canvas scene 送信の完了待ちを廃止（Fixes19 / KnivesESP v1.1.17）**: fixes18 実機で約2秒ごとに約0.5秒 scene 更新が
+  届かない重大バグ（`send_timeouts` が増え続け、`window.__frame` 到着 gap がちょうど 500ms）の原因は、
+  `sc_webview_send_latest()` が `evaluateJavaScript:completionHandler:` の完了を `gSendInFlight` で待ち、
+  `SC_SEND_TIMEOUT_S=0.5` まで次の scene を送らなかったこと（完了 callback が約2秒周期で遅延）。native は in-flight ゲートと
+  500ms timeout を削除し、最新 pending scene 1 個を **`evaluateJavaScript:completionHandler:nil`** で
+  **最大60Hz（`SC_CANVAS_SEND_MIN_MS=15`、Canvas rAF 間隔）** に送る（15ms 以上なら即時、未満なら `dispatch_after` の
+  serial ガード付き flush を次スロットに予約し、その間の scene は pending 上書き coalesce。古い scene のキューなし）。
+  status は `sendEngine=latest-60hz-nil-completion`, `sendMinIntervalMs=15`, `scheduled`, `delayedSends`,
+  `inFlight=false`, `send_timeouts=0` を返し、既存 `pushes/sends/coalesced/sceneSeq/sentSeq/last_scene_age_ms/loopHz` を維持。
+  KnivesESP 1.1.17 は `recordInfo` 未取得時に `overlay.status()` で renderer を判定し、新 native は非ブロッキング
+  `overlay.draw`、旧 fixes18 native WebView（`sendEngine` なし）は検証済みホットフィックスと同じ
+  `overlay.eval('window.__frame(...);')` 直送（`completionHandler:nil`）を正式フォールバックとして使い、失敗時は相互に
+  `overlay.draw` へ fallback。NOTE 更新・prefs 31キー維持・`esp-repo` は KnivesESP 1.1.17 + TouchGuard JS 1.0.0。
+  詳細・実機手順は [ESP_FIXES19.md](ESP_FIXES19.md)。
+
 ### 4.3 Tweaks 設定（KnivesESP の package.json prefs → スクリプト設定画面）
 
 **v1.0.7: prefs の title と choice の選択肢は日本語表示**（所有者要望）。内部・旧保存値は英語のまま解釈できる
@@ -862,6 +877,15 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   commit `7341139`）。Release `mcp-overlay-latest` の IPA は **4,206,713 bytes**、SHA256
   **`895e2ea18069cbdc10c626253355fc2668082461468c959ce2ac97f0d6a170d9`**（ESP(Canvas)+TouchGuard 同梱、
   `FAT CHECK OK` / `SYMBOL CHECK OK`）。**実機確認は Breaker / オーナーが夜に実施（未検証）**。
+- **Fixes19（Canvas 約2秒周期0.5秒停止の修正 / KnivesESP v1.1.17・TouchGuard合流）**: fixes18 IPA 実機で約2秒ごとに
+  約0.5秒 scene 更新が届かない重大バグ（`send_timeouts` 75→103、recvGaps 541/517/499ms、rAF 60fps 継続）を修正。
+  原因は `sc_webview_send_latest()` の `evaluateJavaScript:completionHandler:` 完了待ち（`gSendInFlight`/0.5s timeout）。
+  native は completion 待ちを廃止し `completionHandler:nil` で最新 pending scene 1個を最大60Hz（15ms スロット、
+  早着時は `dispatch_after` で次スロットへ serial ガード付き flush、pending 上書き coalesce）送信。`sendEngine=
+  latest-60hz-nil-completion`, `scheduled`, `delayedSends`, `sendMinIntervalMs=15`, `inFlight=false`, `send_timeouts=0`。
+  KnivesESP v1.1.17 は renderer 判定を `overlay.status()` fallback 付きで確実化し、新 native は `overlay.draw`、旧 fixes18
+  WebView は `overlay.eval('window.__frame(...);')` 直送（hotfix 正式取り込み）＋相互 fallback。【性能】NOTE に完了待ち廃止を追記。
+  TouchGuard（native+JS）を同一 IPA に同梱し共存確認。詳細・CI/IPA/実機手順は [ESP_FIXES19.md](ESP_FIXES19.md)。
 - **上流 jinsb 2.6.0 取り込み（fixes17 ベース + fixes18 続く）**: merge commit `2f96aa4`（parents `95b7b3d` + upstream
   tag `2.6.0` `388ee8c`、`31eaece` 2.3.0 から 25 commits / 77 files）。上流の Sources 検索・Updates / Update All・64MB
   index、`setPref()` + Shortcuts「Change Tweak Setting」、Tweaks 画面整理、LastCall、KeepRunning（既定 OFF）、

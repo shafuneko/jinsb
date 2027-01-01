@@ -85,6 +85,8 @@ function makeSandbox(prefs, extra) {
             _captureMode: '',
             _captureMethod: '',
             _captureStatusExtra: null,
+            _evalCalls: [],
+            _evalReturn: true,
             show() { this._shown = true; return true; },
             hide() { this._shown = false; },
             reset() { this._shown = false; },
@@ -94,6 +96,7 @@ function makeSandbox(prefs, extra) {
             orientation() { return { rotation: 90, source: 'device', deviceOrientation: 3, statusBarOrientation: 4, windowWidth: 402, windowHeight: 874, logicalWidth: 874, logicalHeight: 402, maximumFramesPerSecond: 120 }; },
             title() { return 'rdy=1;fps=59.8;draw=0.3;ops=40;rot=90;vw=402;vh=874;dpr=3'; },
             draw(scene) { const s = typeof scene === 'string' ? JSON.parse(scene) : scene; draws.push(s); return true; },
+            eval(js) { this._evalCalls.push(String(js)); return this._evalReturn !== false; },
             status() {
                 const prot = this._captureMode.indexOf('保護') === 0;
                 const base = { shown: this._shown, recording: false, captureProtection: this._captureMode || '通常（スクショ・録画に映る）',
@@ -278,6 +281,61 @@ check('fixes18 JS source: updateHz default 60, read loop separate from <=60Hz la
     /recordInfo\.coalesced = \(typeof os\.coalesced === 'number'\) \? os\.coalesced : 0;/.test(tweakCode) &&
     /pushes: recordInfo\.pushes \|\| 0, sends: recordInfo\.sends \|\| 0, coalesced: recordInfo\.coalesced \|\| 0,/.test(tweakCode) &&
     /publishMaxHz: CANVAS_PUBLISH_MAX_HZ, publishIntervalMs: CANVAS_PUBLISH_MIN_MS,/.test(tweakCode));
+// fixes19: WebView scene publishing must not depend on the completion-gated overlay.draw of old fixes18 native.
+// Old webview (no sendEngine) -> overlay.eval('window.__frame(...)'); new native (sendEngine=latest-60hz-nil-completion)
+// -> overlay.draw (non-blocking); overlay.draw failure -> overlay.eval fallback; unknown renderer probes overlay.status.
+const evOld = makeSandbox({ demo: true });
+evOld.sandbox.overlay._captureStatusExtra = { shown: true, mode: 'webview', renderer: 'webview', driver: 'rAF',
+    titleSeen: true, fps: 59.8, drawFps: 59.5, targetFps: 60, ops: 40, lastTickAgeMs: -1, renderRotation: 90 };
+evOld.tick();
+check('fixes19 JS: old fixes18 webview status (no sendEngine) sends the newest scene via overlay.eval(window.__frame(...)) (hotfix route, no completion-gated overlay.draw)',
+    evOld.sandbox.overlay._evalCalls.length === 1 && /^window\.__frame\(\{/.test(evOld.sandbox.overlay._evalCalls[0]) &&
+    /"loopHz":/.test(evOld.sandbox.overlay._evalCalls[0]) && evOld.draws.length === 0,
+    JSON.stringify({ evals: evOld.sandbox.overlay._evalCalls.length, draws: evOld.draws.length }));
+evOld.sandbox.overlay._evalReturn = false;
+evOld.tick();
+check('fixes19 JS: when overlay.eval fails on webview, publish falls back to overlay.draw',
+    evOld.sandbox.overlay._evalCalls.length === 2 && evOld.draws.length === 1,
+    JSON.stringify({ evals: evOld.sandbox.overlay._evalCalls.length, draws: evOld.draws.length }));
+const evNew = makeSandbox({ demo: true });
+evNew.sandbox.overlay._captureStatusExtra = { shown: true, mode: 'webview', renderer: 'webview', driver: 'rAF',
+    engine: 'latest-scene-coalesce', sendEngine: 'latest-60hz-nil-completion', scheduled: false, delayedSends: 2,
+    titleSeen: true, fps: 59.8, drawFps: 59.5, targetFps: 60, ops: 40, lastTickAgeMs: -1, renderRotation: 90 };
+evNew.tick();
+const evNewSt = evNew.sandbox.espStatus();
+check('fixes19 JS: new native sendEngine=latest-60hz-nil-completion uses the non-blocking overlay.draw (no eval) and exposes sendEngine/scheduled/delayedSends',
+    evNew.draws.length === 1 && evNew.sandbox.overlay._evalCalls.length === 0 &&
+    evNewSt.render.sendEngine === 'latest-60hz-nil-completion' && evNewSt.render.scheduled === false &&
+    evNewSt.render.delayedSends === 2 && evNewSt.render.inFlight === false,
+    JSON.stringify({ draws: evNew.draws.length, evals: evNew.sandbox.overlay._evalCalls.length, render: evNewSt.render }));
+const evFb = makeSandbox({ demo: true });
+evFb.sandbox.overlay._captureStatusExtra = { shown: true, mode: 'webview', renderer: 'webview', driver: 'rAF',
+    sendEngine: 'latest-60hz-nil-completion', titleSeen: true, fps: 59.8, drawFps: 59.5, targetFps: 60, ops: 40,
+    lastTickAgeMs: -1, renderRotation: 90 };
+evFb.sandbox.overlay.draw = () => false;
+evFb.tick();
+check('fixes19 JS: overlay.draw failure on webview falls back to overlay.eval and does not count as a draw failure',
+    evFb.sandbox.overlay._evalCalls.length === 1 && evFb.sandbox.espStatus().draw.failStreak === 0 &&
+    evFb.sandbox.espStatus().draw.recoverCount === 0,
+    JSON.stringify({ evals: evFb.sandbox.overlay._evalCalls.length, draw: evFb.sandbox.espStatus().draw }));
+const evProbe = makeSandbox({ demo: true });
+evProbe.sandbox.overlay._captureStatusExtra = { shown: true, mode: 'webview', renderer: 'webview', sendEngine: 'latest-60hz-nil-completion' };
+const probed = vm.runInContext('recordInfo.renderer = ""; recordInfo.mode = ""; recordInfo.sendEngine = ""; isWebviewRenderer();', evProbe.sandbox);
+check('fixes19 JS: renderer detection falls back to overlay.status() when recordInfo.renderer is still empty at startup',
+    probed === true && evProbe.sandbox.recordInfo.renderer === 'webview' &&
+    evProbe.sandbox.recordInfo.sendEngine === 'latest-60hz-nil-completion',
+    JSON.stringify({ probed: probed, renderer: evProbe.sandbox.recordInfo.renderer, sendEngine: evProbe.sandbox.recordInfo.sendEngine }));
+check('fixes19 JS source: publishSceneToOverlay integrates overlay.eval direct route (old webview / draw failure) and non-blocking overlay.draw (new native) with robust renderer detection',
+    /function isWebviewRenderer\(\)/.test(tweakCode) && /function publishSceneToOverlay\(scene\)/.test(tweakCode) &&
+    /if \(recordInfo\.renderer === 'webview' \|\| recordInfo\.mode === 'webview'\) return true;/.test(tweakCode) &&
+    /var st = \(typeof overlay\.status === 'function'\) \? overlay\.status\(\) : null;/.test(tweakCode) &&
+    /if \(typeof st\.sendEngine === 'string'\) recordInfo\.sendEngine = st\.sendEngine;/.test(tweakCode) &&
+    /if \(webview && evalAvailable && recordInfo\.sendEngine !== 'latest-60hz-nil-completion'\)/.test(tweakCode) &&
+    /overlay\.eval\('window\.__frame\(' \+ JSON\.stringify\(scene\) \+ '\);'\)/.test(tweakCode) &&
+    /if \(!ok && webview && evalAvailable\)/.test(tweakCode) &&
+    /var ok = publishSceneToOverlay\(pubScene\);/.test(tweakCode) &&
+    /recordInfo\.sendEngine = os\.sendEngine \|\| '';/.test(tweakCode) &&
+    /engine: recordInfo\.engine \|\| '', sendEngine: recordInfo\.sendEngine \|\| ''/.test(tweakCode));
 const mRenderSt = m.sandbox.espStatus();
 check('espStatus exposes native render breakdown + scale and JS build timing; diag includes headReadsAvg/headOnlyMode',
     mRenderSt.render.native && mRenderSt.render.native.drawMs === 1.23 && mRenderSt.render.native.renderMs === 0.9 &&
@@ -749,8 +807,8 @@ const prefDef = (k) => { const r = pkg.prefs.find((x) => x.key === k); return r 
 const updPref = pkg.prefs.find((x) => x.key === 'updateHz');
 const lwPref = pkg.prefs.find((x) => x.key === 'lineWidth');
 const capPref = pkg.prefs.find((x) => x.key === 'captureProtection');
-check('package v1.1.16 prefs defaults: botColor #FF2D95, palette without green, updateHz 60 (slider 5-120), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動',
-    pkg.version === '1.1.16' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 60 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
+check('package v1.1.17 prefs defaults: botColor #FF2D95, palette without green, updateHz 60 (slider 5-120), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動',
+    pkg.version === '1.1.17' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 60 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
     prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' && prefDef('renderFps') === '60' &&
     !!lwPref && lwPref.min === 0.5 && lwPref.max === 3 && lwPref.step === 0.25 && lwPref.default === 1 &&
     prefDef('showHeadMarker') === true && prefDef('headFill') === false && prefDef('headColor') === '#FF3B30' && prefDef('showBones') === false &&
@@ -812,7 +870,9 @@ check('fixes18 NOTE covers Canvas 60fps (renderFps 60 cap), updateHz default 60 
     noteWith('5〜120可').length >= 1 && noteWith('読み取りと描画は非同期').length >= 1 &&
     noteWith('最大60Hz・常に最新のみ').length >= 1 && noteWith('古いsceneは上書き').length >= 1 &&
     noteWith('最後の最新sceneを表示し続けます').length >= 1 && noteWith('ANE carrier').length >= 1 &&
-    noteWith('頭打ち').length >= 1 && noteWith('loop fps').length >= 1 && noteWith('描画方式の既定はCanvas').length >= 1 && noteRows.length >= 9,
+    noteWith('頭打ち').length >= 1 && noteWith('loop fps').length >= 1 && noteWith('描画方式の既定はCanvas').length >= 1 &&
+    noteWith('scene送信はevaluateJavaScriptの完了待ちをせず最大60Hz・最新のみで行い、完了コールバック遅延による約2秒周期の停止を防ぎます').length >= 1 &&
+    noteRows.length >= 9,
     'notes=' + noteRows.length);
 // Fixes12/13: organized prefs (8 sections + overview NOTE), all 30 keys kept in logical order, defaults unchanged.
 const expectedKeyOrder = ['demo','rotation','boxStyle','showBox','showSnapline','lineWidth',
@@ -1153,8 +1213,8 @@ check('ScriptCanvas default renderer is the WKWebView Canvas (mode=webview, driv
     /AXUIPassiveWindow/.test(canvasM) && /sc_ensure_window/.test(canvasM) && /sc_force_remote_hit_test_nil/.test(canvasM) &&
     /sc_reinforce_passthrough/.test(canvasM) && /script_canvas_set_renderer_mode/.test(canvasM));
 // 4c. Fixes18 Canvas (WKWebView) default renderer + latest-scene coalescing pipeline.
-const wvSetupFn = sliceBetween(canvasM, 'static BOOL sc_setup_webview(', 'static BOOL sc_webview_send_latest');
-const wvSendFn = sliceBetween(canvasM, 'static BOOL sc_webview_send_latest(void)', 'static BOOL sc_webview_draw_json');
+const wvSetupFn = sliceBetween(canvasM, 'static BOOL sc_setup_webview(', 'static void sc_webview_flush_latest(unsigned long serial);');
+const wvSendFn = sliceBetween(canvasM, 'static BOOL sc_webview_request_send_locked(double now)', 'static BOOL sc_webview_draw_json(NSString *json, NSString **error)');
 const wvDrawFn = sliceBetween(canvasM, 'static BOOL sc_webview_draw_json(', '// ---------------- native renderer lifecycle');
 const wvPollFn = sliceBetween(canvasM, 'static void sc_webview_poll_title(void)', 'static void sc_teardown_webview(void)');
 const wvTeardownFn = sliceBetween(canvasM, 'static void sc_teardown_webview(void)', 'static BOOL sc_setup_webview');
@@ -1175,20 +1235,25 @@ check('ScriptCanvas fixes18 Canvas default setup: transparent touch-through WKWe
     /float cap = \(float\)SC_CANVAS_MAX_FPS;/.test(wvFrFn) && /const float lo = cap, hi = cap, preferred = cap;/.test(wvFrFn) &&
     /sc_apply_canvas_frame_rate_range\(gWin\);/.test(wvSetupFn) && /sc_apply_canvas_frame_rate_range\(gRoot\);/.test(wvSetupFn) &&
     /sc_apply_canvas_frame_rate_range\(wv\);/.test(wvSetupFn) && /sc_apply_canvas_frame_rate_range\(wv\.scrollView\)/.test(wvSetupFn));
-check('ScriptCanvas fixes18 latest-scene coalescing: draw_json overwrites one pending scene (coalesced++), only one evaluateJavaScript in flight, newest sent on completion, timeout guard, generation-safe teardown',
+check('ScriptCanvas fixes19 non-blocking latest-scene send: draw_json overwrites one pending scene (coalesced++), sends newest at <=60Hz with evaluateJavaScript:completionHandler:nil (no completion gating, no 500ms timeout), delayed flush for the next frame slot, generation-safe teardown',
     /if \(gLatestSceneJSON != nil\) gCoalesced\+\+;/.test(wvDrawFn) &&
     /gLatestSceneJSON = \[json copy\];\s*gSceneSeq\+\+;\s*gSceneLastAt = now;\s*gPushes\+\+;/.test(wvDrawFn) &&
-    /kick = \(!gSendInFlight && gShown\);/.test(wvDrawFn) && /if \(kick\) sc_webview_send_latest\(\);/.test(wvDrawFn) &&
-    /if \(gSendInFlight \|\| !gLatestSceneJSON\) \{ pthread_mutex_unlock\(&gSceneLock\); return NO; \}/.test(wvSendFn) &&
+    /kick = sc_webview_request_send_locked\(now\);/.test(wvDrawFn) && /if \(kick\) sc_webview_send_latest_now\(\);/.test(wvDrawFn) &&
+    /#define SC_CANVAS_SEND_MIN_MS 15\.0/.test(canvasM) && !/SC_SEND_TIMEOUT_S/.test(canvasM) &&
+    !/gSendInFlight/.test(canvasM) && !/gSendStartedAt/.test(canvasM) && !/completionHandler:\^/.test(canvasM) &&
+    /double sinceMs = gLastSendDispatchAt > 0 \? \(now - gLastSendDispatchAt\) \* 1000\.0 : 1e9;/.test(wvSendFn) &&
+    /if \(sinceMs >= SC_CANVAS_SEND_MIN_MS\) return YES;/.test(wvSendFn) &&
+    /gFlushScheduled = YES;\s*gSceneDelayed\+\+;\s*unsigned long serial = \+\+gFlushSerial;/.test(wvSendFn) &&
+    /dispatch_after\(dispatch_time\(DISPATCH_TIME_NOW, \(int64_t\)\(delayMs \* 1e6\)\), rl_tweak_queue\(\), \^\{ sc_webview_flush_latest\(serial\); \}\);/.test(wvSendFn) &&
+    /static void sc_webview_flush_latest\(unsigned long serial\)/.test(wvSendFn) &&
+    /if \(serial != gFlushSerial\) return;/.test(wvSendFn) && /gFlushScheduled = NO;/.test(wvSendFn) &&
+    /if \(sinceMs >= SC_CANVAS_SEND_MIN_MS - 1\.0\) kick = YES;/.test(wvSendFn) &&
     /gLatestSceneJSON = nil;/.test(wvSendFn) && /gSentSeq = seq;/.test(wvSendFn) && /gSceneSends\+\+;/.test(wvSendFn) &&
-    /gSendInFlight = YES; gSendStartedAt = now;/.test(wvSendFn) &&
+    /gLastSendDispatchAt = now; gLastSendAt = now;/.test(wvSendFn) &&
     /NSString \*code = \[NSString stringWithFormat:@"window\.__frame\(%@\);", json\];/.test(wvSendFn) &&
-    /\[wv evaluateJavaScript:code completionHandler:\^\(id result, NSError \*err\) \{/.test(wvSendFn) &&
-    /gSendInFlight = NO;\s*gLastSendAt = done;\s*gSendRttMs = rtt;/.test(wvSendFn) &&
-    /kick = \(gLatestSceneJSON != nil && gShown\);/.test(wvSendFn) &&
-    /if \(kick\) dispatch_async\(rl_tweak_queue\(\), \^\{ sc_webview_send_latest\(\); \}\);/.test(wvSendFn) &&
-    /if \(gSendInFlight && gSendStartedAt > 0 && now - gSendStartedAt > SC_SEND_TIMEOUT_S\) \{\s*gSendInFlight = NO; gSendTimeouts\+\+;/.test(wvSendFn) &&
-    /#define SC_SEND_TIMEOUT_S 0\.5/.test(canvasM) &&
+    /\[wv evaluateJavaScript:code completionHandler:nil\];/.test(wvSendFn) &&
+    /if \(sinceMs < SC_CANVAS_SEND_MIN_MS - 1\.0\) \{\s*\/\/ Too early for the next 60 Hz slot: keep the newest scene pending and schedule a flush\.\s*sc_webview_request_send_locked\(now\);/.test(wvSendFn) &&
+    /gFlushSerial\+\+;/.test(canvasM) &&
     /gWebViewGen\+\+;\s*sc_scene_reset_locked\(\);/.test(wvTeardownFn) &&
     /window\.__frame=function\(scene\)\{S=scene;recvSeq\+\+;\}/.test(html) && !/dirty/.test(html));
 check('ScriptCanvas fixes18 WebView title/status: parses fps/dfps/tfps/draw/ops/rot/lhz, exposes mode=webview driver=rAF plus pushes/sends/coalesced/sceneSeq/last_scene_age_ms/loopHz and capture/record compatibility',
@@ -1200,7 +1265,9 @@ check('ScriptCanvas fixes18 WebView title/status: parses fps/dfps/tfps/draw/ops/
     /@"coalesced": @\(coalesced\)/.test(wvStatusFn) && /@"sceneSeq": @\(seq\)/.test(wvStatusFn) &&
     /@"sentSeq": @\(sentSeq\)/.test(wvStatusFn) && /@"last_scene_age_ms": @\(sceneAge\)/.test(wvStatusFn) &&
     /@"loopHz": @\(loopHz\)/.test(wvStatusFn) && /@"pending": @\(pending \? YES : NO\)/.test(wvStatusFn) &&
-    /@"inFlight": @\(inFlight \? YES : NO\)/.test(wvStatusFn) && /@"send_timeouts": @\(timeouts\)/.test(wvStatusFn) &&
+    /@"sendEngine": @"latest-60hz-nil-completion"/.test(wvStatusFn) && /@"sendMinIntervalMs": @\(SC_CANVAS_SEND_MIN_MS\)/.test(wvStatusFn) &&
+    /@"inFlight": @NO/.test(wvStatusFn) && /@"scheduled": @\(flushScheduled \? YES : NO\)/.test(wvStatusFn) &&
+    /@"delayedSends": @\(delayed\)/.test(wvStatusFn) && /@"send_timeouts": @\(timeouts\)/.test(wvStatusFn) &&
     /@"send_rtt_ms": @\(rtt\)/.test(wvStatusFn) && /@"send_ewma_ms": @\(ewma\)/.test(wvStatusFn) &&
     /@"last_send_ms": @\(lastSendMs\)/.test(wvStatusFn) && /@"last_send_age_ms":/.test(wvStatusFn) &&
     /@"captureProtection": capModeSnap/.test(wvStatusFn) && /@"captureMethod": capMethod/.test(wvStatusFn) &&
@@ -1509,11 +1576,11 @@ check('upstream 2.6.0 AppEngine regenerated with new symbols; workflow regenerat
     /python3 tools\/make_stay\.py/.test(workflowM) && /git diff --exit-code -- jinsb\/default_source\.json esp-repo jinsb\/stay\.json/.test(workflowM) &&
     /Version: jinsb 2\.6\.0 base \(upstream 34306\/jinsb 2\.6\.0, 388ee8c\) \+ fork fixes17/.test(workflowM) &&
     /KnivesESP and source\/MCP scripts/.test(workflowM));
-check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.16 auto:true kept, LabelFade updated, 9 built-ins (incl. TouchGuard JS)',
-    builtin.packages.length === 9 && builtinPkg.version === '1.1.16' && builtinPkg.auto === true &&
+check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.17 auto:true kept, LabelFade updated, 9 built-ins (incl. TouchGuard JS)',
+    builtin.packages.length === 9 && builtinPkg.version === '1.1.17' && builtinPkg.auto === true &&
     builtin.packages.some(p => p.id === 'com.shafuneko.touchguard') &&
     /function targetScale/.test(builtin.packages.find(p => p.id === 'com.34306.labelfade').script) &&
-    repoPkgFile && repoPkgFile.version === '1.1.16' && repoPkg && repoPkg.version === '1.1.16');
+    repoPkgFile && repoPkgFile.version === '1.1.17' && repoPkg && repoPkg.version === '1.1.17');
 
 // 6. Synthetic memory-image fixture test of the KnivesESP Python-heap / camera / IEntity / skeleton chains.
 require('./test_knivesesp_mem.js').runMemoryTests(tweakCode, check);

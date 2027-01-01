@@ -597,6 +597,7 @@ function runMemoryTests(tweakCode, check) {
         overlay: {
             _shown: false,
             _resetCount: 0, _drawFail: 0, _statusOverride: null,
+            _evalCalls: [], _evalReturn: true,
             show() { this._shown = true; return true; }, hide() { this._shown = false; },
             reset() { this._shown = false; this._resetCount++; }, shown() { return this._shown; },
             orientation() { return { rotation: 90, source: 'active', deviceOrientation: 3, statusBarOrientation: 4, activeInterfaceOrientation: 3, windowWidth: 402, windowHeight: 874, logicalWidth: 874, logicalHeight: 402, maximumFramesPerSecond: 120 }; },
@@ -606,6 +607,7 @@ function runMemoryTests(tweakCode, check) {
                 draws.push(typeof scene === 'string' ? JSON.parse(scene) : scene);
                 return true;
             },
+            eval(js) { this._evalCalls.push(String(js)); return this._evalReturn !== false; },
             status() { return this._statusOverride || { shown: this._shown }; },
         },
         mem: mock.mem,
@@ -1405,6 +1407,7 @@ function runMemoryTests(tweakCode, check) {
     // loop runs 12 ticks (builtScenes 12) while publish is thinned to ~60 Hz (6 draws) and the skipped scenes overwrite
     // the single pending scene (publishCoalesced 6); the read loop itself is never blocked by drawing.
     sandbox.overlay._statusOverride = { shown: true, mode: 'webview', renderer: 'webview', driver: 'rAF', titleSeen: true,
+        sendEngine: 'latest-60hz-nil-completion', engine: 'latest-scene-coalesce',
         fps: 59.8, drawFps: 59.5, targetFps: 60, ops: 40, lastTickAgeMs: -1, renderRotation: 90 };
     sandbox.espDemo(true);
     sandbox.espSetConfig({ updateHz: 120, showProgress: false });
@@ -1436,6 +1439,34 @@ function runMemoryTests(tweakCode, check) {
         pendSt.draw.builtScenes === pubSt.draw.builtScenes + 1 && pubNext.draw.publishedScenes === pubSt.draw.publishedScenes + 1 &&
         pubNext.draw.builtScenes === pubSt.draw.builtScenes + 2 && pubNext.draw.publishCoalesced === pubSt.draw.publishCoalesced + 1,
         JSON.stringify({ draws0: drawsPending0, d: draws.length, pend: pendSt.render.pendingPublish, next: pubNext.render.pendingPublish, b: pubNext.draw.builtScenes, p: pubNext.draw.publishedScenes, c: pubNext.draw.publishCoalesced }));
+    // fixes19 old-native webview fallback: without sendEngine, publishes go directly through overlay.eval
+    // (completionHandler:nil path) instead of the completion-gated fixes18 draw_json; overlay.draw is not called.
+    const drawsOld0 = draws.length, evalOld0 = sandbox.overlay._evalCalls.length;
+    const recoverOld0 = status().draw.recoverCount;
+    sandbox.overlay._statusOverride = { shown: true, mode: 'webview', renderer: 'webview', driver: 'rAF', titleSeen: true,
+        fps: 59.8, drawFps: 59.5, targetFps: 60, ops: 40, lastTickAgeMs: -1, renderRotation: 90 };
+    sandbox.espSetConfig({ updateHz: 60 });
+    tick(520);
+    const evalSt = status();
+    const lastEval = sandbox.overlay._evalCalls[sandbox.overlay._evalCalls.length - 1] || '';
+    check('mem fixture fixes19: old fixes18 webview status (no sendEngine) sends newest scene through overlay.eval(window.__frame(...)) immediately (no completion gating, overlay.draw untouched)',
+        sandbox.overlay._evalCalls.length === evalOld0 + 1 && draws.length === drawsOld0 &&
+        /^window\.__frame\(\{/.test(lastEval) && /"loopHz":/.test(lastEval) && /"ops":\[/.test(lastEval) &&
+        evalSt.render.sendEngine === '' && evalSt.draw.publishedScenes >= 1 &&
+        evalSt.draw.recoverCount === recoverOld0 && evalSt.draw.failStreak === 0,
+        JSON.stringify({ evals: sandbox.overlay._evalCalls.length - evalOld0, draws: draws.length - drawsOld0, head: lastEval.slice(0, 40), st: evalSt.draw }));
+    // new native fixes19 status: eval route must NOT be used; overlay.draw (non-blocking) is the official path.
+    const drawsNew0 = draws.length, evalNew0 = sandbox.overlay._evalCalls.length;
+    sandbox.overlay._statusOverride = { shown: true, mode: 'webview', renderer: 'webview', driver: 'rAF', titleSeen: true,
+        sendEngine: 'latest-60hz-nil-completion', engine: 'latest-scene-coalesce',
+        fps: 59.8, drawFps: 59.5, targetFps: 60, ops: 40, lastTickAgeMs: -1, renderRotation: 90 };
+    tick(520);
+    const newSt = status();
+    check('mem fixture fixes19: native fixes19 webview (sendEngine=latest-60hz-nil-completion) publishes via overlay.draw and never calls overlay.eval',
+        draws.length === drawsNew0 + 1 && sandbox.overlay._evalCalls.length === evalNew0 &&
+        newSt.render.sendEngine === 'latest-60hz-nil-completion' && newSt.render.inFlight === false &&
+        newSt.render.pendingPublish === false,
+        JSON.stringify({ draws: draws.length - drawsNew0, evals: sandbox.overlay._evalCalls.length - evalNew0, rend: newSt.render }));
     sandbox.espDemo(false);
     sandbox.espResetConfig();
     sandbox.overlay._statusOverride = null;

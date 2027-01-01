@@ -674,7 +674,7 @@ var detectStats = { resolvedCount: 0, delaySum: 0, delayMaxMs: 0, lastDelayMs: -
     prevAvatars: 0, lastAvatars: 0, lastHealthyAvatars: 0, lastHealthyAt: 0 };
 var renderInfo = { fps: 0, draw: 0, ops: 0, title: '', lastTitleAt: 0, drawFps: 0, targetFps: 0,
     native: null, renderScale: 0, jsBuildMs: 0, jsDrawMs: 0 };
-var recordInfo = { recording: false, captureProtection: '通常（スクショ・録画に映る）', captureProtected: false, captureConfigured: false, captureVerified: false, captureSupported: false, captureDisabled: true, visible: true, renderer: '', driver: '', driverReason: '', displayLinkValid: false, lastTickAgeMs: -1, displayLinkTicks: 0, displayLinkProbe: false, displayLinkSilentRecreates: 0, driverFallbackCount: 0, driverRunloop: '', lastLinkTickAgeMs: -1, nativeStarted: false, mode: '', engine: '', htmlMode: '', pushes: 0, sends: 0, coalesced: 0, sceneSeq: 0, sentSeq: 0, pending: false, inFlight: false, sendTimeouts: 0, lastSceneAgeMs: -1, loopHz: 0, sendRttMs: 0, sendEwmaMs: 0, lastSendMs: 0, lastSendAgeMs: -1, method: '', methodHint: '', firstResponder: false, windowKey: false, fieldAlpha: 0, fieldHidden: true, fieldFrame: '', fieldCount: 0, fieldTextLen: 0, inputViewEmpty: false, hierarchy: '', fieldInfo: '', fieldMode: '', windowLayerReparented: false, canvasReparented: false, layerReparentKind: '', mask: '', maskApplied: false, windowSetter: '', layerSetter: '', filters: '', restore: '', note: '', candidates: '' };
+var recordInfo = { recording: false, captureProtection: '通常（スクショ・録画に映る）', captureProtected: false, captureConfigured: false, captureVerified: false, captureSupported: false, captureDisabled: true, visible: true, renderer: '', driver: '', driverReason: '', displayLinkValid: false, lastTickAgeMs: -1, displayLinkTicks: 0, displayLinkProbe: false, displayLinkSilentRecreates: 0, driverFallbackCount: 0, driverRunloop: '', lastLinkTickAgeMs: -1, nativeStarted: false, mode: '', engine: '', sendEngine: '', htmlMode: '', pushes: 0, sends: 0, coalesced: 0, sceneSeq: 0, sentSeq: 0, pending: false, inFlight: false, scheduled: false, delayedSends: 0, sendTimeouts: 0, lastSceneAgeMs: -1, loopHz: 0, sendRttMs: 0, sendEwmaMs: 0, lastSendMs: 0, lastSendAgeMs: -1, method: '', methodHint: '', firstResponder: false, windowKey: false, fieldAlpha: 0, fieldHidden: true, fieldFrame: '', fieldCount: 0, fieldTextLen: 0, inputViewEmpty: false, hierarchy: '', fieldInfo: '', fieldMode: '', windowLayerReparented: false, canvasReparented: false, layerReparentKind: '', mask: '', maskApplied: false, windowSetter: '', layerSetter: '', filters: '', restore: '', note: '', candidates: '' };
 var lastLogAt = 0, tickCount = 0, loopMsAvg = 0, loopFps = 0, progressText = '';
 var lastTickTime = 0, timerStop = null, started = false, lastTickError = '';
 var krwWaiting = false, krwWaitLogged = false;
@@ -2764,6 +2764,7 @@ function pollRenderTitle(now) {
             recordInfo.driver = os.driver || '';
             recordInfo.mode = os.mode || '';
             recordInfo.engine = os.engine || '';
+            recordInfo.sendEngine = os.sendEngine || '';
             recordInfo.htmlMode = os.htmlMode || '';
             recordInfo.pushes = (typeof os.pushes === 'number') ? os.pushes : 0;
             recordInfo.sends = (typeof os.sends === 'number') ? os.sends : 0;
@@ -2772,6 +2773,8 @@ function pollRenderTitle(now) {
             recordInfo.sentSeq = (typeof os.sentSeq === 'number') ? os.sentSeq : 0;
             recordInfo.pending = !!os.pending;
             recordInfo.inFlight = !!os.inFlight;
+            recordInfo.scheduled = !!os.scheduled;
+            recordInfo.delayedSends = (typeof os.delayedSends === 'number') ? os.delayedSends : 0;
             recordInfo.sendTimeouts = (typeof os.send_timeouts === 'number') ? os.send_timeouts : 0;
             recordInfo.lastSceneAgeMs = (typeof os.last_scene_age_ms === 'number') ? os.last_scene_age_ms : -1;
             recordInfo.loopHz = (typeof os.loopHz === 'number') ? os.loopHz : 0;
@@ -2998,6 +3001,45 @@ var CANVAS_PUBLISH_MAX_HZ = 60;
 var CANVAS_PUBLISH_MIN_MS = 15;           // ~60 Hz (allows 60 Hz timer jitter; 120 Hz read loop publishes every 2nd tick)
 var publishPendingScene = null, publishPendingKey = '', publishPendingAt = 0, lastPublishAt = 0;
 var publishCoalesced = 0, builtScenes = 0, publishedScenes = 0, lastPublishAttemptAt = 0;
+
+// fixes19: WebView renderer detection (renderInfo is refreshed every 500 ms; when it is still empty right after
+// startup, ask overlay.status() once) and the formal scene publish route:
+//  - native fixes19 WebView (sendEngine=latest-60hz-nil-completion): overlay.draw() is non-blocking (latest scene,
+//    <=60 Hz, evaluateJavaScript:completionHandler:nil) and keeps the native coalesce counters -> use overlay.draw().
+//  - older fixes18 WebView (no sendEngine): overlay.draw() gated on the evaluateJavaScript completion handler, which
+//    was delayed ~0.5 s every ~2 s -> send the newest scene directly with overlay.eval('window.__frame(...);')
+//    (script_canvas_eval uses completionHandler:nil), matching the verified MCP hotfix.
+//  - any overlay.draw() failure on WebView falls back to overlay.eval direct.
+function isWebviewRenderer() {
+    if (recordInfo.renderer === 'webview' || recordInfo.mode === 'webview') return true;
+    if (recordInfo.renderer === 'native' || recordInfo.mode === 'native') return false;
+    try {
+        var st = (typeof overlay.status === 'function') ? overlay.status() : null;
+        if (st && typeof st === 'object') {
+            if (typeof st.mode === 'string' && st.mode) recordInfo.mode = st.mode;
+            if (typeof st.renderer === 'string' && st.renderer) recordInfo.renderer = st.renderer;
+            if (typeof st.sendEngine === 'string') recordInfo.sendEngine = st.sendEngine;
+            return recordInfo.renderer === 'webview' || recordInfo.mode === 'webview';
+        }
+    } catch (e) {}
+    return false;
+}
+
+function publishSceneToOverlay(scene) {
+    var webview = isWebviewRenderer();
+    var evalAvailable = (typeof overlay.eval === 'function');
+    if (webview && evalAvailable && recordInfo.sendEngine !== 'latest-60hz-nil-completion') {
+        try {
+            if (overlay.eval('window.__frame(' + JSON.stringify(scene) + ');')) return true;
+        } catch (eEv) {}
+    }
+    var ok = false;
+    try { ok = !!overlay.draw(scene); } catch (eDr) { ok = false; }
+    if (!ok && webview && evalAvailable) {
+        try { ok = !!overlay.eval('window.__frame(' + JSON.stringify(scene) + ');'); } catch (e2) {}
+    }
+    return ok;
+}
 var drawFailStreak = 0, lastDrawOkAt = 0, lastRecoverAt = 0, recoverCount = 0, lastRecoverLogAt = 0, recoverStreak = 0;
 var lastRecoverWhy = '', recoverPauseUntil = 0, lastTitleCheckAt = 0, lastTitleBadSince = 0;
 var RECOVER_MIN_INTERVAL_MS = 1500;   // first recovery: at most one overlay rebuild per 1.5 s
@@ -3168,7 +3210,7 @@ function tick() {
                 lastDrawOkAt = now;
             } else {
                 var tDraw0 = Date.now();
-                var ok = overlay.draw(pubScene);
+                var ok = publishSceneToOverlay(pubScene);
                 var jsDrawMs = Math.max(0, Date.now() - tDraw0);
                 renderInfo.jsDrawMs = renderInfo.jsDrawMs ? renderInfo.jsDrawMs * 0.8 + jsDrawMs * 0.2 : jsDrawMs;
                 if (ok) {
@@ -3230,7 +3272,7 @@ function tick() {
                 + ' dlTicks=' + (recordInfo.displayLinkTicks || 0) + ' fb=' + (recordInfo.driverFallbackCount || 0) + ' probe=' + (recordInfo.displayLinkProbe ? 1 : 0)
                 + (recordInfo.driverReason ? (' drvWhy=' + recordInfo.driverReason) : '')
                 + ' draws=' + drawCount + ' skipped=' + drawSkipped + ' carrier=' + (engineInfo.carrier || '?')
-                + ' mode=' + (recordInfo.mode || '?') + ' dfps=' + (renderInfo.drawFps || 0).toFixed(1) + ' tfps=' + (renderInfo.targetFps || 0)
+                + ' mode=' + (recordInfo.mode || '?') + ' sendEng=' + (recordInfo.sendEngine || '?') + ' dfps=' + (renderInfo.drawFps || 0).toFixed(1) + ' tfps=' + (renderInfo.targetFps || 0)
                 + ' push=' + (recordInfo.pushes || 0) + ' send=' + (recordInfo.sends || 0) + ' coal=' + (recordInfo.coalesced || 0)
                 + ' seq=' + (recordInfo.sceneSeq || 0) + ' pend=' + (recordInfo.pending ? 1 : 0) + ' flight=' + (recordInfo.inFlight ? 1 : 0)
                 + ' lage=' + (Math.round((recordInfo.lastSceneAgeMs || -1) * 10) / 10) + ' lhz=' + (recordInfo.loopHz || 0)
@@ -3403,10 +3445,11 @@ function buildStatus() {
             driverRunloop: recordInfo.driverRunloop || '',
             lastLinkTickAgeMs: recordInfo.lastLinkTickAgeMs,
             mode: recordInfo.mode || recordInfo.renderer || '', renderer: recordInfo.renderer || recordInfo.mode || '',
-            engine: recordInfo.engine || '', htmlMode: recordInfo.htmlMode || '',
+            engine: recordInfo.engine || '', sendEngine: recordInfo.sendEngine || '', htmlMode: recordInfo.htmlMode || '',
             pushes: recordInfo.pushes || 0, sends: recordInfo.sends || 0, coalesced: recordInfo.coalesced || 0,
             sceneSeq: recordInfo.sceneSeq || 0, sentSeq: recordInfo.sentSeq || 0,
             pending: !!recordInfo.pending, inFlight: !!recordInfo.inFlight,
+            scheduled: !!recordInfo.scheduled, delayedSends: recordInfo.delayedSends || 0,
             sendTimeouts: recordInfo.sendTimeouts || 0, lastSceneAgeMs: recordInfo.lastSceneAgeMs,
             loopHz: recordInfo.loopHz || 0, sendRttMs: recordInfo.sendRttMs || 0,
             sendEwmaMs: recordInfo.sendEwmaMs || 0, lastSendMs: recordInfo.lastSendMs || 0,

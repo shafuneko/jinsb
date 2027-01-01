@@ -101,8 +101,10 @@ static BOOL sc_record_mode_hides(void);
 #define SC_BITMAP_INFO ((uint32_t)(kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big))
 #define SC_MAX_EWMA_MS 80.0
 #define SC_PROBE_INTERVAL_S 0.75
-// Canvas (WKWebView) latest-scene pipeline (fixes18): at most one evaluateJavaScript in flight, newest scene wins.
-#define SC_SEND_TIMEOUT_S 0.5
+// Canvas (WKWebView) latest-scene pipeline (fixes18/19): newest scene wins; sends are NOT gated on the
+// evaluateJavaScript completion handler (that callback was sometimes delayed ~0.5 s every ~2 s and froze scene
+// delivery). At most one send per 60 Hz canvas frame (15 ms), completionHandler:nil, latest pending scene only.
+#define SC_CANVAS_SEND_MIN_MS 15.0
 #define SC_CANVAS_MAX_FPS 60
 
 static ScriptCanvasWindow *gWin;
@@ -115,9 +117,10 @@ static int gRendererMode;      // 0 = Canvas (WKWebView, default), 1 = native Co
 static unsigned long gWebViewGen;
 static pthread_mutex_t gSceneLock = PTHREAD_MUTEX_INITIALIZER;
 static NSString *gLatestSceneJSON;
-static BOOL gSendInFlight;
-static unsigned long gSceneSeq, gSentSeq, gSceneSends, gCoalesced, gSendTimeouts;
-static double gSceneLastAt, gSendStartedAt, gSendRttMs, gSceneLoopHz;
+static BOOL gFlushScheduled;
+static unsigned long gFlushSerial;
+static unsigned long gSceneSeq, gSentSeq, gSceneSends, gCoalesced, gSendTimeouts, gSceneDelayed;
+static double gSceneLastAt, gSendRttMs, gSceneLoopHz, gLastSendDispatchAt;
 static CADisplayLink *gDisplayLink;
 static dispatch_source_t gFallbackTimer;
 static dispatch_queue_t gRenderQueue;
@@ -956,10 +959,11 @@ static BOOL sc_apply_canvas_frame_rate_range(id view) {
 
 static void sc_scene_reset_locked(void) {
     gLatestSceneJSON = nil;
-    gSendInFlight = NO;
-    gSendStartedAt = 0;
-    gSceneSeq = 0; gSentSeq = 0; gSceneSends = 0; gCoalesced = 0; gSendTimeouts = 0;
+    gFlushScheduled = NO;
+    gFlushSerial++;
+    gSceneSeq = 0; gSentSeq = 0; gSceneSends = 0; gCoalesced = 0; gSendTimeouts = 0; gSceneDelayed = 0;
     gSceneLastAt = 0; gSendRttMs = 0; gSceneLoopHz = 0;
+    gLastSendDispatchAt = 0;
     gPushes = 0; gDropped = 0; gProbeSends = 0; gBackpressureDrops = 0;
     gBackpressured = NO; gLastDropReason = nil; gLastBytes = 0;
     gSendEwmaMs = 0; gLastSendMs = 0; gLastSendAt = 0; gLastDropAt = 0;
@@ -1113,51 +1117,80 @@ static BOOL sc_setup_webview(NSString **error) {
     }
 }
 
-// Send the single latest scene if no evaluateJavaScript is in flight. Called on rl_tweak_queue (or the tweak
-// completion callback); the WebView JS only stores the newest scene and draws it in the next rAF.
-static BOOL sc_webview_send_latest(void) {
+static void sc_webview_flush_latest(unsigned long serial);
+static BOOL sc_webview_send_latest_now(void);
+
+// Request a send of the latest pending scene. Caller holds gSceneLock. Returns YES when the caller must call
+// sc_webview_send_latest_now() now (>= 15 ms since the previous evaluateJavaScript dispatch); otherwise a delayed
+// flush is scheduled for the next 60 Hz canvas slot and returns NO. The scene stays in gLatestSceneJSON and newer
+// scenes simply overwrite it (latest wins, no queue). Never waits for an evaluateJavaScript completion handler.
+static BOOL sc_webview_request_send_locked(double now) {
+    if (gRendererMode != 0 || !gShown || !gWebView || !gLatestSceneJSON) return NO;
+    double sinceMs = gLastSendDispatchAt > 0 ? (now - gLastSendDispatchAt) * 1000.0 : 1e9;
+    if (sinceMs >= SC_CANVAS_SEND_MIN_MS) return YES;
+    if (!gFlushScheduled) {
+        gFlushScheduled = YES;
+        gSceneDelayed++;
+        unsigned long serial = ++gFlushSerial;
+        double delayMs = SC_CANVAS_SEND_MIN_MS - sinceMs;
+        if (delayMs < 1.0) delayMs = 1.0;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delayMs * 1e6)), rl_tweak_queue(), ^{ sc_webview_flush_latest(serial); });
+    }
+    return NO;
+}
+
+static void sc_webview_flush_latest(unsigned long serial) {
+    if (serial != gFlushSerial) return;
+    double now = CACurrentMediaTime();
+    BOOL kick = NO;
+    pthread_mutex_lock(&gSceneLock);
+    if (serial != gFlushSerial) { pthread_mutex_unlock(&gSceneLock); return; }
+    gFlushScheduled = NO;
+    if (gRendererMode == 0 && gShown && gWebView && gLatestSceneJSON) {
+        double sinceMs = gLastSendDispatchAt > 0 ? (now - gLastSendDispatchAt) * 1000.0 : 1e9;
+        if (sinceMs >= SC_CANVAS_SEND_MIN_MS - 1.0) kick = YES;
+        else {
+            gFlushScheduled = YES;
+            gSceneDelayed++;
+            unsigned long s2 = ++gFlushSerial;
+            double delayMs = SC_CANVAS_SEND_MIN_MS - sinceMs;
+            if (delayMs < 1.0) delayMs = 1.0;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delayMs * 1e6)), rl_tweak_queue(), ^{ sc_webview_flush_latest(s2); });
+        }
+    }
+    pthread_mutex_unlock(&gSceneLock);
+    if (kick) sc_webview_send_latest_now();
+}
+
+// Send the single latest scene once with evaluateJavaScript:completionHandler:nil. The completion handler is never
+// awaited: fixes18 gated the next send on it and that callback was delayed ~0.5 s every ~2 s, freezing scene delivery.
+// The WebView JS only stores the newest scene and draws it in the next rAF.
+static BOOL sc_webview_send_latest_now(void) {
     if (gRendererMode != 0 || !gWebView || !gShown) return NO;
     double now = CACurrentMediaTime();
     NSString *json = nil;
-    unsigned long seq = 0, gen = 0;
+    unsigned long seq = 0;
     pthread_mutex_lock(&gSceneLock);
-    if (gSendInFlight && gSendStartedAt > 0 && now - gSendStartedAt > SC_SEND_TIMEOUT_S) {
-        gSendInFlight = NO; gSendTimeouts++;
+    if (!gLatestSceneJSON) { pthread_mutex_unlock(&gSceneLock); return NO; }
+    double sinceMs = gLastSendDispatchAt > 0 ? (now - gLastSendDispatchAt) * 1000.0 : 1e9;
+    if (sinceMs < SC_CANVAS_SEND_MIN_MS - 1.0) {
+        // Too early for the next 60 Hz slot: keep the newest scene pending and schedule a flush.
+        sc_webview_request_send_locked(now);
+        pthread_mutex_unlock(&gSceneLock);
+        return NO;
     }
-    if (gSendInFlight || !gLatestSceneJSON) { pthread_mutex_unlock(&gSceneLock); return NO; }
     json = gLatestSceneJSON;
     gLatestSceneJSON = nil;
-    seq = gSceneSeq; gSentSeq = seq;
-    gSceneSends++;
-    gSendInFlight = YES; gSendStartedAt = now;
-    gen = gWebViewGen;
+    if (gFlushScheduled) { gFlushScheduled = NO; gFlushSerial++; }
+    seq = gSceneSeq; gSentSeq = seq; gSceneSends++;
+    gLastSendDispatchAt = now; gLastSendAt = now;
+    double t0 = now;
     pthread_mutex_unlock(&gSceneLock);
     (void)seq;
     WKWebView *wv = gWebView;
-    double t0 = CACurrentMediaTime();
     @try {
         NSString *code = [NSString stringWithFormat:@"window.__frame(%@);", json];
-        [wv evaluateJavaScript:code completionHandler:^(id result, NSError *err) {
-            (void)result;
-            double done = CACurrentMediaTime();
-            double rtt = (done - t0) * 1000.0;
-            if (!(rtt >= 0.0) || rtt > 60000.0) rtt = 0.0;
-            BOOL kick = NO;
-            pthread_mutex_lock(&gSceneLock);
-            if (gen == gWebViewGen && gRendererMode == 0) {
-                gSendInFlight = NO;
-                gLastSendAt = done;
-                gSendRttMs = rtt;
-                if (err) {
-                    gLastDropReason = @"evaluateJavaScript error";
-                    gLastDropAt = done;
-                    gDropped++;
-                }
-                kick = (gLatestSceneJSON != nil && gShown);
-            }
-            pthread_mutex_unlock(&gSceneLock);
-            if (kick) dispatch_async(rl_tweak_queue(), ^{ sc_webview_send_latest(); });
-        }];
+        [wv evaluateJavaScript:code completionHandler:nil];
         double send = (CACurrentMediaTime() - t0) * 1000.0;
         if (!(send >= 0.0) || send > 60000.0) send = 0.0;
         pthread_mutex_lock(&gSceneLock);
@@ -1167,11 +1200,13 @@ static BOOL sc_webview_send_latest(void) {
         pthread_mutex_unlock(&gSceneLock);
         return YES;
     } @catch (id e) {
-        pthread_mutex_lock(&gSceneLock);
-        if (gen == gWebViewGen) gSendInFlight = NO;
-        pthread_mutex_unlock(&gSceneLock);
         gLastError = [NSString stringWithFormat:@"evaluateJavaScript: %@", e];
         rl_log(@"[scriptcanvas] evaluateJavaScript failed: %@", e);
+        pthread_mutex_lock(&gSceneLock);
+        gLastDropReason = @"evaluateJavaScript error";
+        gLastDropAt = CACurrentMediaTime();
+        gDropped++;
+        pthread_mutex_unlock(&gSceneLock);
         return NO;
     }
 }
@@ -1189,18 +1224,15 @@ static BOOL sc_webview_draw_json(NSString *json, NSString **error) {
     double now = CACurrentMediaTime();
     BOOL kick = NO;
     pthread_mutex_lock(&gSceneLock);
-    if (gSendInFlight && gSendStartedAt > 0 && now - gSendStartedAt > SC_SEND_TIMEOUT_S) {
-        gSendInFlight = NO; gSendTimeouts++;
-    }
     if (gLatestSceneJSON != nil) gCoalesced++;       // pending scene replaced before it was sent
     gLatestSceneJSON = [json copy];
     gSceneSeq++;
     gSceneLastAt = now;
     gPushes++;
     gLastBytes = (long)json.length;
-    kick = (!gSendInFlight && gShown);
+    kick = sc_webview_request_send_locked(now);
     pthread_mutex_unlock(&gSceneLock);
-    if (kick) sc_webview_send_latest();
+    if (kick) sc_webview_send_latest_now();
     return YES;
 }
 
@@ -2982,17 +3014,17 @@ static NSDictionary *sc_webview_status(void) {
     sc_window_size(&w, &h);
     int lw = (rot == 90 || rot == 270) ? (int)h : (int)w;
     int lh = (rot == 90 || rot == 270) ? (int)w : (int)h;
-    BOOL inFlight = NO, pending = NO;
+    BOOL pending = NO, flushScheduled = NO;
     double sceneAge = -1, lastSendMs = 0, lastSendAt = 0, rtt = 0, ewma = 0, lastDropAt = 0, loopHz = 0;
     long lastBytes = 0;
-    unsigned long pushes = 0, dropped = 0, sends = 0, coalesced = 0, seq = 0, sentSeq = 0, timeouts = 0, probe = 0, bdrops = 0;
+    unsigned long pushes = 0, dropped = 0, sends = 0, coalesced = 0, seq = 0, sentSeq = 0, timeouts = 0, delayed = 0, probe = 0, bdrops = 0;
     BOOL backpressured = NO, titleSeen = gTitleSeen, titleReady = gTitleReady;
     NSString *dropReason = nil, *title = gTitleLast ?: @"";
     double titleChange = gLastTitleChange;
     pthread_mutex_lock(&gSceneLock);
     pushes = gPushes; dropped = gDropped; sends = gSceneSends; coalesced = gCoalesced; seq = gSceneSeq; sentSeq = gSentSeq;
-    timeouts = gSendTimeouts; probe = gProbeSends; bdrops = gBackpressureDrops;
-    inFlight = gSendInFlight; pending = (gLatestSceneJSON != nil);
+    timeouts = gSendTimeouts; delayed = gSceneDelayed; probe = gProbeSends; bdrops = gBackpressureDrops;
+    pending = (gLatestSceneJSON != nil); flushScheduled = gFlushScheduled;
     sceneAge = gSceneLastAt > 0 ? (now - gSceneLastAt) * 1000.0 : -1;
     lastSendMs = gLastSendMs; lastSendAt = gLastSendAt; rtt = gSendRttMs; ewma = gSendEwmaMs;
     lastDropAt = gLastDropAt; dropReason = gLastDropReason; lastBytes = gLastBytes; backpressured = gBackpressured;
@@ -3075,8 +3107,12 @@ static NSDictionary *sc_webview_status(void) {
         @"pixelWidth": @((double)(gBufW > 0 ? gBufW : (int)lround(gViewW * dpr))),
         @"pixelHeight": @((double)(gBufH > 0 ? gBufH : (int)lround(gViewH * dpr))),
         @"engine": @"latest-scene-coalesce",
+        @"sendEngine": @"latest-60hz-nil-completion",
+        @"sendMinIntervalMs": @(SC_CANVAS_SEND_MIN_MS),
         @"pushing": @(pending ? YES : NO),
-        @"inFlight": @(inFlight ? YES : NO),
+        @"inFlight": @NO,
+        @"scheduled": @(flushScheduled ? YES : NO),
+        @"delayedSends": @(delayed),
         @"pending": @(pending ? YES : NO),
         @"pushes": @(pushes),
         @"sends": @(sends),

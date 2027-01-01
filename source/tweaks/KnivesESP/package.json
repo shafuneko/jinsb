@@ -1,7 +1,7 @@
 {
  "id": "com.34306.knivesesp",
  "name": "Knives Out ESP",
- "version": "1.1.16",
+ "version": "1.1.17",
  "author": "jinsb",
  "description": "荒野行動用ESP（Canvasオーバーレイ）。jinsbのKRWエンジンで外部メモリを読み取り専用で参照し、ゲームへの注入は行いません。Sources または MCP script_load でIPAを再インストールせずに更新できます。",
  "section": "Tweaks",
@@ -227,7 +227,7 @@
   },
   {
    "kind": "note",
-   "title": "【性能】描画はCanvas(WKWebView)の安定60fps（描画FPSは60上限。ProMotion端末でも90/120設定は60で動作）。更新レート(Hz)は既定60推奨（5〜120可、メモリ読み取り/シーン構築のループ速度）。読み取りと描画は非同期で、描画へのscene供給は最大60Hz・常に最新のみ（古いsceneは上書き、キューを貯めない）。読み取りが120Hzでも描画は60Hz、読み取りが一時止まってもCanvasは最後の最新sceneを表示し続けます。ANE接続では15〜20Hz推奨（ANE carrier 頭打ち）。loop fpsは実測ループ速度です。120設定にすると読み取り負荷・発熱が増えるため60推奨。描画方式の既定はCanvasで、ネイティブ描画は実験用です。\n"
+   "title": "【性能】描画はCanvas(WKWebView)の安定60fps（描画FPSは60上限。ProMotion端末でも90/120設定は60で動作）。更新レート(Hz)は既定60推奨（5〜120可、メモリ読み取り/シーン構築のループ速度）。読み取りと描画は非同期で、描画へのscene供給は最大60Hz・常に最新のみ（古いsceneは上書き、キューを貯めない）。読み取りが120Hzでも描画は60Hz、読み取りが一時止まってもCanvasは最後の最新sceneを表示し続けます。scene送信はevaluateJavaScriptの完了待ちをせず最大60Hz・最新のみで行い、完了コールバック遅延による約2秒周期の停止を防ぎます。ANE接続では15〜20Hz推奨（ANE carrier 頭打ち）。loop fpsは実測ループ速度です。120設定にすると読み取り負荷・発熱が増えるため60推奨。描画方式の既定はCanvasで、ネイティブ描画は実験用です。\n"
   },
   {
    "key": "renderFps",
