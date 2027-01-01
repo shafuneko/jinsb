@@ -1510,7 +1510,7 @@ static BOOL ti_test_show(BOOL show, NSString **errorOut) {
 }
 
 // ---------------- public API ----------------
-NSDictionary *touchinject_status(void) {
+__attribute__((used)) NSDictionary *touchinject_status(void) {
     @try {
         ti_drop_stale_test_window();
         if (gInstalled && g_rl_ready && g_inj_ready) {
@@ -1598,7 +1598,7 @@ NSDictionary *touchinject_status(void) {
     }
 }
 
-NSDictionary *touchinject_phase(NSString *phase, double x, double y, int fingerId, NSString *space, NSString *api) {
+__attribute__((used)) NSDictionary *touchinject_phase(NSString *phase, double x, double y, int fingerId, NSString *space, NSString *api) {
     NSString *p = ti_trim_lower(phase);
     int ph = ti_phase_from_string(p.UTF8String);
     if (ph < 0) {
@@ -1609,7 +1609,7 @@ NSDictionary *touchinject_phase(NSString *phase, double x, double y, int fingerI
     return r;
 }
 
-NSDictionary *touchinject_tap_ex(double x, double y, double durationMs, int fingerId, NSString *space, NSString *api) {
+__attribute__((used)) NSDictionary *touchinject_tap_ex(double x, double y, double durationMs, int fingerId, NSString *space, NSString *api) {
     if (!gInstalled) return ti_error_result(@"TouchInject tweak is not loaded (enable its switch in Tweaks and Inject)", nil);
     if (g_rl_ready == 0 || g_inj_ready == 0) return ti_error_result(@"not injected: tap Inject on the Log tab first (or run_action {\"action\":\"inject\"})", nil);
     double effMs = ti_clamp_duration(durationMs);
@@ -1668,27 +1668,27 @@ NSDictionary *touchinject_tap_ex(double x, double y, double durationMs, int fing
     }
 }
 
-NSDictionary *touchinject_tap(double x, double y) {
+__attribute__((used)) NSDictionary *touchinject_tap(double x, double y) {
     return touchinject_tap_ex(x, y, TI_DEFAULT_DURATION_MS, 0, @"upright", nil);
 }
 
-NSDictionary *touchinject_down(double x, double y, int fingerId) {
+__attribute__((used)) NSDictionary *touchinject_down(double x, double y, int fingerId) {
     return touchinject_phase(@"down", x, y, fingerId, @"upright", nil);
 }
 
-NSDictionary *touchinject_move(double x, double y, int fingerId) {
+__attribute__((used)) NSDictionary *touchinject_move(double x, double y, int fingerId) {
     return touchinject_phase(@"move", x, y, fingerId, @"upright", nil);
 }
 
-NSDictionary *touchinject_up(double x, double y, int fingerId) {
+__attribute__((used)) NSDictionary *touchinject_up(double x, double y, int fingerId) {
     return touchinject_phase(@"up", x, y, fingerId, @"upright", nil);
 }
 
-NSDictionary *touchinject_cancel(double x, double y, int fingerId) {
+__attribute__((used)) NSDictionary *touchinject_cancel(double x, double y, int fingerId) {
     return touchinject_phase(@"cancel", x, y, fingerId, @"upright", nil);
 }
 
-NSDictionary *touchinject_config(NSDictionary *options) {
+__attribute__((used)) NSDictionary *touchinject_config(NSDictionary *options) {
     @try {
         if ([options isKindOfClass:NSDictionary.class] && options[@"senderId"] != nil) {
             id v = options[@"senderId"];
@@ -1719,7 +1719,7 @@ NSDictionary *touchinject_config(NSDictionary *options) {
     }
 }
 
-NSDictionary *touchinject_test_view(BOOL show) {
+__attribute__((used)) NSDictionary *touchinject_test_view(BOOL show) {
     if (!gInstalled) return ti_error_result(@"TouchInject tweak is not loaded (enable its switch in Tweaks and Inject)", nil);
     if (g_rl_ready == 0 || g_inj_ready == 0) return ti_error_result(@"not injected: tap Inject on the Log tab first (or run_action {\"action\":\"inject\"})", nil);
     @try {
@@ -1742,7 +1742,7 @@ NSDictionary *touchinject_test_view(BOOL show) {
     }
 }
 
-NSDictionary *touchinject_test_tap(NSString *api) {
+__attribute__((used)) NSDictionary *touchinject_test_tap(NSString *api) {
     if (!gInstalled) return ti_error_result(@"TouchInject tweak is not loaded (enable its switch in Tweaks and Inject)", nil);
     if (g_rl_ready == 0 || g_inj_ready == 0) return ti_error_result(@"not injected: tap Inject on the Log tab first (or run_action {\"action\":\"inject\"})", nil);
     @try {

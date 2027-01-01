@@ -266,6 +266,18 @@ function runTouchInjectTests(check, root) {
         /kTouchInjectTweakIdentifier/.test(apiH) && /upright logical points/.test(apiH) &&
         /"natural"/.test(apiH) && /"normalized"/.test(apiH) && /"iohid_local"/.test(apiH) && /"iohid_sb"/.test(apiH) &&
         /"sb_enqueue"/.test(apiH) && /"bks_send"/.test(apiH));
+    check('TouchInject public C API functions are marked __attribute__((used)) so the linker keeps them in the IPA symbol table',
+        /__attribute__\(\(used\)\) NSDictionary \*touchinject_status\(void\)/.test(tweak) &&
+        /__attribute__\(\(used\)\) NSDictionary \*touchinject_tap\(double x, double y\)/.test(tweak) &&
+        /__attribute__\(\(used\)\) NSDictionary \*touchinject_tap_ex\(/.test(tweak) &&
+        /__attribute__\(\(used\)\) NSDictionary \*touchinject_down\(/.test(tweak) &&
+        /__attribute__\(\(used\)\) NSDictionary \*touchinject_move\(/.test(tweak) &&
+        /__attribute__\(\(used\)\) NSDictionary \*touchinject_up\(/.test(tweak) &&
+        /__attribute__\(\(used\)\) NSDictionary \*touchinject_cancel\(/.test(tweak) &&
+        /__attribute__\(\(used\)\) NSDictionary \*touchinject_phase\(/.test(tweak) &&
+        /__attribute__\(\(used\)\) NSDictionary \*touchinject_config\(/.test(tweak) &&
+        /__attribute__\(\(used\)\) NSDictionary \*touchinject_test_view\(/.test(tweak) &&
+        /__attribute__\(\(used\)\) NSDictionary \*touchinject_test_tap\(/.test(tweak));
     check('TouchInject MCP tool registered (touch_inject) with actions status/tap/down/move/up/cancel/test_show/test_hide/test_tap, space/durationMs/id/api/senderId',
         /#import "TouchInject\.h"/.test(mcpM) && /MCPRegisterTool\(@"touch_inject"/.test(mcpM) &&
         /MCPToolTouchInject/.test(mcpM) && /touchinject_status\(\)/.test(mcpM) &&
