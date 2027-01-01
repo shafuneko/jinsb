@@ -732,3 +732,41 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   `esp-repo/repo.json`・`tools/test_knivesesp.js` の競合を解消。1 つの IPA に ESP(Canvas fixes19) + TouchGuard(native+JS) を同梱。
   host tests **442 PASS / 0 FAIL**（KnivesESP / Canvas / TouchGuard native+JS、共存テスト含む）。詳細・CI/IPA/夜の実機確認手順は
   [ESP_FIXES19.md](ESP_FIXES19.md)。
+
+## 追加（Fixes19 latency/prediction, 2026-12-31）: 速度予測＋カメラ/自機移動の遅延対策（KnivesESP v1.1.17 / TouchGuard録画修正+JS1.0.1 同梱）
+
+- **live latency hotfix 取り込み**: (1) **WebView は常に `overlay.eval('window.__frame(' + JSON.stringify(scene) + ');')`
+  で最新 scene を直送**（`completionHandler:nil`、publish 経路の完了待ちなし）。native `script_canvas_eval` が
+  `window.__frame(` 始まりの scene frame を `pushes`/`sends`/`evalSceneSends`/`sceneSeq`/`last_scene_age_ms`/`send_ewma_ms`
+  に追跡し、pending draw_json があれば coalesce 破棄・遅延 flush 無効化。eval 失敗時は `overlay.draw`（fixes19 native
+  修正済みの非ブロッキング latest 60Hz 経路）へフォールバック。非 WebView は `overlay.draw`。(2) **publish 間引き撤廃**:
+  `CANVAS_PUBLISH_MIN_MS=0` で読み取り tick ごとに publish（最新上書き、JS `publishCoalesced` は0、古い scene キューなし）。
+  (3) **worldStride**: `rec.onScreen || dist<80m` は毎 tick 1、遠距離/画面外のみ間引き。(4) **Canvas 即描画**: HTML
+  `window.__frame(scene)` は `S=scene; recvSeq++; renderNow(performance.now(), true)`。`renderNow` は最新 scene を即描画
+  （前回から **4ms 以内はスキップ**）、rAF ループは継続し、`immediate=false` は targetFps（上限60）間隔で描画、fps/dfps/tfps/
+  draw/ops/rot/viewport/seq/lhz の title 計測・更新を維持。リサイズ時再描画。
+- **速度予測 `predictionMs`**（prefs slider min0/max80/step1/**既定35**、0=OFF、`espSetConfig` でON/OFF比較可）:
+  - **エンティティ**: raw world 読み取り時刻付きで 2点以上から速度推定（EMA `alpha=clamp(1-exp(-dt/0.045),0.08,0.85)`、
+    `|v|≤30m/s`）。`dt>0.5s`・距離>15m・速度>40m/s はテレポート/大ジャンプとして速度リセット（2点で再開）。停止
+    （同位置 <0.003m）は `v*=0.25`、`|v|<2m/s` で 0・velValid=false。描画時のみ
+    `predWorld = world + clamp(v*lead, max 3m)`（`lead=predictionMs/1000`）を適用し、条件は **raw 画面内または raw 距離
+    <80m** かつ `worldAt` から ≤250ms（遠距離/画面外/未読はOFF）。`rec.world`/`rec.dist`/`rec.projRaw`/`rawOnScreen` は raw 維持。
+  - **カメラ**: 生カメラ `cam` は書き換えず、別 `camPred` を生成。origin は EMA（tau 0.035s、clamp0.08..0.85、`|vO|≤40m/s`、
+    停止減衰 0.45→0.02未満で0）で `O_pred = O + vO*lead`。回転は
+    `R_rel = R_cur * R_prev^T` を SO(3) log（axis-angle）して `w = r/dt`、瞬時角速度 clamp 12rad/s、EMA tau0.030s
+    （0.10..0.85）、停止減衰0.4→0.005未満で0、lead 回転角 clamp 0.45rad、`R_pred = normalize(exp(w*lead) * R_cur)`
+    （Gram-Schmidt）。ポインタ変更/chain NULL/読み取り不能/`flag430=1`/dt≤0 or >0.5s/origin jump（>12m or >50m/s）/
+    angle jump（>1.2rad or >25rad/s）/space・self ポインタ変更/self model 変更/resetAllCaches でリセットし、jump tick は raw で描画。
+  - **投影だけ予測**: `w2s()` は `predictionMs>0 && camPred.active && camPred.valid` のとき `camPred` を使用、`w2sRaw()` は raw。
+    `buildEntityVisual` は `baseW = predActive ? predWorld : world` を頭/首/骨格 `boneWorld` に使い `w2s` で投影。距離・フィルタ・
+    検証・`espStatus().cam` は raw。`espStatus().cam.predicted` に予測 origin/matrix/speed、`entities[]` に `predWorld/vel/velValid/
+    predActive/rawOnScreen/rawInFront` を追加。
+  - **diagnostics**: `espStatus()` に `predictMs`, `predictEnabled`, `prediction{enabled, ms, entityPredicted, entityVelValid,
+    entityResetCount, cameraPredicted, camOriginSpeed, camAngularSpeed, camOriginVel, camAngVel, camResetCount, camOriginResets,
+    camAngleResets, camResetReason, camPredictedTicks, maxOriginSpeed:40, maxAngularSpeed:12, maxLeadAngle:0.45, maxEntitySpeed:30,
+    maxEntityMove:3, predictedCam}`、`render/draw/diag` に predict 系、5秒ログに `pred=<ms>ms/ent=.../camPred=.../camO=.../camW=...
+    /camRst=.../entRst=...`。`overlay.status()` の `last_scene_age_ms`/`send_ewma_ms` は eval 直送も追跡。
+- **KnivesESP v1.1.17**（prefs 32 キー、`predictionMs` 追加）、NOTE【性能】に予測式・0でOFF・下げて調整・即描画を追記。
+  `esp-repo/repo.json` は KnivesESP 1.1.17 + TouchGuard JS **1.0.1** の2パッケージ。**TouchGuard 録画修正**
+  (`3a53d4b` hitTest+touchesBegan+SpringBoard sendEvent hook、`da2d94e` IMP検証、JS 1.0.1) を同一 IPA に同梱。
+  ホストテスト **465 PASS / 0 FAIL**。詳細・CI/IPA/夜の実機確認手順は [ESP_FIXES19.md](ESP_FIXES19.md)。

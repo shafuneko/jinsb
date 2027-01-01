@@ -434,7 +434,19 @@ script_stop    {"name":"com.34306.knivesesp"}
   `overlay.draw`、旧 fixes18 native WebView（`sendEngine` なし）は検証済みホットフィックスと同じ
   `overlay.eval('window.__frame(...);')` 直送（`completionHandler:nil`）を正式フォールバックとして使い、失敗時は相互に
   `overlay.draw` へ fallback。NOTE 更新・prefs 31キー維持・`esp-repo` は KnivesESP 1.1.17 + TouchGuard JS 1.0.0。
-  詳細・実機手順は [ESP_FIXES19.md](ESP_FIXES19.md)。
+   追加要件（latency/prediction）: **WebView は常に `overlay.eval('window.__frame(' + JSON.stringify(scene) + ');')` 直送**
+  （`completionHandler:nil`、live latency hotfix 取り込み、native `script_canvas_eval` が `pushes/sends/evalSceneSends/
+  sceneSeq/last_scene_age_ms` を追跡）、**publish 間引き撤廃**（`CANVAS_PUBLISH_MIN_MS=0`、読み取り tick ごとに publish・
+  最新上書き）、**worldStride は画面内/80m未満で毎 tick 1**（遠距離のみ間引き）、**Canvas は `__frame` 到着時に `renderNow` 即描画**
+  （前回から4ms以内はスキップ、rAFループ継続、fps/dfps/title維持）。**速度予測 `predictionMs`**（prefs slider 0〜80、既定35、
+  0=OFF）を追加し、カメラ origin 速度 EMA と回転角速度（`R_rel=R_cur*R_prev^T` の SO(3) log→EMA→clamp 12rad/s→lead角0.45rad→
+  `R_pred=normalize(exp(w*lead)*R_cur)`）から `camPred` を作り、画面内/近距離(<80m)の敵速度 EMA（テレポート/大ジャンプで
+  リセット・停止減衰・clamp 30m/s・移動3m）と合わせて **`w2s`/`buildEntityVisual` の描画投影だけ**を lead 秒先へ外挿する
+  （読み取り・距離・検証は raw のまま、遠距離/未読/flag430=1/リスポーン/切替/無効カメラでは予測OFF・リセット）。
+  diagnostics は `predictMs`/`predictEnabled`/`prediction{cameraPredicted, camOriginSpeed, camAngularSpeed, entityPredicted,
+  camOriginResets, camAngleResets, ...}`、`cam.predicted`、`entities[].predWorld/vel/velValid/predActive/rawOnScreen`、
+  5秒ログ `pred=.../camPred=.../camO=.../camW=...`、`espStatus().render/draw/diag` に predict 系を追加。TouchGuard は
+  レコーディング修正（3a53d4b/da2d94e）+ JS 1.0.1 を同一 IPA に同梱。詳細・実機手順は [ESP_FIXES19.md](ESP_FIXES19.md)。
 
 ### 4.3 Tweaks 設定（KnivesESP の package.json prefs → スクリプト設定画面）
 
@@ -890,6 +902,13 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   commit `5d5881f`）、Release `mcp-overlay-latest` の IPA は **4,229,672 bytes**、SHA256
   **`e80efa728159045093218d8d696274902af0f8d4f2d1cefec573d0995dc1a808`**（`FAT CHECK OK` / `SYMBOL CHECK OK`、
   raw esp-repo は KnivesESP 1.1.17 + TouchGuard JS 1.0.0）。詳細・実機手順は [ESP_FIXES19.md](ESP_FIXES19.md)。
+  **追加（latency/prediction）**: WebView は常に `overlay.eval(window.__frame(...))` 直送（完了待ちなし・evalSceneSends追跡）、
+  publish は読み取り tick ごと（15ms間引き撤廃・latest上書き）、worldStride は画面内/80m未満=1、HTML `__frame` は即
+  `renderNow`（4ms以内スキップ・rAF継続）。速度予測 `predictionMs` 0〜80 既定35（0=OFF）: カメラ origin 速度 EMA + SO(3)
+  角速度外挿（12rad/s・lead角0.45rad clamp、正規化）と画面内/近距離(<80m)の敵速度 EMA（30m/s・3m clamp、テレポート/停止
+  リセット）を `w2s`/`buildEntityVisual` 投影のみに適用（rawは距離/検証用、flag430=1/切替/無効でリセット）。diagnostics
+  `predictMs/predictEnabled/prediction/cam.predicted/entities[].predWorld`、5秒ログ `pred=`。TouchGuard 録画修正+JS 1.0.1
+  同梱。詳細・実機手順は [ESP_FIXES19.md](ESP_FIXES19.md)。
 - **上流 jinsb 2.6.0 取り込み（fixes17 ベース + fixes18 続く）**: merge commit `2f96aa4`（parents `95b7b3d` + upstream
   tag `2.6.0` `388ee8c`、`31eaece` 2.3.0 から 25 commits / 77 files）。上流の Sources 検索・Updates / Update All・64MB
   index、`setPref()` + Shortcuts「Change Tweak Setting」、Tweaks 画面整理、LastCall、KeepRunning（既定 OFF）、
