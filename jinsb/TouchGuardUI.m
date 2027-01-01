@@ -372,6 +372,8 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
     else if ([st[@"failsafe"] boolValue]) modeJP = @"フェイルセーフ（素通し）";
     NSInteger n = [st[@"circleCount"] integerValue];
     BOOL shown = [st[@"windowShown"] boolValue];
+    NSInteger bWin = [st[@"blockerWindows"] integerValue], bShown = [st[@"blockerWindowsShown"] integerValue];
+    long long bHit = [st[@"blockerHitTests"] longLongValue], bTouch = [st[@"blockerTouches"] longLongValue];
     NSString *winMode = [st[@"windowMode"] isEqualToString:@"rotated"] ? @"rotated" : @"natural";
     NSInteger rot = [st[@"rotation"] integerValue];
     double nw = [st[@"naturalWidth"] doubleValue], nh = [st[@"naturalHeight"] doubleValue];
@@ -380,9 +382,13 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
     NSInteger clusters = [det[@"clusters"] isKindOfClass:NSArray.class] ? (NSInteger)[det[@"clusters"] count] : 0;
     NSMutableArray *lines = [NSMutableArray array];
     [lines addObject:[NSString stringWithFormat:@"状態: %@", modeJP]];
-    [lines addObject:[NSString stringWithFormat:@"遮断円: %ld 個 ・ ウィンドウ: %@（%@, level %.0f）", (long)n, shown ? @"表示中" : @"非表示", st[@"windowClass"] ?: @"TouchGuardWindow", [st[@"windowLevel"] doubleValue]]];
+    [lines addObject:[NSString stringWithFormat:@"遮断円: %ld 個 ・ 塗りつぶし遮断窓: %ld/%ld 表示（TouchGuardBlockWindow, level %.0f）・ 捕捉/デバッグ窓: %@（%@）",
+                           (long)n, (long)bShown, (long)bWin, [st[@"blockerLevel"] doubleValue], shown ? @"表示中" : @"非表示", st[@"windowClass"] ?: @"TouchGuardWindow"]];
     [lines addObject:[NSString stringWithFormat:@"座標: 自然 %.0f×%.0f pt ・ 画面回転 %ld° ・ 変換 %@", nw, nh, (long)rot, winMode]];
     [lines addObject:[NSString stringWithFormat:@"検出: クラスタ %ld 個 ・ 円内吸収 %ld / 円外貫通 %ld / 遮断タッチ %ld", (long)clusters, (long)absorbed, (long)passed, (long)blocked]];
+    [lines addObject:[NSString stringWithFormat:@"塗りつぶし遮断: %@ ・ 遮断窓ヒット %lld / 遮断タッチ %lld ・ 捕捉/デバッグ窓 passive=%@",
+                           [st[@"blockerHitMode"] isKindOfClass:NSString.class] ? st[@"blockerHitMode"] : @"filled-circle",
+                           bHit, bTouch, [st[@"windowPassive"] boolValue] ? @"YES" : @"NO"]];
     [lines addObject:[NSString stringWithFormat:@"捕捉内訳: hitTest %lld / touchesBegan %lld (cb %lld) / sendEvent %lld ・ ドロップ %lld / 重複 %lld ・ ヒットテスト %lld ・ 送信イベント %lld ・ フック %@",
                            [st[@"hitRecorded"] longLongValue], [st[@"touchRecorded"] longLongValue], [st[@"touchCallbacks"] longLongValue],
                            [st[@"sendEventRecorded"] longLongValue], [st[@"recordedDropped"] longLongValue], [st[@"recordedDuplicates"] longLongValue],

@@ -97,6 +97,25 @@ int tg_circle_contains(const TGCircle *circle, double nx, double ny);
 // 0 if the touch must pass through (outside every circle, empty list, invalid coordinates).
 int tg_hit_any(const TGCircle *circles, int count, double nx, double ny);
 
+// Filled-blocker geometry (the "塗りつぶし" blocking windows). Each blocking circle gets one small TouchGuard
+// window whose frame is the circle's bounding square in window space plus `margin` points on every side (so a
+// debug stroke is not clipped). `centerX`/`centerY`/`radius` are in the blocker window's own coordinates
+// (origin at its frame's top-left), used by the blocker's circular hitTest / fill layer path.
+typedef struct {
+    double frameX, frameY, frameW, frameH;  // blocker window frame, window/screen points
+    double centerX, centerY, radius;        // circle center + radius in the blocker window's local coordinates
+} TGBlockerRect;
+
+// Computes the blocker window rectangle for a natural-point circle in a natural or rotated TouchGuard window.
+// Returns 1 and writes `out` on success; 0 for NULL / non-finite / non-positive-radius input (the circle is skipped).
+int tg_blocker_rect(const TGCircle *circle, int windowMode, int rotation, double naturalW, double naturalH,
+                    double margin, TGBlockerRect *out);
+
+// Circular hit test in a blocker window's local coordinates: 1 inside/on the circle centered in a width x height
+// bounds with `margin` points of frame padding, 0 outside / invalid / degenerate. This is the refinement used
+// when the twin hitTest method runs; the default UIKit hit test still captures the whole filled view if it does not.
+int tg_block_local_hit(double lx, double ly, double width, double height, double margin);
+
 // Finite check for a coordinate.
 int tg_point_valid(double x, double y);
 

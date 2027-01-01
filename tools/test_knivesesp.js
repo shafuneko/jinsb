@@ -1834,6 +1834,9 @@ const tgCoexistM = fs.readFileSync(path.join(root, 'tweak_sources/TouchGuard/Tou
 check('fixes18/TouchGuard coexistence: separate SpringBoard windows (TouchGuard Alert+12 above ESP Alert+5); TouchGuard passes non-blocked touches through (hitTest nil, no ScriptCanvas API calls)',
     /static const double kTGWindowLevelOffset = 12\.0;/.test(tgCoexistM) &&
     /window\.windowLevel = UIWindowLevelAlert \+ kTGWindowLevelOffset;/.test(tgCoexistM) &&
+    /w\.windowLevel = UIWindowLevelAlert \+ kTGWindowLevelOffset;/.test(tgCoexistM) &&
+    /TouchGuardBlockWindow/.test(tgCoexistM) && /TouchGuardFillView/.test(tgCoexistM) &&
+    /BOOL active = \(mode == 1 && n > 0 && !failsafe && gWindowShown\);/.test(tgCoexistM) &&
     /if \(!hit\) return nil;/.test(tgCoexistM) &&
     /ESP overlay at Alert \+ 5/.test(tgCoexistM) &&
     /@"espOverlayLevel": @\(UIWindowLevelAlert \+ 5\.0\)/.test(tgCoexistM) &&

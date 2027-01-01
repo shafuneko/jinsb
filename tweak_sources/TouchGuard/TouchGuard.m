@@ -59,6 +59,7 @@ static NSString *const kTGTweak = @"TouchGuard";
 static const double kTGWindowLevelOffset = 12.0;            // above ScriptCanvas (UIWindowLevelAlert + 5)
 static const double kTGMaxRecordSeconds = 600.0;            // absolute cap for one recording session
 static const double kTGMinRecordSeconds = 5.0;
+static const double kTGBlockMargin = 3.0;                   // padding around a filled blocker circle (debug stroke room)
 
 // SpringBoard's private orientation method (same source as ScriptCanvas / MilkyWay) and the FrontBoardServices
 // observer. Both return a UIInterfaceOrientation value (1..4): 1 -> 0, 2 -> 180, 3 -> 90, 4 -> 270.
@@ -69,23 +70,37 @@ static const double kTGMinRecordSeconds = 5.0;
 - (NSInteger)activeInterfaceOrientation;
 @end
 
-// ---------------- touch-guard window / root view (twins live in SpringBoard) ----------------
+// ---------------- touch-guard windows / views (twins live in SpringBoard) ----------------
 @interface TouchGuardWindow : UIWindow
 @end
 @interface TouchGuardRootView : UIView
+@end
+// Filled blocking windows ("塗りつぶし" blocking). One small window per blocking circle: its frame is the circle's
+// bounding square (plus kTGBlockMargin) at UIWindowLevelAlert + 12, so standard UIKit window/view hit testing
+// captures touches inside the filled area without depending on TouchGuardWindow's hitTest override at all.
+// TouchGuardBlockWindow -hitTest: is only a refinement that trims the square frame corners to the circle when
+// the twin method runs; TouchGuardFillView is the actual filled UIView subview that becomes the hit-test view.
+@interface TouchGuardBlockWindow : UIWindow
+@end
+@interface TouchGuardFillView : UIView
 @end
 
 static int tg_hit_test_point(double wx, double wy);
 static id tg_root_view_for_hit(void);
 static void tg_note_hit_failure(void);
 static void tg_handle_touches_began(NSSet *touches);
+static void tg_blocker_count_hit(void);
+static void tg_blocker_count_touch(void);
 static void tg_send_event_set_active(BOOL active);
 static void tg_send_event_hook(id self, SEL _cmd, UIEvent *event);
 
 @implementation TouchGuardWindow
-// Blocking: absorb only points inside a circle (return the root view); everything else returns nil and UIKit
-// continues hit-testing the windows below (ESP overlay at Alert + 5, then apps / SpringBoard / games).
-// Recording: absorb every point so the touches are captured and cannot reach anything below.
+// Full-screen window: used for recording capture-all (and passive debug ring drawing). While blocking it is
+// shown passive (userInteractionEnabled = NO) so it cannot swallow touches; the per-circle TouchGuardBlockWindow
+// filled windows do the blocking instead. During recording absorb every point so touches are captured and cannot
+// reach anything below (the SpringBoard sendEvent: hook also swallows touch events while recording). In blocking
+// mode the passive full-screen window and every point outside the filled blocker windows pass through untouched
+// to the ESP overlay at Alert + 5, apps and games.
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     (void)event;
     int hit = 0;
@@ -108,6 +123,45 @@ static void tg_send_event_hook(id self, SEL _cmd, UIEvent *event);
         tg_note_hit_failure();
         return NO;
     }
+}
+@end
+
+@implementation TouchGuardBlockWindow
+// Standard UIKit hit testing already finds the full-bounds filled TouchGuardFillView inside this small window
+// even when this method is not called (the window frame itself is the circle's bounding square). When it is
+// called, trim the corners outside the circle and return nil so those pass through to the window below.
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    @try {
+        CGRect b = self.bounds;
+        if (!tg_block_local_hit(point.x, point.y, b.size.width, b.size.height, kTGBlockMargin)) return nil;
+        UIView *v = [super hitTest:point withEvent:event];
+        return (v == (UIView *)self) ? nil : v;
+    } @catch (id e) {
+        tg_note_hit_failure();                             // fail-safe: pass this touch through
+        return nil;
+    }
+}
+
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    (void)touches; (void)event;
+    @try { tg_blocker_count_touch(); } @catch (id e) {}
+}
+@end
+
+@implementation TouchGuardFillView
+// The filled UIView that actually receives the touch. Its frame fills the blocker window, its alpha is 1 and
+// userInteractionEnabled is YES, so standard UIKit hit testing returns it even if every tweak method override is
+// skipped. The circular shape is enforced by TouchGuardBlockWindow -hitTest: when available; otherwise the whole
+// square frame still captures (a small over-block at the corners, never a missed block).
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    (void)point; (void)event;
+    @try { tg_blocker_count_hit(); } @catch (id e) {}
+    return self;
+}
+
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    (void)touches; (void)event;
+    @try { tg_blocker_count_touch(); } @catch (id e) {}
 }
 @end
 
@@ -181,6 +235,7 @@ typedef struct {
     double windowW, windowH;
     /* counters */
     double hitTests, hitAbsorb, hitPass, blockedTouches;
+    double blockerHitTests, blockerTouches;
     double hitRecorded, touchRecorded, sendEventRecorded, sendEventEvents, recordDuplicates;
     double touchCallbacks;
     double lastRecordX, lastRecordY, lastRecordAt;
@@ -207,9 +262,17 @@ static BOOL gInstalled;
 static TouchGuardWindow *gWin;
 static TouchGuardRootView *gRoot;
 static NSMutableArray *gRingLayers;
+static NSMutableArray *gBlockWindows;                        // TouchGuardBlockWindow (one filled window per circle)
+static NSMutableArray *gBlockFills;                          // TouchGuardFillView (filled hit-target subview)
+static NSMutableArray *gBlockLayers;                         // CAShapeLayer circular fill (+ debug stroke)
+static int gBlockerShownCount;
 static CGRect gBounds;
 static UIColor *gClearColor;
 static UIColor *gRingColor;
+static UIColor *gFillColor;                                  // circular fill when debugRings is OFF (nearly invisible)
+static UIColor *gFillColorDebug;                             // circular fill when debugRings is ON (visible)
+static UIColor *gFillViewTint;                               // faint non-clear UIView tint (hit-target view background)
+static UIColor *gFillViewTintDebug;
 static dispatch_source_t gTimer;
 static BOOL gTimerStarted;
 static BOOL gRingUpdatePending;
@@ -275,6 +338,28 @@ static void tg_note_hit_failure(void) {
     atomic_store(&gHitFailureFlag, 1);
 }
 
+// Diagnostics from the filled blocker views/windows. Standard UIKit hit testing blocks touches even when none of
+// these twin methods run; these counters only tell how often the custom path was invoked.
+static void tg_blocker_count_hit(void) {
+    if (pthread_mutex_trylock(&gLock) == 0) {
+        if (gState.mode == 1) {
+            gState.hitTests += 1.0; gState.hitAbsorb += 1.0;
+            gState.blockerHitTests += 1.0;
+        }
+        pthread_mutex_unlock(&gLock);
+    }
+}
+
+static void tg_blocker_count_touch(void) {
+    if (pthread_mutex_trylock(&gLock) == 0) {
+        if (gState.mode == 1) {
+            gState.blockedTouches += 1.0;
+            gState.blockerTouches += 1.0;
+        }
+        pthread_mutex_unlock(&gLock);
+    }
+}
+
 // Recording sources (diagnostics + de-duplication accounting).
 enum { TG_SRC_HITTEST = 1, TG_SRC_TOUCHES = 2, TG_SRC_SENDEVENT = 3 };
 
@@ -331,20 +416,18 @@ static int tg_hit_test_point(double wx, double wy) {
     if (pthread_mutex_trylock(&gLock) != 0) return 0;
     @try {
         int mode = gState.mode;
+        if (mode != 2) {                                    // blocking is done by TouchGuardBlockWindow filled views
+            pthread_mutex_unlock(&gLock);
+            return 0;
+        }
         gState.hitTests += 1.0;
-        if (mode == 2) {
-            hit = 1;                                        // recording: capture every touch
-            if (gState.recording) {
-                // Capture at hit-test time as well: UIKit calls this for every new touch even if the root view's
-                // touchesBegan callback never runs. Duplicates (window + root hit test) collapse in tg_record_locked.
-                BOOL before = gState.firstTouchLogged;
-                int r = tg_record_locked(wx, wy, TG_SRC_HITTEST);
-                if (r == 1 && !before) { logFirst = 1; logNX = gState.lastRecordX; logNY = gState.lastRecordY; }
-            }
-        } else if (mode == 1) {
-            double nx = wx, ny = wy;
-            tg_window_to_natural((TGWindowMode)gState.windowMode, gState.rotation, gState.naturalW, gState.naturalH, wx, wy, &nx, &ny);
-            hit = tg_hit_any(gState.circles, gState.circleCount, nx, ny);
+        hit = 1;                                            // recording: capture every touch
+        if (gState.recording) {
+            // Capture at hit-test time as well: UIKit calls this for every new touch even if the root view's
+            // touchesBegan callback never runs. Duplicates (window + root hit test) collapse in tg_record_locked.
+            BOOL before = gState.firstTouchLogged;
+            int r = tg_record_locked(wx, wy, TG_SRC_HITTEST);
+            if (r == 1 && !before) { logFirst = 1; logNX = gState.lastRecordX; logNY = gState.lastRecordY; }
         }
         if (hit) gState.hitAbsorb += 1.0; else gState.hitPass += 1.0;
     } @catch (id e) {
@@ -839,33 +922,163 @@ static BOOL tg_window_ensure(void) {
         gBounds = window.bounds;
         gClearColor = [UIColor clearColor];
         gRingColor = [UIColor colorWithRed:0.10 green:0.95 blue:0.55 alpha:0.95];
+        gFillColor = [UIColor colorWithRed:1.0 green:0.18 blue:0.18 alpha:0.02];        // nearly invisible fill
+        gFillColorDebug = [UIColor colorWithRed:1.0 green:0.18 blue:0.18 alpha:0.24];   // visible fill with debugRings
+        gFillViewTint = [UIColor colorWithRed:1.0 green:0.18 blue:0.18 alpha:0.01];     // faint non-clear hit view
+        gFillViewTintDebug = [UIColor colorWithRed:1.0 green:0.18 blue:0.18 alpha:0.05];
         gRingLayers = [NSMutableArray array];
+        gBlockWindows = [NSMutableArray array];
+        gBlockFills = [NSMutableArray array];
+        gBlockLayers = [NSMutableArray array];
+        gBlockerShownCount = 0;
         gRingBroken = NO;
         gRingUpdatePending = NO;
         gWindowShown = NO;
         gWindowSBpid = g_inj_sbpid;
         gGeomStampValid = NO;
         int ch = tg_refresh_geometry();
-        rl_log(@"[touchguard] window created: class=TouchGuardWindow level=%.0f bounds=%.0fx%.0f geometryChanged=%d",
-              UIWindowLevelAlert + kTGWindowLevelOffset, (double)gBounds.size.width, (double)gBounds.size.height, ch);
+        rl_log(@"[touchguard] window created: class=TouchGuardWindow level=%.0f bounds=%.0fx%.0f geometryChanged=%d blockerClass=TouchGuardBlockWindow fillClass=TouchGuardFillView level=%.0f",
+              UIWindowLevelAlert + kTGWindowLevelOffset, (double)gBounds.size.width, (double)gBounds.size.height, ch,
+              UIWindowLevelAlert + kTGWindowLevelOffset);
         return YES;
     } @catch (id e) {
         gLastError = [NSString stringWithFormat:@"window: %@", e];
-        gWin = nil; gRoot = nil; gRingLayers = nil; gWindowShown = NO;
+        gWin = nil; gRoot = nil; gRingLayers = nil; gBlockWindows = nil; gBlockFills = nil; gBlockLayers = nil;
+        gBlockerShownCount = 0; gWindowShown = NO;
         return NO;
     }
+}
+
+// Reconcile the per-circle filled blocker windows with the current state (tweak queue only).
+// Blocking mode 1: one small TouchGuardBlockWindow per circle (frame = circle bounds + margin, level Alert + 12)
+// containing a full-bounds TouchGuardFillView and a circular CAShapeLayer fill. The small window's frame itself
+// is the filled hit target, so standard UIKit hit testing blocks touches inside it even when the twin hitTest
+// override never runs. Off / failsafe / recording / zero circles: every blocker window is hidden (pass-through);
+// recording uses TouchGuardWindow's capture-all + the sendEvent hook instead.
+static void tg_update_blockers_now(void) {
+    if (!gWin || !gRoot || g_rl_ready == 0 || g_inj_ready == 0) return;
+    TGCircle circles[TG_MAX_CIRCLES];
+    int n = 0, mode = 0, wmode = 0, rot = 0;
+    BOOL debug = NO, failsafe = NO;
+    double natW = 0, natH = 0;
+    pthread_mutex_lock(&gLock);
+    n = gState.circleCount; if (n < 0) n = 0; if (n > TG_MAX_CIRCLES) n = TG_MAX_CIRCLES;
+    if (n > 0) memcpy(circles, gState.circles, sizeof(TGCircle) * (size_t)n);
+    mode = gState.mode; debug = gState.debugRings; failsafe = gState.failsafe;
+    wmode = gState.windowMode; rot = gState.rotation; natW = gState.naturalW; natH = gState.naturalH;
+    pthread_mutex_unlock(&gLock);
+    if (!gBlockWindows) gBlockWindows = [NSMutableArray array];
+    if (!gBlockFills) gBlockFills = [NSMutableArray array];
+    if (!gBlockLayers) gBlockLayers = [NSMutableArray array];
+    BOOL active = (mode == 1 && n > 0 && !failsafe && gWindowShown);
+    if (!active) {
+        for (NSUInteger i = 0; i < gBlockWindows.count; i++) {
+            @try {
+                TouchGuardBlockWindow *w = gBlockWindows[i];
+                w.userInteractionEnabled = NO;
+                if (!w.hidden) w.hidden = YES;
+            } @catch (id e) {}
+        }
+        gBlockerShownCount = 0;
+        return;
+    }
+    int shown = 0;
+    BOOL txBegan = NO;
+    @try {
+        while ((int)gBlockWindows.count < n) {
+            UIWindowScene *scene = tg_active_scene();
+            TouchGuardBlockWindow *w = nil;
+            if (scene) { @try { w = [[TouchGuardBlockWindow alloc] initWithWindowScene:scene]; } @catch (id e) { w = nil; } }
+            if (!w) { @try { w = [[TouchGuardBlockWindow alloc] initWithFrame:CGRectMake(0, 0, 100, 100)]; } @catch (id e) { w = nil; } }
+            if (!w) [NSException raise:@"TouchGuardBlocker" format:@"blocker window could not be created"];
+            w.backgroundColor = [UIColor clearColor];
+            w.opaque = NO;
+            w.windowLevel = UIWindowLevelAlert + kTGWindowLevelOffset;
+            w.userInteractionEnabled = NO;
+            w.hidden = YES;
+            TouchGuardFillView *fill = [[TouchGuardFillView alloc] initWithFrame:CGRectMake(0, 0, 100, 100)];
+            if (!fill) [NSException raise:@"TouchGuardBlocker" format:@"fill view could not be created"];
+            fill.backgroundColor = gFillViewTint ?: [UIColor colorWithRed:1.0 green:0.18 blue:0.18 alpha:0.01];
+            fill.opaque = NO;
+            fill.userInteractionEnabled = YES;
+            fill.alpha = 1.0;
+            fill.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+            [w addSubview:fill];
+            CAShapeLayer *layer = [CAShapeLayer layer];
+            layer.fillColor = (gFillColor ?: [UIColor colorWithRed:1.0 green:0.18 blue:0.18 alpha:0.02]).CGColor;
+            [fill.layer addSublayer:layer];
+            [gBlockWindows addObject:w];
+            [gBlockFills addObject:fill];
+            [gBlockLayers addObject:layer];
+        }
+        [CATransaction begin]; [CATransaction setDisableActions:YES]; txBegan = YES;
+        for (int i = 0; i < n; i++) {
+            TouchGuardBlockWindow *w = gBlockWindows[(NSUInteger)i];
+            TouchGuardFillView *fill = gBlockFills[(NSUInteger)i];
+            CAShapeLayer *layer = gBlockLayers[(NSUInteger)i];
+            TGBlockerRect br;
+            if (!tg_blocker_rect(&circles[i], wmode, rot, natW, natH, kTGBlockMargin, &br)) {
+                w.userInteractionEnabled = NO;
+                if (!w.hidden) w.hidden = YES;
+                continue;
+            }
+            w.windowLevel = UIWindowLevelAlert + kTGWindowLevelOffset;
+            w.frame = CGRectMake(br.frameX, br.frameY, br.frameW, br.frameH);
+            fill.frame = CGRectMake(0, 0, br.frameW, br.frameH);
+            fill.backgroundColor = debug ? (gFillViewTintDebug ?: gFillViewTint) : gFillViewTint;
+            fill.userInteractionEnabled = YES;
+            fill.alpha = 1.0;
+            fill.hidden = NO;
+            layer.frame = CGRectMake(0, 0, br.frameW, br.frameH);
+            UIBezierPath *path = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(br.centerX - br.radius, br.centerY - br.radius, 2.0 * br.radius, 2.0 * br.radius)];
+            layer.path = path.CGPath;
+            UIColor *fillCol = debug ? (gFillColorDebug ?: gFillColor) : (gFillColor ?: [UIColor colorWithRed:1.0 green:0.18 blue:0.18 alpha:0.02]);
+            layer.fillColor = fillCol.CGColor;
+            layer.strokeColor = (debug ? gRingColor.CGColor : gClearColor.CGColor);
+            layer.lineWidth = debug ? 2.0 : 0.0;
+            layer.hidden = NO;
+            w.userInteractionEnabled = YES;
+            if (w.hidden) w.hidden = NO;
+            shown++;
+        }
+        for (NSUInteger i = (NSUInteger)n; i < gBlockWindows.count; i++) {
+            TouchGuardBlockWindow *w = gBlockWindows[i];
+            w.userInteractionEnabled = NO;
+            if (!w.hidden) w.hidden = YES;
+        }
+        [CATransaction commit];
+        txBegan = NO;
+        @try { [CATransaction flush]; } @catch (id e2) {}
+    } @catch (id e) {
+        if (txBegan) @try { [CATransaction commit]; } @catch (id e2) {}
+        gLastError = [NSString stringWithFormat:@"filled blockers: %@", e];
+        rl_log(@"[touchguard] filled blocker setup failed -> pass-through: %@", e);
+        for (NSUInteger i = 0; i < gBlockWindows.count; i++) {
+            @try {
+                TouchGuardBlockWindow *w = gBlockWindows[i];
+                w.userInteractionEnabled = NO;
+                if (!w.hidden) w.hidden = YES;
+            } @catch (id e3) {}
+        }
+        shown = 0;
+    }
+    gBlockerShownCount = shown;
 }
 
 static void tg_window_show(BOOL visible) {
     if (!gWin || !gRoot) return;
     @try {
         if (visible) {
-            gWin.userInteractionEnabled = YES;
-            gRoot.userInteractionEnabled = YES;
+            int mode = 0;
+            pthread_mutex_lock(&gLock); mode = gState.mode; pthread_mutex_unlock(&gLock);
+            BOOL interactive = (mode == 2);                 // only recording captures touches on the full-screen window
+            gWin.userInteractionEnabled = interactive;
+            gRoot.userInteractionEnabled = interactive;
             if (!gWindowShown) {
                 gWin.hidden = NO;
                 gWindowShown = YES;
-                rl_log(@"[touchguard] window shown: level=%.0f", UIWindowLevelAlert + kTGWindowLevelOffset);
+                rl_log(@"[touchguard] window shown: class=TouchGuardWindow level=%.0f passive=%d (filled blockers level=%.0f)",
+                      UIWindowLevelAlert + kTGWindowLevelOffset, interactive ? 0 : 1, UIWindowLevelAlert + kTGWindowLevelOffset);
             }
         } else {
             if (gWindowShown) {
@@ -876,6 +1089,10 @@ static void tg_window_show(BOOL visible) {
             gWin.userInteractionEnabled = NO;
             gRoot.userInteractionEnabled = NO;
         }
+        @try { tg_update_blockers_now(); } @catch (id eb) {
+            gLastError = [NSString stringWithFormat:@"blockers: %@", eb];
+            rl_log(@"[touchguard] blocker update exception: %@", eb);
+        }
     } @catch (id e) {
         gLastError = [NSString stringWithFormat:@"window show/hide: %@", e];
         gWindowShown = NO;
@@ -885,6 +1102,10 @@ static void tg_window_show(BOOL visible) {
 static void tg_update_rings_now(void) {
     gRingUpdatePending = NO;
     if (!gRoot) return;
+    @try { tg_update_blockers_now(); } @catch (id e) {
+        gLastError = [NSString stringWithFormat:@"blockers: %@", e];
+        rl_log(@"[touchguard] blocker update exception: %@", e);
+    }
     TGCircle circles[TG_MAX_CIRCLES];
     int n = 0, mode = 0, wmode = 0, rot = 0;
     BOOL debug = NO;
@@ -974,7 +1195,8 @@ static void tg_enter_failsafe(NSString *reason) {
         if (gSendEventInstalled) @try { tg_send_event_set_active(NO); } @catch (id e2) {}
     } else {
         tg_retire_window_objects();
-        gWin = nil; gRoot = nil; gRingLayers = nil; gWindowShown = NO; gRingBroken = NO; gRingUpdatePending = NO; gWindowSBpid = 0;
+        gWin = nil; gRoot = nil; gRingLayers = nil; gBlockWindows = nil; gBlockFills = nil; gBlockLayers = nil;
+        gBlockerShownCount = 0; gWindowShown = NO; gRingBroken = NO; gRingUpdatePending = NO; gWindowSBpid = 0;
         tg_send_event_reset();
     }
 }
@@ -1029,15 +1251,24 @@ static void tg_retire_window_objects(void) {
     if (gWin) [gRetiredProxies addObject:gWin];
     if (gRoot) [gRetiredProxies addObject:gRoot];
     if (gRingLayers.count) [gRetiredProxies addObjectsFromArray:gRingLayers];
+    if (gBlockWindows.count) [gRetiredProxies addObjectsFromArray:gBlockWindows];
+    if (gBlockFills.count) [gRetiredProxies addObjectsFromArray:gBlockFills];
+    if (gBlockLayers.count) [gRetiredProxies addObjectsFromArray:gBlockLayers];
     if (gClearColor) [gRetiredProxies addObject:gClearColor];
     if (gRingColor) [gRetiredProxies addObject:gRingColor];
+    if (gFillColor) [gRetiredProxies addObject:gFillColor];
+    if (gFillColorDebug) [gRetiredProxies addObject:gFillColorDebug];
+    if (gFillViewTint) [gRetiredProxies addObject:gFillViewTint];
+    if (gFillViewTintDebug) [gRetiredProxies addObject:gFillViewTintDebug];
 }
 
 // Forget the SpringBoard window references without any remote call (the bridge or SpringBoard is gone).
 static void tg_forget_window(void) {
     tg_send_event_reset();
     tg_retire_window_objects();
-    gWin = nil; gRoot = nil; gRingLayers = nil; gClearColor = nil; gRingColor = nil;
+    gWin = nil; gRoot = nil; gRingLayers = nil; gBlockWindows = nil; gBlockFills = nil; gBlockLayers = nil;
+    gBlockerShownCount = 0;
+    gClearColor = nil; gRingColor = nil; gFillColor = nil; gFillColorDebug = nil; gFillViewTint = nil; gFillViewTintDebug = nil;
     gWindowShown = NO; gRingUpdatePending = NO; gRingBroken = NO;
     gGeomStampValid = NO; gBounds = CGRectZero; gWindowSBpid = 0;
 }
@@ -1308,6 +1539,7 @@ BOOL touchguard_start_recording(NSString **error) {
             gPointCount = 0;
             gState.recordTotal = 0.0; gState.recordDropped = 0.0;
             gState.hitTests = 0.0; gState.hitAbsorb = 0.0; gState.hitPass = 0.0; gState.blockedTouches = 0.0;
+            gState.blockerHitTests = 0.0; gState.blockerTouches = 0.0;
             gState.hitRecorded = 0.0; gState.touchRecorded = 0.0; gState.sendEventRecorded = 0.0; gState.sendEventEvents = 0.0;
             gState.recordDuplicates = 0.0; gState.touchCallbacks = 0.0;
             gState.lastRecordValid = NO; gState.firstTouchLogged = NO; gState.firstTouchErrorLogged = NO;
@@ -1733,6 +1965,8 @@ NSDictionary *touchguard_status(void) {
         NSDictionary *detection = @{@"at": @(s.detectAt), @"points": @(s.detectPoints), @"added": @(s.detectAdded), @"clusters": clusterRows};
         NSString *winModeStr = (s.windowMode == (int)TGWindowModeRotated) ? @"rotated" : @"natural";
         NSInteger ringCount = gRingLayers ? (NSInteger)gRingLayers.count : 0;
+        NSInteger blockerWinCount = gBlockWindows ? (NSInteger)gBlockWindows.count : 0;
+        NSInteger blockerShown = (NSInteger)gBlockerShownCount;
         BOOL winHidden = YES, winUI = NO, rootUI = NO;
         if (gWin) { @try { winHidden = gWin.hidden ? YES : NO; winUI = gWin.userInteractionEnabled ? YES : NO; } @catch (id e) {} }
         if (gRoot) { @try { rootUI = gRoot.userInteractionEnabled ? YES : NO; } @catch (id e) {} }
@@ -1774,6 +2008,16 @@ NSDictionary *touchguard_status(void) {
         out[@"hitAbsorb"] = @((long long)s.hitAbsorb);
         out[@"hitPass"] = @((long long)s.hitPass);
         out[@"blockedTouches"] = @((long long)s.blockedTouches);
+        out[@"blockerHitTests"] = @((long long)s.blockerHitTests);
+        out[@"blockerTouches"] = @((long long)s.blockerTouches);
+        out[@"blockerWindows"] = @(blockerWinCount);
+        out[@"blockerWindowsShown"] = @(blockerShown);
+        out[@"blockerWindowClass"] = @"TouchGuardBlockWindow";
+        out[@"blockerFillClass"] = @"TouchGuardFillView";
+        out[@"blockerHitMode"] = @"filled-circle";
+        out[@"blockerLevel"] = @(UIWindowLevelAlert + kTGWindowLevelOffset);
+        out[@"blockerActive"] = @(s.mode == 1 && !s.failsafe && blockerShown > 0);
+        out[@"windowPassive"] = @(s.mode == 1);
         out[@"hitRecorded"] = @((long long)s.hitRecorded);
         out[@"touchCallbacks"] = @((long long)s.touchCallbacks);
         out[@"touchRecorded"] = @((long long)s.touchRecorded);
@@ -1877,6 +2121,7 @@ NSDictionary *touchguard_primitive_start_recording(double maxSeconds) {
             gPointCount = 0;
             gState.recordTotal = 0.0; gState.recordDropped = 0.0;
             gState.hitTests = 0.0; gState.hitAbsorb = 0.0; gState.hitPass = 0.0; gState.blockedTouches = 0.0;
+            gState.blockerHitTests = 0.0; gState.blockerTouches = 0.0;
             gState.hitRecorded = 0.0; gState.touchRecorded = 0.0; gState.sendEventRecorded = 0.0; gState.sendEventEvents = 0.0;
             gState.recordDuplicates = 0.0; gState.touchCallbacks = 0.0;
             gState.lastRecordValid = NO; gState.firstTouchLogged = NO; gState.firstTouchErrorLogged = NO;
@@ -2027,7 +2272,9 @@ static void tg_reset_runtime(void) {
     gTimerStarted = NO;
     if (gTimer) { dispatch_source_cancel(gTimer); gTimer = nil; }
     tg_send_event_reset();
-    gWin = nil; gRoot = nil; gRingLayers = nil; gClearColor = nil; gRingColor = nil;
+    gWin = nil; gRoot = nil; gRingLayers = nil; gBlockWindows = nil; gBlockFills = nil; gBlockLayers = nil;
+    gBlockerShownCount = 0;
+    gClearColor = nil; gRingColor = nil; gFillColor = nil; gFillColorDebug = nil; gFillViewTint = nil; gFillViewTintDebug = nil;
     gRingBroken = NO; gRingUpdatePending = NO; gWindowShown = NO; gBounds = CGRectZero;
     gOrientNotifStarted = NO; gHaveRotation = NO; gLastOrientPoll = 0;
     gDetectedRotation = 0; gRotationSource = @"none"; gLastLandscapeRotation = 90;
@@ -2041,6 +2288,7 @@ static void tg_reset_runtime(void) {
     gState.mode = 0; gState.recording = NO; gState.recordGen += 1; gState.failsafe = NO;
     gState.recordTotal = 0.0; gState.recordDropped = 0.0;
     gState.hitTests = 0.0; gState.hitAbsorb = 0.0; gState.hitPass = 0.0; gState.blockedTouches = 0.0;
+    gState.blockerHitTests = 0.0; gState.blockerTouches = 0.0;
     gState.hitRecorded = 0.0; gState.touchRecorded = 0.0; gState.sendEventRecorded = 0.0; gState.sendEventEvents = 0.0;
     gState.recordDuplicates = 0.0; gState.touchCallbacks = 0.0;
     gState.lastRecordX = 0.0; gState.lastRecordY = 0.0; gState.lastRecordAt = 0.0; gState.lastRecordValid = NO;

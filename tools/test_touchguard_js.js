@@ -35,7 +35,7 @@ function makeHarness(root, code, pvals, shared) {
     }
     function clone(o) { return JSON.parse(JSON.stringify(o)); }
     function zeroStats() {
-        state.stats = { hitTests: 0, hitAbsorb: 0, hitPass: 0, blockedTouches: 0, hitRecorded: 0, touchRecorded: 0, sendEventRecorded: 0, sendEventEvents: 0, touchCallbacks: 0, recordedDropped: 0, recordedDuplicates: 0 };
+        state.stats = { hitTests: 0, hitAbsorb: 0, hitPass: 0, blockedTouches: 0, blockerHitTests: 0, blockerTouches: 0, hitRecorded: 0, touchRecorded: 0, sendEventRecorded: 0, sendEventEvents: 0, touchCallbacks: 0, recordedDropped: 0, recordedDuplicates: 0 };
     }
     function statusObj() {
         const cfg = state.configured;
@@ -53,6 +53,8 @@ function makeHarness(root, code, pvals, shared) {
             recordBuffered: state.points.length / 2, recordedTouches: state.recordedTotal || 0,
             recordedDropped: st.recordedDropped || 0, recordedDuplicates: st.recordedDuplicates || 0,
             hitTests: st.hitTests || 0, hitAbsorb: st.hitAbsorb || 0, hitPass: st.hitPass || 0, blockedTouches: st.blockedTouches || 0,
+            blockerWindows: n, blockerWindowsShown: (mode === 'blocking') ? n : 0, blockerHitMode: 'filled-circle', blockerLevel: 2012,
+            blockerHitTests: st.blockerHitTests || 0, blockerTouches: st.blockerTouches || 0, windowPassive: mode === 'blocking',
             hitRecorded: st.hitRecorded || 0, touchCallbacks: st.touchCallbacks || 0, touchRecorded: st.touchRecorded || 0,
             sendEventEvents: st.sendEventEvents || 0, sendEventRecorded: st.sendEventRecorded || 0,
             sendEventHookInstalled: !!state.hookInstalled, sendEventHookActive: !!state.recording,
@@ -215,6 +217,14 @@ function runTouchGuardJsTests(check, root) {
         h.drain();
         check('TouchGuard JS: enabled pref configures blocking with the slot circles and status shows 遮断中',
             h.state.configured.enabled === true && h.state.configured.circles.length === 2 && String(h.pref('status')).indexOf('遮断中') >= 0);
+        h.state.stats.blockerHitTests = 5;
+        h.state.stats.blockerTouches = 2;
+        h.ctx.updateStatus();
+        const fillStatus = String(h.pref('status'));
+        check('TouchGuard JS: status shows filled blocker windows (TouchGuardBlockWindow), blocker hits/touches and passive capture window',
+            fillStatus.indexOf('塗りつぶし遮断: filled-circle') >= 0 && fillStatus.indexOf('遮断窓 2/2 表示') >= 0 &&
+            fillStatus.indexOf('窓ヒット 5') >= 0 && fillStatus.indexOf('窓タッチ 2') >= 0 &&
+            fillStatus.indexOf('passive=YES') >= 0);
         h.setPref('debugRings', true);
         h.drain();
         check('TouchGuard JS: debugRings pref is forwarded to the native primitive', h.state.configured.debugRings === true);

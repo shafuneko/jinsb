@@ -377,6 +377,7 @@ function updateStatus() {
         lines.push('検出結果: なし');
     }
     lines.push('座標: 自然 ' + (st.naturalWidth || '?') + '×' + (st.naturalHeight || '?') + ' pt / ' + (st.windowMode || 'natural') + ' / 回転 ' + (st.rotation || 0) + '° / 窓 ' + (st.windowShown ? '表示中' : '非表示'));
+    lines.push('塗りつぶし遮断: ' + (st.blockerHitMode || 'filled-circle') + ' ・ 遮断窓 ' + (st.blockerWindowsShown || 0) + '/' + (st.blockerWindows || 0) + ' 表示（TouchGuardBlockWindow level ' + (st.blockerLevel || 2012) + '）・ 窓ヒット ' + (st.blockerHitTests || 0) + ' / 窓タッチ ' + (st.blockerTouches || 0) + ' ・ 捕捉窓 passive=' + (st.windowPassive ? 'YES' : 'NO'));
     lines.push('捕捉内訳: 記録 ' + (st.recordedTouches || 0) + ' / バッファ ' + (st.recordBuffered || 0) + ' / ドロップ ' + (st.recordedDropped || 0) + ' / 重複 ' + (st.recordedDuplicates || 0) +
         ' / 入力 hitTest=' + (st.hitRecorded || 0) + ' touchesBegan=' + (st.touchRecorded || 0) + ' sendEvent=' + (st.sendEventRecorded || 0) +
         ' / hitTests=' + (st.hitTests || 0) + ' absorb=' + (st.hitAbsorb || 0) + ' blocked=' + (st.blockedTouches || 0) +

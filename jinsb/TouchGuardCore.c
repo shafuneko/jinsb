@@ -111,6 +111,39 @@ int tg_hit_any(const TGCircle *circles, int count, double nx, double ny) {
     return 0;
 }
 
+int tg_blocker_rect(const TGCircle *circle, int windowMode, int rotation, double naturalW, double naturalH,
+                    double margin, TGBlockerRect *out) {
+    if (!circle || !out) return 0;
+    if (!tg_finite(circle->x) || !tg_finite(circle->y) || !tg_finite(circle->r) || circle->r <= 0.0) return 0;
+    if (!tg_finite(margin) || margin < 0.0) return 0;
+    double wx = circle->x, wy = circle->y;
+    if (windowMode == TGWindowModeRotated) {
+        if (!tg_finite(naturalW) || !tg_finite(naturalH) || naturalW <= 1.0 || naturalH <= 1.0) return 0;
+        tg_natural_to_logical(rotation, naturalW, naturalH, circle->x, circle->y, &wx, &wy);
+    }
+    if (!tg_finite(wx) || !tg_finite(wy)) return 0;
+    double r = circle->r;
+    out->radius = r;
+    out->centerX = r + margin;
+    out->centerY = r + margin;
+    out->frameW = 2.0 * r + 2.0 * margin;
+    out->frameH = out->frameW;
+    out->frameX = wx - out->centerX;
+    out->frameY = wy - out->centerY;
+    return 1;
+}
+
+int tg_block_local_hit(double lx, double ly, double width, double height, double margin) {
+    if (!tg_finite(lx) || !tg_finite(ly) || !tg_finite(width) || !tg_finite(height) || !tg_finite(margin)) return 0;
+    if (margin < 0.0) return 0;
+    double side = width < height ? width : height;
+    double r = side * 0.5 - margin;
+    if (!(r > 0.0)) return 0;
+    double cx = width * 0.5, cy = height * 0.5;
+    double dx = lx - cx, dy = ly - cy;
+    return (dx * dx + dy * dy) <= (r * r + 1e-9) ? 1 : 0;
+}
+
 void tg_validate_circle(TGCircle *circle, double naturalW, double naturalH) {
     if (!circle) return;
     if (!tg_finite(circle->x)) circle->x = 0.0;

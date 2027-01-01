@@ -238,11 +238,67 @@ static void test_recording(void) {
           near(bx, 345.0, 1e-9) && near(by, 789.0, 1e-9) && tg_is_duplicate_point(345.0, 789.0, 10.0, 10.02, bx, by, 0.05, 3.0) == 1);
 }
 
+static void test_blocker_fill(void) {
+    const double W = 810.0, H = 1080.0, margin = 3.0;
+    const TGCircle c = {624.0, 64.0, 160.0};
+    TGBlockerRect br;
+    int ok = tg_blocker_rect(&c, (int)TGWindowModeNatural, 0, W, H, margin, &br);
+    CHECK("blocker: natural circle gets a filled square window frame (circle bounds + margin)",
+          ok == 1 && near(br.frameX, 624.0 - 163.0, 1e-9) && near(br.frameY, 64.0 - 163.0, 1e-9) &&
+          near(br.frameW, 326.0, 1e-9) && near(br.frameH, 326.0, 1e-9) &&
+          near(br.centerX, 163.0, 1e-9) && near(br.centerY, 163.0, 1e-9) && near(br.radius, 160.0, 1e-9));
+    CHECK("blocker: local circle hit test absorbs center/boundary and rejects corners/outside",
+          tg_block_local_hit(163.0, 163.0, 326.0, 326.0, margin) == 1 &&
+          tg_block_local_hit(163.0 + 160.0, 163.0, 326.0, 326.0, margin) == 1 &&
+          tg_block_local_hit(3.0, 3.0, 326.0, 326.0, margin) == 0 &&
+          tg_block_local_hit(163.0 + 161.0, 163.0, 326.0, 326.0, margin) == 0 &&
+          tg_block_local_hit(0.0, 163.0, 326.0, 326.0, margin) == 0);
+    CHECK("blocker: invalid circles / degenerate local rects / non-finite points are skipped (fail-safe)",
+          tg_blocker_rect(NULL, 0, 0, W, H, margin, &br) == 0 &&
+          tg_blocker_rect(&c, 0, 0, W, H, -1.0, &br) == 0 &&
+          tg_block_local_hit(5.0, 5.0, 0.0, 0.0, margin) == 0 &&
+          tg_block_local_hit(5.0, 5.0, 10.0, 10.0, 20.0) == 0 &&
+          tg_block_local_hit(NAN, 5.0, 100.0, 100.0, margin) == 0);
+
+    // Rotation: the natural circle's blocker window moves to the logical position and the local center still
+    // converts back to the same natural point in all 4 orientations (orientation-independent physical blocking).
+    const int rots[4] = {0, 90, 180, 270};
+    int rotOk = 1;
+    for (int i = 0; i < 4; i++) {
+        TGBlockerRect rb;
+        if (!tg_blocker_rect(&c, (int)TGWindowModeRotated, rots[i], W, H, margin, &rb)) { rotOk = 0; continue; }
+        double wantX = 0, wantY = 0, gotX = 0, gotY = 0;
+        tg_natural_to_logical(rots[i], W, H, c.x, c.y, &wantX, &wantY);
+        // local center -> window point -> natural point must equal the natural circle center
+        double wx = rb.frameX + rb.centerX, wy = rb.frameY + rb.centerY;
+        tg_window_to_natural(TGWindowModeRotated, rots[i], W, H, wx, wy, &gotX, &gotY);
+        if (!near(wx, wantX, 1e-9) || !near(wy, wantY, 1e-9) || !near(gotX, c.x, 1e-9) || !near(gotY, c.y, 1e-9)) rotOk = 0;
+        // a local point 10 pt right of the center is inside; 200 pt right is outside
+        if (!tg_block_local_hit(rb.centerX + 10.0, rb.centerY, rb.frameW, rb.frameH, margin)) rotOk = 0;
+        if (tg_block_local_hit(rb.centerX + 200.0, rb.centerY, rb.frameW, rb.frameH, margin)) rotOk = 0;
+    }
+    CHECK("blocker: rotated windows place the filled blocker at the logical center and keep the same natural hit in all 4 rotations", rotOk);
+
+    // Multiple circles: each has its own filled window; a touch inside circle A misses circle B and vice versa.
+    const TGCircle cs[2] = {{624.0, 64.0, 160.0}, {64.0, 210.0, 180.0}};
+    TGBlockerRect a, b;
+    int two = tg_blocker_rect(&cs[0], (int)TGWindowModeNatural, 0, W, H, margin, &a) &&
+              tg_blocker_rect(&cs[1], (int)TGWindowModeNatural, 0, W, H, margin, &b);
+    CHECK("blocker: multiple circles produce independent filled windows (inside A misses B, inside B misses A)",
+          two && !(a.frameX == b.frameX && a.frameY == b.frameY) &&
+          tg_block_local_hit(a.centerX, a.centerY, a.frameW, a.frameH, margin) == 1 &&
+          tg_block_local_hit(b.centerX, b.centerY, b.frameW, b.frameH, margin) == 1 &&
+          tg_block_local_hit(a.centerX + 150.0, a.centerY, a.frameW, a.frameH, margin) == 1 &&
+          tg_block_local_hit(a.centerX + a.radius + 1.0, a.centerY, a.frameW, a.frameH, margin) == 0 &&
+          tg_block_local_hit(b.centerX + b.radius + 1.0, b.centerY, b.frameW, b.frameH, margin) == 0);
+}
+
 int main(void) {
     test_rotation();
     test_hit();
     test_clustering();
     test_recording();
+    test_blocker_fill();
     printf("TouchGuard core host tests: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

@@ -124,8 +124,10 @@ function runTouchGuardTests(check, root) {
     check('TouchGuard core: C header/impl exist with coordinate, hit-test and clustering API',
         /tg_logical_to_natural/.test(coreH) && /tg_natural_to_logical/.test(coreH) && /tg_window_mode/.test(coreH) &&
         /tg_window_to_natural/.test(coreH) && /tg_hit_any/.test(coreH) && /tg_circle_contains/.test(coreH) &&
+        /TGBlockerRect/.test(coreH) && /tg_blocker_rect/.test(coreH) && /tg_block_local_hit/.test(coreH) &&
         /tg_cluster_points/.test(coreH) && /tg_candidate_radius/.test(coreH) &&
-        /#include "TouchGuardCore\.h"/.test(coreC) && /int tg_cluster_points\(/.test(coreC) && /int tg_hit_any\(/.test(coreC));
+        /#include "TouchGuardCore\.h"/.test(coreC) && /int tg_cluster_points\(/.test(coreC) && /int tg_hit_any\(/.test(coreC) &&
+        /int tg_blocker_rect\(/.test(coreC) && /int tg_block_local_hit\(/.test(coreC));
     check('TouchGuard core: rotation table matches ScriptCanvas convention (90 = (W-ly, lx), 270 = (ly, H-lx))',
         /case 90:\s+x = naturalW - ly; y = lx; break;/.test(coreC) && /case 270:\s+x = ly; y = naturalH - lx; break;/.test(coreC) &&
         /case 180:\s+x = naturalW - lx; y = naturalH - ly; break;/.test(coreC));
@@ -145,27 +147,53 @@ function runTouchGuardTests(check, root) {
     runCCoreTests(root, check);
 
     // ---- 2. Tweak source: window classes, hit test, recording, persistence, failsafe ----
-    check('TouchGuard tweak: dedicated window/root classes (no AXUIPassiveWindow, no ESP classes)',
+    check('TouchGuard tweak: dedicated window/root/filled-blocker classes (no AXUIPassiveWindow, no ESP classes)',
         /@interface TouchGuardWindow : UIWindow/.test(tweak) && /@interface TouchGuardRootView : UIView/.test(tweak) &&
         /@implementation TouchGuardWindow/.test(tweak) && /@implementation TouchGuardRootView/.test(tweak) &&
+        /@interface TouchGuardBlockWindow : UIWindow/.test(tweak) && /@interface TouchGuardFillView : UIView/.test(tweak) &&
+        /@implementation TouchGuardBlockWindow/.test(tweak) && /@implementation TouchGuardFillView/.test(tweak) &&
         !/AXUIPassiveWindow/.test(tweak) && !/@interface ScriptCanvasWindow/.test(tweak) && !/EspDemoWindow/.test(tweak));
     check('TouchGuard tweak: window level Alert + 12 (above ESP ScriptCanvas Alert + 5) and unique identifier/log prefix',
         /kTGWindowLevelOffset = 12\.0/.test(tweak) && /UIWindowLevelAlert \+ kTGWindowLevelOffset/.test(tweak) &&
         /window\.windowLevel = UIWindowLevelAlert \+ kTGWindowLevelOffset;/.test(tweak) &&
+        /w\.windowLevel = UIWindowLevelAlert \+ kTGWindowLevelOffset;/.test(tweak) &&
         /\[touchguard\]/.test(tweak) && /kTouchGuardTweakIdentifier = @"TouchGuard"/.test(tweak) &&
         /prefs_get\(kTGTweak, key\)/.test(tweak) && /prefs_set\(kTGTweak, @"circles"/.test(tweak) && /kTGTweak = @"TouchGuard"/.test(tweak));
     check('TouchGuard tweak: ESP overlay keeps its independent level/class (ScriptCanvas still Alert + 5 and passive)',
         /window\.windowLevel = UIWindowLevelAlert \+ 5;/.test(canvasM) && /AXUIPassiveWindow/.test(canvasM) &&
         /gWinForcedHitTestNil/.test(canvasM) && /sc_disable_interaction_recursive/.test(canvasM) &&
         /_ignoresHitTest/.test(canvasM) && !/touchguard/i.test(canvasM) && !/TouchGuard/.test(canvasM));
-    check('TouchGuard tweak: hitTest returns nil outside circles (pass-through) and root inside (absorb); local hot path',
+    check('TouchGuard tweak: full-screen window hit test is recording-only (blocking uses filled blocker windows; mode 1 returns nil)',
         /- \(UIView \*\)hitTest:\(CGPoint\)point withEvent:\(UIEvent \*\)event \{[\s\S]*?tg_hit_test_point\(point\.x, point\.y\)[\s\S]*?if \(!hit\) return nil;[\s\S]*?return root;/.test(tweak) &&
         /static int tg_hit_test_point\(double wx, double wy\)/.test(tweak) &&
         /pthread_mutex_trylock\(&gLock\) != 0\) return 0;/.test(tweak) &&
-        /tg_window_to_natural\(\(TGWindowMode\)gState\.windowMode, gState\.rotation, gState\.naturalW, gState\.naturalH, wx, wy, &nx, &ny\);/.test(tweak) &&
-        /hit = tg_hit_any\(gState\.circles, gState\.circleCount, nx, ny\);/.test(tweak));
-    check('TouchGuard tweak: when off/no circles/failsafe the hit test answers pass and the window is hidden',
-        /if \(mode == 2\) \{[\s\S]*?hit = 1;[\s\S]*?\} else if \(mode == 1\) \{/.test(tweak) &&
+        /int mode = gState\.mode;[\s\S]*?if \(mode != 2\) \{[\s\S]*?return 0;[\s\S]*?\}[\s\S]*?gState\.hitTests \+= 1\.0;[\s\S]*?hit = 1;/.test(tweak) &&
+        !/static int tg_hit_test_point[\s\S]*?tg_hit_any\([\s\S]*?\n\}/.test(tweak));
+    check('TouchGuard tweak: filled blocking layers — one TouchGuardBlockWindow per circle at Alert+12 with a full-bounds TouchGuardFillView and circular CAShapeLayer fill',
+        /static void tg_update_blockers_now\(void\)/.test(tweak) &&
+        /tg_blocker_rect\(&circles\[i\], wmode, rot, natW, natH, kTGBlockMargin, &br\)/.test(tweak) &&
+        /w\.frame = CGRectMake\(br\.frameX, br\.frameY, br\.frameW, br\.frameH\);/.test(tweak) &&
+        /fill\.frame = CGRectMake\(0, 0, br\.frameW, br\.frameH\);/.test(tweak) &&
+        /\[w addSubview:fill\];/.test(tweak) && /fill\.userInteractionEnabled = YES;/.test(tweak) && /fill\.alpha = 1\.0;/.test(tweak) &&
+        /fill\.backgroundColor = debug \? \(gFillViewTintDebug \?: gFillViewTint\) : gFillViewTint;/.test(tweak) &&
+        /gFillColor = \[UIColor colorWithRed:1\.0 green:0\.18 blue:0\.18 alpha:0\.02\];/.test(tweak) &&
+        /gFillColorDebug = \[UIColor colorWithRed:1\.0 green:0\.18 blue:0\.18 alpha:0\.24\];/.test(tweak) &&
+        /gFillViewTint = \[UIColor colorWithRed:1\.0 green:0\.18 blue:0\.18 alpha:0\.01\];/.test(tweak) &&
+        /UIColor \*fillCol = debug \? \(gFillColorDebug \?: gFillColor\) : \(gFillColor \?:/.test(tweak) &&
+        /layer\.fillColor = fillCol\.CGColor;/.test(tweak) &&
+        /bezierPathWithOvalInRect:CGRectMake\(br\.centerX - br\.radius, br\.centerY - br\.radius, 2\.0 \* br\.radius, 2\.0 \* br\.radius\)/.test(tweak) &&
+        /w\.hidden = NO;|if \(w\.hidden\) w\.hidden = NO;/.test(tweak) &&
+        /BOOL active = \(mode == 1 && n > 0 && !failsafe && gWindowShown\);/.test(tweak));
+    check('TouchGuard tweak: standard UIKit hit testing catches the filled view even without twin overrides; circular refinement only trims corners',
+        /- \(UIView \*\)hitTest:\(CGPoint\)point withEvent:\(UIEvent \*\)event \{[\s\S]*?tg_block_local_hit\(point\.x, point\.y, b\.size\.width, b\.size\.height, kTGBlockMargin\)[\s\S]*?\[super hitTest:point withEvent:event\][\s\S]*?\(v == \(UIView \*\)self\) \? nil : v;/.test(tweak) &&
+        /@implementation TouchGuardFillView[\s\S]*?- \(UIView \*\)hitTest:\(CGPoint\)point withEvent:\(UIEvent \*\)event \{[\s\S]*?tg_blocker_count_hit\(\);[\s\S]*?return self;/.test(tweak) &&
+        /@implementation TouchGuardFillView[\s\S]*?- \(void\)touchesBegan:\(NSSet<UITouch \*> \*\)touches withEvent:\(UIEvent \*\)event \{[\s\S]*?tg_blocker_count_touch\(\);/.test(tweak) &&
+        /@implementation TouchGuardBlockWindow[\s\S]*?- \(void\)touchesBegan:\(NSSet<UITouch \*> \*\)touches withEvent:\(UIEvent \*\)event \{[\s\S]*?tg_blocker_count_touch\(\);/.test(tweak));
+    check('TouchGuard tweak: full-screen window is passive while blocking (only recording makes it interactive) and blockers hide when off/failsafe/recording',
+        /interactive = \(mode == 2\);[\s\S]*?gWin\.userInteractionEnabled = interactive;[\s\S]*?gRoot\.userInteractionEnabled = interactive;/.test(tweak) &&
+        /BOOL active = \(mode == 1 && n > 0 && !failsafe && gWindowShown\);/.test(tweak) &&
+        /if \(!active\) \{[\s\S]*?TouchGuardBlockWindow \*w = gBlockWindows\[i\];[\s\S]*?w\.userInteractionEnabled = NO;[\s\S]*?w\.hidden = YES;/.test(tweak));
+    check('TouchGuard tweak: when off/no circles/failsafe the window is hidden and the hit test answers pass',
         /int mode = 0;[\s\S]*?if \(!gState\.failsafe\) \{[\s\S]*?if \(gState\.recording\) mode = 2;[\s\S]*?else if \(enabled && gState\.circleCount > 0\) mode = 1;/.test(tweak) &&
         /if \(mode == 0 \|\| g_rl_ready == 0 \|\| g_inj_ready == 0\) \{\s*tg_window_show\(NO\);/.test(tweak) &&
         /gWin\.hidden = YES;/.test(tweak) && /gWin\.userInteractionEnabled = NO;/.test(tweak));
@@ -232,12 +260,14 @@ function runTouchGuardTests(check, root) {
         /tg_enter_failsafe\(@?"hit-test\/touch handler failure/.test(tweak) || /hit-test\/touch handler failure \(failures=%d\)/.test(tweak) &&
         /tg_window_show\(NO\);/.test(tweak) && /catch \(id e\) \{[\s\S]*?tg_note_hit_failure\(\);/.test(tweak));
     check('TouchGuard UI: status shows capture breakdown and the script prefs page reloads external (script-driven) changes safely',
-        /捕捉内訳: hitTest/.test(read(root, 'jinsb/TouchGuardUI.m')) &&
+        /捕捉内訳: hitTest/.test(read(root, 'jinsb/TouchGuardUI.m')) && /塗りつぶし遮断:/.test(read(root, 'jinsb/TouchGuardUI.m')) &&
+        /TouchGuardBlockWindow/.test(read(root, 'jinsb/TouchGuardUI.m')) &&
         /NSUserDefaultsDidChangeNotification/.test(prefsUI) && /tg_control_active/.test(prefsUI) &&
         /externalReloadTimer/.test(prefsUI) && /reloadData/.test(prefsUI));
     check('TouchGuard tweak: never steals key window; dead-man hides tweak windows; no makeKeyWindow/keyWindow calls',
         !/makeKeyWindow|makeKeyAndVisible|becomeFirstResponder/.test(tweak) &&
-        /@interface TouchGuardWindow : UIWindow/.test(tweak) && /\[window addSubview:root\];/.test(tweak));
+        /@interface TouchGuardWindow : UIWindow/.test(tweak) && /\[window addSubview:root\];/.test(tweak) &&
+        /\[w addSubview:fill\];/.test(tweak) && /if \(gBlockWindows\.count\) \[gRetiredProxies addObjectsFromArray:gBlockWindows\];/.test(tweak));
     check('TouchGuard tweak: respring/new Inject recovery drops stale window proxies and re-applies persisted state',
         /static void tg_drop_stale_window_if_needed\(void\)/.test(tweak) && /gWindowSBpid != g_inj_sbpid/.test(tweak) &&
         /gAppliedSBpid != g_inj_sbpid/.test(tweak) && /tg_apply_state\(YES\);/.test(tweak) && /g_inj_sbpid/.test(tweak));
@@ -311,6 +341,7 @@ function runTouchGuardTests(check, root) {
         const asm = fs.readFileSync(asmPath, 'utf8');
         check('TouchGuard generated assembly: twin classes registered and key symbols/strings present',
             /__DATA,__rl_classes/.test(asm) && /TouchGuardWindow/.test(asm) && /TouchGuardRootView/.test(asm) &&
+            /TouchGuardBlockWindow/.test(asm) && /TouchGuardFillView/.test(asm) &&
             /__DATA,__rl_ctors/.test(asm) && /\[touchguard\] window created/.test(asm) &&
             /_touchguard_status/.test(asm) && /_touchguard_start_recording/.test(asm) &&
             /_touchguard_primitive_configure/.test(asm) && /_touchguard_primitive_take_points/.test(asm) &&

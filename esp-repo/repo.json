@@ -16,12 +16,12 @@
   {
    "id": "com.shafuneko.touchguard",
    "name": "タッチバグ遮断 (JS)",
-   "version": "1.0.1",
+   "version": "1.0.2",
    "author": "jinsb",
-   "description": "ゴーストタッチ遮断（TouchGuard）の Sources JS 版。ネイティブ TouchGuard の遮断ウィンドウを使い、レコーディング・クラスタリング・自動検出・遮断円管理・保存をスクリプトで行います。Inject と TouchGuard の外側スイッチ ON が必要です。Sources から IPA 再インストールなしで更新できます。",
+   "description": "ゴーストタッチ遮断（TouchGuard）の Sources JS 版。ネイティブ TouchGuard の塗りつぶし遮断ウィンドウを使い、レコーディング・クラスタリング・自動検出・遮断円管理・保存をスクリプトで行います。Inject と TouchGuard の外側スイッチ ON が必要です。Sources から IPA 再インストールなしで更新できます。",
    "section": "Tweaks",
-   "file": "packages/com.shafuneko.touchguard-1.0.1.json",
-   "sha256": "6f68f90323a0f40750ba2f1633cc75f19e554a303c46eedb931f13311bd2eaba"
+   "file": "packages/com.shafuneko.touchguard-1.0.2.json",
+   "sha256": "6c9640ae49053fd325ed8524e0c4b45675180d5e3783353faaab5a1e8398d546"
   }
  ],
  "icon": "icon.png"
