@@ -1108,3 +1108,10 @@ v1.1.18 実機でロック・追従自体は動作したが、ドラッグ開始
 - **回帰テスト**: `tools/test_knivesesp.js` / `tools/test_knivesesp_mem.js` を更新・追加（PD シミュレーション、リード式、
   sticky/switch reason、安全ドラッグ/recenter、UI pause、ADS 継続/停止、物理タッチ、user override、無進捗ガード、
   cycle/clear、既存の可視/死亡/ダウン/校正/残留0）。CI/Release は最終 push 後に AUTOAIM.md へ追記。
+
+### v1.1.19 CI / Release
+
+- CI run `53178670619`（mcp-overlay-build, esp, commit `64c3b6f`）: **success**、host tests **790 PASS**。
+- `mcp-overlay-latest` 更新: IPA **4,490,516 bytes**、SHA256
+  `3bc869b15d143fcc62e9c477ed6a908f11f7daac55b773be6c52b2c44f3bdd62`（generated-tweaks 688,734 bytes）。
+  native 変更なしの JS 更新だが push により CI が IPA を再ビルド・Release 更新。JS は esp-repo/default_source/MCP script_load でも反映可能。

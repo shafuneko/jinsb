@@ -263,8 +263,14 @@ NOTE【エイムアシスト】更新。設定合計 55、NOTE 10。`espStatus()
 - 変更: `source/tweaks/KnivesESP/tweak.js`, `package.json`（1.1.19・prefs 55）, `jinsb/default_source.json`, `esp-repo`,
   `tools/test_knivesesp.js`, `tools/test_knivesesp_mem.js`, `AUTOAIM.md`, `AUTOAIM_RESEARCH.md`, `TAPSPAM.md`,
   `.github/workflows/mcp-overlay.yml`。native 変更なし（v1.1.18 IPA の touch JS API を利用）。
-- **CI / Release**（v1.1.19）: 最終 push 後追記（前版 v1.1.18: CI run 53171403563, host 755 PASS, IPA 4,478,050 bytes,
-  SHA256 `14944ca381628c81e8cddbe28173193fa1a3afcf599c031b3a36701c8ab50016`）。
+- **CI**: GitHub Actions run `53178670619`（mcp-overlay-build, branch esp, commit `64c3b6f`）が **success**。
+  Host tests **790 PASS**（`ALL KNIVESESP HOST TESTS PASSED`）、生成 tweak assembly・check_symbols・IPA roundtrip 検査も通過。
+- **Release**: `mcp-overlay-latest` を 1 回更新（2027-01-01T18:15:45Z）。native 変更はないが push により CI が IPA を再ビルド・公開した
+  （JS 自体は esp-repo/default_source または MCP `script_load` で反映可能）。
+  - `jinsb-mcp-overlay-unsigned.ipa`: **4,490,516 bytes**
+  - SHA256: `3bc869b15d143fcc62e9c477ed6a908f11f7daac55b773be6c52b2c44f3bdd62`
+  - `generated-tweaks.tar.gz`: 688,734 bytes
+  - 前版 v1.1.18（参考）: CI run 53171403563, host 755 PASS, IPA 4,478,050 bytes, SHA256 `14944ca381628c81e8cddbe28173193fa1a3afcf599c031b3a36701c8ab50016`。
 
 ## 14. 未検証・留意点
 
