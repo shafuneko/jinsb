@@ -141,10 +141,20 @@ ESP が一切描画されなかった重大バグの修正。
 
 ---
 
-## 5. CI / Release（push 後に記入）
-- CI run: （記入予定）
-- Release `mcp-overlay-latest` IPA size / SHA256: （記入予定）
-- ScriptCanvas assembly 同期: （記入予定）
+## 5. CI / Release
+- CI run: <https://github.com/shafuneko/jinsb/actions/runs/53139924548>（`success`、build 2m46s、`macos-26-intel` / Xcode SDK 26.5、
+  ホストテスト **307 checks PASS**、commit `b272ce7`。コード本体は `dc482cd`、初回 push で workflow の release ノートが
+  GitHub の expression 長上限 21000 を超えたため `b272ce7` で過去ノートを短縮して再 push）。
+- Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は **3,810,201 bytes**、SHA256
+  **`a7c3df4fd2115c33cd3f4616ff6dcfc0f0b4065dca1ce33d106dfbbe484820e9`**
+  （fat `arm64e + arm64e.x1`、lipo: `arm64e unknown(16777228,12)`、bundle id `com.shafuneko.jinsb.mcp`、`FAT CHECK OK` / `SYMBOL CHECK OK`）。
+- `esp-repo/repo.json`（version 1.1.15 / `packages/com.34306.knivesesp-1.1.15.json`、sha256
+  `1ab18bce6de243d7076a31b068c8ac71f86bd3f641addfac766cff61bfc957d2`、201,488 bytes）は `esp` に push 済み。
+  raw URL `https://raw.githubusercontent.com/shafuneko/jinsb/esp/esp-repo/repo.json` と
+  `packages/com.34306.knivesesp-1.1.15.json` が **1.1.15** を返すことを確認済み。
+- 生成 assembly `jinsb/Tweaks/ScriptCanvas/ScriptCanvas_ScriptCanvas.s` は CI artifact と一致させて同期済み
+  （1,125,316 bytes、SHA256 `D61E2BBF58F211809B6694B147D9CE978FF076EC5C09D9BB9A8B4929BB527504`、
+  `ScriptCanvas_ScriptCanvasHtml.s` は変更なしで一致）。
 
 ---
 

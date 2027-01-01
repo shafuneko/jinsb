@@ -823,8 +823,12 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   `displayLinkTicks/displayLinkProbe/displayLinkSilentRecreates/lastLinkTickAgeMs/driverFallbackCount/driverRunloop`、
   `espStatus().render/draw` の `nativeStarted/recoverStreak/recoverBackoffMs` 等、5 秒ログの `dlTicks/fb/probe`。
   KnivesESP **v1.1.15**、`esp-repo`/`default_source.json` を 1.1.15 に更新（`packages/com.34306.knivesesp-1.1.15.json`。
-  driver 修正は新 IPA が必要）。ホストテスト **307 checks PASS**。CI run / IPA size / SHA256 は
-  [ESP_FIXES17.md](ESP_FIXES17.md) を参照。詳細・実機確認手順も同ファイル。
+  driver 修正は新 IPA が必要）。ホストテスト **307 checks PASS**。CI run
+  <https://github.com/shafuneko/jinsb/actions/runs/53139924548>（`success`、build 2m46s、`macos-26-intel` / Xcode SDK 26.5、
+  commit `b272ce7`）。Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は **3,810,201 bytes**、SHA256
+  **`a7c3df4fd2115c33cd3f4616ff6dcfc0f0b4065dca1ce33d106dfbbe484820e9`**（fat `arm64e + arm64e.x1`、`FAT CHECK OK` /
+  `SYMBOL CHECK OK`）。生成 ScriptCanvas assembly は CI artifact と同期済み。詳細・実機確認手順は
+  [ESP_FIXES17.md](ESP_FIXES17.md) を参照。**実機確認は Breaker / オーナーが夜に実施（未検証）**。
 - **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
   `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`）と、監査前 `80848aa`
   （run 52985513834、SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`）。
