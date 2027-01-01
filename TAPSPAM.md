@@ -382,16 +382,16 @@
 
 ## 9. ビルド・CI・成果物
 
-（2027-01-01 実測。パススルー修正後 CI run 53168339884 = success）
+（2027-01-01 実測。window レベル pass-through 修正後 CI run 53171403563 = success）
 
-- **CI 緑コミット**: `f3b0b08`（修正コミット `cb9c1df` + `origin/esp` 97540c7〔polyp / AUTOAIM_RESEARCH device-probe follow-up 合流〕）。実機で問題が出た IPA は `a2430fe3`（CI 53165625800 / 4,437,217 bytes）で、本修正で再ビルドした IPA が下記。
-- **CI run**: `53168339884`（https://github.com/shafuneko/jinsb/actions/runs/53168339884）— Generate / Host tests / Build app / Package / Publish release すべて success。
-- **Release**: `mcp-overlay-latest` を更新（ESP + TouchGuard + TouchInject + TapSpam 同梱）。
-- **IPA**: `jinsb-mcp-overlay-unsigned.ipa` size **4,446,919** bytes / SHA256 **`71663953df45cb873e4ddbb53c8f4b0ca9511aa16c9e0ed907ce17ac6db32d36`**（`jinsb-mcp-overlay-unsigned.ipa.sha256` 一致。Release asset も同じ）。
-- **host tests**: CI **710 PASS / 0 FAIL**（`node tools/test_knivesesp.js`。TapSpam C コア 84 チェック〔TspTouchGate 17 チェックを含む〕+ TapSpam 静的検証〔remote hitTest 差し替え・復元/検証、タッチゲート統合、点統計修正、status 新フィールド〕+ 生成 assembly 検証、TouchGuard/TouchInject core、既存テスト全て。local Windows も 710 PASS）。
-- **`check_symbols.py`**: `SYMBOL CHECK OK`（2 slices）。TapSpam 分: `_tapspam_status _tapspam_config _tapspam_set_enabled _tapspam_reset_position _tapspam_simulate _tapspam_cancel`、コア分: `_tsp_config_defaults _tsp_config_clamp _tsp_pick_tap_point _tsp_point_in_button _tsp_clamp_button_center _tsp_default_button_center _tsp_corner_radius _tsp_machine_begin _tsp_machine_move _tsp_machine_tick _tsp_machine_end _tsp_machine_reset _tsp_machine_down_failed _tsp_summarize _tsp_rate_lower_hz _tsp_rate_upper_hz _tsp_effective_max_hold_ms`、タッチゲート分: `_tsp_gate_begin _tsp_gate_begin_simulated _tsp_gate_move _tsp_gate_end _tsp_gate_force_end _tsp_gate_should_pass_through` を確認。既存の TouchGuard / TouchInject / ESP / ScriptCanvas シンボルも全て present。
-- **生成 assembly sync**: CI artifact `generated-tweaks.tar.gz` の `jinsb/Tweaks/TapSpam/TapSpam_TapSpam.s`（**959,500 bytes**）を `jinsb/Tweaks/TapSpam/TapSpam_TapSpam.s` に同期（`[skip ci]` コミット）。twin クラス `TapSpamButtonWindow` / `TapSpamButtonView`、`__DATA,__rl_classes`、`_tapspam_*`、`_tsp_gate_*`、`sched_yield` / `hitTest:withEvent:` / `class_replaceMethod` 文字列、`_rl_plain_proxy`、`.no_dead_strip _tapspam_*` を確認。
-- **実機検証**: ワーカーは実機 MCP 非接触。Breaker が新 IPA（SHA256 `71663953…`）で §2.7 の回帰テスト（バックパック上 simulate で開く・counts が余分に増えない・`passThroughDetail.remoteVerified:true`・点統計が upright で 0 混入なし）と §8 の射撃ボタン長押し連打/停止/残留ゼロを確認する。
+- **CI 緑コミット**: `929620a`（修正コミット `95e9786` + `origin/esp` 3495c44〔KnivesESP v1.1.18 AutoAim + native touch JS bridge 合流〕）。実機で問題が出た IPA は `71663953`（CI 53168339884 / 4,446,919 bytes / 710 PASS）および `a2430fe3`（CI 53165625800）。本修正で再ビルドした IPA が下記。
+- **CI run**: `53171403563`（https://github.com/shafuneko/jinsb/actions/runs/53171403563）— Generate / Host tests / Build app / Package / Publish release すべて success。
+- **Release**: `mcp-overlay-latest` を更新（ESP + TouchGuard + TouchInject + TapSpam + AutoAim v1.1.18 同梱）。
+- **IPA**: `jinsb-mcp-overlay-unsigned.ipa` size **4,478,050** bytes / SHA256 **`14944ca381628c81e8cddbe28173193fa1a3afcf599c031b3a36701c8ab50016`**（`jinsb-mcp-overlay-unsigned.ipa.sha256` 一致。Release asset も同じ）。
+- **host tests**: CI **755 PASS / 0 FAIL**（`node tools/test_knivesesp.js`。TapSpam C コア **84 チェック**〔`TspTouchGate` 17 + `tsp_remote_class_matches` 2 を含む〕+ TapSpam 静的検証〔remote クラス名/ガード、window 非インタラクティブ/非表示、計測リセット、status 新フィールド、生成 assembly〕+ AutoAim/TouchGuard/TouchInject/ESP 既存テスト全て。local Windows も 755 PASS）。
+- **`check_symbols.py`**: `SYMBOL CHECK OK`（2 slices）。TapSpam 分: `_tapspam_status _tapspam_config _tapspam_set_enabled _tapspam_reset_position _tapspam_simulate _tapspam_cancel`、コア分: `_tsp_config_defaults _tsp_config_clamp _tsp_pick_tap_point _tsp_point_in_button _tsp_clamp_button_center _tsp_default_button_center _tsp_corner_radius _tsp_machine_begin _tsp_machine_move _tsp_machine_tick _tsp_machine_end _tsp_machine_reset _tsp_machine_down_failed _tsp_summarize _tsp_rate_lower_hz _tsp_rate_upper_hz _tsp_effective_max_hold_ms`、ゲート分: `_tsp_gate_begin _tsp_gate_begin_simulated _tsp_gate_move _tsp_gate_end _tsp_gate_force_end _tsp_gate_should_pass_through`、クラスガード: `_tsp_remote_class_matches` を確認。AutoAim の `_script_touch_release_all` と既存 TouchGuard/TouchInject/ESP/ScriptCanvas シンボルも present。
+- **生成 assembly sync**: CI artifact `generated-tweaks.tar.gz` の `jinsb/Tweaks/TapSpam/TapSpam_TapSpam.s`（**985,496 bytes**）を `jinsb/Tweaks/TapSpam/TapSpam_TapSpam.s` に同期（`[skip ci]` コミット）。twin クラス、`_tapspam_*`、`_tsp_gate_*`、`_tsp_remote_class_matches`、`sched_yield`/`hitTest:withEvent:`/`class_replaceMethod`、`class_getName`/`class_getSuperclass`、`remote class check` 文字列、`.no_dead_strip _tapspam_*` を確認。
+- **実機検証**: ワーカーは実機 MCP 非接触。Breaker が新 IPA（SHA256 `14944ca3…`）で §2.8 の回帰テスト（バックパック上 simulate でインベントリが開く / 射撃ボタン上 simulate で弾が減る / `passThroughDetail.remoteClassOk:true`・`windowHiddenForPassThrough:true`・`windowNonInteractive:true` / 点統計が現行セッション・現行ボタン範囲のみ / 物理長押しの継続と停止/残留ゼロ）を確認する。
 
 ### 変更ファイル（新規 / 変更）
 
