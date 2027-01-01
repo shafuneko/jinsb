@@ -60,7 +60,13 @@
 
 ## 4. CI / Release
 
-（最終 CI 後に追記）
+- CI run: <https://github.com/shafuneko/jinsb/actions/runs/53069921085>（`success`、4m16s、`macos-26-intel` / Xcode SDK 26.5、ホストテスト **276 checks PASS**、commit `8802362`）。
+- Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は **3,784,639 bytes**、SHA256
+  **`0916236396859d990d02965fe5fdf3574f720c84c55cb1f11c379658d718c088`**
+  （fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。
+- `esp-repo/repo.json`（version 1.1.13 / `packages/com.34306.knivesesp-1.1.13.json`）は `esp` に push 済みで、
+  raw URL `https://raw.githubusercontent.com/shafuneko/jinsb/esp/esp-repo/repo.json` が **1.1.13** を返すことを確認済み。
+- ScriptCanvas assembly は変更なし（CI artifact と一致）。
 
 ## 5. 実機確認（オーナー）
 
