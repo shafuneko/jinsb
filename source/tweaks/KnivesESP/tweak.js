@@ -452,7 +452,11 @@ var CONFIG_DEFAULTS = {
     headFill: false, headColor: '#FF3B30', captureProtection: '通常（スクショ・録画に映る）', captureProtectionMethod: '自動',
     autoAim: false, autoAimRadius: 140, autoAimShowCircle: true, autoAimTargetPoint: 'head',
     autoAimIncludeBots: true, autoAimIncludeDowned: false, autoAimMaxStepPx: 24, autoAimDeadzonePt: 6,
-    autoAimDragX: 0.62, autoAimDragY: 0.42, autoAimColor: '#00E5FF', autoAimLockColor: '#FFD60A', visibleCheck: true
+    autoAimDragX: 0.50, autoAimDragY: 0.50, autoAimMaxDragPt: 80,
+    autoAimStickyPx: 0, autoAimPauseOnUi: true, autoAimPauseOnAds: false,
+    autoAimMaxAngularStepDeg: 1.5, autoAimUserOverrideMs: 300,
+    autoAimLead: true, autoAimBulletSpeed: 800, autoAimLeadMaxMs: 1200, autoAimGravity: 0,
+    autoAimColor: '#00E5FF', autoAimLockColor: '#FFD60A', visibleCheck: true
 };
 var cfg = {};
 var overrides = {};
@@ -612,8 +616,23 @@ function loadConfig() {
     c.autoAimIncludeDowned = pbool('autoAimIncludeDowned', CONFIG_DEFAULTS.autoAimIncludeDowned);
     c.autoAimMaxStepPx = clamp(Math.round(pnum('autoAimMaxStepPx', CONFIG_DEFAULTS.autoAimMaxStepPx)), 4, 80);
     c.autoAimDeadzonePt = clamp(Math.round(pnum('autoAimDeadzonePt', CONFIG_DEFAULTS.autoAimDeadzonePt)), 1, 30);
-    c.autoAimDragX = clamp(pnum('autoAimDragX', CONFIG_DEFAULTS.autoAimDragX), 0.02, 0.98);
-    c.autoAimDragY = clamp(pnum('autoAimDragY', CONFIG_DEFAULTS.autoAimDragY), 0.02, 0.98);
+    // Drag start defaults to the screen centre (away from the movement pad / exit / edges). Stored old defaults
+    // (0.62/0.42) and any out-of-safe-rect values are migrated/clamped into AUTO_AIM_SAFE_RECT on load.
+    var dragXP = pnum('autoAimDragX', CONFIG_DEFAULTS.autoAimDragX);
+    var dragYP = pnum('autoAimDragY', CONFIG_DEFAULTS.autoAimDragY);
+    if (Math.abs(dragXP - 0.62) < 0.005 && Math.abs(dragYP - 0.42) < 0.005) { dragXP = 0.50; dragYP = 0.50; }
+    c.autoAimDragX = clamp(dragXP, AUTO_AIM_SAFE_RECT.xMin, AUTO_AIM_SAFE_RECT.xMax);
+    c.autoAimDragY = clamp(dragYP, AUTO_AIM_SAFE_RECT.yMin, AUTO_AIM_SAFE_RECT.yMax);
+    c.autoAimMaxDragPt = clamp(Math.round(pnum('autoAimMaxDragPt', CONFIG_DEFAULTS.autoAimMaxDragPt)), 20, 160);
+    c.autoAimStickyPx = clamp(Math.round(pnum('autoAimStickyPx', CONFIG_DEFAULTS.autoAimStickyPx)), 0, 60);
+    c.autoAimPauseOnUi = pbool('autoAimPauseOnUi', CONFIG_DEFAULTS.autoAimPauseOnUi);
+    c.autoAimPauseOnAds = pbool('autoAimPauseOnAds', CONFIG_DEFAULTS.autoAimPauseOnAds);
+    c.autoAimMaxAngularStepDeg = clamp(pnum('autoAimMaxAngularStepDeg', CONFIG_DEFAULTS.autoAimMaxAngularStepDeg), 0.2, 5);
+    c.autoAimUserOverrideMs = clamp(Math.round(pnum('autoAimUserOverrideMs', CONFIG_DEFAULTS.autoAimUserOverrideMs)), 0, 2000);
+    c.autoAimLead = pbool('autoAimLead', CONFIG_DEFAULTS.autoAimLead);
+    c.autoAimBulletSpeed = clamp(Math.round(pnum('autoAimBulletSpeed', CONFIG_DEFAULTS.autoAimBulletSpeed)), 100, 2000);
+    c.autoAimLeadMaxMs = clamp(Math.round(pnum('autoAimLeadMaxMs', CONFIG_DEFAULTS.autoAimLeadMaxMs)), 100, 3000);
+    c.autoAimGravity = clamp(pnum('autoAimGravity', CONFIG_DEFAULTS.autoAimGravity), 0, 20);
     c.autoAimColor = validColor(pstr('autoAimColor', CONFIG_DEFAULTS.autoAimColor), '#00E5FF');
     c.autoAimLockColor = validColor(pstr('autoAimLockColor', CONFIG_DEFAULTS.autoAimLockColor), '#FFD60A');
     c.visibleCheck = pbool('visibleCheck', CONFIG_DEFAULTS.visibleCheck);
@@ -647,8 +666,18 @@ function loadConfig() {
     c.autoAimIncludeDowned = !!c.autoAimIncludeDowned;
     c.autoAimMaxStepPx = clamp(Math.round(Number(c.autoAimMaxStepPx) || 24), 4, 80);
     c.autoAimDeadzonePt = clamp(Math.round(Number(c.autoAimDeadzonePt) || 6), 1, 30);
-    c.autoAimDragX = clamp(fin(Number(c.autoAimDragX)) ? Number(c.autoAimDragX) : 0.62, 0.02, 0.98);
-    c.autoAimDragY = clamp(fin(Number(c.autoAimDragY)) ? Number(c.autoAimDragY) : 0.42, 0.02, 0.98);
+    c.autoAimDragX = clamp(fin(Number(c.autoAimDragX)) ? Number(c.autoAimDragX) : 0.50, AUTO_AIM_SAFE_RECT.xMin, AUTO_AIM_SAFE_RECT.xMax);
+    c.autoAimDragY = clamp(fin(Number(c.autoAimDragY)) ? Number(c.autoAimDragY) : 0.50, AUTO_AIM_SAFE_RECT.yMin, AUTO_AIM_SAFE_RECT.yMax);
+    c.autoAimMaxDragPt = clamp(Math.round(fin(Number(c.autoAimMaxDragPt)) ? Number(c.autoAimMaxDragPt) : 80), 20, 160);
+    c.autoAimStickyPx = clamp(Math.round(fin(Number(c.autoAimStickyPx)) ? Number(c.autoAimStickyPx) : 0), 0, 60);
+    c.autoAimPauseOnUi = !!c.autoAimPauseOnUi;
+    c.autoAimPauseOnAds = !!c.autoAimPauseOnAds;
+    c.autoAimMaxAngularStepDeg = clamp(fin(Number(c.autoAimMaxAngularStepDeg)) ? Number(c.autoAimMaxAngularStepDeg) : 1.5, 0.2, 5);
+    c.autoAimUserOverrideMs = clamp(Math.round(fin(Number(c.autoAimUserOverrideMs)) ? Number(c.autoAimUserOverrideMs) : 300), 0, 2000);
+    c.autoAimLead = !!c.autoAimLead;
+    c.autoAimBulletSpeed = clamp(Math.round(fin(Number(c.autoAimBulletSpeed)) ? Number(c.autoAimBulletSpeed) : 800), 100, 2000);
+    c.autoAimLeadMaxMs = clamp(Math.round(fin(Number(c.autoAimLeadMaxMs)) ? Number(c.autoAimLeadMaxMs) : 1200), 100, 3000);
+    c.autoAimGravity = clamp(fin(Number(c.autoAimGravity)) ? Number(c.autoAimGravity) : 0, 0, 20);
     c.autoAimColor = validColor(c.autoAimColor, '#00E5FF');
     c.autoAimLockColor = validColor(c.autoAimLockColor, '#FFD60A');
     c.visibleCheck = !!c.visibleCheck;
@@ -733,12 +762,22 @@ var AUTO_AIM_KEYS = [
 var AUTO_AIM_K_YAW100 = 6.173e-3;        // rad/pt at sight_sensitivity=100 (device forward 240pt trial at 85%)
 var AUTO_AIM_K_PITCH100 = 2.25e-3;       // rad/pt at 100% (tentative vertical sample)
 var AUTO_AIM_SIGN_X = -1, AUTO_AIM_SIGN_Y = -1;
-var AUTO_AIM_FINGER_ID = 1;              // finger 0 is used by TapSpam / simple taps; keep AutoAim on its own id
+var AUTO_AIM_FINGER_ID = 6;              // reserved high id (TapSpam/simple taps use 0; native touch coexistence work reserves 6)
 var AUTO_AIM_MAX_DRAG_PX = 120;
-var AUTO_AIM_MAX_TRAVEL_PT = 90;         // max distance from the down point before up/re-base
-var AUTO_AIM_IDLE_RELEASE_MS = 250;      // release the held finger when settled inside the deadzone
-var AUTO_AIM_MAX_HOLD_MS = 2000;         // maximum continuous hold before a safe up/re-base
-var AUTO_AIM_PI_KP = 0.55, AUTO_AIM_PI_KI = 0.06, AUTO_AIM_PI_INT_CLAMP_PX = 400;
+// Central safe rectangle (fractions of upright logical screen): the drag base and every finger position are kept
+// inside it. It avoids the movement pad / exit / fire / chat buttons, overlay blockers and edge/home gestures.
+var AUTO_AIM_SAFE_RECT = { xMin: 0.35, xMax: 0.65, yMin: 0.30, yMax: 0.70 };
+var AUTO_AIM_IDLE_RELEASE_MS = 2000;     // hold down while target is valid; only very long stillness releases
+var AUTO_AIM_MAX_HOLD_MS = 3000;         // maximum continuous hold before a safe up/re-base
+var AUTO_AIM_ANGLE_DEADZONE_DEG = 0.5;   // angular deadzone (in addition to autoAimDeadzonePt)
+var AUTO_AIM_CTRL_KP = 0.42, AUTO_AIM_CTRL_KD = 0.60, AUTO_AIM_CTRL_KI = 0.02;
+var AUTO_AIM_CTRL_INT_CLAMP_DEG = 0.5;
+var AUTO_AIM_ADS_SETTLE_MS = 150;        // wait after FOV/ADS change before resuming moves (touch stays held)
+var AUTO_AIM_USER_OVERRIDE_MIN_DEG = 1.4;
+var AUTO_AIM_LEAD_MAX_FLIGHT_MS = 1500, AUTO_AIM_LEAD_MAX_SPEED = 30, AUTO_AIM_LEAD_TELEPORT_SPEED = 45, AUTO_AIM_MAX_LEAD_M = 50;
+var AUTO_AIM_UI_PROBE_TTL_MS = 300;
+var AUTO_AIM_NO_PROGRESS_MS = 160;       // move sent but camera/error does not respond this long -> release/backoff
+var AUTO_AIM_NO_PROGRESS_BACKOFF_MS = 500;
 var AUTO_AIM_CAL_MIN_ACC_PX = 4;
 var AUTO_AIM_CAL_WINDOW_MS = 140;
 var AUTO_AIM_CAL_MIN_ANGLE_DEG = 0.08;
@@ -755,16 +794,28 @@ var autoAim = {
     gYaw: 0, gPitch: 0, gYawDeg: 0, gPitchDeg: 0, gYawEff: 0, gPitchEff: 0, gYawEffDeg: 0, gPitchEffDeg: 0,
     bucket: '', buckets: {},
     cal: { samples: 0, rejects: 0, zeros: 0, lastAcceptedAt: 0, lastRejectAt: 0, lastRejectReason: '', lastResidualDeg: 0, lastMeasuredYawDegPerPt: 0, lastMeasuredPitchDegPerPt: 0 },
-    ctl: { intYawPx: 0, intPitchPx: 0, lastAt: 0, lastErrYawPx: 0, lastErrPitchPx: 0, steps: 0, lastCmdPx: [0, 0], lastErrYawDeg: 0, lastErrPitchDeg: 0 },
+    ctl: { intYawDeg: 0, intPitchDeg: 0, intYawPx: 0, intPitchPx: 0, lastAt: 0, lastErrYawPx: 0, lastErrPitchPx: 0, steps: 0, lastCmdPx: [0, 0], lastErrYawDeg: 0, lastErrPitchDeg: 0 },
     target: null, targetId: '', lastTargetId: '', targetVisible: null, locked: false, lockedAt: 0,
     errorYawDeg: 0, errorPitchDeg: 0, errPxYaw: 0, errPxPitch: 0, inDeadzone: false,
     counts: { valid: 0, visible: 0, hidden: 0, unknown: 0, excludedDead: 0, excludedDowned: 0, excludedTeam: 0, excludedBot: 0, outside: 0, entities: 0 },
     visibleCheckEnabled: false, visibleCheckActive: false, visibleSystemAvailable: false,
     touchDown: false, touchApi: '', fingerId: AUTO_AIM_FINGER_ID, baseX: 0, baseY: 0, curX: 0, curY: 0, offX: 0, offY: 0,
+    baseCfg: '', recenters: 0, lastRecenterAt: 0,
     moves: 0, downs: 0, ups: 0, failures: 0, touchDownAt: 0, lastMoveAt: 0, lastMovePx: [0, 0],
     lastReleaseReason: '', releaseCount: 0, touchBridgeAvailable: false,
     calAcc: null, lastGainUpdateAt: 0, gainUpdateCount: 0,
     adsState: 'hip', lastFov: 0, lastSensKey: '', lastSensPct: 0, adsChangeCount: 0,
+    fovSettleUntil: 0, fovChangeCount: 0, adsSettling: false, adsSince: 0,
+    paused: false, pauseReason: '', uiOpen: false, uiKnown: false, uiSource: '', uiFields: {}, uiCheckedAt: 0, uiProbedAt: 0,
+    userOverrideActive: false, userOverrideUntil: 0, userOverrideCount: 0, lastOverrideAt: 0, overrideReacquire: false,
+    lastSwitchReason: '', targetSwitchCount: 0, stickyHeld: false, stickyPx: 0,
+    manualExcludeId: '', manualExcludeUntil: 0, manualClearUntil: 0, manualCycleCount: 0, manualClearCount: 0,
+    ctrlScale: 1, prevErrYawDeg: 0, prevErrPitchDeg: 0, overshootCount: 0, signFlips: 0,
+    settleStartAt: 0, settleMs: 0, errEmaYawDeg: 0, errEmaPitchDeg: 0, lastAngularCmdDeg: [0, 0],
+    zeroResponseTicks: 0, camStep: null, lastCamM: null, lastCamAt: 0, lead: null,
+    physicalActive: false, physStatusAt: 0, physStatusActive: false, physStatusValueAt: 0,
+    physicalReleaseAt: 0, noProgressSince: 0, noProgressCount: 0, noProgressBackoffUntil: 0, lastNoProgressAt: 0,
+    manualSwitchPending: false, usesPredictedWorld: false, baseWorldSource: 'world', switchReason: '', touchFingerId: AUTO_AIM_FINGER_ID,
     circle: { x: 0, y: 0, r: 140, show: false, color: '#00E5FF', lockedColor: '#FFD60A' }
 };
 var autoAimFovMap = [];
@@ -1379,6 +1430,146 @@ function autoAimApplyGains() {
     autoAim.gYawEffDeg = autoAim.gYawEff * 180 / Math.PI; autoAim.gPitchEffDeg = autoAim.gPitchEff * 180 / Math.PI;
 }
 
+// ---- Weapon bullet speed hook + ballistic lead (predicted world base; latency lead is already in baseWorld) ----
+function autoAimWeaponBulletSpeed(rec) {
+    var speed = cfg.autoAimBulletSpeed, source = 'pref', weapon = '', weaponId = '';
+    try {
+        var g = (typeof globalThis !== 'undefined') ? globalThis : null;
+        var fn = g ? (typeof g.autoAimWeaponBulletSpeedProvider === 'function' ? g.autoAimWeaponBulletSpeedProvider :
+            (typeof g.autoAimWeaponBulletSpeed === 'function' ? g.autoAimWeaponBulletSpeed : null)) : null;
+        if (fn) {
+            var r = fn(rec);
+            if (typeof r === 'number' && fin(r) && r >= 50 && r <= 3000) { speed = r; source = 'hook'; }
+            else if (r && typeof r === 'object' && fin(r.speed) && r.speed >= 50 && r.speed <= 3000) {
+                speed = r.speed; source = r.source || 'hook';
+                weapon = r.weapon || r.weaponName || '';
+                weaponId = (r.weaponId !== undefined && r.weaponId !== null) ? String(r.weaponId) : '';
+            }
+        }
+    } catch (e) {}
+    speed = clamp(speed, 100, 2000);
+    return { speed: speed, source: source, weapon: weapon, weaponId: weaponId };
+}
+// Pure lead calculation: baseWorld is the ESP latency-predicted aim point (predWorld + head/body offset). Add only
+// the flight-time lead v * tFlight once (no extra latency term), with flight/speed/lead caps and optional gravity.
+function autoAimComputeLead(baseWorld, rec, origin, opts) {
+    opts = opts || {};
+    var out = {
+        enabled: opts.enabled !== false, bulletSpeed: 800, bulletSpeedSource: opts.bulletSpeedSource || 'pref',
+        weapon: opts.weapon || '', weaponId: opts.weaponId || '', distance: 0, flightMs: 0, leadMs: 0, flightClamped: false,
+        targetVelSpeed: 0, velValid: false, leadM: 0, leadVec: [0, 0, 0], leadClamped: false, gravityDropM: 0,
+        baseAimWorld: baseWorld ? [baseWorld[0], baseWorld[1], baseWorld[2]] : null,
+        aimWorld: baseWorld ? [baseWorld[0], baseWorld[1], baseWorld[2]] : null,
+        latencyPredicted: !!(rec && rec.predActive && rec.predWorld)
+    };
+    if (!baseWorld || !fin(baseWorld[0]) || !fin(baseWorld[1]) || !fin(baseWorld[2])) return out;
+    var org = origin || [0, 0, 0];
+    var dx = baseWorld[0] - org[0], dy = baseWorld[1] - org[1], dz = baseWorld[2] - org[2];
+    var d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    out.distance = d;
+    var speed = clamp(fin(opts.bulletSpeed) ? opts.bulletSpeed : cfg.autoAimBulletSpeed, 100, 2000);
+    out.bulletSpeed = speed;
+    var flightMs = d > 0 ? (d / speed) * 1000 : 0;
+    out.flightMs = Math.round(flightMs * 100) / 100;
+    var maxMs = fin(opts.leadMaxMs) ? opts.leadMaxMs : cfg.autoAimLeadMaxMs;
+    maxMs = clamp(maxMs, 0, AUTO_AIM_LEAD_MAX_FLIGHT_MS);
+    var leadMs = Math.min(flightMs, maxMs);
+    out.leadMs = Math.round(leadMs * 100) / 100;
+    out.flightClamped = flightMs > leadMs + 0.001;
+    var vx = 0, vy = 0, vz = 0, velValid = false;
+    if (rec && rec.vel && fin(rec.vel[0]) && fin(rec.vel[1]) && fin(rec.vel[2])) {
+        var raw = Math.sqrt(rec.vel[0] * rec.vel[0] + rec.vel[1] * rec.vel[1] + rec.vel[2] * rec.vel[2]);
+        out.targetVelSpeed = Math.round(raw * 1000) / 1000;
+        if (rec.velValid === true && raw >= 0.05 && raw <= AUTO_AIM_LEAD_TELEPORT_SPEED) {
+            var k = raw > AUTO_AIM_LEAD_MAX_SPEED ? AUTO_AIM_LEAD_MAX_SPEED / raw : 1;
+            vx = rec.vel[0] * k; vy = rec.vel[1] * k; vz = rec.vel[2] * k; velValid = true;
+        }
+    }
+    out.velValid = velValid;
+    if (!out.enabled || !velValid) return out;
+    var t = leadMs / 1000;
+    var lx = vx * t, ly = vy * t, lz = vz * t, lm = Math.sqrt(lx * lx + ly * ly + lz * lz);
+    if (lm > AUTO_AIM_MAX_LEAD_M) {
+        var kl = AUTO_AIM_MAX_LEAD_M / lm; lx *= kl; ly *= kl; lz *= kl; lm = AUTO_AIM_MAX_LEAD_M; out.leadClamped = true;
+    }
+    out.leadVec = [lx, ly, lz]; out.leadM = Math.round(lm * 1000) / 1000;
+    var grav = clamp(fin(opts.gravity) ? opts.gravity : cfg.autoAimGravity, 0, 20);
+    var drop = grav > 0 ? 0.5 * grav * t * t : 0;
+    out.gravityDropM = Math.round(drop * 1000) / 1000;
+    out.aimWorld = [baseWorld[0] + lx, baseWorld[1] + ly + drop, baseWorld[2] + lz];
+    return out;
+}
+// Game-UI-open probe. No unverified memory offsets are guessed: optional global hooks are authoritative; otherwise
+// only numeric instance attributes of genv/player/combat_player/input/player_input with explicit UI-like names are
+// read (e.g. is_watching, is_ui_open, inventory_open ...). ui_state is exposed for diagnostics but not adopted.
+var AUTO_AIM_UI_ATTRS = ['is_watching', 'watch_type', 'watching_avatarid', 'is_ui_open', 'ui_open', 'ui_state',
+    'inventory_open', 'is_inventory_open', 'show_inventory', 'is_show_ui', 'show_ui', 'in_map', 'is_map_open', 'map_open',
+    'is_paused', 'in_pause', 'is_result_open', 'show_result', 'is_observe', 'is_observing'];
+var AUTO_AIM_UI_OPEN_ATTRS = {
+    is_watching: 1, is_ui_open: 1, ui_open: 1, inventory_open: 1, is_inventory_open: 1, show_inventory: 1,
+    is_show_ui: 1, show_ui: 1, in_map: 1, is_map_open: 1, map_open: 1, is_paused: 1, in_pause: 1,
+    is_result_open: 1, show_result: 1, is_observe: 1, is_observing: 1
+};
+function autoAimUiProbe(now) {
+    var open = false, known = false, source = '', fields = {};
+    try {
+        var g = (typeof globalThis !== 'undefined') ? globalThis : null;
+        if (g) {
+            if (typeof g.autoAimUiOpenProvider === 'function') {
+                var rr = g.autoAimUiOpenProvider();
+                if (typeof rr === 'boolean') { open = rr; known = true; source = 'global.autoAimUiOpenProvider'; }
+                else if (rr && typeof rr === 'object' && (typeof rr.open === 'boolean' || rr.known === true)) {
+                    open = !!rr.open; known = rr.known !== false; source = rr.source || 'global.autoAimUiOpenProvider';
+                }
+            } else if (typeof g.autoAimUiOpen === 'boolean') { open = g.autoAimUiOpen; known = true; source = 'global.autoAimUiOpen'; }
+        }
+    } catch (eU) {}
+    if (known) {
+        autoAim.uiProbedAt = now;
+        autoAim.uiFields = fields; autoAim.uiOpen = open; autoAim.uiKnown = true; autoAim.uiSource = source;
+        return open;
+    }
+    if (now - (autoAim.uiProbedAt || 0) < AUTO_AIM_UI_PROBE_TTL_MS) return autoAim.uiOpen;
+    autoAim.uiProbedAt = now;
+    if (!known && py.ok) {
+        var targets = [];
+        if (isPtr(py.genv)) targets.push({ name: 'genv', ptr: py.genv });
+        var pl = (py.slots && py.slots['player']) ? slotGet(py.slots['player']) : 0;
+        if (isPtr(pl)) targets.push({ name: 'player', ptr: pl });
+        var cp = (py.slots && py.slots['combat_player']) ? slotGet(py.slots['combat_player']) : 0;
+        if (isPtr(cp) && cp !== pl) targets.push({ name: 'combat_player', ptr: cp });
+        if (now - (autoAim.uiInputsAt || 0) > 2000) {
+            autoAim.uiInputsAt = now;
+            var ss = {};
+            try { instanceCollect(py.genv, ['input', 'player_input'], ss); } catch (eI) {}
+            autoAim.uiInputs = [];
+            for (var q = 0; q < 2; q++) {
+                var kk = q === 0 ? 'input' : 'player_input';
+                if (ss[kk]) { var vv = slotGet(ss[kk]); if (isPtr(vv) && autoAim.uiInputs.indexOf(vv) < 0) autoAim.uiInputs.push(vv); }
+            }
+        }
+        if (autoAim.uiInputs) for (var u = 0; u < autoAim.uiInputs.length; u++) targets.push({ name: 'input' + u, ptr: autoAim.uiInputs[u] });
+        for (var t = 0; t < targets.length; t++) {
+            var slots = {};
+            try { instanceCollect(targets[t].ptr, AUTO_AIM_UI_ATTRS, slots); } catch (eC) { continue; }
+            for (var an in slots) {
+                if (!Object.prototype.hasOwnProperty.call(slots, an)) continue;
+                var val = slotGet(slots[an]);
+                var num = val ? pyNumber(val) : null;
+                if (num === null || !fin(num)) continue;
+                fields[targets[t].name + '.' + an] = num;
+                if (AUTO_AIM_UI_OPEN_ATTRS[an]) {
+                    known = true;
+                    if (num !== 0) { open = true; source = targets[t].name + '.' + an; }
+                    else if (!source) source = targets[t].name + '.' + an;
+                }
+            }
+        }
+    }
+    autoAim.uiFields = fields; autoAim.uiOpen = open; autoAim.uiKnown = known; autoAim.uiSource = source;
+    return open;
+}
+
 // ---- Gain calibration (EMA per state bucket) ----
 function autoAimCalSample(dxPx, dyPx, dYawDeg, dPitchDeg, opts) {
     opts = opts || {};
@@ -1401,7 +1592,7 @@ function autoAimCalSample(dxPx, dyPx, dYawDeg, dPitchDeg, opts) {
     if (axis === 'yaw') {
         if (Math.abs(dxPx) < 2.5) return reject('drag-too-small');
         if (Math.abs(dYawDeg) < AUTO_AIM_CAL_MIN_ANGLE_DEG) return reject('no-response', true);
-        if (Math.abs(dPitchDeg) > 0.35 * Math.abs(dYawDeg) + 0.15) return reject('cross-axis');
+        if (!opts.allowCrossAxis && Math.abs(dPitchDeg) > 0.35 * Math.abs(dYawDeg) + 0.15) return reject('cross-axis');
         var gSigned = (dYawDeg * Math.PI / 180) / dxPx;
         if (gSigned * sx <= 0) return reject('sign-mismatch');
         var baseMag = kY * sens / 100, mag = Math.abs(gSigned), ratio = baseMag > 0 ? mag / baseMag : 0;
@@ -1418,7 +1609,7 @@ function autoAimCalSample(dxPx, dyPx, dYawDeg, dPitchDeg, opts) {
     }
     if (Math.abs(dyPx) < 2.5) return reject('drag-too-small');
     if (Math.abs(dPitchDeg) < AUTO_AIM_CAL_MIN_ANGLE_DEG) return reject('no-response', true);
-    if (Math.abs(dYawDeg) > 0.35 * Math.abs(dPitchDeg) + 0.15) return reject('cross-axis');
+    if (!opts.allowCrossAxis && Math.abs(dYawDeg) > 0.35 * Math.abs(dPitchDeg) + 0.15) return reject('cross-axis');
     var gSignedP = (dPitchDeg * Math.PI / 180) / dyPx;
     if (gSignedP * sy <= 0) return reject('sign-mismatch');
     var baseP = kP * sens / 100, magP = Math.abs(gSignedP), ratioP = baseP > 0 ? magP / baseP : 0;
@@ -1437,7 +1628,11 @@ function autoAimCamDelta(m0, m1) {
     try {
         var A0 = mat3FromCamM(m0), A1 = mat3FromCamM(m1);
         var R = mat3Mul(mat3Transpose(A0), A1);
-        return mat3Log(mat3Normalize(R));
+        // R is the inverse of the camera's world rotation (w2s view matrix convention); negate so rvec[0] is the
+        // actual camera pitch change (deg up positive) and rvec[1] the actual yaw change (atan2(fx,fz) delta,
+        // left positive / right negative). This keeps calibration signs and PD damping aligned with drag results.
+        var rv = mat3Log(mat3Normalize(R));
+        return [-rv[0], -rv[1], -rv[2]];
     } catch (e) { return [0, 0, 0]; }
 }
 function autoAimPlanDrag(dYawDeg, dPitchDeg, opts) {
@@ -1455,39 +1650,92 @@ function autoAimPlanDrag(dYawDeg, dPitchDeg, opts) {
     var errPxYaw = gY !== 0 ? (dYawDeg * Math.PI / 180) / gY : 0;
     var errPxPitch = gP !== 0 ? (dPitchDeg * Math.PI / 180) / gP : 0;
     var dz = fin(opts.deadzonePt) ? opts.deadzonePt : cfg.autoAimDeadzonePt;
+    var angDz = fin(opts.angleDeadzoneDeg) ? opts.angleDeadzoneDeg : AUTO_AIM_ANGLE_DEADZONE_DEG;
     var maxStep = fin(opts.maxStepPx) ? opts.maxStepPx : cfg.autoAimMaxStepPx;
-    var deadYaw = Math.abs(errPxYaw) < dz, deadPitch = Math.abs(errPxPitch) < dz;
+    var deadYaw = Math.abs(errPxYaw) < dz && Math.abs(dYawDeg) < angDz;
+    var deadPitch = Math.abs(errPxPitch) < dz && Math.abs(dPitchDeg) < angDz;
     var rawYaw = deadYaw ? 0 : errPxYaw, rawPitch = deadPitch ? 0 : errPxPitch;
     return {
         dxPx: clamp(rawYaw, -maxStep, maxStep), dyPx: clamp(rawPitch, -maxStep, maxStep),
         errPxYaw: errPxYaw, errPxPitch: errPxPitch, deadYaw: deadYaw, deadPitch: deadPitch, deadzone: deadYaw && deadPitch,
-        clampedX: Math.abs(rawYaw) > maxStep, clampedY: Math.abs(rawPitch) > maxStep, deadzonePt: dz, maxStepPx: maxStep,
+        clampedX: Math.abs(rawYaw) > maxStep, clampedY: Math.abs(rawPitch) > maxStep, deadzonePt: dz, angleDeadzoneDeg: angDz, maxStepPx: maxStep,
         sensPct: sens, activeKey: autoAim.activeKey, bucket: bucketKey, scaleYaw: syS, scalePitch: spS,
         gYaw: gY, gPitch: gP, gYawDegPerPt: gY * 180 / Math.PI, gPitchDegPerPt: gP * 180 / Math.PI
     };
 }
-function autoAimControlPlan(errYawDeg, errPitchDeg, dtMs, opts) {
+// PD + tiny anti-windup I controller in the angular domain, with per-tick angular step limits, raw-camera angular
+// velocity damping, angular+px deadzone, and zero-response boost for the touch acceleration dead zone.
+function autoAimControlStep(errYawDeg, errPitchDeg, camStepYawDeg, camStepPitchDeg, dtMs, opts) {
     opts = opts || {};
-    var p = autoAimPlanDrag(errYawDeg, errPitchDeg, opts);
+    var sens = (fin(opts.sensPct) && opts.sensPct > 0) ? opts.sensPct : (fin(autoAim.sensPct) ? autoAim.sensPct : 100);
+    var kY = fin(opts.kYaw100) ? opts.kYaw100 : autoAim.kYaw100;
+    var kP = fin(opts.kPitch100) ? opts.kPitch100 : autoAim.kPitch100;
+    var sx = fin(opts.signX) ? opts.signX : autoAim.signX, sy = fin(opts.signY) ? opts.signY : autoAim.signY;
+    var bucketKey = opts.bucket || autoAim.bucket || autoAimBucketKey();
+    var b = autoAim.buckets[bucketKey] || null;
+    var syS = fin(opts.scaleYaw) ? opts.scaleYaw : (b && fin(b.scaleYaw) ? b.scaleYaw : 1);
+    var spS = fin(opts.scalePitch) ? opts.scalePitch : (b && fin(b.scalePitch) ? b.scalePitch : 1);
+    var gY = sx * kY * sens / 100 * syS, gP = sy * kP * sens / 100 * spS;
+    var gYdeg = gY * 180 / Math.PI, gPdeg = gP * 180 / Math.PI;
+    errYawDeg = fin(errYawDeg) ? errYawDeg : 0; errPitchDeg = fin(errPitchDeg) ? errPitchDeg : 0;
+    var errPxYaw = gYdeg !== 0 ? errYawDeg / gYdeg : 0;
+    var errPxPitch = gPdeg !== 0 ? errPitchDeg / gPdeg : 0;
+    var pxDz = fin(opts.deadzonePt) ? opts.deadzonePt : cfg.autoAimDeadzonePt;
+    var angDz = fin(opts.angleDeadzoneDeg) ? opts.angleDeadzoneDeg : AUTO_AIM_ANGLE_DEADZONE_DEG;
+    var deadYaw = Math.abs(errYawDeg) < angDz && Math.abs(errPxYaw) < pxDz;
+    var deadPitch = Math.abs(errPitchDeg) < angDz && Math.abs(errPxPitch) < pxDz;
     var ctl = opts.ctl || autoAim.ctl;
     var dt = (fin(dtMs) && dtMs > 0) ? dtMs : 16.6667;
-    var kp = fin(opts.kp) ? opts.kp : AUTO_AIM_PI_KP, ki = fin(opts.ki) ? opts.ki : AUTO_AIM_PI_KI;
-    if (p.deadYaw || (ctl.lastErrYawPx !== 0 && p.errPxYaw * ctl.lastErrYawPx < 0)) ctl.intYawPx = 0;
-    if (p.deadPitch || (ctl.lastErrPitchPx !== 0 && p.errPxPitch * ctl.lastErrPitchPx < 0)) ctl.intPitchPx = 0;
-    if (!p.deadYaw) ctl.intYawPx = clamp(ctl.intYawPx + p.errPxYaw * (dt / 16.6667), -AUTO_AIM_PI_INT_CLAMP_PX, AUTO_AIM_PI_INT_CLAMP_PX);
-    if (!p.deadPitch) ctl.intPitchPx = clamp(ctl.intPitchPx + p.errPxPitch * (dt / 16.6667), -AUTO_AIM_PI_INT_CLAMP_PX, AUTO_AIM_PI_INT_CLAMP_PX);
-    var rawYaw = p.deadYaw ? 0 : kp * p.errPxYaw + ki * ctl.intYawPx;
-    var rawPitch = p.deadPitch ? 0 : kp * p.errPxPitch + ki * ctl.intPitchPx;
-    var maxStep = p.maxStepPx;
-    var dx = clamp(rawYaw, -maxStep, maxStep), dy = clamp(rawPitch, -maxStep, maxStep);
-    if (Math.abs(rawYaw) > maxStep) ctl.intYawPx *= 0.5;
-    if (Math.abs(rawPitch) > maxStep) ctl.intPitchPx *= 0.5;
-    ctl.lastErrYawPx = p.errPxYaw; ctl.lastErrPitchPx = p.errPxPitch;
-    ctl.lastCmdPx = [dx, dy]; ctl.steps++; ctl.lastAt = Date.now();
-    ctl.lastErrYawDeg = fin(errYawDeg) ? errYawDeg : 0; ctl.lastErrPitchDeg = fin(errPitchDeg) ? errPitchDeg : 0;
-    p.dxPx = dx; p.dyPx = dy; p.clampedX = Math.abs(rawYaw) > maxStep; p.clampedY = Math.abs(rawPitch) > maxStep;
-    p.inDeadzone = p.deadzone; p.ctl = ctl;
-    return p;
+    var dtSec = Math.max(0.004, dt / 1000);
+    var kp = fin(opts.kp) ? opts.kp : AUTO_AIM_CTRL_KP;
+    var kd = fin(opts.kd) ? opts.kd : AUTO_AIM_CTRL_KD;
+    var ki = fin(opts.ki) ? opts.ki : AUTO_AIM_CTRL_KI;
+    var ctrlScale = fin(opts.ctrlScale) ? opts.ctrlScale : (fin(autoAim.ctrlScale) ? autoAim.ctrlScale : 1);
+    if (deadYaw || (ctl.lastErrYawDeg !== 0 && errYawDeg * ctl.lastErrYawDeg < 0)) ctl.intYawDeg = 0;
+    else ctl.intYawDeg = clamp((ctl.intYawDeg || 0) + errYawDeg * dtSec, -AUTO_AIM_CTRL_INT_CLAMP_DEG, AUTO_AIM_CTRL_INT_CLAMP_DEG);
+    if (deadPitch || (ctl.lastErrPitchDeg !== 0 && errPitchDeg * ctl.lastErrPitchDeg < 0)) ctl.intPitchDeg = 0;
+    else ctl.intPitchDeg = clamp((ctl.intPitchDeg || 0) + errPitchDeg * dtSec, -AUTO_AIM_CTRL_INT_CLAMP_DEG, AUTO_AIM_CTRL_INT_CLAMP_DEG);
+    var camYaw = fin(camStepYawDeg) ? camStepYawDeg : 0;
+    var camPitch = fin(camStepPitchDeg) ? camStepPitchDeg : 0;
+    var uYawDeg = deadYaw ? 0 : (kp * errYawDeg - kd * camYaw + ki * ctl.intYawDeg) * ctrlScale;
+    var uPitchDeg = deadPitch ? 0 : (kp * errPitchDeg - kd * camPitch + ki * ctl.intPitchDeg) * ctrlScale;
+    var maxAng = clamp(fin(opts.maxAngularStepDeg) ? opts.maxAngularStepDeg : cfg.autoAimMaxAngularStepDeg, 0.2, 5);
+    var boost = clamp(fin(opts.zeroBoost) ? opts.zeroBoost : (1 + Math.min(0.5, Math.max(0, autoAim.zeroResponseTicks || 0) * 0.08)), 1, 1.6);
+    var effMaxAng = clamp(maxAng * boost, 0.2, 5);
+    var satYaw = Math.abs(uYawDeg) > effMaxAng, satPitch = Math.abs(uPitchDeg) > effMaxAng;
+    var cmdYawDeg = clamp(uYawDeg, -effMaxAng, effMaxAng);
+    var cmdPitchDeg = clamp(uPitchDeg, -effMaxAng, effMaxAng);
+    var dxPx = gYdeg !== 0 ? cmdYawDeg / gYdeg : 0;
+    var dyPx = gPdeg !== 0 ? cmdPitchDeg / gPdeg : 0;
+    var maxPx = fin(opts.maxStepPx) ? opts.maxStepPx : cfg.autoAimMaxStepPx;
+    var clampedX = Math.abs(dxPx) > maxPx, clampedY = Math.abs(dyPx) > maxPx;
+    dxPx = clamp(dxPx, -maxPx, maxPx); dyPx = clamp(dyPx, -maxPx, maxPx);
+    var outYawDeg = dxPx * gYdeg, outPitchDeg = dyPx * gPdeg;
+    ctl.lastErrYawDeg = errYawDeg; ctl.lastErrPitchDeg = errPitchDeg;
+    ctl.lastErrYawPx = errPxYaw; ctl.lastErrPitchPx = errPxPitch;
+    ctl.lastCmdPx = [dxPx, dyPx]; ctl.steps++; ctl.lastAt = Date.now();
+    ctl.intYawPx = gYdeg !== 0 ? ctl.intYawDeg / gYdeg : 0;
+    ctl.intPitchPx = gPdeg !== 0 ? ctl.intPitchDeg / gPdeg : 0;
+    if (satYaw || clampedX) ctl.intYawDeg *= 0.5;
+    if (satPitch || clampedY) ctl.intPitchDeg *= 0.5;
+    return {
+        dxPx: dxPx, dyPx: dyPx, cmdYawDeg: cmdYawDeg, cmdPitchDeg: cmdPitchDeg, outYawDeg: outYawDeg, outPitchDeg: outPitchDeg,
+        rawCmdYawDeg: uYawDeg, rawCmdPitchDeg: uPitchDeg,
+        errYawDeg: errYawDeg, errPitchDeg: errPitchDeg, errPxYaw: errPxYaw, errPxPitch: errPxPitch,
+        deadYaw: deadYaw, deadPitch: deadPitch, inDeadzone: deadYaw && deadPitch,
+        saturated: satYaw || satPitch, clampedX: clampedX, clampedY: clampedY,
+        camStepYawDeg: camYaw, camStepPitchDeg: camPitch, maxAngularStepDeg: effMaxAng, baseMaxAngularStepDeg: maxAng,
+        zeroBoost: boost, ctrlScale: ctrlScale, kp: kp, kd: kd, ki: ki,
+        sensPct: sens, activeKey: autoAim.activeKey, bucket: bucketKey, scaleYaw: syS, scalePitch: spS,
+        gYaw: gY, gPitch: gP, gYawDegPerPt: gYdeg, gPitchDegPerPt: gPdeg,
+        deadzonePt: pxDz, angleDeadzoneDeg: angDz, ctl: ctl
+    };
+}
+function autoAimControlPlan(errYawDeg, errPitchDeg, dtMs, opts) {
+    opts = opts || {};
+    var cy = fin(opts.camStepYawDeg) ? opts.camStepYawDeg : (fin(opts.camStepYaw) ? opts.camStepYaw : 0);
+    var cp = fin(opts.camStepPitchDeg) ? opts.camStepPitchDeg : (fin(opts.camStepPitch) ? opts.camStepPitch : 0);
+    return autoAimControlStep(errYawDeg, errPitchDeg, cy, cp, dtMs, opts);
 }
 
 // ---- Target selection (pure; shared by AutoAim and tests) ----
@@ -1498,29 +1746,36 @@ function autoAimPickTarget(cands, opts) {
     var includeBots = opts.includeBots !== false;
     var includeDowned = !!opts.includeDowned;
     var visibleCheckEnabled = opts.visibleCheck !== false;
-    var counts = { valid: 0, visible: 0, hidden: 0, unknown: 0, excludedDead: 0, excludedDowned: 0, excludedTeam: 0, excludedBot: 0, outside: 0, entities: 0 };
+    var currentId = (opts.currentTargetId !== undefined && opts.currentTargetId !== null) ? String(opts.currentTargetId) : '';
+    var excludeId = opts.excludeTargetId ? String(opts.excludeTargetId) : '';
+    var stickyPx = fin(opts.stickyPx) ? Math.max(0, opts.stickyPx) : 0;
+    var counts = { valid: 0, visible: 0, hidden: 0, unknown: 0, excludedDead: 0, excludedDowned: 0, excludedTeam: 0, excludedBot: 0, excludedManual: 0, outside: 0, entities: 0 };
+    var currentReason = '', currentSeen = false;
     var prepared = [], systemAvailable = (opts.visibleSystemAvailable === true) || aimVisibilitySystemGlobal();
     for (var i = 0; i < (cands ? cands.length : 0); i++) {
         var c = cands[i];
         if (!c) continue;
         counts.entities++;
         var rec = c.rec || c;
+        var cid = String(c.id !== undefined ? c.id : (rec.id !== undefined ? rec.id : ''));
         if (c.isSelf === true || c.self === true || rec.isSelf === true) continue;
-        if (c.isTeammate === true || c.kind === 'team' || rec.isTeammate === true || rec.kind === 'team') { counts.excludedTeam++; continue; }
+        if (cid && cid === excludeId) { counts.excludedManual++; if (cid === currentId) currentReason = 'manual'; continue; }
+        if (c.isTeammate === true || c.kind === 'team' || rec.isTeammate === true || rec.kind === 'team') { counts.excludedTeam++; if (cid === currentId) currentReason = 'lost'; continue; }
         var isBot = c.isBot === true || c.kind === 'bot' || rec.isBot === true;
-        if (isBot && !includeBots) { counts.excludedBot++; continue; }
-        if (aimEntityDead(rec) || c.dead === true) { counts.excludedDead++; continue; }
-        if (!includeDowned && (aimEntityDowned(rec) || c.downed === true)) { counts.excludedDowned++; continue; }
+        if (isBot && !includeBots) { counts.excludedBot++; if (cid === currentId) currentReason = 'lost'; continue; }
+        if (aimEntityDead(rec) || c.dead === true) { counts.excludedDead++; if (cid === currentId) currentReason = 'dead'; continue; }
+        if (!includeDowned && (aimEntityDowned(rec) || c.downed === true)) { counts.excludedDowned++; if (cid === currentId) currentReason = 'downed'; continue; }
         var p = c.aimPoint || c.screen || c.point;
-        if (!p || !fin(p.x) || !fin(p.y)) continue;
+        if (!p || !fin(p.x) || !fin(p.y)) { if (cid === currentId) currentReason = 'lost'; continue; }
         var dist = Math.sqrt((p.x - cx) * (p.x - cx) + (p.y - cy) * (p.y - cy));
-        if (!(dist <= radius + 1e-6)) { counts.outside++; continue; }
+        if (!(dist <= radius + 1e-6)) { counts.outside++; if (cid === currentId) currentReason = 'out_of_circle'; continue; }
         var vis;
         if (c.visible !== undefined) vis = { available: true, visible: !!c.visible, source: 'candidate' };
         else if (c.vis !== undefined) vis = aimEntityVisible({ vis: c.vis });
         else vis = aimEntityVisible(rec);
         if (vis && vis.available) systemAvailable = true;
-        prepared.push({ c: c, rec: rec, dist: dist, vis: vis, isBot: isBot });
+        if (cid === currentId) currentSeen = true;
+        prepared.push({ c: c, rec: rec, id: cid, dist: dist, vis: vis, isBot: isBot });
     }
     var visibleCheckActive = visibleCheckEnabled && systemAvailable;
     var pool = [];
@@ -1528,8 +1783,8 @@ function autoAimPickTarget(cands, opts) {
         var it = prepared[j];
         if (visibleCheckActive) {
             if (it.vis && it.vis.available && it.vis.visible === true) { counts.visible++; pool.push(it); }
-            else if (it.vis && it.vis.available && it.vis.visible === false) counts.hidden++;
-            else counts.unknown++;
+            else if (it.vis && it.vis.available && it.vis.visible === false) { counts.hidden++; if (it.id === currentId) currentReason = 'invisible'; }
+            else { counts.unknown++; if (it.id === currentId) currentReason = 'invisible'; }
         } else pool.push(it);
     }
     counts.valid = prepared.length;
@@ -1541,9 +1796,27 @@ function autoAimPickTarget(cands, opts) {
         if (ae !== be) return ae - be;
         return String(a.c.id || a.rec.id || '').localeCompare(String(b.c.id || b.rec.id || ''));
     });
+    var nearest = pool.length ? pool[0] : null;
+    var currentIt = null;
+    if (currentId) { for (var q = 0; q < pool.length; q++) if (pool[q].id === currentId) { currentIt = pool[q]; break; } }
+    var target = nearest, switchReason = 'initial', stickyHeld = false;
+    if (currentId) {
+        if (currentIt && currentIt === nearest) { target = currentIt; switchReason = 'current_nearest'; }
+        else if (currentIt) {
+            if (stickyPx > 0 && nearest && nearest.dist > currentIt.dist - stickyPx + 1e-9) {
+                target = currentIt; switchReason = 'sticky_hold'; stickyHeld = true;
+            } else {
+                target = nearest; switchReason = 'closer_center';
+            }
+        } else {
+            target = nearest; switchReason = currentReason || (currentSeen ? 'current_invalid' : 'lost');
+        }
+    } else if (!nearest) switchReason = 'none';
     return {
-        target: pool.length ? pool[0] : null, counts: counts, visibleCheckActive: visibleCheckActive,
-        visibleSystemAvailable: systemAvailable, centerX: cx, centerY: cy, radius: radius
+        target: target, counts: counts, visibleCheckActive: visibleCheckActive,
+        visibleSystemAvailable: systemAvailable, centerX: cx, centerY: cy, radius: radius,
+        switchReason: switchReason, stickyHeld: stickyHeld, currentId: currentId,
+        nearestId: nearest ? nearest.id : '', targetId: target ? target.id : ''
     };
 }
 
@@ -1602,7 +1875,9 @@ function autoAimBuildCandidates(now, LW, LH, centerX, centerY) {
         out.push({
             rec: rec, id: rec.id, type: rec.typeName, isBot: !!rec.isBot, isTeammate: !!rec.isTeammate, isSelf: !!rec.isSelf,
             kind: rec.isBot ? 'bot' : (rec.isTeammate ? 'team' : 'enemy'),
-            aimPoint: { x: px, y: py }, aimWorld: aw.world, part: aw.part, depth: pr.depth, dist: rec.dist
+            aimPoint: { x: px, y: py }, baseAimWorld: aw.world, aimWorld: aw.world, part: aw.part, depth: pr.depth, dist: rec.dist,
+            predActive: !!rec.predActive, predWorldUsed: !!(rec.predActive && rec.predWorld && rec.world),
+            worldSource: (rec.predActive && rec.predWorld && rec.world) ? 'predWorld' : 'world'
         });
     });
     return out;
@@ -1649,8 +1924,34 @@ function autoAimReleaseTouch(reason) {
     autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0; autoAim.calAcc = null; autoAim.touchDownAt = 0;
     return ok;
 }
+function autoAimSafeRectPx(LW, LH) {
+    return {
+        xMin: LW * AUTO_AIM_SAFE_RECT.xMin, xMax: LW * AUTO_AIM_SAFE_RECT.xMax,
+        yMin: LH * AUTO_AIM_SAFE_RECT.yMin, yMax: LH * AUTO_AIM_SAFE_RECT.yMax,
+        xMinFrac: AUTO_AIM_SAFE_RECT.xMin, xMaxFrac: AUTO_AIM_SAFE_RECT.xMax,
+        yMinFrac: AUTO_AIM_SAFE_RECT.yMin, yMaxFrac: AUTO_AIM_SAFE_RECT.yMax
+    };
+}
+function autoAimBasePoint(LW, LH) {
+    var sr = autoAimSafeRectPx(LW, LH);
+    return { x: clamp(cfg.autoAimDragX * LW, sr.xMin, sr.xMax), y: clamp(cfg.autoAimDragY * LH, sr.yMin, sr.yMax) };
+}
+function autoAimDragBounds(baseX, baseY, LW, LH, maxDrag) {
+    var sr = autoAimSafeRectPx(LW, LH);
+    var md = clamp(fin(maxDrag) ? maxDrag : cfg.autoAimMaxDragPt, 20, 160);
+    return {
+        baseX: baseX, baseY: baseY, maxDragPt: md,
+        xMin: Math.max(sr.xMin, baseX - md), xMax: Math.min(sr.xMax, baseX + md),
+        yMin: Math.max(sr.yMin, baseY - md), yMax: Math.min(sr.yMax, baseY + md),
+        safeRect: sr
+    };
+}
+function autoAimCfgKey(LW, LH) {
+    return cfg.autoAimDragX + ',' + cfg.autoAimDragY + ',' + cfg.autoAimMaxDragPt + ',' + LW + ',' + LH;
+}
 function autoAimBeginTouch(now, LW, LH) {
-    var bx = clamp(cfg.autoAimDragX * LW, 16, LW - 16), by = clamp(cfg.autoAimDragY * LH, 16, LH - 16);
+    var bp = autoAimBasePoint(LW, LH);
+    var bx = bp.x, by = bp.y;
     autoAim.baseX = bx; autoAim.baseY = by; autoAim.curX = bx; autoAim.curY = by; autoAim.offX = 0; autoAim.offY = 0;
     var r = autoAimTouchCall('down', [bx, by, { id: autoAim.fingerId }]);
     if (!(r && r.ok)) {
@@ -1659,7 +1960,35 @@ function autoAimBeginTouch(now, LW, LH) {
     }
     autoAim.touchDown = true; autoAim.touchApi = (typeof r.api === 'string' && r.api) ? r.api : ''; autoAim.downs++;
     autoAim.touchDownAt = now; autoAim.lastMoveAt = now; autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0;
-    autoAim.calAcc = null; autoAim.lastError = '';
+    autoAim.calAcc = null; autoAim.lastError = ''; autoAim.baseCfg = autoAimCfgKey(LW, LH);
+    return true;
+}
+// Safe recenter: up at the current position, then down again at the central base (offsets reset to 0). Used when
+// the next move would leave ±autoAimMaxDragPt or the central safe rectangle. If up fails, release/cancel to keep
+// zero residual fingers and retry after the backoff instead of re-downing over an unreleased touch.
+function autoAimRecenterTouch(now, LW, LH, reason) {
+    if (!autoAim.touchDown) return false;
+    var upr = autoAimTouchCall('up', [autoAim.curX, autoAim.curY, { id: autoAim.fingerId }]);
+    if (!(upr && upr.ok)) {
+        autoAim.failures++; autoAim.lastError = 'recenter up: ' + ((upr && upr.error) || 'failed');
+        autoAimReleaseTouch('recenter-up-failed');
+        autoAim.nextTouchTryAt = now + 300;
+        return false;
+    }
+    autoAim.ups++; autoAim.touchDown = false;
+    var bp = autoAimBasePoint(LW, LH);
+    autoAim.baseX = bp.x; autoAim.baseY = bp.y; autoAim.curX = bp.x; autoAim.curY = bp.y; autoAim.offX = 0; autoAim.offY = 0;
+    autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0; autoAim.calAcc = null;
+    var r = autoAimTouchCall('down', [bp.x, bp.y, { id: autoAim.fingerId }]);
+    if (!(r && r.ok)) {
+        autoAim.failures++; autoAim.lastError = 'recenter down: ' + ((r && r.error) || 'failed');
+        autoAim.touchDown = false; autoAim.nextTouchTryAt = now + 300;
+        return false;
+    }
+    autoAim.touchDown = true; autoAim.downs++; autoAim.recenters++; autoAim.touchDownAt = now; autoAim.lastMoveAt = now;
+    autoAim.touchApi = (typeof r.api === 'string' && r.api) ? r.api : autoAim.touchApi;
+    autoAim.lastReleaseReason = reason || 'recenter'; autoAim.lastRecenterAt = now;
+    autoAim.baseCfg = autoAimCfgKey(LW, LH); autoAim.lastError = '';
     return true;
 }
 function autoAimEvaluateCalAcc(now) {
@@ -1667,25 +1996,37 @@ function autoAimEvaluateCalAcc(now) {
     if (!acc) return;
     if (!cam.valid || cam.flag430 === 1) { autoAim.calAcc = null; return; }
     var elapsed = now - acc.t0;
-    if (elapsed < 16) return;
+    if (elapsed < 110) return;
     var rv = autoAimCamDelta(acc.m0, cam.m);
     var dYawDeg = rv[1] * 180 / Math.PI, dPitchDeg = rv[0] * 180 / Math.PI;
     var aDx = Math.abs(acc.dx), aDy = Math.abs(acc.dy);
     if (aDx + aDy <= 0.01) { autoAim.calAcc = null; return; }
     var noAngle = Math.abs(dYawDeg) < 0.02 && Math.abs(dPitchDeg) < 0.02;
-    if (elapsed < 32 && noAngle) return;
-    var enough = (aDx >= AUTO_AIM_CAL_MIN_ACC_PX || aDy >= AUTO_AIM_CAL_MIN_ACC_PX || elapsed >= AUTO_AIM_CAL_WINDOW_MS);
+    // Wait for the camera to react to the accumulated moves; only judge at the end of a ~140-220 ms window so
+    // touch acceleration/smoothing latency does not produce a false low-gain sample.
+    var enough = (aDx >= 4 || aDy >= 4 || elapsed >= AUTO_AIM_CAL_WINDOW_MS + 60);
     if (!enough) return;
-    if (noAngle && elapsed < AUTO_AIM_CAL_WINDOW_MS) return;
-    var updated = false;
-    if (aDx >= 2 * aDy && aDx >= 2 && Math.abs(dYawDeg) >= AUTO_AIM_CAL_MIN_ANGLE_DEG) {
-        var r = autoAimCalSample(acc.dx, 0, dYawDeg, 0, { axis: 'yaw', bucket: acc.bucket, sensPct: acc.sensPct, now: now });
-        updated = !!(r && r.accepted);
-    } else if (aDy >= 2 * aDx && aDy >= 2 && Math.abs(dPitchDeg) >= AUTO_AIM_CAL_MIN_ANGLE_DEG) {
-        var r2 = autoAimCalSample(0, acc.dy, 0, dPitchDeg, { axis: 'pitch', bucket: acc.bucket, sensPct: acc.sensPct, now: now });
-        updated = !!(r2 && r2.accepted);
+    if (noAngle) {
+        if (elapsed < AUTO_AIM_CAL_WINDOW_MS + 80) return;
+        // Long window with zero camera response: record one zero-response diagnostic and start a new window.
+        if (aDx >= aDy && aDx >= 2) autoAimCalSample(acc.dx, 0, 0, 0, { axis: 'yaw', bucket: acc.bucket, sensPct: acc.sensPct, now: now });
+        else if (aDy >= 2) autoAimCalSample(0, acc.dy, 0, 0, { axis: 'pitch', bucket: acc.bucket, sensPct: acc.sensPct, now: now });
+        autoAim.calAcc = null;
+        return;
     }
-    if (updated) { autoAim.lastGainUpdateAt = now; autoAim.gainUpdateCount++; }
+    var updated = false;
+    if (aDx >= 3 && Math.abs(dYawDeg) >= AUTO_AIM_CAL_MIN_ANGLE_DEG) {
+        var r = autoAimCalSample(acc.dx, 0, dYawDeg, 0, { axis: 'yaw', bucket: acc.bucket, sensPct: acc.sensPct, now: now, allowCrossAxis: true });
+        updated = updated || !!(r && r.accepted);
+    }
+    if (aDy >= 3 && Math.abs(dPitchDeg) >= AUTO_AIM_CAL_MIN_ANGLE_DEG) {
+        var r2 = autoAimCalSample(0, acc.dy, 0, dPitchDeg, { axis: 'pitch', bucket: acc.bucket, sensPct: acc.sensPct, now: now, allowCrossAxis: true });
+        updated = updated || !!(r2 && r2.accepted);
+    }
+    if (updated) {
+        autoAim.lastGainUpdateAt = now; autoAim.gainUpdateCount++;
+        autoAim.calibAcceptedCount = autoAim.cal.samples;
+    }
     autoAim.calAcc = null;
 }
 function autoAimUpdateAdsFlags(now) {
@@ -1704,27 +2045,48 @@ function updateAutoAim(now) {
     var si = autoAimSightForState(ads, f);
     autoAim.sight = si.sight; autoAim.sightSource = si.source;
     var newAdsState = ads ? ('ads:' + si.sight) : 'hip';
+    var fovChanged = false;
     if (autoAim.lastFov && f && Math.abs(f - autoAim.lastFov) > 0.75) {
-        autoAim.adsChangeCount++;
-        if (autoAim.touchDown) { autoAimReleaseTouch('fov-change'); autoAim.skipControlTick = true; }
-        autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0; autoAim.calAcc = null;
+        fovChanged = true; autoAim.fovChangeCount++;
+        autoAim.fovSettleUntil = now + AUTO_AIM_ADS_SETTLE_MS;
+        autoAim.ctl.intYawDeg = 0; autoAim.ctl.intPitchDeg = 0; autoAim.calAcc = null; autoAim.zeroResponseTicks = 0;
+        if (cfg.autoAimPauseOnAds && autoAim.touchDown) { autoAimReleaseTouch('fov-change'); autoAim.skipControlTick = true; }
     }
     autoAim.lastFov = f;
     if (autoAim.adsState !== newAdsState) {
-        if (autoAim.touchDown) { autoAimReleaseTouch('ads-change'); autoAim.skipControlTick = true; }
-        autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0; autoAim.calAcc = null;
+        fovChanged = true; autoAim.adsChangeCount++; autoAim.adsSince = now;
+        autoAim.fovSettleUntil = now + AUTO_AIM_ADS_SETTLE_MS;
+        autoAim.ctl.intYawDeg = 0; autoAim.ctl.intPitchDeg = 0; autoAim.calAcc = null; autoAim.zeroResponseTicks = 0;
+        if (cfg.autoAimPauseOnAds && autoAim.touchDown) { autoAimReleaseTouch('ads-change'); autoAim.skipControlTick = true; }
         autoAim.adsState = newAdsState;
     }
+    autoAim.adsSettling = now < autoAim.fovSettleUntil;
     if (autoAim.localConfig && (now - autoAim.lastReadAt >= AUTO_AIM_READ_TTL_MS || !autoAim.ok)) autoAimRefreshSettings(now, false);
     else if (cfg.autoAim && !autoAim.localConfig) autoAimEnsure(now);
     var ki = autoAimSelectKey();
     autoAim.activeKey = ki.key; autoAim.sensPct = ki.sens; autoAim.sensSource = ki.source;
     autoAimApplyGains();
     if (autoAim.lastSensKey && (autoAim.lastSensKey !== autoAim.activeKey || Math.abs((autoAim.lastSensPct || 0) - autoAim.sensPct) > 0.01)) {
-        if (autoAim.touchDown) { autoAimReleaseTouch('sensitivity-change'); autoAim.skipControlTick = true; }
-        autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0; autoAim.calAcc = null;
+        autoAim.ctl.intYawDeg = 0; autoAim.ctl.intPitchDeg = 0; autoAim.calAcc = null;
+        // ADS/site key switches change the sensitivity key as part of the FOV transition: keep the held touch and
+        // resume after the short FOV settle (unless autoAimPauseOnAds asks for the legacy release-on-ADS behavior).
+        if (!fovChanged) {
+            autoAim.fovSettleUntil = now + AUTO_AIM_ADS_SETTLE_MS;
+            if (autoAim.touchDown) { autoAimReleaseTouch('sensitivity-change'); autoAim.skipControlTick = true; }
+        }
     }
     autoAim.lastSensKey = autoAim.activeKey; autoAim.lastSensPct = autoAim.sensPct;
+    if (cam.valid && cam.flag430 !== 1) {
+        if (autoAim.lastCamM && autoAim.lastCamAt) {
+            var dtc = Math.max(1, now - autoAim.lastCamAt);
+            var rv = autoAimCamDelta(autoAim.lastCamM, cam.m);
+            autoAim.camStep = {
+                yawDeg: rv[1] * 180 / Math.PI, pitchDeg: rv[0] * 180 / Math.PI,
+                angDeg: Math.sqrt(rv[0] * rv[0] + rv[1] * rv[1]) * 180 / Math.PI, dtMs: dtc, at: now
+            };
+        }
+        autoAim.lastCamM = cam.m.slice(); autoAim.lastCamAt = now;
+    } else { autoAim.camStep = null; autoAim.lastCamM = null; autoAim.lastCamAt = 0; }
     if (!cfg.autoAim && autoAim.touchDown) autoAimReleaseTouch('disabled');
     autoAimUpdateAdsFlags(now);
 }
@@ -1741,113 +2103,333 @@ function autoAimDrawCircleOnly(now, ops, LW, LH) {
     autoAim.counts = { valid: 0, visible: 0, hidden: 0, unknown: 0, excludedDead: 0, excludedDowned: 0, excludedTeam: 0, excludedBot: 0, outside: 0, entities: 0 };
     if (cfg.autoAimShowCircle) autoAimPushCircle(ops, LW / 2, LH / 2, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
 }
+function autoAimPhysicalActive(now) {
+    try {
+        var g = (typeof globalThis !== 'undefined') ? globalThis : null;
+        if (typeof touch !== 'undefined' && touch) {
+            if (typeof touch.physicalActive === 'function') {
+                var r = touch.physicalActive();
+                if (typeof r === 'boolean') return r;
+                if (r && typeof r === 'object') {
+                    if (typeof r.active === 'boolean') return r.active;
+                    if (typeof r.physicalActive === 'boolean') return r.physicalActive;
+                }
+            }
+            if (typeof touch.status === 'function') {
+                if (now - (autoAim.physStatusAt || 0) >= 100) {
+                    autoAim.physStatusAt = now;
+                    try {
+                        var st = touch.status();
+                        if (st && typeof st === 'object') {
+                            if (typeof st.physicalActive === 'boolean') { autoAim.physStatusActive = st.physicalActive; autoAim.physStatusValueAt = now; }
+                            else if (st.physical && typeof st.physical.active === 'boolean') { autoAim.physStatusActive = st.physical.active; autoAim.physStatusValueAt = now; }
+                        }
+                    } catch (eS) {}
+                }
+                if (autoAim.physStatusValueAt && now - autoAim.physStatusValueAt < 350 && autoAim.physStatusActive) return true;
+            }
+        }
+        if (g) {
+            if (typeof g.autoAimPhysicalActive === 'function') { var gr = g.autoAimPhysicalActive(); if (gr === true) return true; if (gr && gr.active === true) return true; }
+            else if (g.autoAimPhysicalActive === true) return true;
+        }
+    } catch (e) {}
+    return false;
+}
+function autoAimDetectUserOverride(now) {
+    if (cfg.autoAimUserOverrideMs <= 0 || !autoAim.camStep) return false;
+    if (autoAim.adsSettling || autoAim.skipControlTick) return false;
+    if (now - (autoAim.lastOverrideAt || 0) < 450) return false;
+    var ang = autoAim.camStep.angDeg;
+    if (!(ang > 0.05)) return false;
+    var exp = 0;
+    if (autoAim.lastMoveAt && now - autoAim.lastMoveAt <= 160 && autoAim.lastMovePx) {
+        exp = Math.abs(autoAim.lastMovePx[0] * (autoAim.gYawEffDeg || autoAim.gYawDeg || 0)) +
+              Math.abs(autoAim.lastMovePx[1] * (autoAim.gPitchEffDeg || autoAim.gPitchDeg || 0));
+    }
+    var dtScale = clamp(((autoAim.camStep && autoAim.camStep.dtMs) || 16.7) / 16.7, 0.6, 2.5);
+    var thresh = Math.max(AUTO_AIM_USER_OVERRIDE_MIN_DEG * dtScale, exp * 1.9 + 0.6 * dtScale);
+    if (ang > thresh) {
+        autoAim.userOverrideActive = true;
+        autoAim.userOverrideUntil = now + cfg.autoAimUserOverrideMs;
+        autoAim.userOverrideCount = (autoAim.userOverrideCount || 0) + 1;
+        autoAim.lastOverrideAt = now;
+        autoAim.overrideReacquire = true;
+        autoAim.lastSwitchReason = 'user_override';
+        autoAim.target = null; autoAim.targetId = ''; autoAim.locked = false; autoAim.targetVisible = null;
+        autoAim.ctl.intYawDeg = 0; autoAim.ctl.intPitchDeg = 0; autoAim.ctl.lastErrYawDeg = 0; autoAim.ctl.lastErrPitchDeg = 0;
+        autoAim.prevErrYawDeg = 0; autoAim.prevErrPitchDeg = 0; autoAim.zeroResponseTicks = 0; autoAim.calAcc = null; autoAim.noProgressSince = 0;
+        if (autoAim.touchDown) autoAimReleaseTouch('user_override');
+        return true;
+    }
+    return false;
+}
 function autoAimTick(now, ops, LW, LH) {
     var centerX = LW / 2, centerY = LH / 2;
     autoAim.circle.x = centerX; autoAim.circle.y = centerY; autoAim.circle.r = cfg.autoAimRadius;
     autoAim.circle.show = !!(cfg.autoAim && cfg.autoAimShowCircle);
     autoAim.circle.color = cfg.autoAimColor; autoAim.circle.lockedColor = cfg.autoAimLockColor;
+    autoAim.paused = false; autoAim.pauseReason = ''; autoAim.autoAimPausedReason = '';
+    autoAim.touchFingerId = autoAim.fingerId;
     updateAutoAim(now);
-    var emptyCounts = { valid: 0, visible: 0, hidden: 0, unknown: 0, excludedDead: 0, excludedDowned: 0, excludedTeam: 0, excludedBot: 0, outside: 0, entities: 0 };
+    autoAimUiProbe(now);
+    var emptyCounts = { valid: 0, visible: 0, hidden: 0, unknown: 0, excludedDead: 0, excludedDowned: 0, excludedTeam: 0, excludedBot: 0, excludedManual: 0, outside: 0, entities: 0 };
+    function clearTarget() {
+        autoAim.target = null; autoAim.targetId = ''; autoAim.targetVisible = null; autoAim.locked = false; autoAim.inDeadzone = false;
+        autoAim.errorYawDeg = 0; autoAim.errorPitchDeg = 0; autoAim.errPxYaw = 0; autoAim.errPxPitch = 0;
+    }
+    function pause(reason) { autoAim.paused = true; autoAim.pauseReason = reason; autoAim.autoAimPausedReason = reason; }
+    function resetCtrl() {
+        autoAim.ctl.intYawDeg = 0; autoAim.ctl.intPitchDeg = 0; autoAim.ctl.lastErrYawDeg = 0; autoAim.ctl.lastErrPitchDeg = 0;
+        autoAim.prevErrYawDeg = 0; autoAim.prevErrPitchDeg = 0; autoAim.zeroResponseTicks = 0; autoAim.calAcc = null; autoAim.noProgressSince = 0;
+    }
     if (!cfg.autoAim) {
-        autoAim.target = null; autoAim.targetId = ''; autoAim.targetVisible = null; autoAim.locked = false;
-        autoAim.errorYawDeg = 0; autoAim.errorPitchDeg = 0; autoAim.errPxYaw = 0; autoAim.errPxPitch = 0; autoAim.inDeadzone = false;
-        autoAim.counts = emptyCounts; autoAim.visibleCheckEnabled = !!cfg.visibleCheck; autoAim.visibleCheckActive = false;
+        clearTarget(); autoAim.counts = emptyCounts; autoAim.visibleCheckEnabled = !!cfg.visibleCheck; autoAim.visibleCheckActive = false;
+        autoAim.circle.show = false; pause('disabled');
         if (autoAim.touchDown) autoAimReleaseTouch('disabled');
         return;
     }
-    if (autoAim.skipControlTick) {
-        autoAim.skipControlTick = false;
-        autoAim.target = null; autoAim.targetId = ''; autoAim.targetVisible = null; autoAim.locked = false; autoAim.inDeadzone = false;
+    if (!autoAim.physicalActive && autoAim.touchDown && autoAim.baseCfg !== autoAimCfgKey(LW, LH)) autoAimReleaseTouch('config-change');
+    // 1. Physical touch (native touch.physicalActive() / touch.status().physicalActive, or global hook): highest priority.
+    var phys = autoAimPhysicalActive(now);
+    autoAim.physicalActive = phys;
+    if (phys) {
+        if (autoAim.touchDown) autoAimReleaseTouch('physical_touch');
+        clearTarget(); resetCtrl(); autoAim.counts = emptyCounts;
+        autoAim.physicalReleaseAt = now; autoAim.overrideReacquire = true; autoAim.lastSwitchReason = 'physical_touch';
+        pause('physical_touch');
         autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
+        return;
+    }
+    if (autoAim.physicalReleaseAt) { autoAim.physicalReleaseAt = 0; autoAim.physicalCooldownUntil = now + 120; }
+    if (autoAim.physicalCooldownUntil && now < autoAim.physicalCooldownUntil) {
+        if (autoAim.touchDown) autoAimReleaseTouch('physical_cooldown');
+        clearTarget(); resetCtrl(); pause('physical_cooldown');
+        autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
+        return;
+    }
+    // 2. Game UI open (inventory/map/settings/pause/result): hide circle + release immediately.
+    if (cfg.autoAimPauseOnUi && autoAim.uiOpen) {
+        if (autoAim.touchDown) autoAimReleaseTouch('ui_open');
+        clearTarget(); resetCtrl(); autoAim.counts = emptyCounts;
+        autoAim.circle.show = false; pause('ui_open');
         return;
     }
     var engineOk = (typeof mem !== 'undefined' && mem && typeof mem.engineReady === 'function' && mem.engineReady() && PID > 0 && BASE > 0 && py.ok);
     if (!engineOk || !cam.valid || cam.flag430 === 1) {
-        autoAim.target = null; autoAim.targetId = ''; autoAim.targetVisible = null; autoAim.locked = false;
-        autoAim.counts = emptyCounts;
+        clearTarget(); autoAim.counts = emptyCounts;
         if (autoAim.touchDown) autoAimReleaseTouch(!engineOk ? 'engine-not-ready' : 'camera-invalid');
+        resetCtrl(); pause(!engineOk ? 'engine_not_ready' : 'camera_invalid');
         autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
         return;
     }
-    autoAimEvaluateCalAcc(now);
+    if (autoAim.skipControlTick) {
+        autoAim.skipControlTick = false; clearTarget(); resetCtrl(); pause('ads_settling');
+        autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
+        return;
+    }
+    // 3. User override (camera heuristic; pauses and releases, then re-locks after autoAimUserOverrideMs).
+    if (autoAim.userOverrideActive) {
+        if (now < autoAim.userOverrideUntil) {
+            if (autoAim.touchDown) autoAimReleaseTouch('user_override');
+            clearTarget(); pause('user_override');
+            autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
+            return;
+        }
+        autoAim.userOverrideActive = false; autoAim.overrideReacquire = true; clearTarget(); resetCtrl();
+    }
+    if (autoAimDetectUserOverride(now)) {
+        pause('user_override');
+        autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
+        return;
+    }
+    // 4. No-progress backoff (moves sent but camera/error not responding).
+    if (autoAim.noProgressBackoffUntil && now < autoAim.noProgressBackoffUntil) {
+        if (autoAim.touchDown) autoAimReleaseTouch('no_progress');
+        clearTarget(); pause('no_progress');
+        autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
+        return;
+    }
+    autoAim.adsSettling = now < autoAim.fovSettleUntil;
+    if (cfg.autoAimPauseOnAds && autoAim.adsSettling) {
+        if (autoAim.touchDown) autoAimReleaseTouch('ads-paused');
+        clearTarget(); resetCtrl(); pause('ads_settling');
+        autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
+        return;
+    }
+    if (autoAim.manualClearUntil && now < autoAim.manualClearUntil) {
+        if (autoAim.touchDown) autoAimReleaseTouch('manual-clear');
+        clearTarget(); pause('manual_clear');
+        autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
+        return;
+    }
+    if (autoAim.manualExcludeUntil && now > autoAim.manualExcludeUntil) { autoAim.manualExcludeId = ''; autoAim.manualExcludeUntil = 0; }
+    if (!autoAim.adsSettling) autoAimEvaluateCalAcc(now);
+    var prevId = autoAim.targetId;
     var cands = autoAimBuildCandidates(now, LW, LH, centerX, centerY);
     var picked = autoAimPickTarget(cands, {
         centerX: centerX, centerY: centerY, radius: cfg.autoAimRadius, includeBots: !!cfg.autoAimIncludeBots,
-        includeDowned: !!cfg.autoAimIncludeDowned, visibleCheck: !!cfg.visibleCheck, visibleSystemAvailable: aimVisibilitySystemGlobal()
+        includeDowned: !!cfg.autoAimIncludeDowned, visibleCheck: !!cfg.visibleCheck, visibleSystemAvailable: aimVisibilitySystemGlobal(),
+        currentTargetId: autoAim.overrideReacquire ? '' : prevId, stickyPx: cfg.autoAimStickyPx,
+        excludeTargetId: autoAim.manualExcludeId
     });
     autoAim.counts = picked.counts;
-    autoAim.visibleCheckEnabled = !!cfg.visibleCheck;
-    autoAim.visibleCheckActive = picked.visibleCheckActive;
-    autoAim.visibleSystemAvailable = picked.visibleSystemAvailable;
+    autoAim.visibleCheckEnabled = !!cfg.visibleCheck; autoAim.visibleCheckActive = picked.visibleCheckActive; autoAim.visibleSystemAvailable = picked.visibleSystemAvailable;
+    autoAim.stickyPx = cfg.autoAimStickyPx; autoAim.stickyHeld = !!picked.stickyHeld;
     var chosen = picked.target;
+    var newId = chosen ? String(chosen.c.id || chosen.c.type || '?') : '';
+    var switchReason = picked.switchReason || 'none';
+    if (autoAim.overrideReacquire && chosen) {
+        switchReason = autoAim.lastSwitchReason === 'physical_touch' ? 'physical_touch' : 'user_override';
+        autoAim.overrideReacquire = false;
+    }
+    if (autoAim.manualSwitchPending && chosen) { switchReason = 'manual'; autoAim.manualSwitchPending = false; }
+    if (newId && newId !== prevId) {
+        autoAim.targetSwitchCount = (autoAim.targetSwitchCount || 0) + 1;
+        autoAim.ctl.intYawDeg = 0; autoAim.ctl.intPitchDeg = 0; autoAim.prevErrYawDeg = 0; autoAim.prevErrPitchDeg = 0;
+        autoAim.zeroResponseTicks = 0; autoAim.calAcc = null; autoAim.ctrlScale = 1;
+        autoAim.lockedAt = now; autoAim.lastTargetId = newId;
+    }
+    var idChanged = newId !== prevId;
+    if (idChanged || !prevId || (!chosen && prevId)) {
+        autoAim.lastSwitchReason = switchReason;
+    }
+    autoAim.switchReason = autoAim.lastSwitchReason || switchReason;
     if (!chosen) {
-        autoAim.target = null; autoAim.targetId = ''; autoAim.targetVisible = null; autoAim.locked = false;
-        autoAim.errorYawDeg = 0; autoAim.errorPitchDeg = 0; autoAim.errPxYaw = 0; autoAim.errPxPitch = 0; autoAim.inDeadzone = false;
+        clearTarget();
         if (autoAim.touchDown) autoAimReleaseTouch('no-target');
-        autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0; autoAim.calAcc = null;
+        resetCtrl();
+        pause(switchReason === 'out_of_circle' ? 'out_of_circle' : 'no_target');
         autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
         return;
     }
-    autoAim.target = chosen;
-    var tid = String(chosen.c.id || chosen.c.type || '?');
-    if (autoAim.lastTargetId !== tid) {
-        autoAim.lastTargetId = tid; autoAim.lockedAt = now;
-        autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0; autoAim.calAcc = null;
-    }
-    autoAim.targetId = tid; autoAim.locked = true;
+    autoAim.target = chosen; autoAim.targetId = newId; autoAim.locked = true;
     autoAim.targetVisible = (chosen.vis && chosen.vis.available) ? chosen.vis.visible : null;
-    var rawErr = autoAimRawError(chosen.c.aimWorld);
+    // 5. Ballistic lead: base aim point is the ESP latency-predicted world; add v*tFlight once.
+    var wpn = autoAimWeaponBulletSpeed(chosen.rec);
+    var baseAim = chosen.c.baseAimWorld || chosen.c.aimWorld;
+    var lead = autoAimComputeLead(baseAim, chosen.rec, [cam.ox, cam.oy, cam.oz], {
+        enabled: cfg.autoAimLead, bulletSpeed: wpn.speed, bulletSpeedSource: wpn.source, weapon: wpn.weapon, weaponId: wpn.weaponId,
+        leadMaxMs: cfg.autoAimLeadMaxMs, gravity: cfg.autoAimGravity
+    });
+    lead.latencyPredicted = !!(chosen.c.predWorldUsed || chosen.c.predActive);
+    autoAim.lead = lead; autoAim.usesPredictedWorld = !!lead.latencyPredicted;
+    autoAim.baseWorldSource = chosen.c.worldSource || 'world';
+    chosen.c.aimWorld = lead.aimWorld;
+    var rawErr = autoAimRawError(lead.aimWorld);
     if (!rawErr) {
-        autoAim.errorYawDeg = 0; autoAim.errorPitchDeg = 0; autoAim.errPxYaw = 0; autoAim.errPxPitch = 0;
+        clearTarget();
         if (autoAim.touchDown) autoAimReleaseTouch('camera-invalid');
+        resetCtrl(); pause('camera_invalid');
         autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
         return;
     }
     autoAim.errorYawDeg = rawErr.errYawDeg; autoAim.errorPitchDeg = rawErr.errPitchDeg;
+    autoAim.errEmaYawDeg = autoAim.errEmaYawDeg ? autoAim.errEmaYawDeg * 0.8 + rawErr.errYawDeg * 0.2 : rawErr.errYawDeg;
+    autoAim.errEmaPitchDeg = autoAim.errEmaPitchDeg ? autoAim.errEmaPitchDeg * 0.8 + rawErr.errPitchDeg * 0.2 : rawErr.errPitchDeg;
     var dt = autoAim.lastTickAt ? clamp(now - autoAim.lastTickAt, 1, 100) : 16.7;
     autoAim.lastTickAt = now;
-    var plan = autoAimControlPlan(rawErr.errYawDeg, rawErr.errPitchDeg, dt);
+    // Overshoot / sign-flip detection: reduce command scale immediately.
+    if (autoAim.prevErrYawDeg !== 0 || autoAim.prevErrPitchDeg !== 0) {
+        var flipY = autoAim.prevErrYawDeg !== 0 && rawErr.errYawDeg * autoAim.prevErrYawDeg < 0 &&
+            Math.abs(autoAim.prevErrYawDeg) > AUTO_AIM_ANGLE_DEADZONE_DEG && Math.abs(rawErr.errYawDeg) > AUTO_AIM_ANGLE_DEADZONE_DEG;
+        var flipP = autoAim.prevErrPitchDeg !== 0 && rawErr.errPitchDeg * autoAim.prevErrPitchDeg < 0 &&
+            Math.abs(autoAim.prevErrPitchDeg) > AUTO_AIM_ANGLE_DEADZONE_DEG && Math.abs(rawErr.errPitchDeg) > AUTO_AIM_ANGLE_DEADZONE_DEG;
+        if (flipY || flipP) {
+            autoAim.overshootCount = (autoAim.overshootCount || 0) + 1;
+            autoAim.signFlips = (autoAim.signFlips || 0) + 1;
+            autoAim.ctrlScale = clamp((autoAim.ctrlScale || 1) * 0.8, 0.35, 1);
+            autoAim.zeroResponseTicks = 0;
+            autoAim.ctl.intYawDeg = 0; autoAim.ctl.intPitchDeg = 0;
+        } else if (Math.abs(rawErr.errYawDeg) < 1.2 && Math.abs(rawErr.errPitchDeg) < 1.2) {
+            autoAim.ctrlScale = clamp((autoAim.ctrlScale || 1) + 0.01, 0.35, 1);
+        }
+    }
+    var camYawStep = autoAim.camStep ? autoAim.camStep.yawDeg : 0;
+    var camPitchStep = autoAim.camStep ? autoAim.camStep.pitchDeg : 0;
+    var plan = autoAimControlStep(rawErr.errYawDeg, rawErr.errPitchDeg, camYawStep, camPitchStep, dt);
     autoAim.errPxYaw = plan.errPxYaw; autoAim.errPxPitch = plan.errPxPitch; autoAim.inDeadzone = !!plan.inDeadzone;
     autoAim.ctl = plan.ctl || autoAim.ctl;
     autoAim.lastCmdPx = [plan.dxPx, plan.dyPx];
+    autoAim.lastAngularCmdDeg = [Math.round(plan.outYawDeg * 1000) / 1000, Math.round(plan.outPitchDeg * 1000) / 1000];
+    autoAim.prevErrYawDeg = rawErr.errYawDeg; autoAim.prevErrPitchDeg = rawErr.errPitchDeg;
+    autoAim.settleMs = (autoAim.inDeadzone && autoAim.settleStartAt) ? Math.max(0, now - autoAim.settleStartAt) : 0;
+    if (autoAim.inDeadzone && !autoAim.settleStartAt) autoAim.settleStartAt = now;
+    if (!autoAim.inDeadzone) autoAim.settleStartAt = 0;
+    // No-progress / zero-response guard: sent moves but the raw camera did not rotate as expected.
+    var moveRecent = autoAim.lastMoveAt && now - autoAim.lastMoveAt <= Math.max(60, dt * 1.8);
+    var expDeg = 0;
+    if (moveRecent && autoAim.lastMovePx) expDeg = Math.abs(autoAim.lastMovePx[0] * (autoAim.gYawEffDeg || 0)) + Math.abs(autoAim.lastMovePx[1] * (autoAim.gPitchEffDeg || 0));
+    var respDeg = Math.abs(camYawStep) + Math.abs(camPitchStep);
+    var zeroResp = !!(moveRecent && expDeg > 0.08 && respDeg < Math.max(0.03, expDeg * 0.12));
+    if (zeroResp) {
+        autoAim.zeroResponseTicks = (autoAim.zeroResponseTicks || 0) + 1;
+        if (!autoAim.noProgressSince || autoAim.inDeadzone) autoAim.noProgressSince = now;
+        if (now - autoAim.noProgressSince >= AUTO_AIM_NO_PROGRESS_MS) {
+            autoAim.noProgressCount = (autoAim.noProgressCount || 0) + 1; autoAim.lastNoProgressAt = now;
+            autoAim.noProgressBackoffUntil = now + AUTO_AIM_NO_PROGRESS_BACKOFF_MS;
+            if (autoAim.touchDown) autoAimReleaseTouch('no-progress');
+            clearTarget(); resetCtrl(); pause('no_progress');
+            autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
+            return;
+        }
+    } else {
+        autoAim.zeroResponseTicks = Math.max(0, (autoAim.zeroResponseTicks || 0) - 1);
+        if (autoAim.noProgressSince && (respDeg > 0.05 || autoAim.inDeadzone)) autoAim.noProgressSince = 0;
+    }
+    // ADS settle (default continue): keep the finger held, skip moves for the short settle, then resume on new bucket.
+    if (autoAim.adsSettling) {
+        pause('ads_settling');
+        autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
+        return;
+    }
     if (autoAim.touchDown && now - autoAim.touchDownAt > AUTO_AIM_MAX_HOLD_MS) {
         autoAimReleaseTouch('max-hold');
         autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
         return;
     }
     if (plan.inDeadzone) {
-        if (autoAim.touchDown && now - autoAim.lastMoveAt > AUTO_AIM_IDLE_RELEASE_MS) autoAimReleaseTouch('deadzone');
+        if (autoAim.touchDown && now - autoAim.lastMoveAt > AUTO_AIM_IDLE_RELEASE_MS) autoAimReleaseTouch('deadzone-idle');
+        pause('settled');
         autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
         return;
     }
     if (!autoAim.touchBridgeAvailable) {
-        autoAim.lastError = 'touch bridge unavailable';
+        autoAim.lastError = 'touch bridge unavailable'; pause('touch_unavailable');
         autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
         return;
     }
     if (now < (autoAim.nextTouchTryAt || 0)) {
+        pause('touch_backoff');
         autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
         return;
     }
     if (Math.abs(plan.dxPx) < 0.05 && Math.abs(plan.dyPx) < 0.05) {
+        pause('settled');
         autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
         return;
     }
     if (!autoAim.touchDown) {
         if (!autoAimBeginTouch(now, LW, LH)) {
-            autoAim.nextTouchTryAt = now + 300;
+            autoAim.nextTouchTryAt = now + 300; pause('touch_backoff');
             autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
             return;
         }
     }
+    var db = autoAimDragBounds(autoAim.baseX, autoAim.baseY, LW, LH, cfg.autoAimMaxDragPt);
+    var curOutside = autoAim.curX < db.xMin - 0.01 || autoAim.curX > db.xMax + 0.01 || autoAim.curY < db.yMin - 0.01 || autoAim.curY > db.yMax + 0.01;
+    var wantX = autoAim.curX + plan.dxPx, wantY = autoAim.curY + plan.dyPx;
+    var wantOutside = wantX < db.xMin - 0.01 || wantX > db.xMax + 0.01 || wantY < db.yMin - 0.01 || wantY > db.yMax + 0.01;
+    var offFromBase = Math.abs(autoAim.curX - autoAim.baseX) + Math.abs(autoAim.curY - autoAim.baseY);
+    if (curOutside || (wantOutside && offFromBase > 0.5)) {
+        autoAimRecenterTouch(now, LW, LH, curOutside ? 'safe-rect' : 'drag-limit');
+        autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
+        return;
+    }
     if (!autoAim.calAcc && cam.valid) autoAim.calAcc = { t0: now, m0: cam.m.slice(), dx: 0, dy: 0, bucket: autoAim.bucket, sensPct: autoAim.sensPct };
-    var nx = autoAim.curX + plan.dxPx, ny = autoAim.curY + plan.dyPx;
-    var minX = Math.max(8, autoAim.baseX - AUTO_AIM_MAX_TRAVEL_PT), maxX = Math.min(LW - 8, autoAim.baseX + AUTO_AIM_MAX_TRAVEL_PT);
-    var minY = Math.max(8, autoAim.baseY - AUTO_AIM_MAX_TRAVEL_PT), maxY = Math.min(LH - 8, autoAim.baseY + AUTO_AIM_MAX_TRAVEL_PT);
-    nx = clamp(nx, minX, maxX); ny = clamp(ny, minY, maxY);
+    var nx = clamp(wantX, db.xMin, db.xMax), ny = clamp(wantY, db.yMin, db.yMax);
     var adx = nx - autoAim.curX, ady = ny - autoAim.curY;
     if (Math.abs(adx) < 0.01 && Math.abs(ady) < 0.01) {
-        autoAimReleaseTouch('travel-edge');
         autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
         return;
     }
@@ -1857,6 +2439,7 @@ function autoAimTick(now, ops, LW, LH) {
         autoAim.failures++; autoAim.lastError = 'touch.move: ' + ((mv && mv.error) || 'failed');
         autoAim.nextTouchTryAt = now + 300;
         autoAimReleaseTouch('move-failed');
+        resetCtrl(); pause('touch_failed');
         autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
         return;
     }
@@ -1866,6 +2449,31 @@ function autoAimTick(now, ops, LW, LH) {
     if (autoAim.calAcc) { autoAim.calAcc.dx += adx; autoAim.calAcc.dy += ady; }
     autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
 }
+function autoAimCycleTarget() {
+    var now = Date.now();
+    var cur = autoAim.targetId || (autoAim.target && autoAim.target.c ? String(autoAim.target.c.id || '') : '');
+    if (cur) { autoAim.manualExcludeId = cur; autoAim.manualExcludeUntil = now + 2000; }
+    autoAim.manualCycleCount = (autoAim.manualCycleCount || 0) + 1;
+    autoAim.manualSwitchPending = true;
+    autoAim.target = null; autoAim.targetId = ''; autoAim.targetVisible = null; autoAim.locked = false;
+    autoAim.lastSwitchReason = 'manual'; autoAim.switchReason = 'manual';
+    if (autoAim.touchDown) autoAimReleaseTouch('manual-cycle');
+    autoAim.ctl.intYawDeg = 0; autoAim.ctl.intPitchDeg = 0; autoAim.zeroResponseTicks = 0; autoAim.calAcc = null;
+    return buildAutoAimStatus(now);
+}
+function autoAimClearTarget() {
+    var now = Date.now();
+    autoAim.manualClearCount = (autoAim.manualClearCount || 0) + 1;
+    autoAim.manualSwitchPending = true;
+    autoAim.manualClearUntil = now + 500;
+    autoAim.manualExcludeId = ''; autoAim.manualExcludeUntil = 0;
+    autoAim.target = null; autoAim.targetId = ''; autoAim.targetVisible = null; autoAim.locked = false; autoAim.inDeadzone = false;
+    autoAim.lastSwitchReason = 'manual'; autoAim.switchReason = 'manual';
+    if (autoAim.touchDown) autoAimReleaseTouch('manual-clear');
+    autoAim.ctl.intYawDeg = 0; autoAim.ctl.intPitchDeg = 0; autoAim.zeroResponseTicks = 0; autoAim.calAcc = null;
+    return buildAutoAimStatus(now);
+}
+
 function autoAimResetCalibration() {
     autoAim.buckets = {}; autoAim.kYaw100 = AUTO_AIM_K_YAW100; autoAim.kPitch100 = AUTO_AIM_K_PITCH100;
     autoAim.cal = { samples: 0, rejects: 0, zeros: 0, lastAcceptedAt: 0, lastRejectAt: 0, lastRejectReason: '', lastResidualDeg: 0, lastMeasuredYawDegPerPt: 0, lastMeasuredPitchDegPerPt: 0 };
@@ -1874,8 +2482,9 @@ function autoAimResetCalibration() {
     return buildAutoAimStatus(Date.now());
 }
 function autoAimResetPI() {
-    autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0; autoAim.ctl.lastErrYawPx = 0; autoAim.ctl.lastErrPitchPx = 0;
-    return { intYawPx: 0, intPitchPx: 0 };
+    autoAim.ctl.intYawDeg = 0; autoAim.ctl.intPitchDeg = 0; autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0;
+    autoAim.ctl.lastErrYawPx = 0; autoAim.ctl.lastErrPitchPx = 0; autoAim.ctl.lastErrYawDeg = 0; autoAim.ctl.lastErrPitchDeg = 0;
+    return { intYawDeg: 0, intPitchDeg: 0 };
 }
 function autoAimSetFovMap(list) {
     var out = [];
@@ -1904,6 +2513,7 @@ function buildAutoAimStatus(now) {
         try { autoAimRefreshSettings(now, false); } catch (eR2) {}
     }
     autoAimApplyGains();
+    try { autoAimUiProbe(now); } catch (eUP) {}
     var ctl = autoAim.ctl, b = autoAim.buckets[autoAim.bucket] || null, t = autoAim.target, tc = t ? t.c : null;
     var bucketSamples = b ? (b.samplesYaw + b.samplesPitch) : 0;
     var calState = 'uncalibrated';
@@ -1919,17 +2529,60 @@ function buildAutoAimStatus(now) {
         bucketsCopy[bk] = { scaleYaw: Math.round(bb.scaleYaw * 10000) / 10000, scalePitch: Math.round(bb.scalePitch * 10000) / 10000,
             samplesYaw: bb.samplesYaw, samplesPitch: bb.samplesPitch, rejects: bb.rejects, zeros: bb.zeros, lastAt: bb.lastAt };
     }
+    var wp = rotationState.logicalW || 0, hp = rotationState.logicalH || 0;
+    var srNow = (wp > 0 && hp > 0) ? autoAimSafeRectPx(wp, hp) : null;
+    var bpNow = (wp > 0 && hp > 0) ? autoAimBasePoint(wp, hp) : { x: autoAim.baseX, y: autoAim.baseY };
+    var dbNow = (wp > 0 && hp > 0) ? autoAimDragBounds(bpNow.x, bpNow.y, wp, hp, cfg.autoAimMaxDragPt) : null;
     var target = tc ? {
         id: tc.id, type: tc.type, kind: tc.kind, part: tc.part,
         distCenter: Math.round((t.dist || 0) * 10) / 10,
         screen: tc.aimPoint ? [Math.round(tc.aimPoint.x * 10) / 10, Math.round(tc.aimPoint.y * 10) / 10] : null,
         world: tc.aimWorld ? [Math.round(tc.aimWorld[0] * 100) / 100, Math.round(tc.aimWorld[1] * 100) / 100, Math.round(tc.aimWorld[2] * 100) / 100] : null,
+        baseWorld: tc.baseAimWorld ? [Math.round(tc.baseAimWorld[0] * 100) / 100, Math.round(tc.baseAimWorld[1] * 100) / 100, Math.round(tc.baseAimWorld[2] * 100) / 100] : null,
         depth: fin(tc.depth) ? Math.round(tc.depth * 100) / 100 : -1, dist: fin(tc.dist) ? Math.round(tc.dist * 10) / 10 : -1,
         visible: autoAim.targetVisible, alive: !aimEntityDead(t.rec), downed: aimEntityDowned(t.rec), isDying: !!t.rec.isDying,
-        onScreen: !!t.rec.onScreen, visSource: (t.vis && t.vis.source) || ''
+        onScreen: !!t.rec.onScreen, visSource: (t.vis && t.vis.source) || '',
+        worldSource: tc.worldSource || 'world', predActive: !!tc.predActive, predWorldUsed: !!tc.predWorldUsed
     } : null;
+    var leadOut = null;
+    if (autoAim.lead) {
+        var ld = autoAim.lead;
+        leadOut = {
+            enabled: !!ld.enabled, bulletSpeed: ld.bulletSpeed, bulletSpeedSource: ld.bulletSpeedSource,
+            weapon: ld.weapon || '', weaponId: ld.weaponId || '',
+            distance: Math.round((ld.distance || 0) * 100) / 100,
+            flightMs: ld.flightMs, leadMs: ld.leadMs, flightClamped: !!ld.flightClamped,
+            targetVelSpeed: ld.targetVelSpeed, velValid: !!ld.velValid,
+            leadM: ld.leadM, leadVec: ld.leadVec ? [Math.round(ld.leadVec[0] * 1000) / 1000, Math.round(ld.leadVec[1] * 1000) / 1000, Math.round(ld.leadVec[2] * 1000) / 1000] : [0, 0, 0],
+            leadClamped: !!ld.leadClamped, gravityDropM: ld.gravityDropM,
+            baseAimWorld: ld.baseAimWorld ? [Math.round(ld.baseAimWorld[0] * 100) / 100, Math.round(ld.baseAimWorld[1] * 100) / 100, Math.round(ld.baseAimWorld[2] * 100) / 100] : null,
+            aimWorld: ld.aimWorld ? [Math.round(ld.aimWorld[0] * 100) / 100, Math.round(ld.aimWorld[1] * 100) / 100, Math.round(ld.aimWorld[2] * 100) / 100] : null,
+            latencyPredicted: !!ld.latencyPredicted
+        };
+    }
+    var uoActive = !!(autoAim.userOverrideActive && now < autoAim.userOverrideUntil);
+    var physCool = autoAim.physicalCooldownUntil && now < autoAim.physicalCooldownUntil ? Math.max(0, autoAim.physicalCooldownUntil - now) : 0;
+    var npRemain = autoAim.noProgressBackoffUntil && now < autoAim.noProgressBackoffUntil ? Math.max(0, autoAim.noProgressBackoffUntil - now) : 0;
+    var adsRemain = autoAim.fovSettleUntil && now < autoAim.fovSettleUntil ? Math.max(0, autoAim.fovSettleUntil - now) : 0;
+    var manualExRemain = autoAim.manualExcludeUntil && now < autoAim.manualExcludeUntil ? Math.max(0, autoAim.manualExcludeUntil - now) : 0;
+    var manualClearRemain = autoAim.manualClearUntil && now < autoAim.manualClearUntil ? Math.max(0, autoAim.manualClearUntil - now) : 0;
+    var camPredActive = false;
+    try { camPredActive = !!(typeof camPred !== 'undefined' && camPred && camPred.active && camPred.valid); } catch (eCP) {}
     return {
         enabled: !!cfg.autoAim, radius: cfg.autoAimRadius, showCircle: !!cfg.autoAimShowCircle,
+        paused: !!autoAim.paused, pauseReason: autoAim.pauseReason || '', autoAimPausedReason: autoAim.autoAimPausedReason || autoAim.pauseReason || '',
+        uiOpen: !!autoAim.uiOpen, uiKnown: !!autoAim.uiKnown, uiSource: autoAim.uiSource || '', uiFields: autoAim.uiFields || {},
+        pauseOnUi: !!cfg.autoAimPauseOnUi, pauseOnAds: !!cfg.autoAimPauseOnAds,
+        physicalActive: !!autoAim.physicalActive, physicalCooldownRemainingMs: Math.round(physCool),
+        userOverrideActive: uoActive, userOverrideRemainingMs: uoActive ? Math.max(0, autoAim.userOverrideUntil - now) : 0,
+        userOverrideMs: cfg.autoAimUserOverrideMs, userOverrideCount: autoAim.userOverrideCount || 0, lastOverrideAt: autoAim.lastOverrideAt || 0,
+        adsSettling: !!autoAim.adsSettling, adsSettleRemainingMs: Math.round(adsRemain), fovChangeCount: autoAim.fovChangeCount || 0, adsSince: autoAim.adsSince || 0,
+        stickyPx: cfg.autoAimStickyPx, stickyHeld: !!autoAim.stickyHeld,
+        switchReason: autoAim.lastSwitchReason || '', targetSwitchCount: autoAim.targetSwitchCount || 0,
+        manualCycleCount: autoAim.manualCycleCount || 0, manualClearCount: autoAim.manualClearCount || 0,
+        manualExcludeId: autoAim.manualExcludeId || '', manualExcludeRemainingMs: Math.round(manualExRemain), manualClearRemainingMs: Math.round(manualClearRemain),
+        touchFingerId: autoAim.fingerId, touchBridgeAvailable: !!autoAim.touchBridgeAvailable,
+        usesPredictedWorld: !!autoAim.usesPredictedWorld, baseWorldSource: autoAim.baseWorldSource || 'world', lead: leadOut,
         circle: {
             centerX: Math.round(autoAim.circle.x * 10) / 10, centerY: Math.round(autoAim.circle.y * 10) / 10,
             x: autoAim.circle.x, y: autoAim.circle.y, r: autoAim.circle.r, shown: !!autoAim.circle.show,
@@ -1942,7 +2595,26 @@ function buildAutoAimStatus(now) {
         errorPxYaw: Math.round(autoAim.errPxYaw * 100) / 100, errorPxPitch: Math.round(autoAim.errPxPitch * 100) / 100,
         inDeadzone: !!autoAim.inDeadzone, deadzonePt: cfg.autoAimDeadzonePt, maxStepPx: cfg.autoAimMaxStepPx,
         lastCmdPx: [Math.round((autoAim.ctl.lastCmdPx ? autoAim.ctl.lastCmdPx[0] : 0) * 100) / 100, Math.round((autoAim.ctl.lastCmdPx ? autoAim.ctl.lastCmdPx[1] : 0) * 100) / 100],
-        ctl: { intYawPx: Math.round(ctl.intYawPx * 100) / 100, intPitchPx: Math.round(ctl.intPitchPx * 100) / 100, steps: ctl.steps, lastAt: ctl.lastAt || 0 },
+        ctl: {
+            intYawDeg: Math.round((ctl.intYawDeg || 0) * 1000) / 1000, intPitchDeg: Math.round((ctl.intPitchDeg || 0) * 1000) / 1000,
+            intYawPx: Math.round((ctl.intYawPx || 0) * 100) / 100, intPitchPx: Math.round((ctl.intPitchPx || 0) * 100) / 100,
+            steps: ctl.steps, lastAt: ctl.lastAt || 0
+        },
+        overshootCount: autoAim.overshootCount || 0, signFlips: autoAim.signFlips || 0, settleMs: Math.round(autoAim.settleMs || 0),
+        lastAngularCmdDeg: autoAim.lastAngularCmdDeg || [0, 0], maxAngularStepDeg: cfg.autoAimMaxAngularStepDeg,
+        rawVsPredCam: {
+            rawValid: !!cam.valid, rawFov: cam.fov, predActive: camPredActive,
+            predFov: camPredActive ? camPred.fov : null, usingRawFeedback: true
+        },
+        calibAccepted: autoAim.cal.samples, calibRejected: autoAim.cal.rejects,
+        errEmaYawDeg: Math.round((autoAim.errEmaYawDeg || 0) * 1000) / 1000, errEmaPitchDeg: Math.round((autoAim.errEmaPitchDeg || 0) * 1000) / 1000,
+        zeroResponseTicks: autoAim.zeroResponseTicks || 0,
+        zeroBoost: Math.round((1 + Math.min(0.5, Math.max(0, autoAim.zeroResponseTicks || 0) * 0.08)) * 1000) / 1000,
+        ctrlScale: Math.round((autoAim.ctrlScale || 1) * 1000) / 1000,
+        noProgressCount: autoAim.noProgressCount || 0, noProgressBackoffRemainingMs: Math.round(npRemain),
+        lastCamStepDeg: autoAim.camStep ? { yaw: Math.round(autoAim.camStep.yawDeg * 1000) / 1000, pitch: Math.round(autoAim.camStep.pitchDeg * 1000) / 1000 } : null,
+        leadEnabled: !!cfg.autoAimLead, bulletSpeed: cfg.autoAimBulletSpeed, leadMaxMs: cfg.autoAimLeadMaxMs, gravity: cfg.autoAimGravity,
+        maxDragPt: cfg.autoAimMaxDragPt, recenters: autoAim.recenters || 0,
         sensitivity: autoAim.sensPct, sensitivityKey: autoAim.activeKey, sensitivitySource: autoAim.sensSource,
         settings: settingsCopy, settingTypes: autoAim.settingTypes, schemes: autoAim.schemes, schemesError: autoAim.schemesError || '',
         fov: autoAim.fov, hipFov: autoAim.hipFov, ads: !!autoAim.ads, adsState: autoAim.adsState, sight: autoAim.sight, sightSource: autoAim.sightSource,
@@ -1956,6 +2628,21 @@ function buildAutoAimStatus(now) {
         fingerId: autoAim.fingerId, lastReleaseReason: autoAim.lastReleaseReason || '',
         dragPointBase: { x: autoAim.baseX, y: autoAim.baseY, prefX: cfg.autoAimDragX, prefY: cfg.autoAimDragY },
         dragPoint: { x: autoAim.curX, y: autoAim.curY, offX: autoAim.offX, offY: autoAim.offY },
+        dragBase: { x: Math.round(bpNow.x * 100) / 100, y: Math.round(bpNow.y * 100) / 100, prefX: cfg.autoAimDragX, prefY: cfg.autoAimDragY },
+        dragPos: { x: Math.round(autoAim.curX * 100) / 100, y: Math.round(autoAim.curY * 100) / 100 },
+        dragOffset: { x: Math.round(autoAim.offX * 100) / 100, y: Math.round(autoAim.offY * 100) / 100 },
+        maxDragPt: cfg.autoAimMaxDragPt, recenters: autoAim.recenters || 0, lastRecenterAt: autoAim.lastRecenterAt || 0,
+        safeRect: srNow ? {
+            xMin: Math.round(srNow.xMin * 100) / 100, xMax: Math.round(srNow.xMax * 100) / 100,
+            yMin: Math.round(srNow.yMin * 100) / 100, yMax: Math.round(srNow.yMax * 100) / 100,
+            xMinFrac: srNow.xMinFrac, xMaxFrac: srNow.xMaxFrac, yMinFrac: srNow.yMinFrac, yMaxFrac: srNow.yMaxFrac,
+            screenW: wp, screenH: hp
+        } : null,
+        dragLimit: dbNow ? {
+            xMin: Math.round(dbNow.xMin * 100) / 100, xMax: Math.round(dbNow.xMax * 100) / 100,
+            yMin: Math.round(dbNow.yMin * 100) / 100, yMax: Math.round(dbNow.yMax * 100) / 100,
+            maxDragPt: dbNow.maxDragPt
+        } : null,
         moves: autoAim.moves, downs: autoAim.downs, ups: autoAim.ups, failures: autoAim.failures,
         visibleCheckEnabled: !!cfg.visibleCheck, visibleCheckActive: !!autoAim.visibleCheckActive,
         visibleSystemAvailable: !!autoAim.visibleSystemAvailable, includeBots: !!cfg.autoAimIncludeBots, includeDowned: !!cfg.autoAimIncludeDowned,
@@ -4614,7 +5301,10 @@ function cfgSummary() {
         autoAim: !!cfg.autoAim, autoAimRadius: cfg.autoAimRadius, autoAimShowCircle: !!cfg.autoAimShowCircle,
         autoAimTargetPoint: cfg.autoAimTargetPoint, autoAimIncludeBots: !!cfg.autoAimIncludeBots, autoAimIncludeDowned: !!cfg.autoAimIncludeDowned,
         autoAimMaxStepPx: cfg.autoAimMaxStepPx, autoAimDeadzonePt: cfg.autoAimDeadzonePt,
-        autoAimDragX: cfg.autoAimDragX, autoAimDragY: cfg.autoAimDragY,
+        autoAimDragX: cfg.autoAimDragX, autoAimDragY: cfg.autoAimDragY, autoAimMaxDragPt: cfg.autoAimMaxDragPt,
+        autoAimStickyPx: cfg.autoAimStickyPx, autoAimPauseOnUi: !!cfg.autoAimPauseOnUi, autoAimPauseOnAds: !!cfg.autoAimPauseOnAds,
+        autoAimMaxAngularStepDeg: cfg.autoAimMaxAngularStepDeg, autoAimUserOverrideMs: cfg.autoAimUserOverrideMs,
+        autoAimLead: !!cfg.autoAimLead, autoAimBulletSpeed: cfg.autoAimBulletSpeed, autoAimLeadMaxMs: cfg.autoAimLeadMaxMs, autoAimGravity: cfg.autoAimGravity,
         autoAimColor: cfg.autoAimColor, autoAimLockColor: cfg.autoAimLockColor, visibleCheck: !!cfg.visibleCheck,
         overrides: overrides
     };
@@ -4868,6 +5558,11 @@ globalThis.autoAimStatus = function () { try { return buildAutoAimStatus(Date.no
 globalThis.autoAimPickTarget = autoAimPickTarget;
 globalThis.autoAimPlanDrag = autoAimPlanDrag;
 globalThis.autoAimControlPlan = autoAimControlPlan;
+globalThis.autoAimControlStep = autoAimControlStep;
+globalThis.autoAimComputeLead = autoAimComputeLead;
+globalThis.autoAimWeaponBulletSpeed = autoAimWeaponBulletSpeed;
+globalThis.autoAimCycleTarget = autoAimCycleTarget;
+globalThis.autoAimClearTarget = autoAimClearTarget;
 globalThis.autoAimCalSample = autoAimCalSample;
 globalThis.autoAimResetCalibration = autoAimResetCalibration;
 globalThis.autoAimResetPI = autoAimResetPI;

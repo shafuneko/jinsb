@@ -1064,3 +1064,47 @@ script_eval {"name":"com.34306.knivesesp","code":"__aaDelta(__aaBefore.matrix, _
   `check_symbols.py` に `_script_touch_release_all` 追加で通過。
 - `mcp-overlay-latest` を 1 回更新: IPA **4,478,050 bytes**、SHA256
   `14944ca381628c81e8cddbe28173193fa1a3afcf599c031b3a36701c8ab50016`（TouchInject/TouchGuard/TapSpam pass-through layer 1/2 込み）。
+
+## 13. v1.1.19 追加調査・実装メモ（安全ドラッグ / UI停止 / ADS / 切替 / リード / 制御再設計 / 物理タッチ共存）
+
+v1.1.18 実機でロック・追従自体は動作したが、ドラッグ開始位置が HUD に当たる、maxStep 飽和と down/up チャタリングで
+通過・振動する、校正 rejects が多く受理が進まない、という問題が確認されたため、制御と安全性を作り直した。
+
+- **カメラ回転差分の符号バグ（重要）**: w2s 行列（world→camera）から `mat3Log(A0^T A1)` を取ると、実際のカメラ
+  pitch/yaw 変化（`asin(fy)` / `atan2(fx,fz)`）と**逆符号**になる。カメラが上を向くと回転ベクトル x が負、yaw 増加で
+  rvec[1] が負になる（A0^T A1 が camera の世界回転の逆回転になるため）。v1.1.18 までこの値をそのまま校正の Δyaw/Δpitch と
+  PD ダンピングに使っており、drag 校正の符号不一致 reject（実機 rejects 49/samples 1）と、ダンピングが逆方向に働く
+  maxStep 飽和・オーバーシュートの一因だった。v1.1.19 で `autoAimCamDelta` の回転ベクトルを反転し、生カメラ差分と
+  `yaw=atan2(fx,fz)` 変化を一致させた。フィクスチャのゲーム応答シミュレーション（yaw -0.3006°/pt, pitch -0.10958°/pt）で
+  PD 収束（1tick 遅延・response 1.0/0.7）と recenter/校正受理を検証。
+- **UI 状態フィールド探索**: `genv_attrs.json`（genv/player/setting の属性使用）と復号 Python を確認。
+  - `genv` 属性: `player_input`(90), `input`(47), `continue_window_mgr`(14), `IsLoading`(15), `IsInUgcPcEditor` 等。
+  - `player` 属性: `is_watching`(88), `watch_entity`(59), `backpack`(42), `watch_type`(27), `IsRoomWatcher`(18), `watching_avatarid`(12)。
+  - `MainPickupCtrl` / `LookAroundCtrl`（`gclient.ui.uimain.main_pickup_ui`、`aim_ui`）は `_instance` と非表示理由
+    （`UI_HIDDENREASON_AIM` 等）を持つが、UI 全体の open/close を 1 フィールドで示す属性は確認できなかった。
+  - そのため v1.1.19 は **未確認オフセットを断定採用せず**、`autoAimUiOpen` / `autoAimUiOpenProvider` の即時フックと、
+    genv/player/combat_player/input/player_input の数値インスタンス属性候補（`is_watching`, `is_ui_open`, `inventory_open`,
+    `show_inventory`, `in_map`, `is_paused`, `is_result_open`, `is_observe` 等）のみを読む。`ui_state` は診断表示のみ。
+    UI open 時は `pausedReason:"ui_open"`・円非表示・finger 解放。`uiKnown:false` の環境ではフック接続待ち（docs 明記）。
+- **ADS 継続**: FOV/ADS 変化で `autoAimPauseOnAds=false`（既定）の間は finger を保持したまま 150ms settle し、
+  新しい FOV/サイトバケット・感度キー（2x 等）で PI/微分/calAcc リセット後に追従継続。`true` で従来の解放→再ロック。
+- **制御再設計**: PI+px 飽和から、生カメラ角速度ダンピング付き PD（Kp=0.42, Kd=0.60, Ki=0.02・積分上限 0.5°）、
+  `autoAimMaxAngularStepDeg=1.5°/tick` の角度上限、px(pt) と角度 0.5° の AND デッドゾーン、オーバーシュート検出
+  （符号反転で ctrlScale 0.8 倍）、zero-response boost（応答なし時のみ角度上限を最大 1.5 倍）、no-progress ガード
+  （160ms 応答なしで即 up・リセット・500ms バックオフ）に変更。デッドゾーン中は down を保持し（idle 2000ms まで）、
+  up/down チャタリングを削減。校正は 110ms 窓・斜め move 両軸評価・allowCrossAxis で受理を改善。
+- **切替・ユーザー上書き**: `autoAimStickyPx` 既定 0（中心に近い方へ即切替）、>0 の時だけ粘る。switchReason に
+  `closer_center/out_of_circle/dead/downed/invisible/lost/manual/user_override/physical_touch/initial` 等。
+  生カメラ回転差分が直前指令で説明できない場合を user override として 300ms 休止・解放・再ロック。
+  `autoAimCycleTarget()` / `autoAimClearTarget()` を追加（MCP script_eval から呼べる）。
+- **弾道リード**: 基準は `rec.predWorld`（latency 予測込み）＋予測カメラ円判定。`leadMs=min(d/vB, autoAimLeadMaxMs, 1500ms)`、
+  `venv=clamp(rec.vel,30m/s)`（velValid のみ、>45m/s teleport・停止は 0）、`leadVec=vel*leadMs/1000`（最大 50m）、
+  `aimWorldLead=base+leadVec(+0.5*g*t^2)`. 武器弾速は `autoAimWeaponBulletSpeedProvider` フック（source memory/weaponId）または
+  pref 800m/s。`autoAimLead=false` で無効。円判定はリード前の予測位置で行い、照準点のみリード後を使う。
+- **安全ドラッグ / 物理タッチ共存**: 既定 base 0.50/0.50（旧 0.62/0.42 は移行、安全域 x .35-.65 / y .30-.70 へ clamp）、
+  `autoAimMaxDragPt=80` で ±maxDrag/安全域、境界で up→base down recenter。合成 finger ID を予約 6 に変更。
+  `touch.physicalActive()` / `touch.status().physicalActive` / `globalThis.autoAimPhysicalActive` があれば物理タッチ中は
+  即 up・move 停止・cooldown→再ロック（無ければカメラ差分 user override がフォールバック）。no-progress ガードと併用。
+- **回帰テスト**: `tools/test_knivesesp.js` / `tools/test_knivesesp_mem.js` を更新・追加（PD シミュレーション、リード式、
+  sticky/switch reason、安全ドラッグ/recenter、UI pause、ADS 継続/停止、物理タッチ、user override、無進捗ガード、
+  cycle/clear、既存の可視/死亡/ダウン/校正/残留0）。CI/Release は最終 push 後に AUTOAIM.md へ追記。

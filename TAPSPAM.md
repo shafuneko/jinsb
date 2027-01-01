@@ -398,3 +398,31 @@
 - 新規: `tweak_sources/TapSpam/TapSpam.m`, `jinsb/TapSpam.h`, `jinsb/TapSpamCore.h`, `jinsb/TapSpamCore.c`, `jinsb/TapSpamUI.h`, `jinsb/TapSpamUI.m`, `tools/test_tapspam_core.c`, `tools/test_tapspam.js`, `TAPSPAM.md`
 - 変更: `jinsb/Prefs.m`, `jinsb/PrefsUI.m`, `jinsb/TweakRT.m`, `jinsb/MCP.m`, `.github/workflows/mcp-overlay.yml`, `tools/test_knivesesp.js`, `tools/test_touchguard.js`, `tools/test_touchinject.js`, `MCP.md`
 - CI 後同期（`[skip ci]`）: `jinsb/Tweaks/TapSpam/TapSpam_TapSpam.s`, `TAPSPAM.md`
+
+---
+
+## 10. 物理長押しと pass-through / AutoAim 同時操作の切り分け（v1.1.19 追記）
+
+TapSpam の pass-through 修正（window レベル layer 2）では、保持中に `hitTest:withEvent:`/`pointInside:` を nil 化し、
+`simulate` 中は window を非表示（`hidden`）にしている。`simulate` は従来通り hidden で問題ないが、**物理長押し中に
+window を `userInteractionEnabled=NO` にすると、その window が受けている既存の物理 UITouch が iOS 側でキャンセルされる
+可能性**がある（UITouch は window の userInteractionEnabled と view 階層に紐づくため）。この場合は次の順で切り分ける。
+
+1. `tapspam status` の `passThroughDetail` / `gate` を確認する:
+   - `windowNonInteractive`（保持中の `userInteractionEnabled=NO` 状態）、`windowHiddenForPassThrough`、`remoteClassOk`、
+     `passThroughDetail.remoteHitTestNil/pointInsideNil`、`gate` カウンタ、`holding` / `spamActive` / `counts` / `lastError`。
+   - `remoteClassOk:false` や `windowNonInteractive` が想定外に true のままなら pass-through 経路の失敗として報告する。
+2. **切り分け A（window 非インタラクティブの影響）**: pass-through を一時無効（または layer 2 の
+   `windowNonInteractive` のみ OFF にした検証ビルド）で物理長押しし、保持が維持されるか確認する。維持されれば
+   `userInteractionEnabled=NO` による物理タッチキャンセルが原因。
+3. **切り分け B（hitTest nil だけで維持できるか）**: window は interactive のまま `hitTest`/`pointInside` を nil 化する方式
+   （remote クラス guard は維持）で、長押しの保持と下のゲームへのタップ貫通が両立するか確認する。両立するなら
+   `userInteractionEnabled=NO` を保持中だけ使わず、hitTest nil + 捕捉されない AXUIPassiveWindow 相当の構成を代替にする。
+   `_ignoresHitTest` 等の私的プロパティは OS バージョンで挙動が変わるため、採用時は実機で必ず検証する。
+4. **切り分け C（AutoAim との競合）**: AutoAim は合成 finger に予約 ID **6**（TapSpam は 0）を使い、物理タッチ中は
+   `touch.physicalActive()` / `touch.status().physicalActive` またはカメラ差分で休止・解放する。同時操作で問題が出たら
+   `espStatus().autoAim` の `touchFingerId/physicalActive/pausedReason/moves/recenters/failures` と
+   `touch.status()` の `downFingers`（ID 6 が残っていない）を取得する。TouchGuard 遮断枠や TapSpam ボタンが
+   AutoAim の中央安全域（画面中央 ±`autoAimMaxDragPt`）に重ならないことも確認する。
+5. いずれの場合も、離した後に `tapspam status` の `holding:false`、`touch.status().downFingers` が空、
+   `residualDown:false` であることを確認する。
