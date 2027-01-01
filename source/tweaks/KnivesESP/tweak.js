@@ -461,6 +461,7 @@ var CONFIG_DEFAULTS = {
 var cfg = {};
 var overrides = {};
 var palette = ['#FFFFFF'];
+var legacyDragXMigrated = false, legacyDragYMigrated = false;
 
 function pbool(k, d) {
     var v = pref(k);
@@ -620,7 +621,10 @@ function loadConfig() {
     // (0.62/0.42) and any out-of-safe-rect values are migrated/clamped into AUTO_AIM_SAFE_RECT on load.
     var dragXP = pnum('autoAimDragX', CONFIG_DEFAULTS.autoAimDragX);
     var dragYP = pnum('autoAimDragY', CONFIG_DEFAULTS.autoAimDragY);
-    if (Math.abs(dragXP - 0.62) < 0.005 && Math.abs(dragYP - 0.42) < 0.005) { dragXP = 0.50; dragYP = 0.50; }
+    // Migrate X and Y independently: an owner environment can hold X=0.50 (already new default) with Y=0.42
+    // (old default), or the reverse. Each old default maps to 0.50 individually.
+    if (Math.abs(dragXP - 0.62) < 0.005) { dragXP = 0.50; legacyDragXMigrated = true; }
+    if (Math.abs(dragYP - 0.42) < 0.005) { dragYP = 0.50; legacyDragYMigrated = true; }
     c.autoAimDragX = clamp(dragXP, AUTO_AIM_SAFE_RECT.xMin, AUTO_AIM_SAFE_RECT.xMax);
     c.autoAimDragY = clamp(dragYP, AUTO_AIM_SAFE_RECT.yMin, AUTO_AIM_SAFE_RECT.yMax);
     c.autoAimMaxDragPt = clamp(Math.round(pnum('autoAimMaxDragPt', CONFIG_DEFAULTS.autoAimMaxDragPt)), 20, 160);
@@ -773,7 +777,8 @@ var AUTO_AIM_ANGLE_DEADZONE_DEG = 0.5;   // angular deadzone (in addition to aut
 var AUTO_AIM_CTRL_KP = 0.42, AUTO_AIM_CTRL_KD = 0.60, AUTO_AIM_CTRL_KI = 0.02;
 var AUTO_AIM_CTRL_INT_CLAMP_DEG = 0.5;
 var AUTO_AIM_ADS_SETTLE_MS = 150;        // wait after FOV/ADS change before resuming moves (touch stays held)
-var AUTO_AIM_USER_OVERRIDE_MIN_DEG = 1.4;
+var AUTO_AIM_OVERRIDE_OVERSHOOT_FACTOR = 1.25, AUTO_AIM_OVERRIDE_OVERSHOOT_ADD_DEG = 0.15;
+var AUTO_AIM_OVERRIDE_WRONG_DIR_DEG = 0.10, AUTO_AIM_OVERRIDE_NON_CMD_DEG = 0.10, AUTO_AIM_OVERRIDE_IDLE_DEG = 0.20;
 var AUTO_AIM_LEAD_MAX_FLIGHT_MS = 1500, AUTO_AIM_LEAD_MAX_SPEED = 30, AUTO_AIM_LEAD_TELEPORT_SPEED = 45, AUTO_AIM_MAX_LEAD_M = 50;
 var AUTO_AIM_UI_PROBE_TTL_MS = 300;
 var AUTO_AIM_NO_PROGRESS_MS = 160;       // move sent but camera/error does not respond this long -> release/backoff
@@ -815,6 +820,7 @@ var autoAim = {
     zeroResponseTicks: 0, camStep: null, lastCamM: null, lastCamAt: 0, lead: null,
     physicalActive: false, physStatusAt: 0, physStatusActive: false, physStatusValueAt: 0,
     physicalReleaseAt: 0, noProgressSince: 0, noProgressCount: 0, noProgressBackoffUntil: 0, lastNoProgressAt: 0,
+    overrideReason: '', overrideCheck: null, overrideExpected: null, overrideMeasured: null,
     manualSwitchPending: false, usesPredictedWorld: false, baseWorldSource: 'world', switchReason: '', touchFingerId: AUTO_AIM_FINGER_ID,
     circle: { x: 0, y: 0, r: 140, show: false, color: '#00E5FF', lockedColor: '#FFD60A' }
 };
@@ -2136,33 +2142,73 @@ function autoAimPhysicalActive(now) {
     } catch (e) {}
     return false;
 }
+// Pure anomaly check: compare measured raw-camera rotation (deg) with the rotation expected from the last synthetic
+// move (lastMovePx * effective gain). Detects overshoot beyond expected, wrong direction, non-commanded axis movement
+// and idle camera movement (physical drag while AutoAim is not driving). Lag (same direction, smaller rotation) is OK.
+function autoAimOverrideAnomaly(measYawDeg, measPitchDeg, expYawDeg, expPitchDeg, dtMs, opts) {
+    opts = opts || {};
+    var dtScale = clamp((fin(dtMs) && dtMs > 0 ? dtMs : 16.7) / 16.7, 0.6, 2.5);
+    var factor = fin(opts.overshootFactor) ? opts.overshootFactor : AUTO_AIM_OVERRIDE_OVERSHOOT_FACTOR;
+    var add = fin(opts.overshootAddDeg) ? opts.overshootAddDeg : AUTO_AIM_OVERRIDE_OVERSHOOT_ADD_DEG;
+    var wrong = fin(opts.wrongDirDeg) ? opts.wrongDirDeg : AUTO_AIM_OVERRIDE_WRONG_DIR_DEG;
+    var nonCmd = fin(opts.nonCommandedDeg) ? opts.nonCommandedDeg : AUTO_AIM_OVERRIDE_NON_CMD_DEG;
+    var idle = fin(opts.idleDeg) ? opts.idleDeg : AUTO_AIM_OVERRIDE_IDLE_DEG;
+    var mY = fin(measYawDeg) ? measYawDeg : 0, mP = fin(measPitchDeg) ? measPitchDeg : 0;
+    var eY = fin(expYawDeg) ? expYawDeg : 0, eP = fin(expPitchDeg) ? expPitchDeg : 0;
+    var bothIdle = Math.abs(eY) < 0.03 && Math.abs(eP) < 0.03;
+    function axis(name, m, e) {
+        var aM = Math.abs(m), aE = Math.abs(e);
+        if (aE < 0.03) {
+            if (bothIdle) return aM > idle * dtScale ? name + '_idle' : '';
+            return aM > nonCmd * dtScale ? name + '_non_commanded' : '';
+        }
+        if (m * e < 0 && aM > (wrong * dtScale + 0.08 * aE)) return name + '_wrong_direction';
+        if (aM > aE * factor + add * dtScale) return name + '_overshoot';
+        return '';
+    }
+    var rY = axis('yaw', mY, eY), rP = axis('pitch', mP, eP);
+    return {
+        trigger: !!(rY || rP), reason: rY || rP || '',
+        expected: { yaw: Math.round(eY * 1000) / 1000, pitch: Math.round(eP * 1000) / 1000 },
+        measured: { yaw: Math.round(mY * 1000) / 1000, pitch: Math.round(mP * 1000) / 1000 },
+        residual: { yaw: Math.round((mY - eY) * 1000) / 1000, pitch: Math.round((mP - eP) * 1000) / 1000 },
+        dtScale: Math.round(dtScale * 1000) / 1000
+    };
+}
 function autoAimDetectUserOverride(now) {
     if (cfg.autoAimUserOverrideMs <= 0 || !autoAim.camStep) return false;
     if (autoAim.adsSettling || autoAim.skipControlTick) return false;
     if (now - (autoAim.lastOverrideAt || 0) < 450) return false;
-    var ang = autoAim.camStep.angDeg;
-    if (!(ang > 0.05)) return false;
-    var exp = 0;
+    var mY = autoAim.camStep.yawDeg || 0, mP = autoAim.camStep.pitchDeg || 0;
+    var eY = 0, eP = 0;
     if (autoAim.lastMoveAt && now - autoAim.lastMoveAt <= 160 && autoAim.lastMovePx) {
-        exp = Math.abs(autoAim.lastMovePx[0] * (autoAim.gYawEffDeg || autoAim.gYawDeg || 0)) +
-              Math.abs(autoAim.lastMovePx[1] * (autoAim.gPitchEffDeg || autoAim.gPitchDeg || 0));
+        eY = autoAim.lastMovePx[0] * (autoAim.gYawEffDeg || autoAim.gYawDeg || 0);
+        eP = autoAim.lastMovePx[1] * (autoAim.gPitchEffDeg || autoAim.gPitchDeg || 0);
     }
-    var dtScale = clamp(((autoAim.camStep && autoAim.camStep.dtMs) || 16.7) / 16.7, 0.6, 2.5);
-    var thresh = Math.max(AUTO_AIM_USER_OVERRIDE_MIN_DEG * dtScale, exp * 1.9 + 0.6 * dtScale);
-    if (ang > thresh) {
-        autoAim.userOverrideActive = true;
-        autoAim.userOverrideUntil = now + cfg.autoAimUserOverrideMs;
-        autoAim.userOverrideCount = (autoAim.userOverrideCount || 0) + 1;
-        autoAim.lastOverrideAt = now;
-        autoAim.overrideReacquire = true;
-        autoAim.lastSwitchReason = 'user_override';
-        autoAim.target = null; autoAim.targetId = ''; autoAim.locked = false; autoAim.targetVisible = null;
-        autoAim.ctl.intYawDeg = 0; autoAim.ctl.intPitchDeg = 0; autoAim.ctl.lastErrYawDeg = 0; autoAim.ctl.lastErrPitchDeg = 0;
-        autoAim.prevErrYawDeg = 0; autoAim.prevErrPitchDeg = 0; autoAim.zeroResponseTicks = 0; autoAim.calAcc = null; autoAim.noProgressSince = 0;
-        if (autoAim.touchDown) autoAimReleaseTouch('user_override');
-        return true;
-    }
-    return false;
+    // Gain mismatch grace: ADS sight unmapped / bucket not yet calibrated can legitimately make the effective gain
+    // differ from our model by up to ~2x; use a wider overshoot allowance until the bucket has an accepted sample.
+    var b = autoAim.buckets[autoAim.bucket] || null;
+    var calibrated = !!(b && (b.samplesYaw + b.samplesPitch) > 0);
+    var adsMapped = !autoAim.ads || (autoAim.sightSource === 'fov-map' && autoAim.sight !== 'ads');
+    var factor = calibrated ? (adsMapped ? 1.25 : 1.6) : (adsMapped ? 1.9 : 2.8);
+    var check = autoAimOverrideAnomaly(mY, mP, eY, eP, autoAim.camStep.dtMs, { overshootFactor: factor, overshootAddDeg: 0.15 });
+    autoAim.overrideCheck = check;
+    autoAim.overrideExpected = check.expected; autoAim.overrideMeasured = check.measured;
+    if (!check.trigger) return false;
+    autoAim.overrideReason = check.reason;
+    autoAim.userOverrideActive = true;
+    autoAim.userOverrideUntil = now + cfg.autoAimUserOverrideMs;
+    autoAim.userOverrideCount = (autoAim.userOverrideCount || 0) + 1;
+    autoAim.lastOverrideAt = now;
+    autoAim.overrideReacquire = true;
+    autoAim.lastSwitchReason = 'user_override';
+    autoAim.target = null; autoAim.targetId = ''; autoAim.locked = false; autoAim.targetVisible = null;
+    autoAim.ctl.intYawDeg = 0; autoAim.ctl.intPitchDeg = 0; autoAim.ctl.lastErrYawDeg = 0; autoAim.ctl.lastErrPitchDeg = 0;
+    autoAim.ctl.lastCmdPx = [0, 0]; autoAim.lastCmdPx = [0, 0]; autoAim.lastAngularCmdDeg = [0, 0];
+    autoAim.prevErrYawDeg = 0; autoAim.prevErrPitchDeg = 0; autoAim.zeroResponseTicks = 0; autoAim.calAcc = null; autoAim.noProgressSince = 0;
+    autoAim.lastMovePx = [0, 0]; autoAim.lastMoveAt = 0;
+    if (autoAim.touchDown) autoAimReleaseTouch('user_override');
+    return true;
 }
 function autoAimTick(now, ops, LW, LH) {
     var centerX = LW / 2, centerY = LH / 2;
@@ -2313,6 +2359,13 @@ function autoAimTick(now, ops, LW, LH) {
         leadMaxMs: cfg.autoAimLeadMaxMs, gravity: cfg.autoAimGravity
     });
     lead.latencyPredicted = !!(chosen.c.predWorldUsed || chosen.c.predActive);
+    lead.inAds = !!autoAim.ads;
+    lead.ads = !!autoAim.ads;
+    lead.adsSight = autoAim.sight;
+    lead.adsSightSource = autoAim.sightSource;
+    lead.bucket = autoAim.bucket;
+    lead.adsSettling = !!autoAim.adsSettling;
+    lead.appliedInAds = !!(autoAim.ads && lead.enabled && !cfg.autoAimPauseOnAds);
     autoAim.lead = lead; autoAim.usesPredictedWorld = !!lead.latencyPredicted;
     autoAim.baseWorldSource = chosen.c.worldSource || 'world';
     chosen.c.aimWorld = lead.aimWorld;
@@ -2557,7 +2610,9 @@ function buildAutoAimStatus(now) {
             leadClamped: !!ld.leadClamped, gravityDropM: ld.gravityDropM,
             baseAimWorld: ld.baseAimWorld ? [Math.round(ld.baseAimWorld[0] * 100) / 100, Math.round(ld.baseAimWorld[1] * 100) / 100, Math.round(ld.baseAimWorld[2] * 100) / 100] : null,
             aimWorld: ld.aimWorld ? [Math.round(ld.aimWorld[0] * 100) / 100, Math.round(ld.aimWorld[1] * 100) / 100, Math.round(ld.aimWorld[2] * 100) / 100] : null,
-            latencyPredicted: !!ld.latencyPredicted
+            latencyPredicted: !!ld.latencyPredicted,
+            inAds: !!ld.inAds, ads: !!ld.ads, adsSight: ld.adsSight || '', adsSightSource: ld.adsSightSource || '',
+            bucket: ld.bucket || '', adsSettling: !!ld.adsSettling, appliedInAds: !!ld.appliedInAds
         };
     }
     var uoActive = !!(autoAim.userOverrideActive && now < autoAim.userOverrideUntil);
@@ -2573,6 +2628,9 @@ function buildAutoAimStatus(now) {
         paused: !!autoAim.paused, pauseReason: autoAim.pauseReason || '', autoAimPausedReason: autoAim.autoAimPausedReason || autoAim.pauseReason || '',
         uiOpen: !!autoAim.uiOpen, uiKnown: !!autoAim.uiKnown, uiSource: autoAim.uiSource || '', uiFields: autoAim.uiFields || {},
         pauseOnUi: !!cfg.autoAimPauseOnUi, pauseOnAds: !!cfg.autoAimPauseOnAds,
+        adsSightSource: autoAim.sightSource || '', adsSight: autoAim.sight || '',
+        overrideReason: autoAim.overrideReason || '', overrideExpected: autoAim.overrideExpected || null,
+        overrideMeasured: autoAim.overrideMeasured || null, overrideCheck: autoAim.overrideCheck || null,
         physicalActive: !!autoAim.physicalActive, physicalCooldownRemainingMs: Math.round(physCool),
         userOverrideActive: uoActive, userOverrideRemainingMs: uoActive ? Math.max(0, autoAim.userOverrideUntil - now) : 0,
         userOverrideMs: cfg.autoAimUserOverrideMs, userOverrideCount: autoAim.userOverrideCount || 0, lastOverrideAt: autoAim.lastOverrideAt || 0,
@@ -5563,6 +5621,7 @@ globalThis.autoAimComputeLead = autoAimComputeLead;
 globalThis.autoAimWeaponBulletSpeed = autoAimWeaponBulletSpeed;
 globalThis.autoAimCycleTarget = autoAimCycleTarget;
 globalThis.autoAimClearTarget = autoAimClearTarget;
+globalThis.autoAimOverrideAnomaly = autoAimOverrideAnomaly;
 globalThis.autoAimCalSample = autoAimCalSample;
 globalThis.autoAimResetCalibration = autoAimResetCalibration;
 globalThis.autoAimResetPI = autoAimResetPI;
@@ -5579,6 +5638,11 @@ globalThis.espStatus = function () {
 // Start
 // ---------------------------------------------------------------------------------------------------------
 loadConfig();
+// Persist migrated drag defaults so the old stored 0.62/0.42 axes do not reappear in other code paths / after reload.
+if ((legacyDragXMigrated || legacyDragYMigrated) && typeof setPref === 'function') {
+    try { if (legacyDragXMigrated) setPref('autoAimDragX', 0.50); } catch (eMX) {}
+    try { if (legacyDragYMigrated) setPref('autoAimDragY', 0.50); } catch (eMY) {}
+}
 onPrefs(function () {
     loadConfig();
     if (!cfg.autoAim && autoAim.touchDown) autoAimReleaseTouch('disabled');
