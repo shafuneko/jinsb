@@ -736,7 +736,11 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   `[KnivesESP] KRW session ready: starting ESP` をログし通常 updateHz で自動再開、Stop KRW で再び休止・非表示。
   デモ（demo=true）は KRW 不要。`package.json` は 1.1.13（prefs キー変更なし、NOTE に KRW 待機説明を追記）、
   `esp-repo` / `default_source.json` を 1.1.13 に更新（Sources の UPDATE だけで script＋設定版が更新、IPA不要）。
-  ホストテスト **276 checks PASS**。詳細・Sources更新手順は [ESP_FIXES15.md](ESP_FIXES15.md) を参照。- **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
+  ホストテスト **276 checks PASS**。CI run <https://github.com/shafuneko/jinsb/actions/runs/53069921085>（`success`、
+  4m16s、commit `8802362`）。Release `mcp-overlay-latest` IPA **3,784,639 bytes**、SHA256
+  **`0916236396859d990d02965fe5fdf3574f720c84c55cb1f11c379658d718c088`**。詳細・Sources更新手順は
+  [ESP_FIXES15.md](ESP_FIXES15.md) を参照。
+- **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
   `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`）と、監査前 `80848aa`
   （run 52985513834、SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`）。
   いずれも `ESP_REVIEW.md` の最終修正（`cea7ded`）を含まないため、実機では **`cea7ded` の IPA** を使う。
