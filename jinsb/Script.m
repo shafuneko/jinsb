@@ -22,6 +22,9 @@
 #import "Sources.h"
 #import "ScriptCanvas.h"
 #import "TouchGuard.h"
+#ifndef RL_APP_ENGINE
+#import "TouchInject.h"
+#endif
 #import "MemoryEngine.h"
 #import "Resident.h"
 #import "LastCall.h"
@@ -465,6 +468,208 @@ static NSDictionary *script_mem_module_lookup(pid_t pid, NSString *name) {
     return found;
 }
 
+// ---------------- touch JS API (synthetic touch injection through the compiled TouchInject tweak) ----------------
+// Exposes touch.down/move/up/cancel/tap/status to persistent scripts. All calls run on rl_tweak_queue (script timers /
+// script_eval) and go through the same touchinject_* entry points as MCP touch_inject (safe APIs: iohid_local ->
+// iohid_sb; bks_send is rejected by TouchInject). Per-script finger ownership lets stop/reload/switch-off release
+// only this script's synthetic fingers (and fall back to touchinject_cancel_all when a cancel fails).
+static NSMutableDictionary<NSString *, NSMutableSet<NSNumber *> *> *gScriptTouchFingers;
+
+static NSMutableDictionary *script_touch_fingers(void) {
+    if (!gScriptTouchFingers) gScriptTouchFingers = [NSMutableDictionary dictionary];
+    return gScriptTouchFingers;
+}
+static void script_touch_owner_add(NSString *identifier, int finger) {
+    if (!identifier.length || finger < 0 || finger > 7) return;
+    @synchronized (script_touch_fingers()) {
+        NSMutableSet *set = gScriptTouchFingers[identifier];
+        if (!set) { set = [NSMutableSet set]; gScriptTouchFingers[identifier] = set; }
+        [set addObject:@(finger)];
+    }
+}
+static void script_touch_owner_remove(NSString *identifier, int finger) {
+    if (!identifier.length) return;
+    @synchronized (script_touch_fingers()) {
+        NSMutableSet *set = gScriptTouchFingers[identifier];
+        [set removeObject:@(finger)];
+        if (!set.count) [gScriptTouchFingers removeObjectForKey:identifier];
+    }
+}
+static void script_touch_owner_clear_all(void) {
+    @synchronized (script_touch_fingers()) { [gScriptTouchFingers removeAllObjects]; }
+}
+static void script_touch_release_owner(NSString *identifier) {
+#ifndef RL_APP_ENGINE
+    if (!identifier.length) return;
+    NSMutableSet *set = nil;
+    @synchronized (script_touch_fingers()) { set = [gScriptTouchFingers[identifier] copy]; [gScriptTouchFingers removeObjectForKey:identifier]; }
+    if (!set.count || !g_rl_ready) return;
+    BOOL allOk = YES;
+    for (NSNumber *n in set) {
+        @try { NSDictionary *r = touchinject_phase(@"cancel", NAN, NAN, n.intValue, nil, nil); if (![r[@"ok"] boolValue]) allOk = NO; }
+        @catch (id e) { allOk = NO; }
+    }
+    if (!allOk) { @try { (void)touchinject_cancel_all(nil); } @catch (id e) {} }
+#endif
+}
+void script_touch_release_all(void) {
+#ifndef RL_APP_ENGINE
+    if (!g_rl_ready) return;
+    dispatch_block_t rel = ^{
+        NSMutableSet *all = [NSMutableSet set];
+        @synchronized (script_touch_fingers()) { for (NSMutableSet *s in gScriptTouchFingers.allValues) [all unionSet:s]; [gScriptTouchFingers removeAllObjects]; }
+        if (!all.count) return;
+        BOOL allOk = YES;
+        for (NSNumber *n in all) {
+            @try { NSDictionary *r = touchinject_phase(@"cancel", NAN, NAN, n.intValue, nil, nil); if (![r[@"ok"] boolValue]) allOk = NO; }
+            @catch (id e) { allOk = NO; }
+        }
+        if (!allOk) { @try { (void)touchinject_cancel_all(nil); } @catch (id e) {} }
+    };
+    if (rl_on_tweak_thread()) rel();
+    else {
+        dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+        dispatch_async(rl_tweak_queue(), ^{ @autoreleasepool { rel(); dispatch_semaphore_signal(sem); } });
+        dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)));
+    }
+#endif
+}
+static BOOL script_touch_api_disabled(NSString *api) {
+    NSString *a = [[(api ?: @"") stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+    return [a isEqualToString:@"bks_send"] || [a isEqualToString:@"bks"] || [a isEqualToString:@"bkks"] || [a isEqualToString:@"bks_focused"];
+}
+static void script_touch_opts(JSValue *opts, int *finger, BOOL *hasFinger, NSString **api, NSString **space, double *durationMs, BOOL *all) {
+    *finger = 0; *hasFinger = NO; *api = nil; *space = nil; *durationMs = NAN; *all = NO;
+    if (!opts || !opts.isObject || opts.isNull || opts.isUndefined) return;
+    @try {
+        JSValue *f = opts[@"id"];
+        if (!f || f.isUndefined || f.isNull) f = opts[@"finger"];
+        if (!f || f.isUndefined || f.isNull) f = opts[@"fingerId"];
+        if (f && !f.isUndefined && !f.isNull) {
+            if (f.isNumber) { *finger = (int)f.toInt32; *hasFinger = YES; }
+            else if (f.isString) { *finger = (int)strtol(f.toString.UTF8String, NULL, 0); *hasFinger = YES; }
+        }
+        JSValue *a = opts[@"api"]; if (a && a.isString && a.toString.length) *api = a.toString;
+        JSValue *s = opts[@"space"]; if (s && s.isString && s.toString.length) *space = s.toString;
+        JSValue *d = opts[@"durationMs"]; if (!d || d.isUndefined || d.isNull) d = opts[@"duration"];
+        if (d && d.isNumber) *durationMs = d.toDouble;
+        JSValue *al = opts[@"all"]; if (al && al.isBoolean) *all = al.toBool;
+    } @catch (id e) {}
+}
+static NSDictionary *script_touch_compact(NSDictionary *r, NSString *phase, double fx, double fy) {
+    if (![r isKindOfClass:NSDictionary.class]) return @{@"ok": @NO, @"api": @"", @"error": @"touch returned no result", @"action": phase ?: @""};
+    NSDictionary *coords = [r[@"coords"] isKindOfClass:NSDictionary.class] ? r[@"coords"] : @{};
+    NSMutableDictionary *o = [NSMutableDictionary dictionary];
+    o[@"ok"] = @([r[@"ok"] boolValue]);
+    o[@"api"] = [r[@"api"] isKindOfClass:NSString.class] ? r[@"api"] : @"";
+    o[@"error"] = [r[@"error"] isKindOfClass:NSString.class] ? r[@"error"] : @"";
+    o[@"action"] = [r[@"action"] isKindOfClass:NSString.class] ? r[@"action"] : (phase ?: @"");
+    id ux = coords[@"uprightX"], uy = coords[@"uprightY"];
+    if ([ux isKindOfClass:NSNumber.class]) o[@"x"] = ux; else if (isfinite(fx)) o[@"x"] = @(fx);
+    if ([uy isKindOfClass:NSNumber.class]) o[@"y"] = uy; else if (isfinite(fy)) o[@"y"] = @(fy);
+    for (NSString *k in @[@"fingerId", @"sent", @"counts", @"released", @"residualRisk", @"cleanupOk", @"cleanupError"]) {
+        if (r[k] != nil) o[k] = r[k];
+    }
+    return o;
+}
+static JSValue *script_touch_error(JSContext *mc, NSString *msg) {
+    return obj_to_js(@{@"ok": @NO, @"api": @"", @"error": msg ?: @"touch error"}, mc);
+}
+static void script_bind_touch(JSContext *c, NSString *identifier) {
+    JSValue *touch = [JSValue valueWithNewObjectInContext:c];
+    touch[@"available"] = ^BOOL(void) { return g_rl_ready ? YES : NO; };
+    touch[@"down"] = ^JSValue *(JSValue *xV, JSValue *yV, JSValue *opts) {
+        JSContext *mc = [JSContext currentContext];
+        if (!g_rl_ready) return script_touch_error(mc, @"bridge is not ready (Inject first)");
+        if (!xV.isNumber || !yV.isNumber) return script_touch_error(mc, @"x and y must be numbers (upright logical points)");
+        int finger = 0; BOOL hasFinger = NO, all = NO; NSString *api = nil, *space = nil; double dur = NAN;
+        script_touch_opts(opts, &finger, &hasFinger, &api, &space, &dur, &all);
+        if (finger < 0 || finger > 7) return script_touch_error(mc, @"finger id must be 0..7");
+        if (script_touch_api_disabled(api)) return script_touch_error(mc, @"api bks_send is disabled; use auto / iohid_local / iohid_sb");
+        @try {
+            NSDictionary *r = touchinject_phase(@"down", xV.toDouble, yV.toDouble, finger, space, api);
+            NSDictionary *o = script_touch_compact(r, @"down", xV.toDouble, yV.toDouble);
+            if ([o[@"ok"] boolValue]) script_touch_owner_add(identifier, finger);
+            return obj_to_js(o, mc);
+        } @catch (id e) { return script_touch_error(mc, [NSString stringWithFormat:@"touch.down exception: %@", e]); }
+    };
+    touch[@"move"] = ^JSValue *(JSValue *xV, JSValue *yV, JSValue *opts) {
+        JSContext *mc = [JSContext currentContext];
+        if (!g_rl_ready) return script_touch_error(mc, @"bridge is not ready (Inject first)");
+        if (!xV.isNumber || !yV.isNumber) return script_touch_error(mc, @"x and y must be numbers (upright logical points)");
+        int finger = 0; BOOL hasFinger = NO, all = NO; NSString *api = nil, *space = nil; double dur = NAN;
+        script_touch_opts(opts, &finger, &hasFinger, &api, &space, &dur, &all);
+        if (finger < 0 || finger > 7) return script_touch_error(mc, @"finger id must be 0..7");
+        if (script_touch_api_disabled(api)) return script_touch_error(mc, @"api bks_send is disabled; use auto / iohid_local / iohid_sb");
+        @try {
+            NSDictionary *r = touchinject_phase(@"move", xV.toDouble, yV.toDouble, finger, space, api);
+            return obj_to_js(script_touch_compact(r, @"move", xV.toDouble, yV.toDouble), mc);
+        } @catch (id e) { return script_touch_error(mc, [NSString stringWithFormat:@"touch.move exception: %@", e]); }
+    };
+    touch[@"up"] = ^JSValue *(JSValue *xV, JSValue *yV, JSValue *opts) {
+        JSContext *mc = [JSContext currentContext];
+        if (!g_rl_ready) return script_touch_error(mc, @"bridge is not ready (Inject first)");
+        if (!xV.isNumber || !yV.isNumber) return script_touch_error(mc, @"x and y must be numbers (upright logical points)");
+        int finger = 0; BOOL hasFinger = NO, all = NO; NSString *api = nil, *space = nil; double dur = NAN;
+        script_touch_opts(opts, &finger, &hasFinger, &api, &space, &dur, &all);
+        if (finger < 0 || finger > 7) return script_touch_error(mc, @"finger id must be 0..7");
+        if (script_touch_api_disabled(api)) return script_touch_error(mc, @"api bks_send is disabled; use auto / iohid_local / iohid_sb");
+        @try {
+            NSDictionary *r = touchinject_phase(@"up", xV.toDouble, yV.toDouble, finger, space, api);
+            NSDictionary *o = script_touch_compact(r, @"up", xV.toDouble, yV.toDouble);
+            if ([o[@"ok"] boolValue]) script_touch_owner_remove(identifier, finger);
+            return obj_to_js(o, mc);
+        } @catch (id e) { return script_touch_error(mc, [NSString stringWithFormat:@"touch.up exception: %@", e]); }
+    };
+    touch[@"cancel"] = ^JSValue *(JSValue *opts) {
+        JSContext *mc = [JSContext currentContext];
+        if (!g_rl_ready) return script_touch_error(mc, @"bridge is not ready (Inject first)");
+        int finger = 0; BOOL hasFinger = NO, all = NO; NSString *api = nil, *space = nil; double dur = NAN;
+        script_touch_opts(opts, &finger, &hasFinger, &api, &space, &dur, &all);
+        if (finger < 0 || finger > 7) return script_touch_error(mc, @"finger id must be 0..7");
+        if (script_touch_api_disabled(api)) return script_touch_error(mc, @"api bks_send is disabled; use auto / iohid_local / iohid_sb");
+        @try {
+            NSDictionary *r = nil;
+            if (!all && hasFinger) r = touchinject_phase(@"cancel", NAN, NAN, finger, space, api);
+            else r = touchinject_cancel_all(api);
+            if (!all && hasFinger) { if ([r[@"ok"] boolValue]) script_touch_owner_remove(identifier, finger); }
+            else script_touch_owner_clear_all();
+            return obj_to_js(script_touch_compact(r, @"cancel", NAN, NAN), mc);
+        } @catch (id e) { return script_touch_error(mc, [NSString stringWithFormat:@"touch.cancel exception: %@", e]); }
+    };
+    touch[@"tap"] = ^JSValue *(JSValue *xV, JSValue *yV, JSValue *durV) {
+        JSContext *mc = [JSContext currentContext];
+        if (!g_rl_ready) return script_touch_error(mc, @"bridge is not ready (Inject first)");
+        if (!xV.isNumber || !yV.isNumber) return script_touch_error(mc, @"x and y must be numbers (upright logical points)");
+        double dur = (durV && durV.isNumber) ? durV.toDouble : 30.0;
+        @try {
+            NSDictionary *r = touchinject_tap_ex(xV.toDouble, yV.toDouble, dur, 0, nil, nil);
+            NSDictionary *o = script_touch_compact(r, @"tap", xV.toDouble, yV.toDouble);
+            return obj_to_js(o, mc);
+        } @catch (id e) { return script_touch_error(mc, [NSString stringWithFormat:@"touch.tap exception: %@", e]); }
+    };
+    touch[@"status"] = ^JSValue *(void) {
+        JSContext *mc = [JSContext currentContext];
+        if (!g_rl_ready) return obj_to_js(@{@"ok": @NO, @"installed": @NO, @"error": @"bridge is not ready (Inject first)"}, mc);
+        @try { return obj_to_js(touchinject_status() ?: @{@"ok": @NO, @"error": @"status unavailable"}, mc); }
+        @catch (id e) { return script_touch_error(mc, [NSString stringWithFormat:@"touch.status exception: %@", e]); }
+    };
+    c[@"touch"] = touch;
+    // JS wrappers keep the block arity exact (opts / durationMs are optional in the public API): the Objective-C
+    // blocks always receive all arguments (e.g. touch.cancel() -> cancel({}), touch.tap(x,y) -> tap(x,y,30)).
+    @try {
+        [c evaluateScript:
+            @"(function(){var t=touch;if(!t)return;"
+             "var d=t.down,m=t.move,u=t.up,c=t.cancel,p=t.tap;"
+             "t.down=function(x,y,o){return d(x,y,o||{});};"
+             "t.move=function(x,y,o){return m(x,y,o||{});};"
+             "t.up=function(x,y,o){return u(x,y,o||{});};"
+             "t.cancel=function(o){return c(o||{});};"
+             "t.tap=function(x,y,ms){return p(x,y,ms===undefined?30:ms);};"
+             "})();"];
+    } @catch (id e) {}
+}
+
 static void script_bind_mem_overlay(JSContext *c, NSString *identifier) {
     JSValue *mem = [JSValue valueWithNewObjectInContext:c];
     mem[@"engineReady"] = ^BOOL(void) { return jinsb_engine_running() ? YES : NO; };
@@ -706,6 +911,7 @@ static void script_bind_mem_overlay(JSContext *c, NSString *identifier) {
         return obj_to_js(touchguard_status() ?: @{}, [JSContext currentContext]);
     };
     c[@"touchguard"] = tg;
+    script_bind_touch(c, identifier);
 }
 #endif // !RL_APP_ENGINE
 
@@ -837,6 +1043,7 @@ void script_set_active(NSString *identifier, BOOL active) {
 #ifndef RL_APP_ENGINE
             if (!active && [script_canvas_owner() isEqualToString:identifier]) script_canvas_hide();
             if (!active) touchguard_primitive_release(identifier);
+            if (!active) script_touch_release_owner(identifier);
 #endif
             if (g_rl_ready) for (JSValue *fn in [tw.switches copy]) run_guarded(tw, @"onSwitch", ^{ [fn callWithArguments:@[@(active)]]; }); };
         if (rl_on_tweak_thread()) tell(); else dispatch_async(rl_tweak_queue(), tell);
@@ -926,6 +1133,7 @@ static void script_stop_on_queue(NSString *identifier) {
     if (!identifier.length) return;
 #ifndef RL_APP_ENGINE
     touchguard_primitive_release(identifier);
+    script_touch_release_owner(identifier);
 #endif
     ScriptTweak *tw = nil;
     @synchronized (gTweaks) { tw = gTweaks[identifier]; if (tw) [gTweaks removeObjectForKey:identifier]; }

@@ -1029,8 +1029,8 @@ const updPref = pkg.prefs.find((x) => x.key === 'updateHz');
 const predPref = pkg.prefs.find((x) => x.key === 'predictionMs');
 const lwPref = pkg.prefs.find((x) => x.key === 'lineWidth');
 const capPref = pkg.prefs.find((x) => x.key === 'captureProtection');
-check('package v1.1.17 prefs defaults: botColor #FF2D95, palette without green, updateHz 60 (slider 5-120), predictionMs 35 (slider 0-80, 0=OFF), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動',
-    pkg.version === '1.1.17' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 60 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
+check('package v1.1.18 prefs defaults: botColor #FF2D95, palette without green, updateHz 60 (slider 5-120), predictionMs 35 (slider 0-80, 0=OFF), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動, AutoAim defaults OFF/140/頭/bots true/downed false/visibleCheck true',
+    pkg.version === '1.1.18' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 60 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
     !!predPref && predPref.kind === 'slider' && predPref.default === 35 && predPref.min === 0 && predPref.max === 80 && predPref.step === 1 &&
     prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' && prefDef('renderFps') === '60' &&
     !!lwPref && lwPref.min === 0.5 && lwPref.max === 3 && lwPref.step === 0.25 && lwPref.default === 1 &&
@@ -1039,6 +1039,11 @@ check('package v1.1.17 prefs defaults: botColor #FF2D95, palette without green, 
     capPref.options[1] === '保護（実験的・要実機確認）' && prefDef('captureProtection') === capPref.options[0] &&
     prefDef('captureProtectionMethod') === '自動' &&
     prefDef('palette') === '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA',
+    prefDef('autoAim') === false && prefDef('autoAimRadius') === 140 && prefDef('autoAimShowCircle') === true &&
+    prefDef('autoAimTargetPoint') === '頭' && prefDef('autoAimIncludeBots') === true && prefDef('autoAimIncludeDowned') === false &&
+    prefDef('autoAimMaxStepPx') === 24 && prefDef('autoAimDeadzonePt') === 6 &&
+    prefDef('autoAimDragX') === 0.62 && prefDef('autoAimDragY') === 0.42 &&
+    prefDef('autoAimColor') === '#00E5FF' && prefDef('autoAimLockColor') === '#FFD60A' && prefDef('visibleCheck') === true &&
     JSON.stringify({ v: pkg.version, bot: prefDef('botColor'), hz: prefDef('updateHz'), min: updPref.min, max: updPref.max, render: prefDef('renderFps'), stats: prefDef('statsPosition') }));
 // v1.0.7: every pref title is Japanese, choice options are Japanese labels (default is one of them), and the package
 // carries grouped NOTE rows (result previews) that the prefs UI shows in the footer.
@@ -1049,7 +1054,7 @@ check('all setting titles are Japanese and non-empty', settingRows.length >= 20 
     settingRows.filter((r) => !(typeof r.title === 'string' && jpRe.test(r.title))).map((r) => r.key + ':' + r.title).join(' | '));
 const choiceRows = settingRows.filter((r) => r.kind === 'choice');
 check('choice options are Japanese labels and every default is one of its options',
-    choiceRows.length === 6 && choiceRows.every((r) => Array.isArray(r.options) && r.options.length >= 2 && r.options.every((o) => typeof o === 'string' && o.length > 0) && r.options.includes(r.default)),
+    choiceRows.length === 7 && choiceRows.every((r) => Array.isArray(r.options) && r.options.length >= 2 && r.options.every((o) => typeof o === 'string' && o.length > 0) && r.options.includes(r.default)),
     JSON.stringify(choiceRows.map((r) => ({ k: r.key, o: r.options, d: r.default }))));
 check('choice labels: rotation 自動/0/90/180/270, boxStyle コーナー枠/四角枠, statsPosition 左上/中央上/右上, renderFps 自動/60/90/120',
     JSON.stringify(prefDef('rotation') && pkg.prefs.find((r) => r.key === 'rotation').options) === JSON.stringify(['自動', '0', '90', '180', '270']) &&
@@ -1057,7 +1062,8 @@ check('choice labels: rotation 自動/0/90/180/270, boxStyle コーナー枠/四
     JSON.stringify(pkg.prefs.find((r) => r.key === 'statsPosition').options) === JSON.stringify(['左上', '中央上', '右上']) &&
     JSON.stringify(pkg.prefs.find((r) => r.key === 'renderFps').options) === JSON.stringify(['自動', '60', '90', '120']) &&
     JSON.stringify(pkg.prefs.find((r) => r.key === 'captureProtection').options) === JSON.stringify(['通常（スクショ・録画に映る）', '保護（実験的・要実機確認）']) &&
-    JSON.stringify(pkg.prefs.find((r) => r.key === 'captureProtectionMethod').options) === JSON.stringify(['自動', 'textfield', 'textfield_fr', 'textfield_key', 'textfield_reparent', 'textfield_root_reparent', 'textfield_sublayer', 'textfield_subview', 'textfield_pixel', 'textfield_behind', 'textfield_multi', 'window_mask', 'filters', 'all', 'window', 'layersecure']));
+    JSON.stringify(pkg.prefs.find((r) => r.key === 'captureProtectionMethod').options) === JSON.stringify(['自動', 'textfield', 'textfield_fr', 'textfield_key', 'textfield_reparent', 'textfield_root_reparent', 'textfield_sublayer', 'textfield_subview', 'textfield_pixel', 'textfield_behind', 'textfield_multi', 'window_mask', 'filters', 'all', 'window', 'layersecure']) &&
+    JSON.stringify(pkg.prefs.find((r) => r.key === 'autoAimTargetPoint').options) === JSON.stringify(['頭', '胴体']));
 const notesAll = noteRows.map((r) => r.title || '');
 const noteWith = (needle) => notesAll.filter((t) => t.indexOf(needle) >= 0);
 check('NOTE rows exist: overview names 荒野行動用ESP, Start KRW and デモ表示',
@@ -1111,11 +1117,13 @@ const expectedKeyOrder = ['demo','rotation','boxStyle','showBox','showSnapline',
     'showTeam','hideBots','maxEntities','maxDistance',
     'useTeamPalette','enemyColor','teammateColor','botColor','palette',
     'showStats','showBreakdown','statsPosition','showProgress',
-    'renderFps','updateHz','predictionMs','captureProtection','captureProtectionMethod'];
-check('prefs organized into logical sections with NOTE headers and all 31 setting keys kept once in order',
+    'renderFps','updateHz','predictionMs','captureProtection','captureProtectionMethod',
+    'autoAim','autoAimRadius','autoAimShowCircle','autoAimTargetPoint','autoAimIncludeBots','autoAimIncludeDowned',
+    'autoAimMaxStepPx','autoAimDeadzonePt','autoAimDragX','autoAimDragY','autoAimColor','autoAimLockColor','visibleCheck'];
+check('prefs organized into logical sections with NOTE headers and all 45 setting keys kept once in order',
     prefKeys.length === expectedKeyOrder.length && JSON.stringify(prefKeys) === JSON.stringify(expectedKeyOrder) &&
-    ['【概要】','【基本表示】','【頭・ボーン】','【HP・名前・距離】','【対象】','【色】','【統計・進捗】','【性能】','【キャプチャ】'].every(h => notesAll.some(t => t.indexOf(h) === 0)) &&
-    pkg.prefs[0].kind === 'note' && pkg.prefs.filter(r => r.kind === 'note').length === 9,
+    ['【概要】','【基本表示】','【頭・ボーン】','【HP・名前・距離】','【対象】','【色】','【統計・進捗】','【性能】','【キャプチャ】','【エイムアシスト】'].every(h => notesAll.some(t => t.indexOf(h) === 0)) &&
+    pkg.prefs[0].kind === 'note' && pkg.prefs.filter(r => r.kind === 'note').length === 10,
     JSON.stringify({ keys: prefKeys, notes: notesAll.map(t => t.slice(0, 10)) }));
 check('prefs defaults unchanged for core display/perf/capture keys',
     prefDef('demo') === false && prefDef('showBox') === true && prefDef('showSnapline') === true &&
@@ -1817,11 +1825,11 @@ check('upstream 2.6.0 AppEngine regenerated with new symbols; workflow regenerat
     /python3 tools\/make_stay\.py/.test(workflowM) && /git diff --exit-code -- jinsb\/default_source\.json esp-repo jinsb\/stay\.json/.test(workflowM) &&
     /Version: jinsb 2\.6\.0 base \(upstream 34306\/jinsb 2\.6\.0, 388ee8c\) \+ fork fixes17/.test(workflowM) &&
     /KnivesESP and source\/MCP scripts/.test(workflowM));
-check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.17 auto:true kept, LabelFade updated, 9 built-ins (incl. TouchGuard JS)',
-    builtin.packages.length === 9 && builtinPkg.version === '1.1.17' && builtinPkg.auto === true &&
+check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.18 auto:true kept, LabelFade updated, 9 built-ins (incl. TouchGuard JS)',
+    builtin.packages.length === 9 && builtinPkg.version === '1.1.18' && builtinPkg.auto === true &&
     builtin.packages.some(p => p.id === 'com.shafuneko.touchguard') &&
     /function targetScale/.test(builtin.packages.find(p => p.id === 'com.34306.labelfade').script) &&
-    repoPkgFile && repoPkgFile.version === '1.1.17' && repoPkg && repoPkg.version === '1.1.17');
+    repoPkgFile && repoPkgFile.version === '1.1.18' && repoPkg && repoPkg.version === '1.1.18');
 
 // 6. Synthetic memory-image fixture test of the KnivesESP Python-heap / camera / IEntity / skeleton chains.
 require('./test_knivesesp_mem.js').runMemoryTests(tweakCode, check);
@@ -1855,6 +1863,182 @@ check('fixes18/TouchGuard coexistence: ESP Canvas overlay keeps its own AXUIPass
     /sv\.userInteractionEnabled = NO;/.test(canvasM) && /sv\.panGestureRecognizer\.enabled = NO;/.test(canvasM) &&
     !/TouchGuard/.test(canvasM) && !/touchguard_/.test(canvasM) &&
     /require\('\.\/test_touchguard\.js'\)\.runTouchGuardTests\(check, root\);/.test(fs.readFileSync(path.join(root, 'tools/test_knivesesp.js'), 'utf8')));
+
+// 8. AutoAim (v1.1.18): circle render, target selection (center priority / radius / team / bots / visible / dead / downed),
+// gain + PI math, calibration acceptance, and the native persistent-script touch bridge wiring.
+const aaS = makeSandbox({ demo: true });
+const aaSB = aaS.sandbox;
+const mkAim = (id, px, py, rec, extra) => Object.assign({
+    id: id, type: 'CombatAvatar',
+    rec: Object.assign({ id: id, alive: true, isDying: false, isBot: false, isTeammate: false }, rec || {}),
+    aimPoint: { x: px, y: py }, depth: 10, dist: 10
+}, extra || {});
+(function () {
+    const hiddenNear = mkAim('hiddenNear', 505, 300, { visible: false });
+    const unknownCloser = mkAim('unknownCloser', 503, 300, {});
+    const visibleMid = mkAim('visibleMid', 520, 300, { visible: true });
+    const visibleFar = mkAim('visibleFar', 560, 300, { visible: true });
+    let p = aaSB.autoAimPickTarget([hiddenNear, unknownCloser, visibleMid, visibleFar], { centerX: 500, centerY: 300, radius: 100, visibleCheck: true });
+    check('autoAim: visibleCheck ON uses only visible candidates (hidden/unknown excluded even when closer) and picks nearest visible',
+        p.target && p.target.c.id === 'visibleMid' && p.visibleCheckActive === true && p.counts.visible === 2 &&
+        p.counts.hidden === 1 && p.counts.unknown === 1 && p.counts.valid === 4,
+        JSON.stringify({ t: p.target && p.target.c.id, c: p.counts, active: p.visibleCheckActive }));
+    let pHide = aaSB.autoAimPickTarget([hiddenNear, mkAim('unknown2', 501, 300, {})], { centerX: 500, centerY: 300, radius: 100, visibleCheck: true });
+    check('autoAim: all candidates hidden/unknown -> no target (no fallback to invisible/unknown)',
+        pHide.target === null && pHide.counts.visible === 0 && pHide.counts.hidden === 1 && pHide.counts.unknown === 1, JSON.stringify(pHide.counts));
+    let pOff = aaSB.autoAimPickTarget([hiddenNear, unknownCloser, visibleMid], { centerX: 500, centerY: 300, radius: 100, visibleCheck: false });
+    check('autoAim: visibleCheck OFF ignores visibility (nearest candidate wins)',
+        pOff.target && pOff.target.c.id === 'unknownCloser' && pOff.visibleCheckActive === false, JSON.stringify(pOff.counts));
+    let pNoOracle = aaSB.autoAimPickTarget([mkAim('a', 504, 300, {}), mkAim('b', 530, 300, {})], { centerX: 500, centerY: 300, radius: 100, visibleCheck: true });
+    check('autoAim: visibleCheck ON with no visibility oracle falls back to all valid targets',
+        pNoOracle.target && pNoOracle.target.c.id === 'a' && pNoOracle.visibleCheckActive === false && pNoOracle.visibleSystemAvailable === false,
+        JSON.stringify({ t: pNoOracle.target && pNoOracle.target.c.id, active: pNoOracle.visibleCheckActive }));
+    aaSB.visibleCheckAvailable = () => true;
+    aaSB.visibleCheckEntity = (rec) => (rec && rec._vis === undefined ? null : rec._vis);
+    let pGlobal = aaSB.autoAimPickTarget([
+        mkAim('gHidden', 502, 300, { _vis: false }), mkAim('gUnknown', 503, 300, {}), mkAim('gVisible', 540, 300, { _vis: true })
+    ], { centerX: 500, centerY: 300, radius: 100, visibleCheck: true });
+    check('autoAim: shared global visibleCheckEntity hook works (visible chosen; hidden + unknown excluded when oracle active)',
+        pGlobal.target && pGlobal.target.c.id === 'gVisible' && pGlobal.counts.hidden === 1 && pGlobal.counts.unknown === 1 && pGlobal.visibleCheckActive === true,
+        JSON.stringify({ t: pGlobal.target && pGlobal.target.c.id, c: pGlobal.counts }));
+    delete aaSB.visibleCheckEntity; delete aaSB.visibleCheckAvailable;
+
+    let pEdge = aaSB.autoAimPickTarget([
+        mkAim('edgeIn', 540, 300, {}), mkAim('edgeOut', 540.2, 300, {})
+    ], { centerX: 500, centerY: 300, radius: 40, visibleCheck: false });
+    check('autoAim: circle radius boundary is inclusive (dist==radius in; >radius out)',
+        pEdge.target && pEdge.target.c.id === 'edgeIn' && pEdge.counts.outside === 1, JSON.stringify(pEdge.counts));
+    let pTeam = aaSB.autoAimPickTarget([
+        mkAim('mate', 501, 300, { isTeammate: true, kind: 'team' }),
+        mkAim('bot', 510, 300, { isBot: true, kind: 'bot' }),
+        mkAim('enemy', 550, 300, { kind: 'enemy' })
+    ], { centerX: 500, centerY: 300, radius: 100, includeBots: true, visibleCheck: false });
+    check('autoAim: teammates always excluded; bots included when includeBots=true',
+        pTeam.target && pTeam.target.c.id === 'bot' && pTeam.counts.excludedTeam === 1, JSON.stringify(pTeam.counts));
+    let pNoBot = aaSB.autoAimPickTarget([
+        mkAim('mate', 501, 300, { isTeammate: true, kind: 'team' }),
+        mkAim('bot', 510, 300, { isBot: true, kind: 'bot' }),
+        mkAim('enemy', 550, 300, { kind: 'enemy' })
+    ], { centerX: 500, centerY: 300, radius: 100, includeBots: false, visibleCheck: false });
+    check('autoAim: includeBots=false excludes bots (team excluded, enemy chosen)',
+        pNoBot.target && pNoBot.target.c.id === 'enemy' && pNoBot.counts.excludedBot === 1 && pNoBot.counts.excludedTeam === 1, JSON.stringify(pNoBot.counts));
+    let pTie = aaSB.autoAimPickTarget([
+        mkAim('farDepth', 510, 300, {}, { depth: 30, dist: 5 }), mkAim('nearDepth', 490, 300, {}, { depth: 5, dist: 50 })
+    ], { centerX: 500, centerY: 300, radius: 100, visibleCheck: false });
+    check('autoAim: equal center distance tie-breaks by closer depth', pTie.target && pTie.target.c.id === 'nearDepth', JSON.stringify(pTie.target && pTie.target.c.id));
+    let pDead = aaSB.autoAimPickTarget([
+        mkAim('deadNear', 501, 300, { alive: false }), mkAim('aliveFar', 530, 300, {})
+    ], { centerX: 500, centerY: 300, radius: 100, visibleCheck: false });
+    check('autoAim: dead (alive=false) candidates are always excluded even when closer',
+        pDead.target && pDead.target.c.id === 'aliveFar' && pDead.counts.excludedDead === 1, JSON.stringify(pDead.counts));
+    let pDownNo = aaSB.autoAimPickTarget([
+        mkAim('downNear', 501, 300, { isDying: true }), mkAim('normalFar', 520, 300, { isDying: false, downedKnown: false })
+    ], { centerX: 500, centerY: 300, radius: 100, includeDowned: false, visibleCheck: false });
+    let pDownYes = aaSB.autoAimPickTarget([
+        mkAim('downNear', 501, 300, { isDying: true }), mkAim('normalFar', 520, 300, { isDying: false })
+    ], { centerX: 500, centerY: 300, radius: 100, includeDowned: true, visibleCheck: false });
+    check('autoAim: downed excluded by default (includeDowned=false), included when includeDowned=true; unknown downed treated normally',
+        pDownNo.target && pDownNo.target.c.id === 'normalFar' && pDownNo.counts.excludedDowned === 1 &&
+        pDownYes.target && pDownYes.target.c.id === 'downNear',
+        JSON.stringify({ no: pDownNo.target && pDownNo.target.c.id, yes: pDownYes.target && pDownYes.target.c.id }));
+    let pDeadAll = aaSB.autoAimPickTarget([mkAim('dead', 501, 300, { alive: false })], { centerX: 500, centerY: 300, radius: 100, visibleCheck: false });
+    check('autoAim: no target when all candidates are dead/outside circle', pDeadAll.target === null && pDeadAll.counts.excludedDead === 1, JSON.stringify(pDeadAll.counts));
+    check('autoAim: aimEntityDead / aimEntityDowned / aimEntityVisible shared helpers',
+        aaSB.aimEntityDead({ alive: false }) === true && aaSB.aimEntityDead({ alive: true }) === false && aaSB.aimEntityDead({ isDead: true }) === true &&
+        aaSB.aimEntityDowned({ isDying: true }) === true && aaSB.aimEntityDowned({ isDying: false, downedKnown: false }) === false &&
+        aaSB.aimEntityVisible({ visible: false }).available === true && aaSB.aimEntityVisible({ visible: false }).visible === false &&
+        aaSB.aimEntityVisible({}).available === false);
+
+    // Gain formula / pixel conversion / deadzone / clamp / PI / calibration
+    aaSB.autoAimResetCalibration();
+    let gPlan = aaSB.autoAimPlanDrag(1, 0, { sensPct: 85, bucket: 'ut', scaleYaw: 1, scalePitch: 1, deadzonePt: 1, maxStepPx: 50 });
+    check('autoAim gain: 1deg @ sens85 -> dxPx=-3.326pt (gYaw=-5.247e-3 rad/pt, 0.3006 deg/pt), signX=-1',
+        Math.abs(gPlan.dxPx - (-3.326)) < 0.02 && Math.abs(gPlan.dyPx) < 1e-9 &&
+        Math.abs(gPlan.gYaw + 5.24705e-3) < 1e-6 && Math.abs(Math.abs(gPlan.gYawDegPerPt) - 0.3006) < 0.002,
+        JSON.stringify({ dx: gPlan.dxPx, g: gPlan.gYaw, gd: gPlan.gYawDegPerPt }));
+    let gPitch = aaSB.autoAimPlanDrag(0, 1, { sensPct: 85, bucket: 'ut', scaleYaw: 1, scalePitch: 1, deadzonePt: 1, maxStepPx: 50 });
+    check('autoAim gain: 1deg pitch @ sens85 -> dyPx=-9.126pt (gPitch=-1.9125e-3 rad/pt, signY=-1)',
+        Math.abs(gPitch.dyPx - (-9.126)) < 0.03 && Math.abs(gPitch.dxPx) < 1e-9 && Math.abs(gPitch.gPitch + 1.9125e-3) < 1e-6,
+        JSON.stringify({ dy: gPitch.dyPx, g: gPitch.gPitch }));
+    let gDead = aaSB.autoAimPlanDrag(0.1, 0, { sensPct: 85, bucket: 'ut', scaleYaw: 1, scalePitch: 1, deadzonePt: 1 });
+    let gClamp = aaSB.autoAimPlanDrag(10, 0, { sensPct: 85, bucket: 'ut', scaleYaw: 1, scalePitch: 1, deadzonePt: 1, maxStepPx: 24 });
+    check('autoAim gain: deadzone zeroes tiny errors and maxStepPx clamps large commands',
+        gDead.deadzone === true && gDead.dxPx === 0 && gClamp.dxPx === -24 && gClamp.clampedX === true,
+        JSON.stringify({ dead: gDead.dxPx, clamp: gClamp.dxPx }));
+    let gSens = aaSB.autoAimPlanDrag(1, 0, { sensPct: 100, bucket: 'ut', scaleYaw: 1, scalePitch: 1, deadzonePt: 1, maxStepPx: 50 });
+    check('autoAim gain: linear sensitivity scaling (100% needs fewer pt than 85%; k100=6.173e-3)',
+        Math.abs(gSens.dxPx - (-2.827)) < 0.02 && Math.abs(gSens.gYaw + 6.173e-3) < 1e-7, JSON.stringify({ dx: gSens.dxPx }));
+    aaSB.autoAimResetPI();
+    let c1 = aaSB.autoAimControlPlan(2, 0, 16.7, { sensPct: 85, bucket: 'utp', scaleYaw: 1, scalePitch: 1, deadzonePt: 1, maxStepPx: 50 });
+    const c1dx = c1.dxPx, c1i = c1.ctl.intYawPx;
+    let c2 = aaSB.autoAimControlPlan(2, 0, 16.7, { sensPct: 85, bucket: 'utp', scaleYaw: 1, scalePitch: 1, deadzonePt: 1, maxStepPx: 50 });
+    const c2dx = c2.dxPx, c2i = c2.ctl.intYawPx;
+    aaSB.autoAimResetPI();
+    check('autoAim control: PI accumulates integral and clamps step; resetPI clears integral',
+        c1dx < 0 && c2i < c1i && Math.abs(c2dx) <= 50 && c2dx !== 0,
+        JSON.stringify({ c1: c1dx, i1: c1i, c2: c2dx, i2: c2i }));
+    aaSB.autoAimResetCalibration();
+    let calF = aaSB.autoAimCalSample(240, 0, -72.153, 0, { sensPct: 85, bucket: 'utc', now: 1000 });
+    let calR = aaSB.autoAimCalSample(-240, 0, 67.996, 0, { sensPct: 85, bucket: 'utc', now: 1100 });
+    let calZero = aaSB.autoAimCalSample(-40, 0, 0, 0, { sensPct: 85, bucket: 'utc', now: 1200 });
+    let calCross = aaSB.autoAimCalSample(40, 0, -5, 5, { sensPct: 85, bucket: 'utc', now: 1300 });
+    let calSign = aaSB.autoAimCalSample(40, 0, 5, 0, { sensPct: 85, bucket: 'utc', now: 1400 });
+    let calOut = aaSB.autoAimCalSample(10, 0, -30, 0, { sensPct: 85, bucket: 'utc', now: 1500 });
+    check('autoAim calibration: forward/reverse device samples accepted (EMA scale ~0.98), zero/cross-axis/sign/outlier rejected',
+        calF.accepted && calR.accepted && Math.abs(calF.ratio - 1) < 0.01 && Math.abs(calR.ratio - 0.9425) < 0.01 &&
+        calR.scaleYaw < 0.99 && calR.scaleYaw > 0.97 &&
+        calZero.accepted === false && calZero.reason === 'no-response' && calCross.reason === 'cross-axis' &&
+        calSign.reason === 'sign-mismatch' && calOut.reason === 'out-of-range',
+        JSON.stringify({ f: calF.ratio, r: calR && calR.ratio, s: calR && calR.scaleYaw, z: calZero.reason, x: calCross.reason, g: calSign.reason, o: calOut.reason }));
+
+    // ADS/sight key selection + FOV change release are covered in the memory fixture (LocalConfig fixture).
+    const aaCircleS = makeSandbox({ demo: true, autoAim: true, autoAimShowCircle: true, autoAimRadius: 200, autoAimColor: '#00E5FF' });
+    aaCircleS.tick();
+    const aaCircleScene = aaCircleS.draws[aaCircleS.draws.length - 1];
+    const aaCircleOp = aaCircleScene.ops.filter((o) => o.t === 'circle').find((o) => o.r === 200);
+    check('autoAim circle: demo renders the center circle when autoAim+showCircle are ON (radius from pref, center=logical center)',
+        !!aaCircleOp && aaCircleOp.c.indexOf('rgba(0,229,255,') === 0 &&
+        Math.abs(aaCircleOp.x - 437) < 0.01 && Math.abs(aaCircleOp.y - 201) < 0.01,
+        JSON.stringify(aaCircleOp));
+    const aaOffS = makeSandbox({ demo: true });
+    aaOffS.tick();
+    check('autoAim circle: default OFF draws no autoAim circle (no 140pt circle op)',
+        !aaOffS.draws[aaOffS.draws.length - 1].ops.some((o) => o.t === 'circle' && o.r === 140));
+})();
+
+// 8b. Native touch JS bridge (Script.m / Script.h / AppDelegate.m)
+const scriptTouchM = fs.readFileSync(path.join(root, 'jinsb/Script.m'), 'utf8');
+const aaAppDelegateM = fs.readFileSync(path.join(root, 'jinsb/AppDelegate.m'), 'utf8');
+const aaScriptH = fs.readFileSync(path.join(root, 'jinsb/Script.h'), 'utf8');
+check('native touch bridge: Script.m binds touch.down/move/up/cancel/tap/status/available via TouchInject phase/tap_ex/status',
+    /script_bind_touch\(c, identifier\);/.test(scriptTouchM) &&
+    /touch\[@"down"\] = \^JSValue \*\(JSValue \*xV, JSValue \*yV, JSValue \*opts\)/.test(scriptTouchM) &&
+    /touch\[@"move"\] = \^JSValue \*\(JSValue \*xV, JSValue \*yV, JSValue \*opts\)/.test(scriptTouchM) &&
+    /touch\[@"up"\] = \^JSValue \*\(JSValue \*xV, JSValue \*yV, JSValue \*opts\)/.test(scriptTouchM) &&
+    /touch\[@"cancel"\] = \^JSValue \*\(JSValue \*opts\)/.test(scriptTouchM) &&
+    /touch\[@"tap"\] = \^JSValue \*\(JSValue \*xV, JSValue \*yV, JSValue \*durV\)/.test(scriptTouchM) &&
+    /touch\[@"status"\] = \^JSValue \*\(void\)/.test(scriptTouchM) &&
+    /touch\[@"available"\] = \^BOOL\(void\)/.test(scriptTouchM) &&
+    /touchinject_phase\(@"down", xV\.toDouble, yV\.toDouble, finger, space, api\)/.test(scriptTouchM) &&
+    /touchinject_phase\(@"move", xV\.toDouble, yV\.toDouble, finger, space, api\)/.test(scriptTouchM) &&
+    /touchinject_phase\(@"up", xV\.toDouble, yV\.toDouble, finger, space, api\)/.test(scriptTouchM) &&
+    /touchinject_tap_ex\(xV\.toDouble, yV\.toDouble, dur, 0, nil, nil\)/.test(scriptTouchM) &&
+    /touchinject_status\(\)/.test(scriptTouchM) &&
+    /o\[@"ok"\] = @\(\[r\[@"ok"\] boolValue\]\)/.test(scriptTouchM) && /o\[@"api"\]/.test(scriptTouchM) && /o\[@"error"\]/.test(scriptTouchM) &&
+    /if \(!xV\.isNumber \|\| !yV\.isNumber\) return script_touch_error/.test(scriptTouchM) &&
+    /@catch \(id e\) \{ return script_touch_error/.test(scriptTouchM));
+check('native touch bridge: TouchInject safety kept (bks rejected, errors return {ok:false,error}, per-script finger ownership released on stop/off/reload and app termination)',
+    /script_touch_api_disabled/.test(scriptTouchM) && /api bks_send is disabled/.test(scriptTouchM) &&
+    /script_touch_owner_add\(identifier, finger\)/.test(scriptTouchM) && /script_touch_owner_remove\(identifier, finger\)/.test(scriptTouchM) &&
+    /script_touch_release_owner\(identifier\)/.test(scriptTouchM) &&
+    (scriptTouchM.match(/script_touch_release_owner\(identifier\);/g) || []).length >= 2 &&
+    /if \(!active\) script_touch_release_owner\(identifier\);/.test(scriptTouchM) &&
+    /touchinject_cancel_all\(nil\)/.test(scriptTouchM) &&
+    /void script_touch_release_all\(void\);/.test(aaScriptH) &&
+    /void script_touch_release_all\(void\) \{/.test(scriptTouchM) &&
+    /script_touch_release_all\(\);/.test(aaAppDelegateM) &&
+    (aaAppDelegateM.match(/script_touch_release_all\(\);/g) || []).length >= 2 &&
+    /#import "TouchInject\.h"/.test(scriptTouchM) && /#import "Script\.h"/.test(aaAppDelegateM));
 
 if (failed) { console.log(failed + ' test(s) FAILED'); process.exit(1); }
 console.log('ALL KNIVESESP HOST TESTS PASSED');

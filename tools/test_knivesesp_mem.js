@@ -424,6 +424,8 @@ function runMemoryTests(tweakCode, check) {
     // ---- types (core first, then ones with class dicts / bases) ----
     T.str = allocType('str'); T.bool = allocType('bool'); T.int = allocType('int'); T.float = allocType('float');
     T.list = allocType('list'); T.tuple = allocType('tuple'); T.dict = allocType('dict');
+    T.module = allocType('module');
+    T.LocalConfig = allocType('_LocalConfig', { flags: 0x561c, basicsize: 16, dictoffset: -1 });
     T.GObject = allocType('GObject');
     T.BattleRoyaleModel = allocType('BattleRoyaleModel');
     T.DeathMatchModel = allocType('DeathMatchModel');
@@ -475,6 +477,8 @@ function runMemoryTests(tweakCode, check) {
     img.u64(rt + 0x08, 0x030E00F0);
     img.u64(rt + 0x28, 0x300);
     img.u64(rt + 0x70, 0x500);
+    img.u64(rt + 0x68, 0x510);   // sysdict (persistent interp header, +8 vs local CPython)
+    img.u64(rt + 0x60, 0x520);   // sys.modules
     const interp = img.alloc(0x600);
     img.u64(rt + 0x300, interp);
 
@@ -577,6 +581,29 @@ function runMemoryTests(tweakCode, check) {
     const genvObj = inlineObj(T.ClientEnv, [['player', 0], ['combat_player', selfAv.ptr], ['space', spaceObj.ptr], ['camera', 0]]);
     const builtins = pyDict([['genv', genvObj.ptr]]);
     img.u64(interp + 0x500, builtins);
+    // gclient.config.LocalConfig fixture (managed-dict, real attr names from the 2027-01-02 device probe).
+    const schemeA = pyDict([
+        ['sight_sensitivity', pyInt(100)], ['sight_sensitivity_reddot', pyInt(80)], ['sight_sensitivity_2x', pyInt(50)],
+        ['fire_sensitivity_2x', pyInt(40)], ['left_fire_sensitivity_2x', pyInt(30)], ['new_lookaround_sensitivity', pyInt(100)]
+    ]);
+    const schemeB = pyDict([['sight_sensitivity', pyInt(90)], ['sight_sensitivity_4x', pyInt(60)]]);
+    const sensInfo = pyDict([['my_sensitivity', schemeA], ['my_second_sensitivity', schemeB]]);
+    const lcDict = pyDict([
+        ['sight_sensitivity', pyInt(85)], ['new_lookaround_sensitivity', pyInt(100)],
+        ['sight_sensitivity_reddot', pyInt(80)], ['sight_sensitivity_2x', pyInt(50)],
+        ['fire_sensitivity_2x', pyInt(40)], ['left_fire_sensitivity_2x', pyInt(30)],
+        ['sight_sensitivity_mode', pyInt(1)], ['sight_sensitivity_house_mode', pyInt(0)],
+        ['sensitivity_config_info', sensInfo]
+    ]);
+    const lcBlock = img.alloc(0x18 + 0x48), lcObj = lcBlock + 0x18;
+    img.u64(lcObj - 0x18, lcDict); img.u64(lcObj + 8, T.LocalConfig.ptr);
+    const configModuleDict = pyDict([['LocalConfig', lcObj]]);
+    const configModule = img.alloc(0x40);
+    img.u64(configModule + 8, T.module.ptr); img.u64(configModule + 0x10, configModuleDict);
+    const modulesDict = pyDict([['gclient.config', configModule]]);
+    const sysdict = pyDict([['modules', modulesDict]]);
+    img.u64(interp + 0x510, sysdict);
+    img.u64(interp + 0x520, modulesDict);
 
     Reflect.set(T, 'spaceObj', spaceObj);
     const mock = makeMem(img, PID, BASE);
@@ -588,6 +615,41 @@ function runMemoryTests(tweakCode, check) {
     const draws = [];
     const logs = [];
     let tickFn = null;
+    const touchLog = [];
+    const touchMock = { down: false, x: 0, y: 0, failNext: '', downs: 0, moves: 0, ups: 0, cancels: 0 };
+    const touchApi = {
+        available() { return true; },
+        down(x, y, opts) {
+            touchLog.push({ m: 'down', x: x, y: y, id: opts && opts.id });
+            if (touchMock.failNext === 'down') { touchMock.failNext = ''; return { ok: false, api: '', error: 'mock down failure' }; }
+            touchMock.down = true; touchMock.x = x; touchMock.y = y; touchMock.downs++;
+            return { ok: true, api: 'iohid_local', x: x, y: y, fingerId: (opts && opts.id) || 0 };
+        },
+        move(x, y, opts) {
+            touchLog.push({ m: 'move', x: x, y: y, id: opts && opts.id });
+            if (touchMock.failNext === 'move') { touchMock.failNext = ''; return { ok: false, api: '', error: 'mock move failure' }; }
+            if (!touchMock.down) return { ok: false, api: '', error: 'move without down' };
+            touchMock.x = x; touchMock.y = y; touchMock.moves++;
+            return { ok: true, api: 'iohid_local', x: x, y: y };
+        },
+        up(x, y, opts) {
+            touchLog.push({ m: 'up', x: x, y: y, id: opts && opts.id });
+            if (touchMock.failNext === 'up') { touchMock.failNext = ''; return { ok: false, api: '', error: 'mock up failure' }; }
+            touchMock.down = false; touchMock.ups++;
+            return { ok: true, api: 'iohid_local', x: x, y: y };
+        },
+        cancel(opts) {
+            touchLog.push({ m: 'cancel', opts: opts || null });
+            touchMock.cancels++;
+            if (opts && opts.id === undefined) touchMock.down = false;
+            return { ok: true, api: 'iohid_local', error: '', released: true, action: 'cancel' };
+        },
+        tap(x, y, dur) {
+            touchLog.push({ m: 'tap', x: x, y: y, dur: dur });
+            return { ok: true, api: 'iohid_local', x: x, y: y, released: true };
+        },
+        status() { return { ok: true, downFingers: touchMock.down ? [{ id: 1 }] : [], counts: { downs: touchMock.downs, ups: touchMock.ups, cancels: touchMock.cancels } }; }
+    };
     const sandbox = {
         console, Date: FakeDate, Math, JSON, Map, Set, Uint8Array, DataView, Array, Object, String, Number, RegExp, isFinite, isNaN, parseInt, parseFloat,
         TextDecoder: (typeof TextDecoder === 'function') ? TextDecoder : undefined,
@@ -611,6 +673,7 @@ function runMemoryTests(tweakCode, check) {
             status() { return this._statusOverride || { shown: this._shown }; },
         },
         mem: mock.mem,
+        touch: touchApi,
     };
     sandbox.globalThis = sandbox;
     vm.createContext(sandbox);
@@ -650,23 +713,25 @@ function runMemoryTests(tweakCode, check) {
         JSON.stringify(botHead0 && { ho: botHead0.headOnlySkeleton, hp: botHead0.headPoint }));
     // ---- Fixes11 read gating: disabled settings and non-draw entities perform no corresponding reads ----
     const gDef = st0.propStats;
-    check('gating: default wanted props = health,max_health only; attrs exclude ori_name/team/faction; names/faction cleared',
-        gDef.wanted.join(',') === 'health,max_health' && gDef.attrKeys.indexOf('ori_name') < 0 &&
+    check('gating: default wanted props = health,max_health,is_dying (state always tracked); attrs exclude ori_name/team/faction; names/faction cleared',
+        gDef.wanted.join(',') === 'health,max_health,is_dying' && gDef.attrKeys.indexOf('ori_name') < 0 &&
         gDef.attrKeys.indexOf('team') < 0 && gDef.attrKeys.indexOf('faction') < 0 &&
         st0.entities.every((e) => e.propName === '' && e.faction === -1) &&
         st0.entities.every((e) => e.name === ''),
         JSON.stringify({ wanted: gDef.wanted, attrs: gDef.attrKeys }));
-    // showHpBar OFF -> zero health slot reads and no HP bars
+    // showHpBar OFF -> HP/state reads continue (dead exclusion + AutoAim need them) but no HP bars are drawn
     const healthG0 = status().propStats.healthReads;
     sandbox.espSetConfig({ showHpBar: false }); tick(600); let stG = status();
-    check('gating: showHpBar OFF skips health/max_health reads and HP bars',
-        stG.propStats.healthReads === healthG0 && stG.propStats.wanted.indexOf('health') < 0 &&
-        stG.entities.every((e) => e.hasHp === false) &&
+    check('gating: showHpBar OFF keeps health/is_dying state reads but draws no HP bars',
+        stG.propStats.healthReads > healthG0 && stG.propStats.wanted.indexOf('health') >= 0 &&
+        stG.propStats.wanted.indexOf('is_dying') >= 0 &&
+        stG.entities.some((e) => e.hasHp === true) &&
         !scene().ops.some((o) => o.t === 'rect' && o.fill === true && (o.h === 2 || o.h === 3)),
         JSON.stringify({ before: healthG0, after: stG.propStats.healthReads, wanted: stG.propStats.wanted }));
     sandbox.espSetConfig({ showHpBar: true }); tick(600); stG = status();
-    check('gating: showHpBar ON reads health again and draws HP bars',
-        stG.propStats.healthReads > healthG0 && stG.entities.some((e) => e.hasHp === true && e.hp > 0),
+    check('gating: showHpBar ON draws HP bars from the tracked health state',
+        stG.entities.some((e) => e.hasHp === true && e.hp > 0) &&
+        scene().ops.some((o) => o.t === 'rect' && o.fill === true && (o.h === 2 || o.h === 3)),
         JSON.stringify({ reads: stG.propStats.healthReads }));
     // showNames OFF -> no name/ai_config/role/head/is_dying reads; ON -> reads only for draw candidates
     const slotG0 = status().propStats.slotReads;
@@ -679,11 +744,11 @@ function runMemoryTests(tweakCode, check) {
     sandbox.espSetConfig({ showNames: false }); tick(300); stG = status();
     const slotG1 = stG.propStats.slotReads, mapG1 = stG.propStats.mapBuilds;
     tick(300); stG = status();
-    check('gating: showNames OFF clears names and performs no further name/attr reads',
-        stG.propStats.slotReads === slotG1 && stG.propStats.mapBuilds === mapG1 &&
+    check('gating: showNames OFF clears names and drops name props (health/is_dying state reads continue)',
+        stG.propStats.wanted.indexOf('name') < 0 && stG.propStats.wanted.indexOf('is_dying') >= 0 &&
         stG.entities.every((e) => e.propName === '' && e.name === '' && e.roleId === '' && e.headUrl === '') &&
         stG.propStats.attrKeys.indexOf('ori_name') < 0,
-        JSON.stringify({ slotReads: stG.propStats.slotReads, maps: stG.propStats.mapBuilds, wanted: stG.propStats.wanted }));
+        JSON.stringify({ slotReads: stG.propStats.slotReads, before: slotG1, maps: stG.propStats.mapBuilds, wanted: stG.propStats.wanted }));
     // useTeamPalette OFF -> no faction reads; ON -> faction read (enemy1 faction 2)
     sandbox.espSetConfig({ useTeamPalette: true }); tick(300); stG = status();
     check('gating: useTeamPalette ON reads faction prop and attrs team/faction',
@@ -1511,6 +1576,152 @@ function runMemoryTests(tweakCode, check) {
         Math.abs(penOff.predWorld[1] - penOff.world[1]) < 1e-6 && pst.prediction.entityPredicted === 0 &&
         pst.render.predictEnabled === false && pst.render.predictMs === 0,
         JSON.stringify({ pred: pst.prediction, camPred: pst.cam && pst.cam.predicted, enemy: penOff && { w: penOff.predWorld, world: penOff.world, velValid: penOff.velValid, predActive: penOff.predActive } }));
+    sandbox.espResetConfig();
+
+    // 8. AutoAim v1.1.18 memory fixture: LocalConfig sensitivity/schemes, ADS key switch, continuous touch state
+    //    machine, error release/recovery, downed/dead filters and fast dead ESP exclusion.
+    img.u64(enemyAv.slots.model, enemyModel.ptr); bumpDict(enemyAv);
+    img.f64(enemyProps.slots.health, 75.0); img.f64(enemyProps.slots.max_health, 100.0); img.s64(enemyProps.slots.is_dying, 0);
+    img.f32(cam + 0x7C, 0); img.f32(cam + 0x80, 1); img.f32(cam + 0x84, 0); // float [0,1,0] + int3 [3,0,5] -> origin [3,1,5]
+    img.f32(cam + 0x46C, 60);
+    setSpaceWorld(buildAoiWorld([['self1', selfAv.ptr], ['enemy1', enemyAv.ptr], ['mate1', mateAv.ptr], ['bot1', botAv.ptr]]));
+    touchLog.length = 0; touchMock.down = false; touchMock.failNext = ''; touchMock.downs = 0; touchMock.moves = 0; touchMock.ups = 0; touchMock.cancels = 0;
+    sandbox.espSetConfig({ predictionMs: 0, autoAim: true, autoAimRadius: 400, autoAimShowCircle: true, autoAimTargetPoint: 'head',
+        autoAimIncludeBots: false, autoAimIncludeDowned: false, visibleCheck: false, autoAimDragX: 0.62, autoAimDragY: 0.42,
+        autoAimMaxStepPx: 24, autoAimDeadzonePt: 6, updateHz: 60, showBones: false, showHpBar: false, showNames: false,
+        useTeamPalette: false, hideBots: false, showTeam: true, showHeadMarker: true });
+    tick(1600); tick(100); tick(100);
+    let aaSt = status(), aa = aaSt.autoAim;
+    check('mem autoAim: LocalConfig read via sys.modules (sight_sensitivity=85, schemes, gain, hip FOV) + locked circle drawn',
+        aa.readOk === true && aa.settings.sight_sensitivity === 85 && aa.settings.new_lookaround_sensitivity === 100 &&
+        aa.schemes && aa.schemes.my_sensitivity && aa.schemes.my_sensitivity.sight_sensitivity === 100 && aa.schemes.my_sensitivity.sight_sensitivity_2x === 50 &&
+        aa.sensitivityKey === 'sight_sensitivity' && aa.sensitivity === 85 && aa.ads === false && aa.adsState === 'hip' &&
+        Math.abs(aa.fov - 60) < 0.01 && Math.abs(aa.hipFov - 60) < 0.01 &&
+        Math.abs(aa.gainYaw + 5.24705e-3) < 1e-6 && Math.abs(aa.gainYawDegPerPt + 0.3006) < 0.002 &&
+        aa.locked === true && aa.target && aa.target.id === 'enemy1' && aa.target.part === 'head' &&
+        aa.targetAlive === true && aa.targetDowned === false && aa.visibleCheckEnabled === false &&
+        scene().ops.some((o) => o.t === 'circle' && o.r === 400 && o.c.indexOf('rgba(255,214,10,') === 0),
+        JSON.stringify({ err: aaSt.error || '', ok: aa.readOk, s: aa.sensitivity, k: aa.sensitivityKey, fov: aa.fov, gy: aa.gainYaw, t: aa.target && aa.target.id, keys: Object.keys(aa.settings || {}) }));
+    check('mem autoAim: continuous drag uses finger id 1, holds down across moves, moves toward target (dy<0), no failures',
+        touchMock.down === true && aa.touchDown === true && aa.touchBridgeAvailable === true && aa.fingerId === 1 &&
+        aa.moves > 0 && aa.failures === 0 && touchLog.some((e) => e.m === 'down' && e.id === 1) &&
+        touchLog.filter((e) => e.m === 'move' && e.id === 1).length >= 1 &&
+        !touchLog.slice(touchLog.findIndex((e) => e.m === 'down')).some((e) => e.m === 'up') &&
+        touchLog[touchLog.length - 1].m === 'move' && touchLog[touchLog.length - 1].y < 0.42 * 1080,
+        JSON.stringify({ down: touchMock.down, moves: aa.moves, tail: touchLog.slice(-4) }));
+    // ADS/FOV switch: release immediately, choose the 2x sight key from LocalConfig, then re-acquire with 2x gain.
+    img.f32(cam + 0x46C, 20);
+    sandbox.autoAimSetFovMap([{ key: '2x', fov: 20, tolerance: 2 }]);
+    tick(20);
+    aa = status().autoAim;
+    check('mem autoAim: FOV/ADS change releases touch immediately and selects sight_sensitivity_2x=50 from LocalConfig',
+        aa.ads === true && aa.sight === '2x' && aa.sensitivityKey === 'sight_sensitivity_2x' && aa.sensitivity === 50 &&
+        Math.abs(aa.gainYaw + 6.173e-3 * 0.5) < 1e-6 && aa.target === null && aa.touchDown === false && touchMock.down === false &&
+        (aa.lastReleaseReason === 'fov-change' || aa.lastReleaseReason === 'ads-change'),
+        JSON.stringify({ ads: aa.ads, sight: aa.sight, k: aa.sensitivityKey, s: aa.sensitivity, down: aa.touchDown, why: aa.lastReleaseReason }));
+    tick(100); tick(100);
+    aa = status().autoAim;
+    check('mem autoAim: after ADS/FOV change it re-acquires and drags with the 2x gain',
+        aa.target && aa.target.id === 'enemy1' && aa.touchDown === true && touchMock.down === true &&
+        aa.sensitivityKey === 'sight_sensitivity_2x' && aa.moves > 0 && Math.abs(aa.gainYaw + 6.173e-3 * 0.5) < 1e-6,
+        JSON.stringify({ k: aa.sensitivityKey, down: aa.touchDown, moves: aa.moves }));
+    sandbox.autoAimSetInputState({ firing: true }); tick(20); tick(100); tick(100);
+    aa = status().autoAim;
+    let aaFireKey = aa.sensitivityKey;
+    sandbox.autoAimSetInputState({ leftFire: true }); tick(20); tick(100); tick(100);
+    aa = status().autoAim;
+    let aaLeftKey = aa.sensitivityKey;
+    check('mem autoAim: firing/left-fire sensitivity keys are selected from LocalConfig (fire_sensitivity_2x=40, left_fire_sensitivity_2x=30)',
+        aaFireKey === 'fire_sensitivity_2x' && aaLeftKey === 'left_fire_sensitivity_2x' && aa.sensitivity === 30 &&
+        Math.abs(aa.gainYaw + 6.173e-3 * 0.3) < 1e-6, JSON.stringify({ fire: aaFireKey, left: aaLeftKey, s: aa.sensitivity }));
+    sandbox.autoAimSetInputState({ firing: false, leftFire: false });
+    img.f32(cam + 0x46C, 60);
+    sandbox.autoAimSetFovMap([]); tick(20); tick(100); tick(100);
+    aa = status().autoAim;
+    check('mem autoAim: returning to hip FOV restores sight_sensitivity=85 and clears ADS state',
+        aa.ads === false && aa.adsState === 'hip' && aa.sensitivityKey === 'sight_sensitivity' && aa.sensitivity === 85 &&
+        Math.abs(aa.gainYaw + 5.24705e-3) < 1e-6, JSON.stringify({ ads: aa.ads, s: aa.sensitivity, k: aa.sensitivityKey }));
+    // Downed filter: is_dying=1 excludes when includeDowned=false and releases, included when includeDowned=true.
+    img.s64(enemyProps.slots.is_dying, 1);
+    tick(700);
+    aa = status().autoAim;
+    let eDown = entById(status(), 'enemy1');
+    check('mem autoAim: downed target (is_dying=1) excluded with includeDowned=false -> no target and touch released',
+        eDown && eDown.downed === true && eDown.isDying === true && eDown.alive === true && eDown.dead === false &&
+        aa.includeDowned === false && aa.target === null && aa.locked === false && aa.touchDown === false && touchMock.down === false &&
+        aa.candidatesExcludedDowned >= 1, JSON.stringify({ e: eDown && { d: eDown.downed, a: eDown.alive }, t: aa.target, c: aa.candidatesExcludedDowned, down: aa.touchDown }));
+    sandbox.espSetConfig({ autoAimIncludeDowned: true, autoAimIncludeBots: false });
+    tick(400); tick(100);
+    aa = status().autoAim;
+    check('mem autoAim: includeDowned=true includes the downed target (targetDowned=true) and resumes dragging',
+        aa.includeDowned === true && aa.target && aa.target.id === 'enemy1' && aa.targetDowned === true && aa.targetAlive === true &&
+        aa.touchDown === true && touchMock.down === true, JSON.stringify({ t: aa.target && aa.target.id, d: aa.targetDowned, down: aa.touchDown }));
+    // Dead target: HP=0 confirmed -> always excluded from AutoAim and ESP drawing (even with showHpBar/showNames OFF).
+    img.f64(enemyProps.slots.health, 0.0); img.s64(enemyProps.slots.is_dying, 0);
+    // First health poll sees HP=0 (sets zeroHpSince); the following 100 ms polls must confirm the 300 ms stable-zero
+    // guard, then the very next tick excludes the entity from ESP/AutoAim.
+    tick(520); tick(110); tick(110); tick(110); tick(110); tick(50);
+    aaSt = status(); aa = aaSt.autoAim; eDown = entById(aaSt, 'enemy1');
+    check('mem autoAim/ESP: confirmed dead (HP=0) is excluded from AutoAim immediately and from ESP draw/stats (showHpBar/showNames OFF)',
+        eDown && eDown.alive === false && eDown.dead === true && eDown.downed === false &&
+        aa.target === null && aa.locked === false && aa.touchDown === false && touchMock.down === false &&
+        aa.candidatesExcludedDead >= 1 &&
+        !aaSt.drawnItems.some((d) => d.id === 'enemy1') && aaSt.stats.excludedDead >= 1,
+        JSON.stringify({ e: eDown && { a: eDown.alive, d: eDown.dead, dy: eDown.downed }, aa: { t: aa.target, c: aa.candidatesExcludedDead, down: aa.touchDown }, espDead: aaSt.stats.excludedDead, drawn: aaSt.drawnItems.map((d) => d.id) }));
+    img.f64(enemyProps.slots.health, 75.0);
+    tick(600); tick(100); tick(100);
+    aa = status().autoAim; eDown = entById(status(), 'enemy1');
+    check('mem autoAim/ESP: positive HP restores alive/drawn and AutoAim re-acquires the target',
+        eDown && eDown.alive === true && eDown.dead === false && aa.target && aa.target.id === 'enemy1' && aa.touchDown === true && touchMock.down === true,
+        JSON.stringify({ alive: eDown && eDown.alive, t: aa.target && aa.target.id, down: aa.touchDown }));
+    // visibleCheck integration hook: when an oracle is active, all-hidden excludes every candidate and releases;
+    // visible=true candidates are selected with targetVisible=true.
+    sandbox.visibleCheckAvailable = () => true;
+    sandbox.visibleCheckEntity = () => false;
+    sandbox.espSetConfig({ visibleCheck: true }); tick(400); tick(100); tick(50);
+    aa = status().autoAim;
+    check('mem autoAim/visibleCheck: oracle active + all hidden -> no target, visibleCheckActive=true, candidatesExcludedHidden>=1, touch released',
+        aa.visibleCheckEnabled === true && aa.visibleCheckActive === true && aa.visibleSystemAvailable === true &&
+        aa.target === null && aa.locked === false && aa.touchDown === false && touchMock.down === false &&
+        aa.candidatesExcludedHidden >= 1 && aa.candidatesValid >= 1,
+        JSON.stringify({ active: aa.visibleCheckActive, t: aa.target, hidden: aa.candidatesExcludedHidden, down: aa.touchDown }));
+    sandbox.visibleCheckEntity = () => true;
+    tick(100); tick(100);
+    aa = status().autoAim;
+    check('mem autoAim/visibleCheck: visible=true oracle result selects the target with targetVisible=true and resumes drag',
+        aa.visibleCheckActive === true && aa.target && aa.target.id === 'enemy1' && aa.targetVisible === true &&
+        aa.target.visible === true && aa.touchDown === true && touchMock.down === true,
+        JSON.stringify({ t: aa.target && aa.target.id, tv: aa.targetVisible, down: aa.touchDown }));
+    delete sandbox.visibleCheckEntity; delete sandbox.visibleCheckAvailable;
+    sandbox.espSetConfig({ visibleCheck: false }); tick(400); tick(100); tick(100);
+    aa = status().autoAim;
+    check('mem autoAim/visibleCheck: turning visibleCheck OFF ignores oracle/hidden state and re-acquires',
+        aa.visibleCheckEnabled === false && aa.visibleCheckActive === false && aa.target && aa.target.id === 'enemy1' && aa.locked === true,
+        JSON.stringify({ en: aa.visibleCheckEnabled, act: aa.visibleCheckActive, t: aa.target && aa.target.id, locked: aa.locked }));
+    // Touch failure: move failure releases (up/cancel) and clears residual; retries after backoff and recovers.
+    const movesBeforeFail = aa.moves, downsBeforeFail = aa.downs, failsBefore = aa.failures;
+    touchMock.failNext = 'move';
+    tick(20);
+    aa = status().autoAim;
+    check('mem autoAim: touch.move failure triggers release (no residual finger), records failure/error and backs off',
+        aa.touchDown === false && touchMock.down === false && aa.failures > failsBefore &&
+        aa.lastError.indexOf('touch.move') >= 0 && aa.moves >= movesBeforeFail,
+        JSON.stringify({ down: aa.touchDown, mockDown: touchMock.down, fail: aa.failures, err: aa.lastError }));
+    tick(20);
+    check('mem autoAim: no immediate retry during the touch backoff window', touchMock.down === false);
+    tick(380); tick(100);
+    aa = status().autoAim;
+    check('mem autoAim: touch retries after backoff and resumes down/move (no residual finger)',
+        aa.touchDown === true && touchMock.down === true && aa.downs > downsBeforeFail && aa.moves > movesBeforeFail,
+        JSON.stringify({ down: aa.touchDown, downs: aa.downs, moves: aa.moves }));
+    // OFF releases the finger immediately and removes the circle.
+    const upsBeforeOff = touchMock.ups;
+    sandbox.espSetConfig({ autoAim: false }); tick(50);
+    aa = status().autoAim;
+    check('mem autoAim: disabling autoAim releases the synthetic finger immediately and stops drawing the circle',
+        aa.enabled === false && aa.touchDown === false && touchMock.down === false && touchMock.ups > upsBeforeOff &&
+        !scene().ops.some((o) => o.t === 'circle' && o.r === 400) && (aa.lastReleaseReason === 'disabled' || aa.lastReleaseReason === 'config'),
+        JSON.stringify({ en: aa.enabled, down: aa.touchDown, why: aa.lastReleaseReason }));
     sandbox.espResetConfig();
 
     // 8. Detached target: mem reads are refused for other pids; engine reports no attached target when att=0.
