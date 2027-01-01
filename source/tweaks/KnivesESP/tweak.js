@@ -624,6 +624,8 @@ var renderInfo = { fps: 0, draw: 0, ops: 0, title: '', lastTitleAt: 0, drawFps: 
 var recordInfo = { recording: false, captureProtection: '通常（スクショ・録画に映る）', captureProtected: false, captureSupported: false, captureDisabled: true, visible: true, renderer: '', driver: '', driverReason: '', displayLinkValid: false, lastTickAgeMs: -1, method: '', firstResponder: false, fieldAlpha: 0, hierarchy: '', fieldInfo: '', fieldMode: '', windowLayerReparented: false, candidates: '' };
 var lastLogAt = 0, tickCount = 0, loopMsAvg = 0, loopFps = 0, progressText = '';
 var lastTickTime = 0, timerStop = null, started = false, lastTickError = '';
+var krwWaiting = false, krwWaitLogged = false;
+function krwIsReady() { try { return typeof mem !== 'undefined' && mem && typeof mem.engineReady === 'function' && !!mem.engineReady(); } catch (e) { return false; } }
 var readStats = { lastReads: 0, lastSkelReads: 0, readsAvg: 0, readsMax: 0, skelReadsAvg: 0, skelReadsMax: 0,
     lastSkelRefresh: 0, lastSkelCached: 0, lastHeadRefresh: 0, lastHeadOnlyReads: 0, headOnlyReads: 0,
     headOnlyReadsAvg: 0, headOnlyRefreshes: 0, refreshes: 0, headRefreshes: 0, cacheHits: 0 };
@@ -2791,6 +2793,33 @@ function tick() {
     readStats.lastSkelRefresh = 0; readStats.lastSkelCached = 0;
     readStats.lastHeadOnlyReads = 0; readStats.lastHeadOnlyRefresh = 0;
     try {
+        // ESP needs the KRW session: stay completely paused (hidden, no reads/draw/logs) until Start KRW.
+        if (!cfg.demo && !krwIsReady()) {
+            if (!krwWaiting) {
+                krwWaiting = true;
+                started = false;
+                PID = 0; BASE = 0;
+                try { resetAllCaches(); } catch (eR) {}
+                lastErrors.engine = ''; lastErrors.cam = ''; lastErrors.py = ''; lastErrors.entity = '';
+                cam.valid = false; selfState.ok = false;
+                entityStats = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0, unresolved: 0 };
+                lastSceneDrawnOk = false; lastSceneKey = '';
+                try { if (overlay.shown()) overlay.hide(); } catch (eH) {}
+                try { scheduleTimer(); } catch (eT) {}
+                if (!krwWaitLogged) {
+                    krwWaitLogged = true;
+                    log('[KnivesESP] KRW session not started yet: ESP paused until Start KRW');
+                }
+            }
+            return;
+        }
+        if (krwWaiting) {
+            krwWaiting = false;
+            krwWaitLogged = false;
+            started = false;
+            log(cfg.demo ? '[KnivesESP] demo mode: starting ESP' : '[KnivesESP] KRW session ready: starting ESP');
+            try { scheduleTimer(); } catch (eT2) {}
+        }
         if (!started) started = true;
         // Retry a failed overlay.show() at most every 2 s: without this a missing WebKit / not-injected state would
         // call (and log) show at the full tick rate.
@@ -2930,7 +2959,8 @@ function tick() {
 
 function scheduleTimer() {
     if (timerStop) { try { timerStop(); } catch (e) {} timerStop = null; }
-    var hz = clamp(Math.round(cfg.updateHz || 30), 5, 120);
+    // While waiting for KRW just poll engineReady() at 5 Hz instead of the full update rate.
+    var hz = (!cfg.demo && krwWaiting) ? 5 : clamp(Math.round(cfg.updateHz || 30), 5, 120);
     timerStop = every(1 / hz, tick);
 }
 
@@ -3106,9 +3136,14 @@ loadConfig();
 onPrefs(function () { loadConfig(); scheduleTimer(); });
 onSwitch(function (on) {
     lastSceneDrawnOk = false; lastSceneKey = '';
-    if (on) { try { overlay.show(); } catch (e) {} }
+    if (on) { if (cfg.demo || krwIsReady()) { try { overlay.show(); } catch (e) {} } }
     else { try { overlay.hide(); } catch (e) {} }
 });
-try { overlay.show(); } catch (e) {}
+// Do not show anything before KRW is started (unless demo mode): the script stays dormant and auto-starts on Start KRW.
+if (!cfg.demo && !krwIsReady()) {
+    krwWaiting = true;
+    try { if (overlay.shown()) overlay.hide(); } catch (e) {}
+}
+if (cfg.demo || krwIsReady()) { try { overlay.show(); } catch (e) {} }
 scheduleTimer();
-log('[KnivesESP] script loaded (overlay=' + (overlay.shown() ? 'shown' : 'hidden') + ', demo=' + (cfg.demo ? 1 : 0) + ', updateHz=' + cfg.updateHz + ', boneHz=' + cfg.boneHz + ', stats=' + cfg.statsPosition + ')');
+log('[KnivesESP] script loaded (overlay=' + (overlay.shown() ? 'shown' : 'hidden') + ', demo=' + (cfg.demo ? 1 : 0) + ', waitingKrw=' + (krwWaiting ? 1 : 0) + ', updateHz=' + cfg.updateHz + ', boneHz=' + cfg.boneHz + ', stats=' + cfg.statsPosition + ')');

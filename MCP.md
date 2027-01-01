@@ -572,3 +572,15 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   lastTickAgeMs/overheadMs 等、ESP ログに drv/dl/draw 内訳。
 - KnivesESP **v1.1.12**（esp-repo 同期、captureProtectionMethod pref 追加、31 keys）。詳細は
   [ESP_FIXES14.md](ESP_FIXES14.md)。
+
+## 追加（Fixes15, 2026-12-31）: KRW待機ゲート（KnivesESP v1.1.13 / Sources配信）
+
+- KnivesESP は KRW セッション開始まで完全休止: `!cfg.demo && !mem.engineReady()` の間は overlay 非表示、
+  読み取り・描画・ログなし、5Hz で engineReady をポーリング。開始検知で
+  `[KnivesESP] KRW session ready: starting ESP` → 通常 updateHz で自動再開。Stop KRW で再休止・非表示。
+  demo=true は KRW 不要で即開始。起動時/onSwitch も KRW 前は overlay.show しない。
+- `package.json` v1.1.13（prefs キーは不変、概要 NOTE に KRW 待機説明を追記）。
+  `esp-repo` は `packages/com.34306.knivesesp-1.1.13.json` を配信。Sources URL
+  `https://raw.githubusercontent.com/shafuneko/jinsb/esp/esp-repo`（または jsDelivr
+  `https://cdn.jsdelivr.net/gh/shafuneko/jinsb@esp/esp-repo`）を更新して KnivesESP を UPDATE すれば IPA 不要で反映。
+  詳細は [ESP_FIXES15.md](ESP_FIXES15.md)。

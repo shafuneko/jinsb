@@ -730,7 +730,13 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   Release `mcp-overlay-latest` IPA **3,784,039 bytes**、SHA256
   **`0de5c430a30a61409980634f930d4ae4d198cddc1e0f01891326339be69dd3bc`**。詳細・実機確認手順は
   [ESP_FIXES14.md](ESP_FIXES14.md) を参照。**実機確認は Breaker / オーナーが実施（未検証）**。
-- **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
+- **Fixes15（KRW待機ゲート hotfix / KnivesESP v1.1.13・Sources配信）**: KnivesESP は KRW セッション開始
+  （Start KRW / MCP run_exploit・attach）まで完全休止する。`!cfg.demo && !mem.engineReady()` の間は
+  `krwWaiting=true` で overlay 非表示、読み取り・描画・ログなし、5Hz で engineReady をポーリング。開始検知で
+  `[KnivesESP] KRW session ready: starting ESP` をログし通常 updateHz で自動再開、Stop KRW で再び休止・非表示。
+  デモ（demo=true）は KRW 不要。`package.json` は 1.1.13（prefs キー変更なし、NOTE に KRW 待機説明を追記）、
+  `esp-repo` / `default_source.json` を 1.1.13 に更新（Sources の UPDATE だけで script＋設定版が更新、IPA不要）。
+  ホストテスト **276 checks PASS**。詳細・Sources更新手順は [ESP_FIXES15.md](ESP_FIXES15.md) を参照。- **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
   `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`）と、監査前 `80848aa`
   （run 52985513834、SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`）。
   いずれも `ESP_REVIEW.md` の最終修正（`cea7ded`）を含まないため、実機では **`cea7ded` の IPA** を使う。

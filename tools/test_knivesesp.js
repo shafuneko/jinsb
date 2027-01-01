@@ -260,12 +260,65 @@ check('onSwitch(true) shows overlay', m.sandbox.overlay.shown() === true);
 m.sandbox._onPrefs();
 check('onPrefs re-reads config without throwing', m.sandbox.espStatus().config.demo === true);
 
-// Real-mode path with no KBW engine: progress shows engine NO and no crash.
+// Real-mode path with no KRW engine: ESP stays completely paused until Start KRW (fixes15 KRW waiting gate).
 const real = makeSandbox({});
 real.tick(); real.tick();
-const rs = real.draws[real.draws.length - 1];
-check('no-engine real path draws progress with engine NO', rs && rs.ops.filter(o => o.t === 'text').some(o => o.s.indexOf('ESP: engine NO') === 0));
+check('KRW waiting gate: real path without engineReady stays paused (no overlay.show/draw, 5 Hz wait timer, pause log)',
+    real.draws.length === 0 && real.sandbox.overlay.shown() === false &&
+    Math.abs(real.sandbox._everySec - 1 / 5) < 1e-9 &&
+    real.logs.some(l => l.indexOf('[KnivesESP] script loaded (') === 0 && l.indexOf('waitingKrw=1') > 0),
+    JSON.stringify({ draws: real.draws.length, shown: real.sandbox.overlay.shown(), sec: real.sandbox._everySec }));
 check('demo override turns the renderer test back on', real.sandbox.espDemo(true).demo === true);
+
+// 2a2. fixes15 KRW waiting gate: engineReady false -> hidden/no reads/no draws; true -> auto start + normal Hz;
+//      Stop KRW (false) -> pause/hide again; demo bypasses the gate; onSwitch respects the gate.
+let gateReady = false;
+const gateCalls = { u8: 0, u32: 0, u64: 0, readBytes: 0 };
+const gate = makeSandbox({}, { mem: memStub({
+    engineReady() { return gateReady; },
+    attachedPid() { return gateReady ? 42 : 0; },
+    attachedName() { return gateReady ? 'Game' : ''; },
+    u8() { gateCalls.u8++; return null; }, u32() { gateCalls.u32++; return null; }, u64() { gateCalls.u64++; return null; },
+    readBytes() { gateCalls.readBytes++; return null; },
+}) });
+check('KRW gate: initial load without KRW does not show overlay and waits at 5 Hz',
+    gate.sandbox.overlay.shown() === false && Math.abs(gate.sandbox._everySec - 1 / 5) < 1e-9);
+gate.tick(); gate.tick(); gate.tick();
+check('KRW gate: while engineReady=false, zero reads/draws and only one pause log; onSwitch cannot show overlay',
+    gate.draws.length === 0 && gateReady === false &&
+    gateCalls.u8 + gateCalls.u32 + gateCalls.u64 + gateCalls.readBytes === 0 &&
+    gate.logs.some(l => l.indexOf('[KnivesESP] script loaded (') === 0 && l.indexOf('waitingKrw=1') > 0) &&
+    gate.logs.filter(l => l.indexOf('KRW session not started yet') >= 0).length === 0 &&
+    gate.sandbox.overlay.shown() === false);
+gate.sandbox._onSwitch && gate.sandbox._onSwitch(true);
+check('KRW gate: onSwitch(true) does not show overlay before KRW starts', gate.sandbox.overlay.shown() === false);
+gateReady = true;
+gate.tick();
+check('KRW gate: engineReady=true auto-starts ESP (overlay shown, ready log, updateHz timer, scene drawn)',
+    gate.sandbox.overlay.shown() === true && gate.draws.length > 0 && Math.abs(gate.sandbox._everySec - 1 / 30) < 1e-9 &&
+    gate.logs.some(l => l.indexOf('[KnivesESP] KRW session ready: starting ESP') === 0),
+    JSON.stringify({ shown: gate.sandbox.overlay.shown(), draws: gate.draws.length, sec: gate.sandbox._everySec, logs: gate.logs.slice(-4) }));
+const gateDrawsAfterStart = gate.draws.length;
+gateReady = false;
+gate.tick();
+check('KRW gate: Stop KRW (engineReady=false) pauses and hides overlay again at 5 Hz',
+    gate.sandbox.overlay.shown() === false && Math.abs(gate.sandbox._everySec - 1 / 5) < 1e-9 &&
+    gate.logs.filter(l => l.indexOf('[KnivesESP] KRW session not started yet: ESP paused until Start KRW') === 0).length === 1);
+gate.tick();
+check('KRW gate: after Stop, further ticks draw nothing', gate.draws.length === gateDrawsAfterStart);
+const demoGate = makeSandbox({ demo: true }, { mem: memStub({ engineReady() { return false; } }) });
+demoGate.tick(); demoGate.tick();
+check('KRW gate: demo mode bypasses the KRW wait gate (overlay shown, demo scene drawn, full timer rate)',
+    demoGate.sandbox.overlay.shown() === true && demoGate.draws.length > 0 &&
+    Math.abs(demoGate.sandbox._everySec - 1 / 30) < 1e-9 &&
+    !demoGate.logs.some(l => l.indexOf('KRW session not started yet') >= 0));
+check('KRW gate source: krwWaiting/krwIsReady helpers, 5 Hz scheduleTimer wait, no overlay.show before KRW, resume/stop logs',
+    /var krwWaiting = false, krwWaitLogged = false;/.test(tweakCode) && /function krwIsReady\(\)/.test(tweakCode) &&
+    /var hz = \(!cfg\.demo && krwWaiting\) \? 5 : clamp\(Math\.round\(cfg\.updateHz \|\| 30\), 5, 120\);/.test(tweakCode) &&
+    /\[KnivesESP\] KRW session not started yet: ESP paused until Start KRW/.test(tweakCode) &&
+    /\[KnivesESP\] KRW session ready: starting ESP/.test(tweakCode) &&
+    /if \(cfg\.demo \|\| krwIsReady\(\)\) \{ try \{ overlay\.show\(\); \} catch \(e\) \{\} \}/.test(tweakCode) &&
+    /if \(on\) \{ if \(cfg\.demo \|\| krwIsReady\(\)\) \{ try \{ overlay\.show\(\); \} catch \(e\) \{\} \} \}/.test(tweakCode));
 
 // Attached-target errors (mem reads are restricted to the attached process; the script asks for a Game target).
 function memStub(over) {
@@ -572,8 +625,8 @@ const prefDef = (k) => { const r = pkg.prefs.find((x) => x.key === k); return r 
 const updPref = pkg.prefs.find((x) => x.key === 'updateHz');
 const lwPref = pkg.prefs.find((x) => x.key === 'lineWidth');
 const capPref = pkg.prefs.find((x) => x.key === 'captureProtection');
-check('package v1.1.12 prefs defaults: botColor #FF2D95, palette without green, updateHz 30 (slider 5-120), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動',
-    pkg.version === '1.1.12' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
+check('package v1.1.13 prefs defaults: botColor #FF2D95, palette without green, updateHz 30 (slider 5-120), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動',
+    pkg.version === '1.1.13' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 30 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
     prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' && prefDef('renderFps') === '60' &&
     !!lwPref && lwPref.min === 0.5 && lwPref.max === 3 && lwPref.step === 0.25 && lwPref.default === 1 &&
     prefDef('showHeadMarker') === true && prefDef('headFill') === false && prefDef('headColor') === '#FF3B30' && prefDef('showBones') === false &&
@@ -603,7 +656,9 @@ check('choice labels: rotation 自動/0/90/180/270, boxStyle コーナー枠/四
 const notesAll = noteRows.map((r) => r.title || '');
 const noteWith = (needle) => notesAll.filter((t) => t.indexOf(needle) >= 0);
 check('NOTE rows exist: overview names 荒野行動用ESP, Start KRW and デモ表示',
-    noteRows.length >= 9 && noteWith('荒野行動用ESP').length >= 1 && noteWith('Start KRW').length >= 1 && noteWith('デモ表示をON').length >= 1,
+    noteRows.length >= 9 && noteWith('荒野行動用ESP').length >= 1 && noteWith('Start KRW').length >= 1 && noteWith('デモ表示をON').length >= 1 &&
+    noteWith('KRWセッションが開始されるまでESPは完全休止').length >= 1 && noteWith('Stop KRWで再び休止').length >= 1 &&
+    noteWith('デモ表示はKRW不要').length >= 1,
     'notes=' + noteRows.length);
 check('NOTE rows cover bone lines / head marker (頭を丸で強調, 頭を塗りつぶす, 頭の色, 線の太さ) and mention 人数・車両',
     noteWith('頭→首→肩→両腕→腰→両脚').length >= 1 && noteWith('棒人間').length >= 1 && noteWith('頭を丸で強調').length >= 1 &&

@@ -73,7 +73,7 @@ CADisplayLink (public `preferredFrameRateRange` only, app-side 60 Hz timer fallb
 zero-copy persistent shared-memory CGImages with one remote `setContents:` per frame, CTLine/font caches and draw
 timing diagnostics, 250 ms new/unresolved entity polling + transient HP=0 grace, and an always-applied secure
 UITextField + secure-layer reparent in `captureProtection` (通常（スクショ・録画に映る） default / 保護（スクショ・
-画面録画に映らない）, optional `captureProtectionMethod` override). KnivesESP **v1.1.12** has Japanese settings
+画面録画に映らない）, optional `captureProtectionMethod` override). KnivesESP **v1.1.13** has Japanese settings
 with 9 NOTE sections (概要/基本表示/頭・ボーン/HP・名前・距離/対象/色/統計・進捗/性能/キャプチャ), all 30 keys kept,
 `showHeadMarker`/`headFill`/`headColor`/`lineWidth` prefs, head markers independent of bones, `showBones` defaulting to
 OFF with a lightweight head-only path (early-stop head bone index scan cached per rig, 15-20 Hz single head-local

@@ -1,7 +1,7 @@
 {
  "id": "com.34306.knivesesp",
  "name": "Knives Out ESP",
- "version": "1.1.12",
+ "version": "1.1.13",
  "author": "jinsb",
  "description": "荒野行動用ESP（Canvasオーバーレイ）。jinsbのKRWエンジンで外部メモリを読み取り専用で参照し、ゲームへの注入は行いません。Sources または MCP script_load でIPAを再インストールせずに更新できます。",
  "section": "Tweaks",
@@ -9,7 +9,7 @@
  "prefs": [
   {
    "kind": "note",
-   "title": "【概要】荒野行動用ESP。Inject＋Start KRW（Logタブ）が必要です。デモ表示をONにするとゲームなしでダミー8体の見た目を確認できます。IPA再インストール不要で、Sources または MCP script_load で更新できます。\n"
+   "title": "【概要】荒野行動用ESP。Inject＋Start KRW（Logタブ）が必要です。デモ表示をONにするとゲームなしでダミー8体の見た目を確認できます。IPA再インストール不要で、Sources または MCP script_load で更新できます。 KRW: Start KRW（または MCP run_exploit/attach）でKRWセッションが開始されるまでESPは完全休止（overlay非表示・読み/描画なし）。開始を検知すると自動で再開し、Stop KRWで再び休止します。デモ表示はKRW不要です。\n"
   },
   {
    "kind": "note",
