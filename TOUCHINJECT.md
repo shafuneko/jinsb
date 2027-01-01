@@ -118,10 +118,12 @@ native が AutoAim 合成 finger を勝手に cancel することはない（JS 
   - `reservedIds: {default:0, tapspam:5, autoaim:6, extra:7}`
   - `fingerMap: [{id, fingerIndex, identity, role, reserved}...]`（id0..7、index=id+1, identity=id+3）
   - `physicalDetect`:
-    - `source`: `"hid_monitor"`（ローカル HID モニタが digitizer event を観測）/ `"enqueue_hook"`（SpringBoard `_enqueueHIDEvent:` hook が観測）/ `"none"`
-    - `hidMonitor {attempted, started, available, running, failed, client, events, digitizerEvents, fingerEvents, syntheticIgnored, adds, removes, updates, lastEventAt, lastType, lastIndex, lastIdentity, lastRange, lastTouch, lastMask, symbols {clientCreate, registerCallback, scheduleRunLoop, getType, getIntegerValue, getChildren, createWithBytes}, error}`
+    - `source`: `"hid_monitor"`（ローカル HID モニタ）/ `"service_poll"`（SpringBoard IOHID service polling）/ `"enqueue_hook"`（SpringBoard `_enqueueHIDEvent:` hook、SpringBoard 宛てイベントのみ）/ `"none"`
+    - `sources {hidMonitor, servicePoll, enqueueHook}`（各 digitizer event 数）、`lastActivityAt`, `error`
+    - `hidMonitor {attempted, started, available, running, failed, client, client2, clientCount, matchingSet, callbackCount, events, digitizerEvents, fingerEvents, syntheticIgnored, adds, removes, updates, errors, lastEventAt, lastType, lastIndex, lastIdentity, lastRange, lastTouch, lastMask, symbols {clientCreate, createSimpleClient, setMatching, setDispatchQueue, registerEventBlock, registerCallback, scheduleRunLoop, getType, getIntegerValue, getChildren, createWithBytes}, error}`
+    - `servicePoll {attempted, available, ready, matchingSet, clientDedicated, client, service, services, serviceMatched, symbols {copyServices, arrayCount, arrayAt, conforms, registryID, copyEvent, getType, createData, cfRetain}, polls, events, nulls, parsed, digitizerEvents, fingerEvents, physicalSamples, syntheticIgnored, errors, lastPollAt, lastEventAt, lastType, lastChildren, lastIndex, lastIdentity, lastRange, lastTouch, lastMask, error}`
     - `enqueueHook {attempted, installed, confirmed, events, digitizerEvents, fingerEvents, syntheticIgnored, lastEventAt, errorCode, error}`
-    - `tracker {count, adds, removes, updates, ignoredSynthetic, ignoredInvalid, seq}`, `lastActivityAt`, `error`
+    - `tracker {count, adds, removes, updates, ignoredSynthetic, ignoredInvalid, seq}`
   - `config`: `tapspamFingerId:5`, `autoAimFingerId:6`。
 
 ### 2.3.3 検知方式（2 系統）
@@ -162,6 +164,43 @@ native が AutoAim 合成 finger を勝手に cancel することはない（JS 
   （`touch.up`→失敗時 `touch.cancel`、必要なら `cancel_all`）し、物理タッチが解除されるまで AutoAim の down/move を止める。
 - 物理指と AutoAim の合成指が別 index/identity なので、ゲームがマルチタッチ対応なら物理操作（移動/射撃/ADS/視点）と
   AutoAim が同時に存在しても別タッチとして扱われる。
+
+### 2.3.7 実機 iPhone17 (iOS 27.2.1) 検証で判明した不具合と修正（2027-01-01, IPA 198f66c9）
+
+#### 症状（実機）
+- 新 IPA（4,510,131 / 198f66c9）を iPhone17（論理 874x402 landscape, iOS 27.2.1）で確認:
+  - 物理指を押しっぱなしでも `touch.status().physicalActive=false`, `physicalTouchCount=0`, `source="none"`。
+  - `hidMonitor`: `started=1, running=1, available=1, symbols全部1, client=5017371904` だが **`events=0, fingerEvents=0, digitizerEvents=0, callbackCount=0`**。
+  - `enqueueHook`: `installed=1, confirmed=1` だが **`events=0`**（合成 MCP `touch_inject down` id0 でも 0）。
+  - ゲームは物理タッチを通常どおり受け操作できる（タッチは Game プロセスへ直接配送されている）。
+- 原因:
+  1. ローカルモニタが `IOHIDEventSystemClientCreate` の後で **`IOHIDEventSystemClientSetMatching` を呼んでいなかった**ため、サービスにマッチせずイベントコールバックが 0 件だった。
+  2. SpringBoard の `UIApplication -_enqueueHIDEvent:` は SpringBoard 宛て（オーバーレイ等）のイベントしか受けない。ゲーム宛ての物理タッチはゲームプロセスの UIApplication に直接届くため、SpringBoard の UIApplication フックは 0 件のまま（合成 TouchInject タッチもゲーム宛てなら同様）。
+
+#### 修正内容
+1. **ローカルモニタの matching 修正**（`ti_phys_monitor_thread` / `ti_phys_make_matching`）:
+   - `IOHIDEventSystemClientCreate` の後、`IOHIDEventSystemClientSetMatching(client, dict)` を呼んでから callback 登録 → runloop schedule を行う。
+   - digitizer matching dictionary: `{PrimaryUsagePage: 0x0D, PrimaryUsage: 0x04}`（touchscreen）と `{PrimaryUsagePage: 0x0D}`（全 digitizer）の 2 クライアントを作成（`IOHIDEventSystemClientCreateSimpleClient` があれば 2 台目に使用）。同じ callback/parser に接続するので、どちらかが一致すれば event が届く（tracker は冪等 update なので重複安全）。status に `clientCount`, `matchingSet`, `callbackCount` を追加。
+   - `IOHIDEventSystemClientSetMatching` / `CreateSimpleClient` / `SetDispatchQueue` の有無を status `symbols` に出す。schedule が無ければ `SetDispatchQueue` にフォールバック。
+2. **SpringBoard IOHID service polling フォールバック**（`ti_phys_poll_init` / `ti_phys_poll_once` / `ti_phys_poll_pulse`）:
+   - ローカルモニタの `digitizerEvents` が 0 の間だけ、`touch.physicalActive()` / `touch.status()` / `touch.physicalStatus()` 呼び出し時に SpringBoard 側の既存特権 IOHID クライアントでサービスを走査し、最新 digitizer event を取得する。
+   - 手順: `IOHIDEventSystemClientCopyServices` → 各サービスに `IOHIDServiceClientConformsTo(service, 13, 4)`（usagePage 0x0D, usage 0x04）→ `IOHIDServiceClientGetRegistryID(service)` が `senderId`（AppleMultitouchDevice）と一致するものを選択（無ければ最初の touchscreen サービス）→ `IOHIDServiceClientCopyEvent(service, 11, 0, 0)`（4 引数 raw call `ti_sb_call4`）→ `IOHIDEventCreateData`/`CFDataGetLength`/`CFDataGetBytePtr`/`memcpy` で jinsb にコピー → ローカル `IOHIDEventCreateWithBytes` → 既存 digitizer parser（予約 finger ペア除外）→ `CFRelease(event)`。
+   - ポーリングは 8ms throttle。`servicePoll {attempted, available, ready, client, service, services, serviceMatched, symbols, polls, events, nulls, parsed, digitizerEvents, fingerEvents, syntheticIgnored, errors, lastPollAt, lastEventAt, lastType, lastChildren, lastIndex, lastIdentity, lastRange, lastTouch, lastMask, error}` を status に出す。`CopyEvent` が NULL の間は `nulls` が増える（指を置くと `events/parsed` が増え、離すと `lastRange/lastTouch` が 0 の up event になる）。
+   - ローカルモニタが **物理（合成以外）サンプル** を最近 1 秒以内に観測したらポーリングは止める（`hidMonitor.localPhysicalSamples/localPhysicalLastAt`。合成イベントだけ見えている状態ではポーリングを止めない）。`source` は `hid_monitor` > `service_poll` > `enqueue_hook` の優先。ポーリング用クライアントは専用の `IOHIDEventSystemClientCreate` + `IOHIDEventSystemClientSetMatching`（`servicePoll.matchingSet/clientDedicated`）を優先し、失敗時は既存クライアントを使う。
+3. **デバッグ情報 / ログ**:
+   - status の `physicalDetect.sources` に 3 経路の digitizer event 数、`hidMonitor.callbackCount/matchingSet/clientCount/errors`、`servicePoll.*` を追加。
+   - ログ: `[touchinject] physical monitor start: client=... simple=... setMatching=... schedule=... setQueue=... registerBlockSymbol=...`、`[touchinject] physical service poll ready: services=... service=... sender=... copyEvent=... registryIDFn=...`、初回イベント `physical hidMonitor first event type=...` / `physical servicePoll first event type=...`、active 遷移 `physicalActive 0 -> 1 count=... source=... index=... identity=... range=... touch=... mask=...`。
+4. **合成 finger 除外は不変**: 予約ペア id0..7（index=id+1, identity=id+3）は parser で無視し `syntheticIgnored` に計上。物理指のみ tracker に入る。
+
+#### 実機確認手順（Breaker, iPhone17 iOS27.2.1 / 新 IPA）
+1. Inject 後、指を置く前に `touch.physicalStatus()` を取得し、`physicalDetect.hidMonitor {matchingSet:true, clientCount>=1, symbols.setMatching:true}`、`servicePoll {available/ready, services, serviceMatched, symbols.copyEvent:true, error:""}` を確認（0 の場合は error/symbols を報告）。
+2. ゲーム画面上で指を押しっぱなしにする → `touch.status()`（または AutoAim ON で毎 tick `touch.physicalActive()`）:
+   - `physicalActive:true`, `physicalTouchCount>=1`, `physicalFingers` に物理 index/identity、`physicalDetect.source` が `"hid_monitor"` または `"service_poll"`、該当 source の `events/digitizerEvents/fingerEvents > 0`、`tracker.adds > 0`、`seq > 0`。
+   - ログに `physical monitor start` / `physical service poll ready` / `physicalActive 0 -> 1` / first event のいずれかが出る。
+3. 指を離す → `physicalActive:false`, `physicalTouchCount:0`, `physicalFingerIds:[]`, `tracker.removes > 0`、status の `lastRange/lastTouch` が up を示す。
+4. 物理指なしで MCP `touch_inject {"action":"down","id":0,"x":...}` → `physicalActive` は false のまま、`syntheticIgnored/ignoredSynthetic` が増え、tracker count は増えない（`up` でも同様）。
+5. AutoAim ON で物理指により視点/移動/射撃/ADS を操作 → AutoAim は `pausedReason:"physical_touch"`, `touchDown:false`, finger id6 release、リリース後 120ms で再ロック。物理操作が優先され、合成ドラッグでエイムが吹っ飛ばない。
+6. すべて 0 のままの場合: `touch.physicalStatus()` 全体（`hidMonitor`, `servicePoll`, `enqueueHook`, `tracker`）と `[touchinject]` ログ、iPhone17/iOS27.2.1 を報告。次の候補は SpringBoard 側 `IOHIDEventSystemClientRegisterEventBlock`（matching + main runloop）またはゲーム側入力構造体の外部読み。
 
 ### 2.3.6 実機同時操作テスト（Breaker / オーナー）
 1. Inject 後、`touch_inject {"action":"status"}` / `touch.physicalStatus()` で `reservedIds`, `fingerMap`,

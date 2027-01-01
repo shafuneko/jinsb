@@ -235,6 +235,34 @@
 
 ---
 
+### 2.10 失敗時診断の強化（「成功する時としない時がある」報告への対応, 2027-01-01）
+
+#### 追加した診断（status / ログ）
+- `tapspam_status()` に以下を追加（tweak queue、直近 8 セッションを保持）:
+  - `lastSession`: 直近終了セッションの詳細 dict
+  - `recentSessions`: 直近 8 セッションの配列（古い順）
+  - `touchPhases {began, ended, cancelled}`: TouchSpam ボタンに届いた UITouch コールバック累計（`touchesBegan/Ended/Cancelled`）
+  - 既存の `lastStopReason`, `lastStartAt`, `lastStopAt`, `passThroughDetail {strategy, physicalHoldPreserved, windowRelocated, windowNonInteractive, windowHiddenForPassThrough, gateHolding, gateSimulated, ...}`, `counts`, `lastError` と併用。
+- 各 session 詳細（`lastSession` / `recentSessions[]`）:
+  - `at`, `gen`, `reason`, `simulated`, `drag`, `spam`, `hadSpam`, `durationMs`
+  - `strategyAtStop`（`idle` / `simulate_hidden` / `physical_relocate`）, `windowRelocatedAtStop`, `windowNonInteractiveAtStop`, `windowHiddenAtStop`, `remotePassThroughAtStop`
+  - `windowRelocatedAfter`, `windowNonInteractiveAfter`, `windowHiddenAfter`（tsp_sync_pass_through(NO) 後の復帰状態）
+  - `taps`, `downs`, `ups`, `cancels`, `downDelta`, `upDelta`, `pending`, `pendingDown`, `fault`
+  - `buttonUx`, `buttonUy`, `touchBegan`, `touchEnded`, `touchCancelled`, `lastError`
+- ログ（`get_logs` / `[tapspam]`）:
+  - 終了時: `[tapspam] session end: gen=... reason=... strategy=... relocatedAtStop=... nonInteractiveAtStop=... hiddenAtStop=... remotePassAtStop=... windowRelocatedAfter=... taps=... downs=... ups=... downDelta=... upDelta=... cancels=... pending=... pendingDown=... drag=... spam=... sim=... fault=... durationMs=... touchCancelled=... error=...`
+  - 連打停止時: `[tapspam] spam stopped: reason=... taps=... downs=... ups=... fault=... stillHeld=... windowRelocated=... windowNonInteractive=... windowHidden=...`
+  - 既存の `session begin`, `long press reached: spam start`, `physical pass-through: parked capture window off-screen at ...`, `pass-through ON/OFF (...)` と時系列で突き合わせる。
+
+#### 切り分け手順（Breaker）
+1. 失敗直後に `tapspam {"action":"status"}` を取得し、`lastStopReason` / `lastSession.reason` / `lastSession.strategyAtStop` / `lastSession.windowRelocatedAtStop` / `lastSession.touchCancelled` / `lastSession.downDelta/upDelta` / `recentSessions`（直近の成功/失敗パターン）を確認。
+2. `reason:"touch_cancelled"` かつ `windowRelocatedAtStop:true` の場合: off-screen 退避（窓 frame 移動）が物理 UITouch をキャンセルした可能性。`lastSession.windowNonInteractiveAtStop:false`, `windowHiddenAtStop:false`, `touchPhases.cancelled` 増加と整合する。次の対策候補は、窓を動かさず `_ignoresHitTest` ivar を物理保持中だけ YES にして新規ヒットテストをスキップする方式（物理 UITouch を維持したまま synthetic を下へ通す）や、退避タイミングの調整。実機で `passThroughDetail.ignoresHitTestIvar {window, view}` と `ignoresHitTestSet` を確認して判断する。
+3. `reason:"watchdog_no_finger"` / `"watchdog"`: `touchPhases.ended/cancelled` と gate の `activeTouchId`/`acceptedBegins/Ends`、`lastSession.pendingDown` を確認。指が先に離れた・touch id が変わった・gate が拒否したケースを切り分ける。
+4. `reason:"max_hold"` / `"pick_failed"` / `"down_failures"` / `"up_failed"`: `lastError`, `counts.failures/upFails/residualReleases`, `downDelta/upDelta`, `residualDown` を確認（合成タッチ側の失敗・残留）。
+5. どのケースも `lastSession` + `recentSessions` + `[tapspam] session end/spam stopped/physical pass-through` ログを共有すれば、成功/失敗の差分（relocation の有無、指の動き、taps 数、touch cancel 有無）を特定できる。
+
+---
+
 ## 3. MCP ツール `tapspam`
 
 `jinsb/MCP.m` 登録。Inject 済み + TouchInject/TapSpam tweak 有効（既定 ON）で使用。tweak キュー timeout 15s。

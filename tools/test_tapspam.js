@@ -392,6 +392,17 @@ function runTapSpamTests(check, root) {
         /@"pointSpace": @"upright"/.test(tweak) && /@"pointSampleCount"/.test(tweak) && /@"measurementScope"/.test(tweak) &&
         !/@"simulateHiddenFallback"/.test(tweak) &&
         /\[tapspam\]/.test(tweak) && /rl_log\(@"\[tapspam\] tap #%lld down/.test(tweak) && /@"logTag"\] = @"\[tapspam\]"/.test(tweak));
+    check('TapSpam tweak: failure diagnostics — lastSession/recentSessions/touchPhases in status, stop summary captures strategy/relocation/cancel/touch counts/error and detailed session-end/spam-stopped logs',
+        /gLastSessionSummary/.test(tweak) && /gRecentSessions/.test(tweak) && /tsp_push_session_summary/.test(tweak) &&
+        /gTouchBeganTotal/.test(tweak) && /gTouchEndedTotal/.test(tweak) && /gTouchCancelledTotal/.test(tweak) &&
+        /@"lastSession"\]/.test(tweak) && /@"recentSessions"\]/.test(tweak) && /@"touchPhases"\]/.test(tweak) &&
+        /@"strategyAtStop"/.test(tweak) && /@"windowRelocatedAtStop"/.test(tweak) &&
+        /@"windowNonInteractiveAtStop"/.test(tweak) && /@"windowHiddenAtStop"/.test(tweak) &&
+        /@"windowRelocatedAfter"/.test(tweak) && /@"downDelta"/.test(tweak) && /@"upDelta"/.test(tweak) &&
+        /@"pendingDown"/.test(tweak) && /@"touchCancelled"/.test(tweak) && /@"durationMs"/.test(tweak) &&
+        /session end: gen=%d reason=%@ strategy=%s relocatedAtStop=%d nonInteractiveAtStop=%d hiddenAtStop=%d/.test(tweak) &&
+        /spam stopped: reason=%@ taps=%lld downs=%lld ups=%lld fault=%d stillHeld=%d windowRelocated=%d/.test(tweak) &&
+        /while \(gRecentSessions\.count > 8\)/.test(tweak));
     check('TapSpam public C API functions marked __attribute__((used)) and test helpers/actions implemented (config, enable, reset, simulate, cancel, center via config)',
         /__attribute__\(\(used\)\) NSDictionary \*tapspam_status\(void\)/.test(tweak) &&
         /__attribute__\(\(used\)\) NSDictionary \*tapspam_config\(NSDictionary \*options\)/.test(tweak) &&
@@ -479,7 +490,10 @@ function runTapSpamTests(check, root) {
     check('TAPSPAM.md documents physical hold relocation strategy (no userInteractionEnabled/hidden cancellation, off-screen park, release/cancel restore, status strategy/physicalHoldPreserved/windowRelocated/ignoresHitTestSet)',
         /physical_relocate|physicalRelocate|退避|オフスクリーン|off-screen/.test(docs) && /physicalHoldPreserved/.test(docs) &&
         /windowRelocated/.test(docs) && /ignoresHitTestSet/.test(docs) && /touch_cancelled|キャンセル/.test(docs) &&
-        /lastStopReason/.test(docs) && /released/.test(docs) && /userInteractionEnabled=NO|userInteractionEnabled = NO/.test(docs));
+        /lastStopReason/.test(docs) && /released/.test(docs) && /userInteractionEnabled=NO|userInteractionEnabled = NO/.test(docs) &&
+        /lastSession/.test(docs) && /recentSessions/.test(docs) && /touchPhases/.test(docs) &&
+        /strategyAtStop/.test(docs) && /windowRelocatedAtStop/.test(docs) &&
+        /session end: gen=.*strategy=/.test(docs) && /spam stopped: reason=.*stillHeld=/.test(docs));
     check('Existing host test suite invokes the TapSpam tests (tools/test_knivesesp.js requires test_tapspam.js)',
         /require\('\.\/test_tapspam\.js'\)\.runTapSpamTests\(check, root\)/.test(read(root, 'tools/test_knivesesp.js')));
     check('TapSpam does not modify ESP/TouchGuard/TouchInject sources (separate window class at Alert+15)',
