@@ -102,7 +102,12 @@ int tg_circle_contains(const TGCircle *circle, double nx, double ny) {
     return (dx * dx + dy * dy) <= (circle->r * circle->r + 1e-9);
 }
 
-__attribute__((used)) int tg_hit_any(const TGCircle *circles, int count, double nx, double ny) {
+#if defined(_MSC_VER)
+#define TG_USED
+#else
+#define TG_USED __attribute__((used))            // keep the public core symbol in the stripped app binary
+#endif
+TG_USED int tg_hit_any(const TGCircle *circles, int count, double nx, double ny) {
     if (!circles || count <= 0) return 0;
     if (!tg_point_valid(nx, ny)) return 0;
     for (int i = 0; i < count; i++) {
