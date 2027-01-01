@@ -395,7 +395,7 @@ function runTouchInjectTests(check, root) {
         /nothing was sent\. Use iohid_local or iohid_sb \(auto\)/.test(mcpM) &&
         /ONLY iohid_local -> iohid_sb/.test(mcpM) && !/tries iohid_local -> iohid_sb -> sb_enqueue -> bks_send/.test(mcpM));
     check('TouchInject tweak is on by default at Inject (TweakRT kTweaksOnByDefault) while TouchGuard stays listed',
-        /kTweaksOnByDefault = @" 2nd NetHUD MilkyWay TouchGuard TouchInject ";/.test(tweakRT));
+        /kTweaksOnByDefault = @" 2nd NetHUD MilkyWay TouchGuard TouchInject TapSpam ";/.test(tweakRT));
     check('TouchInject project wiring: sources live in the synchronized jinsb folder (no pbxproj edits needed)',
         /PBXFileSystemSynchronizedRootGroup/.test(pbx) && /path = "jinsb";/.test(pbx) &&
         fs.existsSync(path.join(root, 'jinsb/TouchInject.h')) && fs.existsSync(path.join(root, 'jinsb/TouchInjectCore.h')) &&
@@ -404,7 +404,7 @@ function runTouchInjectTests(check, root) {
         /tools\/add_tweak\.sh tweak_sources\/TouchInject TouchInject/.test(workflow) &&
         /jinsb\/Tweaks\/TouchInject/.test(workflow) && /TouchInject\/\*/.test(workflow) &&
         /_touchinject_status _touchinject_tap _touchinject_tap_ex _touchinject_down _touchinject_move _touchinject_up _touchinject_cancel _touchinject_cancel_all _touchinject_phase _touchinject_test_view _touchinject_test_tap _touchinject_test_tap_at _touchinject_test_drag _ti_convert_point _ti_pack_finger_frame _ti_pack_parent_frame/.test(workflow) &&
-        /'TOUCHINJECT\.md'/.test(workflow) && /TouchInject safety update \(compiled tweak TouchInject\)/.test(workflow) &&
+        /'TOUCHINJECT\.md'/.test(workflow) && /TouchInject safety: bks_send REMOVED/.test(workflow) &&
         /bks_send REMOVED/.test(workflow) && /auto = iohid_local -> iohid_sb only/.test(workflow) &&
         /cancel-all cleanup/.test(workflow) && /cancel\/cancel_all/.test(workflow) &&
         /tools\/add_tweak\.sh tweak_sources\/TouchGuard TouchGuard/.test(workflow));

@@ -1832,6 +1832,9 @@ require('./test_touchguard.js').runTouchGuardTests(check, root);
 // 7a. TouchInject (synthetic touch injection) tweak: C core (coordinates / masks / frame packing) + wiring checks.
 require('./test_touchinject.js').runTouchInjectTests(check, root);
 
+// 7b. TapSpam (long-press auto-tap button) tweak: C core (config / random points / rate / state machine) + wiring checks.
+require('./test_tapspam.js').runTapSpamTests(check, root);
+
 // 7b. Fixes18: TouchGuard + ESP Canvas overlay coexistence (separate SpringBoard windows, pass-through preserved).
 const tgCoexistM = fs.readFileSync(path.join(root, 'tweak_sources/TouchGuard/TouchGuard.m'), 'utf8');
 check('fixes18/TouchGuard coexistence: separate SpringBoard windows (TouchGuard Alert+12 above ESP Alert+5); TouchGuard passes non-blocked touches through (hitTest nil, no ScriptCanvas API calls)',

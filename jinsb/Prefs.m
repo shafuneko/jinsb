@@ -125,6 +125,26 @@ static NSDictionary<NSString *, NSArray<NSDictionary *> *> *Schema(void) {
             TX(@"lastDetect", @"検出結果 (JSON)", @""),
             NOTE(@"ゴーストタッチ遮断（TouchGuard）: レコーディングで頻発位置を検出して遮断枠（四角）を作成し、枠内のタッチだけを吸収します。枠は中心 (x,y) と半径 r（半分の辺長）で x±r, y±r の正方形です。枠外のタッチはそのまま下へ届きます（ESP オーバーレイやゲーム操作を妨げません）。座標はデバイス自然向きの pt 座標で保存するので、画面を回転しても同じ液晶位置を遮断します。設定は Tweaks → タッチバグ遮断 の専用画面で行います。"),
         ],
+        // Long-press auto-tap button ("長押し連打ボタン", tweak identifier TapSpam). The dedicated Tweaks page
+        // (TapSpamUI.m) edits these keys; the button position x,y is stored in natural portrait points (empty =
+        // default bottom-right). MCP tool "tapspam" edits the same prefs.
+        @"TapSpam": @[
+            SW(@"enabled", @"連打ボタンを表示", NO),
+            TX(@"x", @"ボタンX（自然座標pt・空=自動）", @""),
+            TX(@"y", @"ボタンY（自然座標pt・空=自動）", @""),
+            SL(@"buttonSizePt", @"ボタンのサイズ (pt)", 72, 44, 240, 4),
+            CH(@"shape", @"ボタンの形", @"circle", @"circle", @"rounded", @"square"),
+            SL(@"opacity", @"ボタンの不透明度", 0.65, 0.15, 1.0, 0.05),
+            SL(@"longPressDelayMs", @"長押し開始までの時間 (ms)", 250, 50, 2000, 10),
+            CH(@"baseRateHz", @"基本レート (Hz)", @"15", @"5", @"8", @"10", @"12", @"15", @"20", @"25", @"30"),
+            CH(@"maxRateHz", @"レート上限 (Hz)", @"25", @"5", @"8", @"10", @"12", @"15", @"20", @"25", @"30", @"35", @"40"),
+            SL(@"rateTolerance", @"レート許容差 (%)", 20, 0, 50, 5),
+            SL(@"tapHoldMs", @"タップ押下時間 (ms)", 15, 2, 100, 1),
+            SL(@"jitterMs", @"微小ジッター (ms)", 1, 0, 10, 0.5),
+            SL(@"dragThresholdPt", @"ドラッグ判定距離 (pt)", 12, 4, 50, 1),
+            SL(@"maxHoldMs", @"連打の最大継続時間 (ms・0=無制限)", 0, 0, 60000, 500),
+            NOTE(@"長押し連打ボタン（TapSpam）: 画面右下のフローティングボタンを長押ししている間だけ、ボタンの範囲内のランダムな座標を連打します（TouchInject の安全な iohid_local→iohid_sb 経路）。ボタンを押している間は新規タッチがボタンをすり抜けるので、ボタンを射撃ボタンの上に置いて長押しすると下のゲームが連打されます。短押しでは何もせず、ドラッグでボタンを移動（位置は保存）。停止・指を離す・設定変更時は未 up の合成タッチを必ず cancel/up して残留ダウンを防ぎます。ボタンサイズ 44〜240pt、形 circle/rounded/square、連打座標はボタン形状の内側で毎回ランダム。基本レート 5〜30Hz、上限 base〜40Hz、許容差 0〜50% で各タップの間隔をばらつかせ、上限を超えません（許容差 0% は固定間隔）。tapHoldMs は 15ms 前後で微小に変動。設定は Tweaks → 連打ボタン（TapSpam） または MCP tapspam。"),
+        ],
     }; });
     return schema;
 }

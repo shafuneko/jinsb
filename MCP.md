@@ -784,3 +784,25 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
 - **テストビュー / 座標修正**: `TouchInjectTestWindow`（UIWindow, level Alert+20、小窓・既定非表示）+ `TouchInjectTestView`（オレンジ、タップ/タッチmoveカウンタ）。`-[UITouch locationInView:nil]` は小窓の **window-local 座標**を返すため、`ti_window_local_to_natural` で **window frame origin を加算**してから natural/upright に変換（旧実機の `lastPoint (110,766)` 不一致は origin 未加算が原因、中心 `(68,110)+origin(349,487) → natural(417,597) → upright(597,417)` に修正）。`test_tap` は `deliveredToTestView`/`matchedTestPoint`/`testPoint`/`testView.lastPoint`、`test_drag` は `touchesMoved` 差分 `movedDelta`/`deliveredMoved`/`matchedEndPoint` を返す。ゲーム確認前に `test_hide`。TouchGuard レコーディング中は TouchGuard が吸収する。
 - **ログ**: `[touchinject]` タグ（`local IOKit`, `ready: availableApis=... initCleanup done=1 ...`, `cancel_all: fingers=8 ...`, `senderId resolved`, `down/move/up/cancel sent api=... raw=(...)`, `emergency release ok/FAILED`, `rejected api:bks_send (disabled, no call made)`, `failed ...`, `test view created/shown/hidden`）。
 - **ホストテスト**: `tools/test_touchinject.js`（C コア 74 チェック + 静的検証）。`tools/test_knivesesp.js` から呼ばれ CI で実行。実機結果・座標仕様・残留タッチ解除と MilkyWay 誤長押し切り分け・Breaker 向け実機テスト手順は [TOUCHINJECT.md](TOUCHINJECT.md)。
+
+
+## 追加（TapSpam, 2027-01-01）: 長押し連打ボタン MCP ツール `tapspam`（ESP + TouchGuard + TouchInject 同梱）
+
+- **TapSpam**（compiled tweak `TapSpam`, `tweak_sources/TapSpam/TapSpam.m` + `jinsb/TapSpam.h` / `TapSpamCore.c` / `TapSpamUI.m`）を追加。
+  SpringBoard のフローティングボタン（`TapSpamButtonWindow`/`TapSpamButtonView`, level `Alert+15 = 2015`。TouchGuard Alert+12・ESP Alert+5 より上）を
+  `pref.TapSpam.enabled` が ON のときだけ表示。長押し（`longPressDelayMs` 既定 250ms）中だけ、ボタンの現在位置・サイズ・形の内側の**ランダムな座標**を
+  TouchInject の安全 API（`iohid_local`→`iohid_sb`, `bks_send` は不使用）で連打する。短押しは何もせず、`dragThresholdPt` 以上動かすとボタンをドラッグ移動して
+  `pref.TapSpam.x/y`（自然座標）へ保存。押下中はボタン window/view の `hitTest`/`pointInside` が nil/NO（pass-through）を返し、合成タップは下のゲーム/TouchGuard/ESP へ抜ける
+  （既存の物理指タッチはボタンに保持継続）。押しっぱなし中はボタン不動、離す/キャンセル/最大継続/失敗/設定変更で即停止し、未 up の合成タッチは必ず cancel→up→`touchinject_cancel_all`
+  で解放（残留 down ゼロ、Inject/ロード時にも `touchinject_cancel_all(nil)` → `status.initCleanup`）。
+- **ボタンサイズ・形・ランダム座標**: `buttonSizePt`/`buttonSize` 44〜240pt（既定 72）、`shape`: `circle`（一様円板: `r=(size/2-pad)*sqrt(u)`, `θ=2πv`）/`rounded`/`square`。
+  ウィンドウ・ビュー・当たり判定・cornerRadius・スパム範囲・見た目すべて同一サイズ/形。ランダム点は 1.5pt 内側で画面内に clamp され、ドラッグ移動に追従。
+  `status.lastPoints`（直近 12 点）・`lastPoint`・`measured.pointStdX/pointStdY`/min/max/mean で散り具合を確認可能。
+- **レート**: `baseRateHz`（選択式 5/8/10/12/15/20/25/30、既定 15、範囲 5〜30）、`maxRateHz`（選択式 5〜40、既定 25、base 以上に clamp）、
+  `rateTolerance`（0〜50%、既定 20）。各タップ後に `rate = lo + u*(hi-lo)`（`lo=base*(1-tol)`, `hi=min(base*(1+tol), maxRateHz)`）を選び
+  `interval=1000/rate + ±jitterMs` を `[1000/hi, 1000/lo]` に clamp（上限超えなし、tol=0 は固定間隔）。`tapHoldMs`（既定 15ms）も微小にばらつく。
+  `status.measured` に `rateAvgHz/rateMinHz/rateMaxHz/rateStdHz`, `intervalAvgMs/...`, `holdAvgMs/...`, `lastIntervalMs` 等を出す。
+- **MCP `tapspam`**: `action`: `status` | `show` | `hide` | `enable {enabled}` | `config {enabled,x,y,space,center,resetPosition,buttonSizePt/buttonSize,shape,opacity,longPressDelayMs,baseRateHz,maxRateHz,rateTolerance/rateTolerancePct,tapHoldMs,jitterMs,dragThresholdPt,maxHoldMs/durationMs}` | `center {x?,y?}` | `reset` | `simulate {durationMs}`（非同期の模擬長押し） | `cancel`。`status` はボタン中心 upright/natural・サイズ・形・`spamRange`・config・counts・measured・lastPoints・holding/dragging/spamActive/passThrough・residual（TouchInject downFingers/residualDown）・initCleanup・lastError を返す。`jinsb_status().tapspam` も追加。
+- **Prefs/UI**: `pref.TapSpam.*`（enabled,x,y,buttonSizePt,shape,opacity,longPressDelayMs,baseRateHz,maxRateHz,rateTolerance,tapHoldMs,jitterMs,dragThresholdPt,maxHoldMs）。Tweaks → **連打ボタン（TapSpam）** 専用ページ（ON/OFF、位置リセット、サイズ/形/不透明度/長押し/hold/jitter/ドラッグ閾値/最大継続、基本レート・上限の選択、許容差スライダー、日本語 NOTE）。TapSpam tweak は `kTweaksOnByDefault` に追加（ボタン表示は enabled ON のみ）。
+- **ログ**: `[tapspam]` タグ（`TapSpam tweak loaded`, `ready: ... initCleanup ...`, `button created`, `prefs applied`, `session begin`, `long press reached: spam start`, `tap #n down upright=(...) natural=(...)`, `spam stopped`, `session end`, `pending release ok/FAILED`, `simulate started`, `cancel: ...`）。
+- **ホストテスト**: `tools/test_tapspam_core.c`（65 チェック: 設定/clamp、レート帯/上限/許容差/jitter、円内一様・形状内・分散・クランプ・サイズ追従・ドラッグ追従、状態機械、統計）+ `tools/test_tapspam.js`（静的検証・生成 assembly）。`tools/test_knivesesp.js` から呼ばれ CI で実行。詳細・Breaker 向け実機テスト手順は [TAPSPAM.md](TAPSPAM.md)。

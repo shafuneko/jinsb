@@ -1,0 +1,313 @@
+# TapSpam（長押し連打ボタン）— ボタン長押し中だけボタン下を連打するフローティングボタン
+
+対象: `shafuneko/jinsb` / ブランチ `esp`（作業ブランチ `shafuneko/cuttlefish`、基点 `origin/esp` = `a775014`、必要に応じ最新 `origin/esp` を合流）。
+端末: iPad13,4（24B119, iOS 27）/ iPhone 17（iOS 27.2.1）想定。**ワーカーは実機 MCP には触っていない**。
+実機確認は Breaker / オーナーが新 IPA で行う（§8）。
+
+関連: [TOUCHINJECT.md](TOUCHINJECT.md) / [TOUCHGUARD.md](TOUCHGUARD.md) / [ESP.md](ESP.md) / [MCP.md](MCP.md)
+
+---
+
+## 1. 何が入ったか（ファイル一覧）
+
+| ファイル | 役割 |
+|---|---|
+| `jinsb/TapSpamCore.h` / `jinsb/TapSpamCore.c` | 移植可能 C コア。設定既定値・clamp（ボタンサイズ 44〜240pt、形、不透明度、長押し時間、基本レート/上限/許容差、tapHold、jitter、ドラッグ閾値、最大継続）、**ボタン形状の当たり判定と範囲内ランダム座標**（円は一様円板、rounded/square は内側形状）、レート帯/上限/ジッターの interval 計算、tapHold の微小変動、**長押し/ドラッグ/連打ステートマシン**、統計（min/max/mean/stddev）。UIKit/Foundation 非依存でホストテストと共用。 |
+| `jinsb/TapSpam.h` | public C API 宣言（`tapspam_status/config/set_enabled/reset_position/simulate/cancel`）と仕様説明。 |
+| `tweak_sources/TapSpam/TapSpam.m` | 新 compiled tweak **TapSpam**。SpringBoard twin のフローティングボタン（`TapSpamButtonWindow` / `TapSpamButtonView`）、自前タッチ追跡、pass-through の `hitTest`、2ms 連打タイマー＋250ms 幾何更新タイマー、TouchInject 経由の合成タップ、残留ダウン解放、起動時 `touchinject_cancel_all(nil)` クリーンアップ。 |
+| `jinsb/TapSpamUI.h` / `jinsb/TapSpamUI.m` | Tweaks → 連打ボタン（TapSpam）専用設定画面（ON/OFF、位置リセット、サイズ/形/不透明度/長押し/レート/上限/許容差/hold/jitter/ドラッグ閾値/最大継続、日本語 NOTE）。 |
+| `jinsb/Prefs.m` | `pref.TapSpam.*` スキーマ（上記キー＋NOTE）。 |
+| `jinsb/PrefsUI.m` | Tweaks 一覧で `TapSpam` を「連打ボタン（TapSpam）」と表示し `TapSpamPrefsViewController` へ遷移。 |
+| `jinsb/TweakRT.m` | `kTweaksOnByDefault` に `TapSpam` を追加（Inject 直後から tweak は有効。**ボタン表示は pref.TapSpam.enabled が ON のときだけ**）。 |
+| `jinsb/MCP.m` | MCP ツール **`tapspam`**（status/show/hide/enable/config/center/reset/simulate/cancel）、`jinsb_status.tapspam`。 |
+| `.github/workflows/mcp-overlay.yml` | `tools/add_tweak.sh tweak_sources/TapSpam TapSpam`、生成 tweak の tar/artifact に `jinsb/Tweaks/TapSpam`、`check_symbols.py` に TapSpam シンボル追加、`TAPSPAM.md` を paths-ignore とリリースノートに追加。 |
+| `tools/test_tapspam_core.c` | C コアのホストテスト（65 チェック: 設定/clamp、レート帯/上限/許容差/ジッター、ランダム座標の形状内・分散・クランプ・サイズ追従・ドラッグ追従、状態機械、統計）。 |
+| `tools/test_tapspam.js` | 上記 C テストのコンパイル実行＋ tweak/UI/prefs/MCP/workflow/docs/生成 assembly の静的検証。 |
+| `tools/test_knivesesp.js` | `test_tapspam.js` を呼ぶよう追記（CI ホストテスト）。 |
+| `tools/test_touchguard.js`, `tools/test_touchinject.js` | `kTweaksOnByDefault` に `TapSpam` を追加した期待文字列へ更新。 |
+| `TAPSPAM.md` | 本レポート。 |
+
+> `jinsb.xcodeproj` は `PBXFileSystemSynchronizedRootGroup` なので pbxproj 編集不要。
+> `jinsb/Tweaks/TapSpam/TapSpam_TapSpam.s` は CI の `add_tweak.sh` が生成し、artifact / Release の `generated-tweaks.tar.gz` に含まれる（§10 の assembly sync 参照）。
+
+---
+
+## 2. 実装概要
+
+### 2.1 フローティングボタン
+
+- `TapSpamButtonWindow : UIWindow`（windowLevel `UIWindowLevelAlert + 15` = **2015**。TouchGuard 遮断窓 Alert+12=2012、ESP オーバーレイ Alert+5=2005 より上）内に `TapSpamButtonView : UIView` とラベル。
+- **表示は `pref.TapSpam.enabled` が ON のときだけ**。既定 OFF（Tweaks のスイッチ ON、MCP `tapspam enable`/`show`、`config {"enabled":true}` で表示）。非表示時はウィンドウ `hidden=YES` で**完全パススルー**。
+- 見た目: 半透明の円（既定）/ 角丸 / 四角。サイズ `buttonSizePt`（44〜240pt、既定 **72pt**）。ウィンドウ frame・ビュー frame・当たり判定形状・レイヤー cornerRadius・スパム座標範囲はすべて同じ `buttonSizePt` と `shape` を使う。
+  - `circle`: 半径 size/2、`cornerRadius=size/2`。ランダム座標は **円内一様**（`r = (size/2 - pad) * sqrt(u)`, `θ = 2π v`）。
+  - `rounded`: 角丸矩形（radius = min(18, size*0.28)）。ランダム座標は角丸の内側形状。
+  - `square`: 矩形。ランダム座標は矩形内。
+  - 共通の内側パディング `TSP_POINT_EDGE_PAD_PT = 1.5pt` により、座標は**見た目のボタンの完全に内側**に収まる。
+- 状態で色とラベルが変化: 通常「連打」（青）、押下待機「待機」（オレンジ）、連打中「連打中」（赤橙）、ドラッグ中「移動」（緑）、エラー停止「停止」（灰）。
+- 既定位置は upright 画面の**右下**（右 24pt / 下 56pt、size により調整）。ドラッグで移動し、離した時に `pref.TapSpam.x/y`（**自然ポートレート座標 pt**）へ保存。MCP `config x,y` / `center` は **upright logical points**（`space:"natural"` も可）で指定し、内部で自然座標へ変換して保存。回転時は保存自然座標から upright を再計算して配置（ボタン・スパム範囲とも追従）。位置リセットで既定右下へ戻す。
+- 描画は `rl_when_app_gone(window, @selector(setHidden:), YES)` で jinsb 終了時に非表示。`makeKeyWindow`/`becomeFirstResponder` は呼ばない。旧 SpringBoard の proxy は退役リストに保持し新 SpringBoard へ解放しない。
+
+### 2.2 タッチ状態機械（自前追跡）
+
+`TapSpamButtonView` の `touchesBegan/Moved/Ended/Cancelled` を直接実装（`UILongPressGestureRecognizer` 等は使わない）。`TapSpamCore` の `TspMachine` が状態を持つ:
+
+| 状態 | 意味 |
+|---|---|
+| `IDLE` | 指が触れていない |
+| `WAITING` | 指がボタン上でダウン、`longPressDelayMs`（既定 **250ms**、50〜3000）待機中 |
+| `DRAGGING` | 長押し成立前に `dragThresholdPt`（既定 **12pt**、4〜50）を超えて移動 → ボタン移動モード。**連打しない** |
+| `SPAMMING` | 長押し成立 → 連打中。**ボタンは動かない**（移動は無視） |
+| `SPAM_STOPPED` | `maxHoldMs`（0=無制限、ハード上限 60 秒）到達で連打停止。指が離れるまで待機 |
+
+- **短押し**（長押し時間前に離す）: 何も送らず `IDLE` へ（`shortPresses` カウント）。
+- **指を離す / キャンセル**: 即停止。未 up の合成タッチがあれば **必ず cancel/up**（さらに失敗時は `touchinject_cancel_all(nil)`）で解放（§2.5）。
+- **押しっぱなし中にボタンが動かない**: `SPAMMING` 中の `touchesMoved` は無視。位置・サイズ変更を伴う `config`/pref 変更/無効化は、まずアクティブセッションを安全に中断（未 up を解放）してから適用する。
+- 指保持中の `hitTest` は pass-through（§2.3）。短押しで何も起きず、離したら必ず解除・ボタン再表示。
+
+### 2.3 ボタンと合成タッチの競合（pass-through）
+
+- `touchesBegan` で `_Atomic int gPassThrough = 1` を立てる。`TapSpamButtonWindow` と `TapSpamButtonView` の `-hitTest:withEvent:` / `-pointInside:withEvent:` は、pass-through 中は **nil / NO** を返す（ロックフリー: atomic + `shape`/`size` アトミック値 + `tsp_point_in_button` のみ）。
+  - 既存の物理指の UITouch は hit-test 済みの `TapSpamButtonView` に紐付いたままなので、`touchesMoved/Ended/Cancelled` は継続して届く。
+  - 連打で新規に発生する合成タッチ（TouchInject の down）はボタンウィンドウをすり抜け、下の **TouchGuard 遮断窓（Alert+12）→ ESP パッシブ（Alert+5）→ ゲーム** へ届く。ボタンを射撃ボタンの上に置けば、長押し中はゲームの射撃ボタンが連打される。
+- pass-through は指を離す/キャンセル/連打停止（maxHold・失敗）/無効化/リセット/respring で必ず `0` に戻す。ボタンが非表示のときはウィンドウ自体 `hidden=YES` で完全パススルー。
+- TouchGuard 遮断枠と重なった場合も、TapSpam ボタンが Alert+15 で物理指を先に受け、連打中は pass-through で下へ抜ける（TouchGuard の枠内なら TouchGuard が吸収するので、射撃ボタンを遮断枠と重ねないこと）。ESP パッシブ窓は従来どおり貫通。
+
+### 2.4 連打座標（ボタン範囲内ランダム）とレート
+
+- **座標**: 各タップの down ごとに `tsp_pick_tap_point(shape, buttonUx, buttonUy, buttonSizePt, uprightW, uprightH, rand(), rand(), &x, &y)` で**ボタンの現在位置とサイズ・形の内側**のランダム点を upright 座標で選び、画面外に出ないよう clamp して `touchinject_phase("down", x, y, 0, "upright", nil)` に渡す。up は同じ座標で送る。固定中心ではない。
+  - 円は一様円板（`r = innerR * sqrt(u)`）、rounded/square は内側形状（1.5pt パディング）。ボタンをドラッグ移動すると中心が変わり、ランダム範囲も追従。
+  - タップごとの座標は `status.lastPoints`（直近 12 件、`uprightX/Y`, `naturalX/Y`, `at`, `holdMs`, `index`）と `status.lastPoint`、分布統計 `measured.pointSamples/pointStdX/pointStdY/pointMinX/pointMaxX/pointMinY/pointMaxY/pointMeanX/pointMeanY` で確認可能。ログ `[tapspam] tap #n down upright=(...) natural=(...) ...` は #1〜10 と 15 の倍数で出力。
+- **レート**:
+  - `baseRateHz`（基本レート、**選択式** 5/8/10/12/15/20/25/30、既定 **15**、範囲 5〜30）
+  - `maxRateHz`（レート上限、**選択式** 5〜40、既定 **25**、**base 以上に clamp**）
+  - `rateTolerance`（許容差 %、0〜50、既定 **20**）
+  - 各 up 後に次の interval を `tsp_next_interval_ms(cfg, uRate, uJitter)` で決定:
+    - `lo = base * (1 - tol/100)`, `hi = min(base * (1 + tol/100), maxRateHz)`
+    - `rate = lo + u * (hi - lo)`（帯内でランダム）
+    - `interval = 1000/rate + (v*2 - 1) * jitterMs`（`jitterMs` 既定 1ms、0〜10）を **`[1000/hi, 1000/lo]` に clamp**（帯と上限を超えない）
+    - 従って実レートは常に `[lo, maxRateHz]` 以下。`rateTolerance=0` は `lo=hi=base` で固定間隔（jitter も帯内なので固定）。`base=15, max=15, tol=30%` なら `[10.5, 15]`。`base=30, tol=50%, max=40` なら `[15, 40]`。単調固定間隔にはならない（許容差 > 0）。
+  - `tapHoldMs`（既定 **15ms**、1〜200）は down→up の保持時間で、`tsp_next_hold_ms` により ±min(1.5, hold*0.15) ms の微小ばらつき（下限 1ms）。
+  - 周期は「down → tapHold → up → 次の down まで interval」の繰り返し（2ms タイマーで状態機械を駆動、`tsp_machine_tick` が TAP_DOWN/TAP_UP を返す）。`tapHoldMs` が interval より長い場合は実効レートが hold に律速されるので注意。
+  - 実測: `status.measured.rateSamples/rateAvgHz/rateMinHz/rateMaxHz/rateStdHz`, `intervalSamples/intervalAvgMs/intervalMinMs/intervalMaxMs/intervalStdMs/lastIntervalMs`, `holdSamples/holdAvgMs/holdMinMs/holdMaxMs/holdStdMs/lastHoldMs`。`config.rateLowerHz/rateUpperHz/baseRateHz/maxRateHz/rateTolerance` と比較可能。
+- **最大継続**: `maxHoldMs`（0=無制限、ハード上限 60 秒）。`durationMs` は config の別名（MCP `simulate` の durationMs とは別）。到達時は未 up のタップを up で閉じて停止し、pass-through を解除して指離しを待つ。
+
+### 2.5 残留ダウンゼロ（MilkyWay 誤長押し再発防止）
+
+- 合成タッチは TouchInject の安全 API（`touchinject_phase` / `touchinject_cancel_all`）のみ使用。`bks_send` は TouchInject 側で完全削除済みで、TapSpam からは一切触れない。
+- down ごとに `gPendingDown` を立て、成功した down と up を `gDowns/gUps` で数える。**停止/キャンセル/最大継続/設定変更/無効化/up 失敗**のいずれでも、未 up があれば `tsp_release_pending()` が:
+  1. `touchinject_phase("cancel", x, y, 0, "upright", nil)`（auto = iohid_local → iohid_sb）
+  2. 失敗なら `touchinject_phase("up", ...)`
+  3. それでも失敗なら `touchinject_cancel_all(nil)`（全 finger 解放）
+  を実行し、`gUps/gCancels` を釣り合わせる。失敗時は `lastError` と `residual.downUpDelta` / `residualDown:true` に残す。
+- up が失敗した場合は緊急 cancel 後に連打を停止（`up_failed`、`gSpamFault=true`、ボタンは「停止」表示）。物理指がまだ下なら離した時にセッション終了。
+- **Inject/ロード時クリーンアップ**: tweak constructor（Inject 後）で probe の後に `touchinject_cancel_all(nil)` を実行し、結果を `status.initCleanup` に残す（`done:true, ok:true, sent:16, errors:0` 期待）。TouchInject 自身の initCleanup と合わせて残留合成ダウンを掃除する。
+- `status.residual` に `tapspamPendingDown`, `downUpDelta`, `touchInjectDownFingerCount`, `touchInjectResidualDown`, `touchInjectDownFingers` を表示し、`residualDown`/`residualFingers` をトップレベルにも出す。アイドル時に `downs == ups`・`residualDown:false` が正常。
+- 失敗が 5 回連続した場合は連打を停止（`down_failures` / `pick_failed`）してエラー表示。
+
+### 2.6 タイマー・スレッド・respring
+
+- 連打駆動は **2ms の `dispatch_source` タイマー**（セッション中のみ）、幾何/回転更新は **250ms の idle タイマー**（ボタン表示中のみ）。どちらも `rl_tweak_queue()` 上で動き、TweakRT の `_jinsb_timer_handler` により画面消灯中は休止する。
+- タッチコールバック（SpringBoard の parked スレッド）は `pthread_mutex_trylock` で短い共有スナップショット（`TspShared`）だけを更新し、開始/終了/ドラッグ配置を `dispatch_async(rl_tweak_queue(), ...)` に投げる。`gLock` を保持したまま SpringBoard 呼び出しはしない。`hitTest` はアトミックのみでロックを取らない。
+- `g_inj_sbpid` が変わったら（respring）タイマー停止・共有状態クリア・ボタン proxy 退役し、次の Inject で再作成。bridge 未準備（`g_rl_ready==0 || g_inj_ready==0`）時は remote 呼び出しをせずボタンを退役・パススルー解除。
+
+---
+
+## 3. MCP ツール `tapspam`
+
+`jinsb/MCP.m` 登録。Inject 済み + TouchInject/TapSpam tweak 有効（既定 ON）で使用。tweak キュー timeout 15s。
+
+### 3.1 アクション
+
+| action | 説明 |
+|---|---|
+| `status` | フル status（§3.3）。 |
+| `show` | ボタンを表示（`pref.TapSpam.enabled=YES` を保存）。 |
+| `hide` | ボタンを隠す（`enabled=NO`、アクティブセッションは安全に中断・解放）。 |
+| `enable {enabled: true/false}` | 明示 ON/OFF（省略時 true）。 |
+| `config {…}` | 設定変更（§3.2）して保存、status を返す（`applied`/`ignored` 付き）。アクティブセッションは安全に中断してから適用。 |
+| `center {x?, y?}` | x,y があればその upright 座標へ移動（`space:"natural"` 可）、無ければ upright 画面中央へ移動して保存。 |
+| `reset` (alias `reset_position`) | 保存位置を削除して既定の右下へ戻す。 |
+| `simulate {durationMs}` | **非同期の模擬長押し**（既定 1500ms、100〜10000。`longPressDelayMs` 待機を含む）。ボタン位置で pass-through を立てて連打し、時間到達で自動停止・up/cancel 解放。即座に `{ok, action:"simulate", started:true, durationMs, simulatedUntil, …status}` を返す。後で `status` を見ると taps/lastPoints/measured を確認できる。 |
+| `cancel` (alias `stop`) | アクティブな物理/模擬セッションを即中断し、未 up を解放、`touchinject_cancel_all(nil)` も実行して残留ゼロを保証。 |
+
+### 3.2 `config` キー
+
+| キー | 既定 / 範囲 | 説明 |
+|---|---|---|
+| `enabled` | false | ボタン表示 ON/OFF（保存）。 |
+| `x`, `y` | 自動（右下） | ボタン中心。既定は upright logical points。`space:"natural"` で自然ポートレート pt。`buttonSizePt` に合わせて画面内に clamp。 |
+| `center` | false | true で upright 画面中央へ。`resetPosition:true` で既定右下へ。 |
+| `buttonSizePt` (`buttonSize`, `size`) | **72** / 44〜240 | ボタンのサイズ pt。ウィンドウ・ビュー・当たり判定・スパム範囲・見た目すべて一致。 |
+| `shape` | `circle` | `circle`（円内一様ランダム）/ `rounded` / `square`。 |
+| `opacity` | 0.65 / 0.15〜1.0 | 半透明度。 |
+| `longPressDelayMs` | **250** / 50〜3000 | 長押し成立までの時間。 |
+| `baseRateHz` | **15** / 5〜30 | 基本レート（選択式: 5/8/10/12/15/20/25/30）。 |
+| `maxRateHz` | **25** / base〜40 | レート上限（選択式: 5〜40、base 未満は base に clamp）。 |
+| `rateTolerance` (`rateTolerancePct`) | **20** / 0〜50 | 許容差 %。各タップのレートを base±tol の範囲でランダム化し、maxRateHz を超えない。 |
+| `tapHoldMs` | **15** / 1〜200 | down→up の保持時間（微小ばらつきあり）。 |
+| `jitterMs` | **1** / 0〜10 | interval の微小ジッター（レート帯の内側に clamp）。 |
+| `dragThresholdPt` | **12** / 4〜50 | ドラッグ判定距離。 |
+| `maxHoldMs` (`durationMs`, `duration`) | 0 / 0〜60000 | 連打の最大継続（0=無制限、ハード上限 60 秒）。 |
+
+未知のキーは無視され `ignored` に返る。すべて `pref.TapSpam.*` に保存され、Tweaks UI と同期する。
+
+### 3.3 `status` の主なキー
+
+- 基本: `ok`, `tweak`, `installed`, `injected`, `enabled`, `shown`, `level` (2015), `holding`, `dragging`, `spamActive`, `simulated`, `passThrough`, `state`, `stateCode`, `sessionActive`, `timerRunning`, `timerIntervalMs`, `lastError`, `error`, `lastAction`, `lastStopReason`, `lastStartAt`, `lastStopAt`, `initCleanup`
+- ボタン: `buttonCenterUpright {x,y}`, `buttonCenterNatural {x,y}`, `button {centerUpright, centerNatural, frameUpright, frameNatural, defaultCenterUpright, sizePt, shape, opacity, cornerRadius, windowClass, viewClass, windowLevel, windowMode, windowFrame, windowFrameValid, exists}`
+- スパム範囲: `spamRange {shape, sizePt, width, height, radius, innerRadius, halfExtent, innerPadPt, cornerRadius, description}`
+- 設定: `config {enabled, xNat, yNat, hasSavedPos, buttonSizePt, shape, opacity, longPressDelayMs, baseRateHz, maxRateHz, rateTolerance, rateTolerancePct, rateLowerHz, rateUpperHz, tapHoldMs, jitterMs, dragThresholdPt, maxHoldMs, effectiveMaxHoldMs, rateChoicesHz, maxRateChoicesHz, toleranceRangePct, sizeRangePt, shapes}`
+- カウンタ: `counts {downs, ups, taps, failures, sessions, longPressStarts, drags, shortPresses, cancels, upFails, residualReleases}`
+- 実測: `measured {rateSamples, rateAvgHz, rateMinHz, rateMaxHz, rateStdHz, intervalSamples, intervalAvgMs, intervalMinMs, intervalMaxMs, intervalStdMs, lastIntervalMs, holdSamples, holdAvgMs, holdMinMs, holdMaxMs, holdStdMs, lastHoldMs, pointSamples, pointStdX, pointStdY, pointMinX, pointMaxX, pointMinY, pointMaxY, pointMeanX, pointMeanY, …Summary}`
+- 座標履歴: `lastPoints [{index, uprightX, uprightY, naturalX, naturalY, at, holdMs}]`（直近 12 件）, `lastPoint`
+- 残留: `pending {down, uprightX, uprightY}`, `residual {tapspamPendingDown, downUpDelta, touchInjectDownFingerCount, touchInjectResidualDown, touchInjectDownFingers}`, `residualDown`, `residualFingers`
+- 向き: `orientation {rotation, source, naturalWidth, naturalHeight, uprightWidth, uprightHeight, geometryKnown, device, statusBar, scene, active, fbs}`, `logTag: "[tapspam]"`
+
+ログは `[tapspam]` タグ:
+- `TapSpam tweak loaded ...` / `ready: enabled=... shown=... injected=... size=... shape=... base=... max=... tol=... initCleanup done=1 ok=1 sent=16 errors=0`
+- `button created: class=TapSpamButtonWindow level=2015 ...` / `button window coordinate space: ...`
+- `prefs applied: ...` / `session begin: ...` / `long press reached: spam start ...`
+- `tap #n down upright=(...) natural=(...) buttonUpright=(...) size=... shape=... interval=...ms`
+- `spam stopped: reason=... taps=... downs=... ups=...` / `session end: ...`
+- `pending release ok (...) at (...)` / `pending release FAILED ...` / `tap up failed: ... -> emergency cancel`
+- `simulate started: duration=...` / `cancel: active=... touchinjectCancelAllOk=...`
+
+### 3.4 呼び出し例（MCP）
+
+```json
+{"action": "status"}
+{"action": "enable", "enabled": true}
+{"action": "config", "buttonSizePt": 120, "shape": "circle", "baseRateHz": 12, "maxRateHz": 20, "rateTolerance": 30, "tapHoldMs": 15}
+{"action": "config", "x": 136, "y": 298}          // 射撃ボタンの上へ（upright logical points）
+{"action": "config", "opacity": 0.5, "longPressDelayMs": 250, "jitterMs": 1}
+{"action": "center"}                              // 画面中央へ
+{"action": "reset"}                               // 既定右下へ
+{"action": "simulate", "durationMs": 1500}        // 模擬長押し→1.5秒後に自動停止
+{"action": "status"}                              // taps/lastPoints/measured/residual/passThrough を確認
+{"action": "cancel"}                              // 即停止＋残留解放（cancel_all）
+{"action": "hide"}
+```
+
+---
+
+## 4. Prefs / Tweaks UI
+
+- 保存先: `pref.TapSpam.*`（`enabled, x, y, buttonSizePt, shape, opacity, longPressDelayMs, baseRateHz, maxRateHz, rateTolerance, tapHoldMs, jitterMs, dragThresholdPt, maxHoldMs`）。`x/y` は自然ポートレート座標の文字列（空 = 自動右下）。
+- Tweaks 一覧に **「連打ボタン（TapSpam）」**。専用ページ `TapSpamPrefsViewController`（`jinsb/TapSpamUI.m`）:
+  - セクション「ボタン」: 連打ボタンを表示（UISwitch）、ボタン位置（タップで既定右下へリセット）、現在の位置表示。
+  - 「ボタンの形・長押し」: サイズ（44〜240pt スライダー、4pt 刻み）、形（circle/rounded/square をタップ切替）、不透明度、長押し開始まで、tapHoldMs、jitterMs、ドラッグ判定距離、連打の最大継続時間。
+  - 「連打レート」: 基本レート（5/8/10/12/15/20/25/30 Hz をタップ切替）、レート上限（5〜40 Hz をタップ切替）、レート許容差（0〜50%、5% 刻み）。
+  - 「説明」: 日本語 NOTE（長押し中だけボタン下をランダム座標で連打、pass-through、残留ダウン防止、レート/許容差/上限、サイズ/形、MCP tapspam の案内）。
+- スライダー操作は `prefs_set()` → tweak の `rl_pref_changed("TapSpam")` ハンドラが tweak キューで適用（ボタンの表示/非表示・再配置・設定反映）。アクティブな長押し中に設定が変わった場合は安全に中断して解放してから適用する。
+
+---
+
+## 5. 安全・共存
+
+- **ESP / TouchGuard / TouchInject を壊さない**: TapSpam は Alert+15 の独立した小窓・別クラス（`TapSpamButtonWindow`/`TapSpamButtonView`）。ESP（Alert+5 `AXUIPassiveWindow`）や TouchGuard（Alert+12 の遮断窓）のソース・ウィンドウには触れない。非表示時は完全パススルー、表示中もボタン形状の外側と指保持中の新規タッチは下へ抜ける。
+- **残留合成タッチゼロ**: §2.5 のとおり停止/キャンセル/最大継続/エラー/設定変更/無効化/respring で未 up を必ず cancel/up（+ cancel_all フォールバック）。Inject 時にも `touchinject_cancel_all(nil)`。`counts.downs == counts.ups`、`residualDown:false`、TouchInject `downFingers:[]` が正常。MilkyWay 誤長押し（残留合成ダウン）を再発させない。
+- **危険 API なし**: `bks_send`/`BKSHID`/BackBoardServices は一切呼ばない（TouchInject 側で削除済み）。Game プロセスへの注入はしない（合成タッチは SpringBoard の TouchInject 経由）。
+- **例外ガード**: すべての remote 呼び出し・コールバック・タイマーは `@try/@catch`。タッチコールバックから例外を SpringBoard へ漏らさない。
+- **回転 4 方向**: upright/natural 変換は TouchInjectCore と同一規約（activeInterfaceOrientation → UIDevice → FBS → scene → 前回）。保存位置は自然座標なので回転後も同じ物理位置に表示（upright へ再変換）。ボタンのウィンドウ座標系（natural/rotated）は初回 layout で判定し、コールバックは window-local + frame origin で upright を求める。
+- **タイマー保護**: 連打タイマーは 2ms、idle は 250ms で、画面消灯時は TweakRT が休止。連打は最大 60 秒（ハード上限）で必ず止まる。down が 5 回連続失敗したら停止。
+
+---
+
+## 6. 既知の制限・未検証点
+
+- **実機未検証**: ワーカーは実機 MCP を触っていない。新 IPA での「ボタン長押し中にゲーム射撃ボタンが連打される」こと、停止で止まること、残留ゼロ、MilkyWay 誤長押し 0 は §8 の Breaker 確認待ち。TouchInject 自体は実機で tap/hold/drag 動作確認済み（iohid_local/iohid_sb 成功、bks_send 拒否、initCleanup/residualDown=0）。
+- **pass-through の前提**: 既存の物理指の UITouch は `touchesBegan` 時の hit-test view に紐付いたまま `touchesMoved/Ended` が届く UIKit の挙動に依存する（標準挙動）。もし実機で長押し中に指を大きく動かした時に終了が届かない場合は `maxHoldMs`（ハード 60 秒）と idle タイマーの watchdog が停止するが、`touchesEnded` が届くかは実機確認項目。
+- **ドラッグ中のボタン移動は tweak キューへ非同期反映**（`gDragLayoutPending` で合流）。120Hz の指移動に対して窓 frame 更新は数 ms 遅れることがある。
+- **`tapHoldMs` > interval の場合**: 実効レートは hold 時間に律速され、設定した base/max 帯より低くなる（既定 15ms と interval 33〜200ms では問題なし）。`measured.rateAvgHz` で実測を確認できる。
+- **`rateTolerance = 0`**: 帯が base に収束するため固定間隔（jitter も帯内 clamp で 0 になる）。バラけさせたい場合は許容差 > 0（既定 20%）を使う。
+- **`shape:"rounded"` のランダム座標**: 内側角丸形状に入るが、面積一様ではない（円のみ一様円板。四角は一様矩形）。
+- **複数物理指同時押し**: ボタン上では最初の指を追跡し、pass-through 中は追加タッチが下へ抜ける。マルチフィンガー連打は未実装（合成 finger は id 0 のみ）。
+- **`center` と `simulate` は MCP 経由のテスト補助**であり、物理ボタンを押す必要はない。`simulate` は非同期なので、終了確認は少し待ってから `status` を見る。
+- **Tweaks UI の選択式（形・基本レート・上限）はタップで次候補へ巡回**（ピッカーではない）。MCP からは任意値を指定可能（範囲は clamp）。
+- **TouchGuard 遮断枠と射撃ボタンが重なる場合**: 合成タップは TouchGuard が吸収するためゲームに届かない。射撃ボタンを遮断円/枠と重ねない設定にする。
+
+---
+
+## 7. 将来の拡張（TapSpam + TouchInject 基盤）
+
+- 座標・レート・長押し・pass-through・残留解放が分離されているので、TapSpam のボタン設定だけで「座標を散らす・レートをばらけさせる・上限を守る」調整ができ、将来の AutoAim（ドラッグ）や TapSpam の複数ボタン化にも `TapSpamCore` と `TouchInject` API をそのまま使える。
+- ボタン形状の追加は `TspShape` と `tsp_point_in_button` / `tsp_pick_tap_point` に追加し、C テストで「形状内・分散・クランプ」を検証する。
+
+---
+
+## 8. 実機テスト手順（Breaker / オーナー向け）
+
+前提: 新 IPA（ESP + TouchGuard + TouchInject + TapSpam 同梱）をインストール。jinsb 起動 → Log タブで **Inject**。TouchSpam/TouchInject は既定 ON（TapSpam は tweak 有効・ボタン表示は `enabled` が ON のときだけ）。TouchGuard レコーディングは停止。KRW は不要。
+
+### Step 1: 状態確認・ボタン表示
+
+1. `tapspam {"action":"status"}` → `installed:true, injected:true, enabled:false, shown:false`、`initCleanup.done:true, ok:true, sent:16, errors:0`、`counts.downs==ups==0`、`residualDown:false`、`configuration base=15 max=25 tol=20 size=72 shape=circle` を確認。
+2. `tapspam {"action":"enable","enabled":true}`（または `show`）→ `shown:true`、画面右下に半透明の丸ボタン「連打」（サイズ 72pt）。`status.buttonCenterUpright` が既定右下（iPad13,4 ランドスケープ size72 ならおおよそ `(1134, 742)`）を指す。
+3. `tapspam {"action":"hide"}` で消えること、`show` で再表示を確認。
+
+### Step 2: 短押し・ドラッグ・長押し（物理指）
+
+1. **短押し**: ボタンを軽くタップ → 何も連打されない（`counts.taps` 増えず、`shortPresses` が +1）。`status.passThrough:false, holding:false, spamActive:false`。
+2. **ドラッグ**: ボタンを押したまま 12pt 以上動かす → ボタンが指に追従して移動（「移動」表示、色が緑）。離すと `prefs.TapSpam.x/y` に保存され、`status.buttonCenterUpright` が移動先を示す。`counts.drags` +1、`taps` は増えない。Tweaks の位置リセットまたは `tapspam {"action":"reset"}` で右下へ戻る。
+3. **長押し（連打）**: ボタンを 250ms 以上押し続ける → 「待機」（オレンジ）→「連打中」（赤橙）になり、`status.holding:true, spamActive:true, passThrough:true`、`counts.taps` が増加、`lastPoints` にボタン範囲内の座標が複数並び、`measured.rateAvgHz` が base±tol 内・`rateMaxHz <= maxRateHz`。指を離す → **即停止**し、`spamActive:false, passThrough:false, holding:false`、`counts.downs == counts.ups`、`residualDown:false`、`counts.cancels` 増えていない（正常終了なら up のみ）。ボタンは通常表示へ戻る。
+4. 押しっぱなし中に指を動かしても **ボタンが動かず**、連打が継続することを確認。
+5. 長押しのまま `tapspam {"action":"cancel"}` → 即停止し、`downs==ups`、`residualDown:false`、`passThrough:false`。
+
+### Step 3: ゲーム射撃ボタン上での確認（オーナー最終確認）
+
+1. ゲーム（Knives Out 射撃場）を前面にし、射撃ボタンの位置を ESP シーン座標（upright logical points、例: 左射撃ボタン `(136,298)`）で確認。
+2. `tapspam {"action":"config","x":136,"y":298}`（必要なら `buttonSizePt` を射撃ボタンに合う大きさへ、`opacity` を下げる）。ボタンが射撃ボタンの上に重なる。
+3. **ボタンを長押し** → ボタンが pass-through 状態になり、下のゲームの射撃ボタンが連打される（弾が減る/発砲音/ボタンが弾アイコン化）。指を離すと即停止。弾の減り方・発砲間隔が `rateAvgHz` 付近（±許容差、上限以下）であることを確認。
+4. 短押しでは発砲されないこと、ドラッグでは発砲されずボタンが移動することを確認。
+5. 押しっぱなし中にボタンが動かないこと、離した後にボタンが再表示され通常タッチに戻る（`passThrough:false`）ことを確認。
+6. 終了後 `tapspam {"action":"status"}` と `touch_inject {"action":"status"}` で `residualDown:false`, `downFingers:[]`, `counts.downs==ups` を確認。
+
+### Step 4: 座標ランダム・ボタンサイズ・レート設定の確認
+
+1. **サイズ/形**: `tapspam {"action":"config","buttonSizePt":160,"shape":"circle"}` → ボタンが 160pt になる。`tapspam {"action":"simulate","durationMs":1200}` を実行し、少し待って `status` を確認:
+   - `lastPoints` の各点が `buttonCenterUpright ± 80pt` の円内（`pointStdX/pointStdY` が十分大きい、固定中心ではない）。
+   - `spamRange.sizePt=160, shape=circle`。`shape:"square"`/`"rounded"` でも遠隔座標が形状内。
+   - 座標が毎回散っていること（`lastPoints` の座標が複数種、`pointMinX<pointMaxX`, `pointMinY<pointMaxY`）。ログ `[tapspam] tap #n down upright=(...)` でも確認。
+2. **レート**: `tapspam {"action":"config","baseRateHz":10,"maxRateHz":12,"rateTolerance":40,"tapHoldMs":15}` → `simulate` 1.5s 後 `status.measured`:
+   - `rateMinHz >= 6`（10*(1-0.4)）かつ `rateMaxHz <= 12`（maxRateHz 上限）、`rateAvgHz` がその間、`rateStdHz > 0`（固定間隔でない）。
+   - `baseRateHz=15, maxRateHz=15, rateTolerance=30` で `[10.5, 15]`。`rateTolerance=0` で固定間隔（`rateStdHz ≈ 0`、`rateAvgHz ≈ base`）。
+   - `baseRateHz=30, maxRateHz=40, rateTolerance=50` で `rateMaxHz <= 40`。
+3. **ドラッグ追従**: ボタンを移動した後に `simulate` → `lastPoints` が移動後のボタン中心周辺に分布すること、`buttonCenterUpright` が更新されていることを確認。
+4. **最大継続**: `config {"maxHoldMs":500}` → 長押しを続けても約 500ms で `spamActive:false`（`lastStopReason:"max_hold"`）、未 up は解放され `downs==ups`、指を離すと通常状態へ。
+5. **エラー/残留**: `touch_inject {"action":"status"}` で `residualDown:false`、`tapspam {"action":"status"}` で `residual.downUpDelta:0`。もし `lastError` があれば `[tapspam]` ログとともに報告。
+
+### Step 5: 共存・安定性
+
+- ESP オーバーレイと TouchGuard（遮断枠・レコーディング停止時）が従来どおり動くこと。TouchGuard 遮断枠と重ならない射撃ボタン上で TapSpam が連打できること。
+- 連打 100 回以上・長押し 5 秒以上・複数回セッション後も respring / クラッシュ / タッチバグ / MilkyWay 誤長押しが出ないこと。
+- respring 後: Log タブで再 Inject → `tapspam status` が `installed:true, injected:true`、設定と保存位置が復元され、ボタン表示（enabled ON なら）と `initCleanup` が再実行されること。
+- TouchGuard レコーディング中（capture-all）は物理タッチが TouchGuard に吸収されるため TapSpam ボタン操作も届かない（併用しない）。
+
+### Step 6: 不具合時に報告してほしいもの
+
+- 端末・iOS・画面向き、`tapspam status` JSON（特に `enabled/shown/button/spamRange/config/counts/measured/lastPoints/holding/spamActive/passThrough/residual/initCleanup/lastError/orientation`）
+- 長押し物理テストの結果（短押しで無反応、ドラッグ移動、長押しで連打、離すと停止、押下中ボタン不動、passThrough 解除）
+- ゲーム射撃ボタン上での結果（射撃されたか、弾の減り、停止、残留なし）
+- `simulate` の `measured`/`lastPoints`（レート帯・上限・座標分散）、`get_logs` の `[tapspam]` 行、`touch_inject status` の `downFingers/residualDown`
+- MilkyWay 誤長押し・TouchGuard・ESP への影響有無
+
+---
+
+## 9. ビルド・CI・成果物
+
+（この節は CI 完了後に実測値へ更新する）
+
+- CI 緑コミット: `（記入予定）`
+- CI run: `（記入予定）`
+- Release: `mcp-overlay-latest`（`esp` push で 1 回上書き。ESP + TouchGuard + TouchInject + TapSpam 同梱）
+- IPA: `jinsb-mcp-overlay-unsigned.ipa` size `（記入予定）` bytes / SHA256 `（記入予定）`
+- host tests: `（記入予定）` PASS / 0 FAIL（`node tools/test_knivesesp.js`。TapSpam C コア 65 チェック＋静的検証＋生成 assembly 検証を含む）
+- `check_symbols.py`: `_tapspam_status _tapspam_config _tapspam_set_enabled _tapspam_reset_position _tapspam_simulate _tapspam_cancel _tsp_config_defaults _tsp_config_clamp _tsp_next_interval_ms _tsp_next_hold_ms _tsp_pick_tap_point _tsp_point_in_button _tsp_clamp_button_center _tsp_machine_begin _tsp_machine_move _tsp_machine_tick _tsp_machine_end _tsp_machine_reset _tsp_summarize _tsp_rate_lower_hz _tsp_rate_upper_hz` を含む
+- 生成 assembly: `jinsb/Tweaks/TapSpam/TapSpam_TapSpam.s`（CI 生成→artifact から同期）
+- 並行製造物: 最新 `origin/esp`（TouchGuard 四角統一・TouchInject 安全化・VisibleCheck レポート等）を合流済み
+
+### 変更ファイル（新規 / 変更）
+
+- 新規: `tweak_sources/TapSpam/TapSpam.m`, `jinsb/TapSpam.h`, `jinsb/TapSpamCore.h`, `jinsb/TapSpamCore.c`, `jinsb/TapSpamUI.h`, `jinsb/TapSpamUI.m`, `tools/test_tapspam_core.c`, `tools/test_tapspam.js`, `TAPSPAM.md`
+- 変更: `jinsb/Prefs.m`, `jinsb/PrefsUI.m`, `jinsb/TweakRT.m`, `jinsb/MCP.m`, `.github/workflows/mcp-overlay.yml`, `tools/test_knivesesp.js`, `tools/test_touchguard.js`, `tools/test_touchinject.js`, `MCP.md`
+- CI 後同期（`[skip ci]`）: `jinsb/Tweaks/TapSpam/TapSpam_TapSpam.s`, `TAPSPAM.md`

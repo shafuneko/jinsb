@@ -16,6 +16,7 @@
 #import "EspDemo.h"
 #import "TouchGuard.h"
 #import "TouchInject.h"
+#import "TapSpam.h"
 #import "Prefs.h"
 #import "Sources.h"
 #import "Script.h"
@@ -381,17 +382,20 @@ static NSDictionary *MCPToolJinsbStatus(NSDictionary *arguments, BOOL *isError) 
     if (g_rl_ready) {
         NSDictionary *combined = MCPOnTweakQueue(^NSDictionary *{
             return @{@"overlay": overlay_hud_status() ?: @{}, @"esp_demo": esp_demo_status() ?: @{},
-                     @"touchguard": touchguard_status() ?: @{}, @"touch_inject": touchinject_status() ?: @{}};
+                     @"touchguard": touchguard_status() ?: @{}, @"touch_inject": touchinject_status() ?: @{},
+                     @"tapspam": tapspam_status() ?: @{}};
         }, 2.0);
         d[@"overlay"] = combined[@"overlay"] ?: @{@"ok": @NO, @"error": @"overlay status unavailable"};
         d[@"esp_demo"] = combined[@"esp_demo"] ?: @{@"ok": @NO, @"error": @"esp_demo status unavailable"};
         d[@"touchguard"] = combined[@"touchguard"] ?: @{@"ok": @NO, @"error": @"touchguard status unavailable"};
         d[@"touch_inject"] = combined[@"touch_inject"] ?: @{@"ok": @NO, @"error": @"touch_inject status unavailable"};
+        d[@"tapspam"] = combined[@"tapspam"] ?: @{@"ok": @NO, @"error": @"tapspam status unavailable"};
     } else {
         d[@"overlay"] = @{@"ok": @YES, @"injected": @NO, @"shown": @NO, @"note": @"not injected"};
         d[@"esp_demo"] = @{@"ok": @YES, @"injected": @NO, @"running": @NO, @"note": @"not injected"};
         d[@"touchguard"] = @{@"ok": @YES, @"injected": @NO, @"installed": @(rl_tweak_on(@"TouchGuard") ? YES : NO), @"note": @"not injected"};
         d[@"touch_inject"] = @{@"ok": @YES, @"injected": @NO, @"installed": @(rl_tweak_on(@"TouchInject") ? YES : NO), @"note": @"not injected"};
+        d[@"tapspam"] = @{@"ok": @YES, @"injected": @NO, @"installed": @(rl_tweak_on(@"TapSpam") ? YES : NO), @"note": @"not injected"};
     }
     JinsbMCP *server = [JinsbMCP shared];
     d[@"mcp"] = @{
@@ -1405,6 +1409,56 @@ static NSDictionary *MCPToolTouchInject(NSDictionary *arguments, BOOL *isError) 
     return result;
 }
 
+// ---- TapSpam (compiled tweak "TapSpam" / 長押し連打ボタン: long-press auto-tap button) ----
+static NSDictionary *MCPToolTapSpam(NSDictionary *arguments, BOOL *isError) {
+    if (!g_rl_ready) { *isError = YES; return MCPErrorDict(@"not injected: tap Inject on the Log tab first (or run_action {\"action\":\"inject\"})"); }
+    NSString *action = [[MCPStringArg(arguments, @"action") ?: @"status" lowercaseString] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    NSDictionary *result = MCPOnTweakQueue(^NSDictionary *{
+        @try {
+            if ([action isEqualToString:@"status"]) return tapspam_status();
+            if ([action isEqualToString:@"show"]) return tapspam_set_enabled(YES);
+            if ([action isEqualToString:@"hide"]) return tapspam_set_enabled(NO);
+            if ([action isEqualToString:@"enable"]) {
+                BOOL en = MCPHasArg(arguments, @"enabled") ? MCPBoolArg(arguments, @"enabled", YES) : YES;
+                return tapspam_set_enabled(en);
+            }
+            if ([action isEqualToString:@"config"]) {
+                NSMutableDictionary *opts = [arguments mutableCopy];
+                [opts removeObjectForKey:@"action"];
+                return tapspam_config(opts);
+            }
+            if ([action isEqualToString:@"center"]) {
+                NSMutableDictionary *opts = [NSMutableDictionary dictionary];
+                if (MCPHasArg(arguments, @"x") || MCPHasArg(arguments, @"y")) {
+                    if (MCPHasArg(arguments, @"x")) opts[@"x"] = arguments[@"x"];
+                    if (MCPHasArg(arguments, @"y")) opts[@"y"] = arguments[@"y"];
+                    NSString *sp = MCPStringArg(arguments, @"space");
+                    if (sp.length) opts[@"space"] = sp;
+                } else {
+                    opts[@"center"] = @YES;
+                }
+                NSDictionary *r = tapspam_config(opts);
+                NSMutableDictionary *out = [r mutableCopy];
+                out[@"action"] = @"center";
+                return out;
+            }
+            if ([action isEqualToString:@"reset"] || [action isEqualToString:@"reset_position"]) return tapspam_reset_position();
+            if ([action isEqualToString:@"simulate"]) {
+                double d = MCPDoubleArg(arguments, @"durationMs", 1500.0, NULL);
+                if (!MCPHasArg(arguments, @"durationMs")) d = MCPDoubleArg(arguments, @"duration", 1500.0, NULL);
+                return tapspam_simulate(d);
+            }
+            if ([action isEqualToString:@"cancel"] || [action isEqualToString:@"stop"]) return tapspam_cancel();
+            return @{@"ok": @NO, @"error": [NSString stringWithFormat:@"unknown action: %@ (status, show, hide, enable, config, center, reset, simulate, cancel)", action], @"logTag": @"[tapspam]"};
+        } @catch (id e) {
+            return @{@"ok": @NO, @"error": [NSString stringWithFormat:@"tapspam exception: %@", e], @"logTag": @"[tapspam]"};
+        }
+    }, 15.0);
+    if (!result) { *isError = YES; return MCPErrorDict(@"tapspam returned no result"); }
+    if (![result[@"ok"] boolValue]) *isError = YES;
+    return result;
+}
+
 #pragma mark - Tool registry
 
 typedef NSDictionary *(^MCPToolBlock)(NSDictionary *arguments, BOOL *isError);
@@ -1676,6 +1730,32 @@ static void MCPRegisterTools(void) {
               @"api": @{@"type": @"string", @"description": @"auto (default; iohid_local -> iohid_sb only) | iohid_local | iohid_sb | sb_enqueue (experimental manual-only; bks_send is disabled and rejected)"},
               @"senderId": @{@"type": @"string", @"description": @"Optional override for the HID sender ID (decimal or 0x hex; 0 = auto-discover)"}},
             @[], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolTouchInject(a, e); });
+
+        // ---- TapSpam long-press auto-tap floating button (compiled tweak "TapSpam") ----
+        MCPRegisterTool(@"tapspam",
+            @"TapSpam (長押し連打ボタン, compiled tweak \"TapSpam\"): floating SpringBoard button (level Alert+15=2015, above TouchGuard/ESP; shown only when enabled) that while long-pressed spams random taps strictly inside the button shape at the button's screen position through TouchInject's safe path (iohid_local -> iohid_sb; no game injection). The window/view hitTest returns nil while the finger is held (pass-through) so synthetic taps reach the game below the button; release/cancel stops immediately and ALWAYS releases a pending synthetic down (up/cancel, fallback touchinject_cancel_all -> zero residual). Short press does nothing; drag moves the button and saves pref.TapSpam.x/y (natural points; MCP/status report upright points). Rate: baseRateHz (5..30) ± rateTolerance (0..50%, default 20) capped at maxRateHz (base..40), each tap interval randomised in the band (+ tiny jitterMs kept inside the band; tolerance 0 = fixed interval), tapHoldMs ± small variation. Coordinates randomised per tap inside circle (uniform disk) / rounded / square button of buttonSizePt (44..240, default 72), converted upright and clamped to the screen; lastPoints + measured rate/point spread in status. Actions: status | show | hide | enable {enabled} | config {enabled, x, y, space, center, resetPosition, buttonSizePt/buttonSize, shape(circle|rounded|square), opacity, longPressDelayMs, baseRateHz, maxRateHz, rateTolerance/rateTolerancePct, tapHoldMs, jitterMs, dragThresholdPt, maxHoldMs/durationMs} | center {x?,y?} | reset | simulate {durationMs (100..10000, default 1500; async simulated hold)} | cancel. status includes button center/size/shape/spamRange, config, counts, measured rate/coordinate stats, lastPoints, holding/spamActive/passThrough, residual fingers (TouchInject downFingers/residualDown), initCleanup, lastError. Logs use [tapspam].",
+            @{@"action": @{@"type": @"string", @"description": @"status, show, hide, enable, config, center, reset, simulate, cancel (default status)"},
+              @"enabled": @{@"type": @"boolean", @"description": @"enable/show: true to show the button, false to hide it"},
+              @"x": @{@"type": @"number", @"description": @"config/center: button centre X (upright logical points unless space natural)"},
+              @"y": @{@"type": @"number", @"description": @"config/center: button centre Y (upright logical points unless space natural)"},
+              @"space": @{@"type": @"string", @"description": @"config position space: upright (default) | natural"},
+              @"center": @{@"type": @"boolean", @"description": @"config: true moves the button to the upright display centre"},
+              @"resetPosition": @{@"type": @"boolean", @"description": @"config: true returns the button to the default bottom-right"},
+              @"buttonSizePt": @{@"type": @"number", @"description": @"Button/window/hit-test/spam-range size in pt (44..240, default 72); alias buttonSize"},
+              @"buttonSize": @{@"type": @"number", @"description": @"Alias of buttonSizePt"},
+              @"shape": @{@"type": @"string", @"description": @"circle (uniform disk spam points, default) | rounded | square"},
+              @"opacity": @{@"type": @"number", @"description": @"Button opacity 0.15..1.0 (default 0.65)"},
+              @"longPressDelayMs": @{@"type": @"number", @"description": @"Hold time before spamming starts (50..3000 ms, default 250)"},
+              @"baseRateHz": @{@"type": @"number", @"description": @"Base spam rate (5..30 Hz, default 15; choices 5/8/10/12/15/20/25/30)"},
+              @"maxRateHz": @{@"type": @"number", @"description": @"Hard rate cap (base..40 Hz, default 25)"},
+              @"rateTolerance": @{@"type": @"number", @"description": @"Rate tolerance percent 0..50 (default 20); each tap interval is randomised in base*(1±tol), capped at maxRateHz"},
+              @"rateTolerancePct": @{@"type": @"number", @"description": @"Alias of rateTolerance"},
+              @"tapHoldMs": @{@"type": @"number", @"description": @"Synthetic tap down-up hold in ms (1..200, default 15) with small ± variation"},
+              @"jitterMs": @{@"type": @"number", @"description": @"Tiny interval jitter in ms (0..10, default 1), kept inside the rate band"},
+              @"dragThresholdPt": @{@"type": @"number", @"description": @"Move distance that turns a press into drag (4..50 pt, default 12)"},
+              @"maxHoldMs": @{@"type": @"number", @"description": @"Maximum spam duration in ms (0 = no user limit; hard 60 s safety cap); alias durationMs"},
+              @"durationMs": @{@"type": @"number", @"description": @"Alias of maxHoldMs in config; simulate: hold duration (100..10000, default 1500)"}},
+            @[], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolTapSpam(a, e); });
     });
 }
 

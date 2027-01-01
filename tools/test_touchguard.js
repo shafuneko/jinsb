@@ -318,7 +318,7 @@ function runTouchGuardTests(check, root) {
     check('TouchGuard Tweaks UI: coordinates shown as natural portrait points and orientation independent',
         /"X（自然座標 pt）"/.test(uiM) && /"Y（自然座標 pt）"/.test(uiM) && /自然向き/.test(uiM) && /画面を回転しても同じ液晶/.test(uiM));
     check('TouchGuard compiled tweak is on by default at Inject (outer switch remains available) while feature pref defaults OFF',
-        /kTweaksOnByDefault = @" 2nd NetHUD MilkyWay TouchGuard TouchInject ";/.test(tweakRT) && /SW\(@"enabled", @"遮断を有効", NO\)/.test(prefsM));
+        /kTweaksOnByDefault = @" 2nd NetHUD MilkyWay TouchGuard TouchInject TapSpam ";/.test(tweakRT) && /SW\(@"enabled", @"遮断を有効", NO\)/.test(prefsM));
     check('TouchGuard project wiring: new app sources live in the synchronized jinsb folder (TouchGuardUI/TouchGuardCore)',
         /PBXFileSystemSynchronizedRootGroup/.test(pbx) && /path = "jinsb";/.test(pbx) &&
         fs.existsSync(path.join(root, 'jinsb/TouchGuardUI.m')) && fs.existsSync(path.join(root, 'jinsb/TouchGuardCore.c')) &&
