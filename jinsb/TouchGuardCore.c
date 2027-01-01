@@ -98,8 +98,9 @@ int tg_circle_contains(const TGCircle *circle, double nx, double ny) {
     if (circle->r <= 0.0) return 0;
     if (!tg_point_valid(nx, ny)) return 0;
     double dx = nx - circle->x, dy = ny - circle->y;
-    // Boundary counts as inside. Tiny epsilon absorbs double rounding of the distance computation.
-    return (dx * dx + dy * dy) <= (circle->r * circle->r + 1e-9);
+    // Square [x-r, x+r] x [y-r, y+r]: boundary and corners count as inside. Tiny epsilon absorbs rounding.
+    double h = circle->r;
+    return (fabs(dx) <= (h + 1e-9) && fabs(dy) <= (h + 1e-9)) ? 1 : 0;
 }
 
 #if defined(_MSC_VER)
@@ -117,10 +118,9 @@ TG_USED int tg_hit_any(const TGCircle *circles, int count, double nx, double ny)
 }
 
 int tg_blocker_rect(const TGCircle *circle, int windowMode, int rotation, double naturalW, double naturalH,
-                    double margin, TGBlockerRect *out) {
+                    TGBlockerRect *out) {
     if (!circle || !out) return 0;
     if (!tg_finite(circle->x) || !tg_finite(circle->y) || !tg_finite(circle->r) || circle->r <= 0.0) return 0;
-    if (!tg_finite(margin) || margin < 0.0) return 0;
     double wx = circle->x, wy = circle->y;
     if (windowMode == TGWindowModeRotated) {
         if (!tg_finite(naturalW) || !tg_finite(naturalH) || naturalW <= 1.0 || naturalH <= 1.0) return 0;
@@ -128,25 +128,20 @@ int tg_blocker_rect(const TGCircle *circle, int windowMode, int rotation, double
     }
     if (!tg_finite(wx) || !tg_finite(wy)) return 0;
     double r = circle->r;
-    out->radius = r;
-    out->centerX = r + margin;
-    out->centerY = r + margin;
-    out->frameW = 2.0 * r + 2.0 * margin;
+    out->halfSize = r;
+    out->centerX = r;
+    out->centerY = r;
+    out->frameW = 2.0 * r;
     out->frameH = out->frameW;
     out->frameX = wx - out->centerX;
     out->frameY = wy - out->centerY;
     return 1;
 }
 
-int tg_block_local_hit(double lx, double ly, double width, double height, double margin) {
-    if (!tg_finite(lx) || !tg_finite(ly) || !tg_finite(width) || !tg_finite(height) || !tg_finite(margin)) return 0;
-    if (margin < 0.0) return 0;
-    double side = width < height ? width : height;
-    double r = side * 0.5 - margin;
-    if (!(r > 0.0)) return 0;
-    double cx = width * 0.5, cy = height * 0.5;
-    double dx = lx - cx, dy = ly - cy;
-    return (dx * dx + dy * dy) <= (r * r + 1e-9) ? 1 : 0;
+int tg_block_local_hit(double lx, double ly, double width, double height) {
+    if (!tg_finite(lx) || !tg_finite(ly) || !tg_finite(width) || !tg_finite(height)) return 0;
+    if (!(width > 0.0) || !(height > 0.0)) return 0;
+    return (lx >= -1e-9 && ly >= -1e-9 && lx <= width + 1e-9 && ly <= height + 1e-9) ? 1 : 0;
 }
 
 void tg_validate_circle(TGCircle *circle, double naturalW, double naturalH) {

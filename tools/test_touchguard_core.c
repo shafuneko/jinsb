@@ -70,7 +70,7 @@ static void test_rotation(void) {
     }
     CHECK("natural window: window point maps to the same natural point in every rotation", naturalModeOk);
 
-    // Rotating-window model: touch coordinates rotate with the UI but the natural point (and circle hit) stays put.
+    // Rotating-window model: touch coordinates rotate with the UI but the natural point (and square hit) stays put.
     const TGCircle circle = {345.0, 789.0, 24.0};
     int rotatedOk = 1;
     for (int ri = 0; ri < 4; ri++) {
@@ -78,14 +78,17 @@ static void test_rotation(void) {
         tg_natural_to_logical(rots[ri], W, H, 345.0, 789.0, &wx, &wy);
         tg_window_to_natural(TGWindowModeRotated, rots[ri], W, H, wx, wy, &ax, &ay);
         if (!near(ax, 345.0, 1e-9) || !near(ay, 789.0, 1e-9)) rotatedOk = 0;
-        // a touch 10 pt away from the same physical spot (in logical space) still hits; 30 pt away does not.
+        // the center hits; 30 pt away (half side 24) does not; the corner (+20,+20) is inside the square.
         if (!tg_hit_any(&circle, 1, ax, ay)) rotatedOk = 0;
         double offx = 0, offy = 0, bx = 0, by = 0;
         tg_natural_to_logical(rots[ri], W, H, 345.0 + 30.0, 789.0, &offx, &offy);
         tg_window_to_natural(TGWindowModeRotated, rots[ri], W, H, offx, offy, &bx, &by);
         if (tg_hit_any(&circle, 1, bx, by)) rotatedOk = 0;
+        tg_natural_to_logical(rots[ri], W, H, 345.0 + 20.0, 789.0 + 20.0, &offx, &offy);
+        tg_window_to_natural(TGWindowModeRotated, rots[ri], W, H, offx, offy, &bx, &by);
+        if (!tg_hit_any(&circle, 1, bx, by)) rotatedOk = 0;
     }
-    CHECK("rotating window: the same physical LCD spot maps to the same natural point and blocks in all 4 rotations", rotatedOk);
+    CHECK("rotating window: the same physical LCD spot maps to the same natural square hit (center/corner inside, outside passes) in all 4 rotations", rotatedOk);
 
     CHECK("tg_window_mode: portrait bounds are natural, swapped bounds are rotated, landscape-shaped fallback",
           tg_window_mode(810, 1080, 810, 1080) == TGWindowModeNatural &&
@@ -101,29 +104,36 @@ static void test_rotation(void) {
 
 static void test_hit(void) {
     const TGCircle c1 = {200.0, 300.0, 24.0};
-    CHECK("hit: center", tg_circle_contains(&c1, 200.0, 300.0) == 1);
-    CHECK("hit: inside", tg_circle_contains(&c1, 210.0, 310.0) == 1);
-    CHECK("hit: on boundary (absorbs)", tg_circle_contains(&c1, 224.0, 300.0) == 1);
-    CHECK("miss: just outside boundary (passes through)", tg_circle_contains(&c1, 224.01, 300.0) == 0);
-    CHECK("miss: far outside", tg_circle_contains(&c1, 500.0, 500.0) == 0);
+    CHECK("square hit: center", tg_circle_contains(&c1, 200.0, 300.0) == 1);
+    CHECK("square hit: inside", tg_circle_contains(&c1, 210.0, 310.0) == 1);
+    CHECK("square hit: edges and boundary absorb (x±r, y±r)", tg_circle_contains(&c1, 224.0, 300.0) == 1 &&
+          tg_circle_contains(&c1, 176.0, 300.0) == 1 && tg_circle_contains(&c1, 200.0, 324.0) == 1 && tg_circle_contains(&c1, 200.0, 276.0) == 1);
+    CHECK("square hit: corners are inside the absorption square (old circle behavior removed)", tg_circle_contains(&c1, 224.0, 324.0) == 1 &&
+          tg_circle_contains(&c1, 176.0, 276.0) == 1 && tg_circle_contains(&c1, 215.0, 315.0) == 1);
+    CHECK("square miss: just outside an edge/corner passes through", tg_circle_contains(&c1, 224.01, 300.0) == 0 &&
+          tg_circle_contains(&c1, 200.0, 324.01) == 0 && tg_circle_contains(&c1, 224.01, 324.01) == 0);
+    CHECK("square miss: far outside", tg_circle_contains(&c1, 500.0, 500.0) == 0);
     const TGCircle bad = {200.0, 300.0, 0.0};
     const TGCircle neg = {200.0, 300.0, -5.0};
     const TGCircle nan = {NAN, 300.0, 10.0};
     const TGCircle inf = {200.0, INFINITY, 10.0};
-    CHECK("invalid circles (r=0, r<0, NaN, Inf) never hit", !tg_circle_contains(&bad, 200, 300) && !tg_circle_contains(&neg, 200, 300) && !tg_circle_contains(&nan, 200, 300) && !tg_circle_contains(&inf, 200, 300));
-    CHECK("hit: NaN/Inf point never hits", !tg_hit_any(&c1, 1, NAN, 300.0) && !tg_hit_any(&c1, 1, 200.0, INFINITY));
+    CHECK("invalid squares (r=0, r<0, NaN, Inf) never hit", !tg_circle_contains(&bad, 200, 300) && !tg_circle_contains(&neg, 200, 300) && !tg_circle_contains(&nan, 200, 300) && !tg_circle_contains(&inf, 200, 300));
+    CHECK("square hit: NaN/Inf point never hits", !tg_hit_any(&c1, 1, NAN, 300.0) && !tg_hit_any(&c1, 1, 200.0, INFINITY));
 
     const TGCircle list[3] = {{100.0, 100.0, 20.0}, {500.0, 600.0, 30.0}, {900.0, 200.0, 15.0}};
-    CHECK("multi-circle: inside each configured circle is absorbed", tg_hit_any(list, 3, 100, 100) == 1 && tg_hit_any(list, 3, 515, 615) == 1 && tg_hit_any(list, 3, 905, 195) == 1);
-    CHECK("multi-circle: between circles passes through", tg_hit_any(list, 3, 300, 300) == 0 && tg_hit_any(list, 3, 0, 0) == 0);
-    CHECK("empty circle list never blocks (full pass-through)", tg_hit_any(list, 0, 100, 100) == 0 && tg_hit_any(NULL, 5, 100, 100) == 0);
+    CHECK("multi-square: inside/corner of each configured square is absorbed", tg_hit_any(list, 3, 100, 100) == 1 &&
+          tg_hit_any(list, 3, 120, 120) == 1 && tg_hit_any(list, 3, 515, 615) == 1 && tg_hit_any(list, 3, 915, 215) == 1);
+    CHECK("multi-square: between squares and just outside an edge pass through", tg_hit_any(list, 3, 300, 300) == 0 &&
+          tg_hit_any(list, 3, 0, 0) == 0 && tg_hit_any(list, 3, 121, 100) == 0 && tg_hit_any(list, 3, 500, 631) == 0);
+    CHECK("empty square list never blocks (full pass-through)", tg_hit_any(list, 0, 100, 100) == 0 && tg_hit_any(NULL, 5, 100, 100) == 0);
 
     // End-to-end hit test through the window-coordinate conversion in both window models.
     const TGCircle guard = {405.0, 540.0, 20.0};
     double insideX = 0, insideY = 0, outsideX = 0, outsideY = 0, nx = 0, ny = 0;
     tg_window_to_natural(TGWindowModeNatural, 90, 810, 1080, 405.0 + 15.0, 540.0, &insideX, &insideY);
     tg_window_to_natural(TGWindowModeNatural, 90, 810, 1080, 405.0 + 25.0, 540.0, &outsideX, &outsideY);
-    CHECK("natural window hit test: inside circle absorbs, outside passes", tg_hit_any(&guard, 1, insideX, insideY) == 1 && tg_hit_any(&guard, 1, outsideX, outsideY) == 0);
+    CHECK("natural window hit test: inside square and its corner absorb, just outside passes", tg_hit_any(&guard, 1, insideX, insideY) == 1 &&
+          tg_hit_any(&guard, 1, 405.0 + 19.0, 540.0 + 19.0) == 1 && tg_hit_any(&guard, 1, outsideX, outsideY) == 0);
     int rotHitOk = 1;
     const int rots[4] = {0, 90, 180, 270};
     for (int i = 0; i < 4; i++) {
@@ -134,7 +144,7 @@ static void test_hit(void) {
         tg_window_to_natural(TGWindowModeRotated, rots[i], 810, 1080, nx, ny, &outsideX, &outsideY);
         if (tg_hit_any(&guard, 1, outsideX, outsideY)) rotHitOk = 0;
     }
-    CHECK("rotating window hit test: inside circle absorbs, outside passes in all 4 rotations", rotHitOk);
+    CHECK("rotating window hit test: inside square absorbs, outside passes in all 4 rotations", rotHitOk);
 
     TGCircle v = {5000.0, -50.0, 0.2};
     tg_validate_circle(&v, 810, 1080);
@@ -239,58 +249,70 @@ static void test_recording(void) {
 }
 
 static void test_blocker_fill(void) {
-    const double W = 810.0, H = 1080.0, margin = 3.0;
+    const double W = 810.0, H = 1080.0;
     const TGCircle c = {624.0, 64.0, 160.0};
     TGBlockerRect br;
-    int ok = tg_blocker_rect(&c, (int)TGWindowModeNatural, 0, W, H, margin, &br);
-    CHECK("blocker: natural circle gets a filled square window frame (circle bounds + margin)",
-          ok == 1 && near(br.frameX, 624.0 - 163.0, 1e-9) && near(br.frameY, 64.0 - 163.0, 1e-9) &&
-          near(br.frameW, 326.0, 1e-9) && near(br.frameH, 326.0, 1e-9) &&
-          near(br.centerX, 163.0, 1e-9) && near(br.centerY, 163.0, 1e-9) && near(br.radius, 160.0, 1e-9));
-    CHECK("blocker: local circle hit test absorbs center/boundary and rejects corners/outside",
-          tg_block_local_hit(163.0, 163.0, 326.0, 326.0, margin) == 1 &&
-          tg_block_local_hit(163.0 + 160.0, 163.0, 326.0, 326.0, margin) == 1 &&
-          tg_block_local_hit(3.0, 3.0, 326.0, 326.0, margin) == 0 &&
-          tg_block_local_hit(163.0 + 161.0, 163.0, 326.0, 326.0, margin) == 0 &&
-          tg_block_local_hit(0.0, 163.0, 326.0, 326.0, margin) == 0);
-    CHECK("blocker: invalid circles / degenerate local rects / non-finite points are skipped (fail-safe)",
-          tg_blocker_rect(NULL, 0, 0, W, H, margin, &br) == 0 &&
-          tg_blocker_rect(&c, 0, 0, W, H, -1.0, &br) == 0 &&
-          tg_block_local_hit(5.0, 5.0, 0.0, 0.0, margin) == 0 &&
-          tg_block_local_hit(5.0, 5.0, 10.0, 10.0, 20.0) == 0 &&
-          tg_block_local_hit(NAN, 5.0, 100.0, 100.0, margin) == 0);
+    int ok = tg_blocker_rect(&c, (int)TGWindowModeNatural, 0, W, H, &br);
+    CHECK("blocker: center+half-side converts to an exact square window frame/display rect (x±r, y±r, no margin)",
+          ok == 1 && near(br.frameX, 624.0 - 160.0, 1e-9) && near(br.frameY, 64.0 - 160.0, 1e-9) &&
+          near(br.frameW, 320.0, 1e-9) && near(br.frameH, 320.0, 1e-9) &&
+          near(br.centerX, 160.0, 1e-9) && near(br.centerY, 160.0, 1e-9) && near(br.halfSize, 160.0, 1e-9));
+    CHECK("blocker: local square hit test absorbs the whole rect including edges and corners, rejects outside",
+          tg_block_local_hit(160.0, 160.0, 320.0, 320.0) == 1 &&
+          tg_block_local_hit(0.0, 160.0, 320.0, 320.0) == 1 && tg_block_local_hit(320.0, 160.0, 320.0, 320.0) == 1 &&
+          tg_block_local_hit(160.0, 0.0, 320.0, 320.0) == 1 && tg_block_local_hit(160.0, 320.0, 320.0, 320.0) == 1 &&
+          tg_block_local_hit(0.0, 0.0, 320.0, 320.0) == 1 && tg_block_local_hit(320.0, 320.0, 320.0, 320.0) == 1 &&
+          tg_block_local_hit(319.0, 319.0, 320.0, 320.0) == 1 &&
+          tg_block_local_hit(-0.01, 160.0, 320.0, 320.0) == 0 && tg_block_local_hit(320.01, 160.0, 320.0, 320.0) == 0 &&
+          tg_block_local_hit(160.0, -0.01, 320.0, 320.0) == 0 && tg_block_local_hit(160.0, 320.01, 320.0, 320.0) == 0);
+    CHECK("blocker: invalid squares / degenerate local rects / non-finite points are skipped (fail-safe)",
+          tg_blocker_rect(NULL, 0, 0, W, H, &br) == 0 &&
+          tg_blocker_rect(&c, 0, 0, W, H, NULL) == 0 &&
+          tg_block_local_hit(5.0, 5.0, 0.0, 0.0) == 0 &&
+          tg_block_local_hit(5.0, 5.0, 10.0, -1.0) == 0 &&
+          tg_block_local_hit(NAN, 5.0, 100.0, 100.0) == 0 && tg_block_local_hit(5.0, 5.0, INFINITY, 100.0) == 0);
 
-    // Rotation: the natural circle's blocker window moves to the logical position and the local center still
-    // converts back to the same natural point in all 4 orientations (orientation-independent physical blocking).
+    // Rotation: the natural square's blocker window moves to the logical position and the local square/corners still
+    // convert back to the same natural square in all 4 orientations (orientation-independent physical blocking).
     const int rots[4] = {0, 90, 180, 270};
     int rotOk = 1;
     for (int i = 0; i < 4; i++) {
         TGBlockerRect rb;
-        if (!tg_blocker_rect(&c, (int)TGWindowModeRotated, rots[i], W, H, margin, &rb)) { rotOk = 0; continue; }
+        if (!tg_blocker_rect(&c, (int)TGWindowModeRotated, rots[i], W, H, &rb)) { rotOk = 0; continue; }
         double wantX = 0, wantY = 0, gotX = 0, gotY = 0;
         tg_natural_to_logical(rots[i], W, H, c.x, c.y, &wantX, &wantY);
-        // local center -> window point -> natural point must equal the natural circle center
+        // local center -> window point -> natural point must equal the natural square center
         double wx = rb.frameX + rb.centerX, wy = rb.frameY + rb.centerY;
         tg_window_to_natural(TGWindowModeRotated, rots[i], W, H, wx, wy, &gotX, &gotY);
         if (!near(wx, wantX, 1e-9) || !near(wy, wantY, 1e-9) || !near(gotX, c.x, 1e-9) || !near(gotY, c.y, 1e-9)) rotOk = 0;
-        // a local point 10 pt right of the center is inside; 200 pt right is outside
-        if (!tg_block_local_hit(rb.centerX + 10.0, rb.centerY, rb.frameW, rb.frameH, margin)) rotOk = 0;
-        if (tg_block_local_hit(rb.centerX + 200.0, rb.centerY, rb.frameW, rb.frameH, margin)) rotOk = 0;
+        if (!tg_block_local_hit(rb.centerX + 10.0, rb.centerY, rb.frameW, rb.frameH)) rotOk = 0;
+        if (tg_block_local_hit(rb.centerX + 200.0, rb.centerY, rb.frameW, rb.frameH)) rotOk = 0;
+        // local corner (0,0) -> window point -> natural point must be the natural square's top-left corner (x-r,y-r)
+        double cwx = rb.frameX, cwy = rb.frameY, cnx = 0, cny = 0;
+        tg_window_to_natural(TGWindowModeRotated, rots[i], W, H, cwx, cwy, &cnx, &cny);
+        double lcX = 0, lcY = 0;
+        tg_natural_to_logical(rots[i], W, H, c.x, c.y, &lcX, &lcY);
+        if (!near(cwx, lcX - c.r, 1e-9) || !near(cwy, lcY - c.r, 1e-9) ||
+            !near(fabs(cnx - c.x), c.r, 1e-6) || !near(fabs(cny - c.y), c.r, 1e-6)) rotOk = 0;
     }
-    CHECK("blocker: rotated windows place the filled blocker at the logical center and keep the same natural hit in all 4 rotations", rotOk);
+    CHECK("blocker: rotated windows place the square at the logical center/corners and keep the same natural square hit in all 4 rotations", rotOk);
 
-    // Multiple circles: each has its own filled window; a touch inside circle A misses circle B and vice versa.
+    // Multiple squares: each has its own filled window; corners are inside, just outside/other squares do not hit.
     const TGCircle cs[2] = {{624.0, 64.0, 160.0}, {64.0, 210.0, 180.0}};
     TGBlockerRect a, b;
-    int two = tg_blocker_rect(&cs[0], (int)TGWindowModeNatural, 0, W, H, margin, &a) &&
-              tg_blocker_rect(&cs[1], (int)TGWindowModeNatural, 0, W, H, margin, &b);
-    CHECK("blocker: multiple circles produce independent filled windows (inside A misses B, inside B misses A)",
+    int two = tg_blocker_rect(&cs[0], (int)TGWindowModeNatural, 0, W, H, &a) &&
+              tg_blocker_rect(&cs[1], (int)TGWindowModeNatural, 0, W, H, &b);
+    CHECK("blocker: multiple squares produce independent filled windows (corners hit, just outside misses)",
           two && !(a.frameX == b.frameX && a.frameY == b.frameY) &&
-          tg_block_local_hit(a.centerX, a.centerY, a.frameW, a.frameH, margin) == 1 &&
-          tg_block_local_hit(b.centerX, b.centerY, b.frameW, b.frameH, margin) == 1 &&
-          tg_block_local_hit(a.centerX + 150.0, a.centerY, a.frameW, a.frameH, margin) == 1 &&
-          tg_block_local_hit(a.centerX + a.radius + 1.0, a.centerY, a.frameW, a.frameH, margin) == 0 &&
-          tg_block_local_hit(b.centerX + b.radius + 1.0, b.centerY, b.frameW, b.frameH, margin) == 0);
+          tg_block_local_hit(a.centerX, a.centerY, a.frameW, a.frameH) == 1 &&
+          tg_block_local_hit(b.centerX, b.centerY, b.frameW, b.frameH) == 1 &&
+          tg_block_local_hit(0.0, 0.0, a.frameW, a.frameH) == 1 &&
+          tg_block_local_hit(a.frameW, a.frameH, a.frameW, a.frameH) == 1 &&
+          tg_block_local_hit(a.centerX + a.halfSize + 1.0, a.centerY, a.frameW, a.frameH) == 0 &&
+          tg_block_local_hit(b.centerX + b.halfSize + 1.0, b.centerY, b.frameW, b.frameH) == 0 &&
+          tg_hit_any(cs, 2, a.frameX + a.centerX, a.frameY + a.centerY) == 1 &&
+          tg_hit_any(cs, 2, b.frameX + b.centerX, b.frameY + b.centerY) == 1 &&
+          tg_hit_any(cs, 2, a.frameX + a.centerX + cs[0].r + 1.0, a.frameY + a.centerY) == 0);
 }
 
 int main(void) {

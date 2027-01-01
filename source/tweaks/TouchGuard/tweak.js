@@ -2,7 +2,7 @@
 //
 // Runs in jinsb's persistent script engine. The compiled TouchGuard tweak (built into the IPA) provides only the
 // generic primitive: the SpringBoard TouchGuardWindow (windowLevel Alert + 12, above the ESP overlay at Alert + 5)
-// that absorbs touches inside its circles / passes touches outside through, a capture-all recording mode, and the
+// that absorbs touches inside its blocking squares / passes touches outside through, a capture-all recording mode, and the
 // natural-coordinate capture buffer, exposed through the `touchguard` object (touchguard.configure/start/stop/
 // takePoints/status/release).
 //
@@ -10,8 +10,8 @@
 //   * recording session (start on the recording pref, stop / auto-stop after recordSeconds),
 //   * clustering of the captured natural-portrait points (same algorithm as the C core: greedy leader, merge at
 //     0.75*radius, two nearest-centroid passes, spread, count-sorted, minCount filter, top 6),
-//   * automatic candidate circles (autoAdd -> free circle slots, duplicates skipped),
-//   * circle storage in prefs (6 slots: cNOn / cNX / cNY / cNR; tweak the sliders in the Tweaks page),
+//   * automatic candidate squares (autoAdd -> free square slots, duplicates skipped),
+//   * square storage in prefs (6 slots: cNOn / cNX / cNY / cNR; legacy slot names; r = half side length),
 //   * persistence (prefs of this script package survive respring / restart),
 //   * the settings UI (package.json prefs schema, shown in the Tweaks tab as "タッチバグ遮断 (JS)").
 //
@@ -250,7 +250,7 @@ function addClustersToSlots(clusters) {
         if (dup) continue;
         var slot = -1;
         for (var s = 1; s <= SLOT_COUNT; s++) if (!used[s]) { slot = s; break; }
-        if (slot < 0) { log(TGJS + ' no free circle slot for candidate count=' + cl.count); continue; }
+        if (slot < 0) { log(TGJS + ' no free square slot for candidate count=' + cl.count); continue; }
         var c = { x: round1(x), y: round1(y), r: round1(r) };
         writeSlot(slot, c, true);
         used[slot] = true;
@@ -325,7 +325,7 @@ function finishRecording(auto) {
     if (safeBool('autoAdd', true) && clusters.length) added = addClustersToSlots(clusters);
     for (var k = 0; k < clusters.length; k++) {
         var cl = clusters[k];
-        log(TGJS + ' detect #' + (k + 1) + ' count=' + cl.count + ' x=' + round1(cl.x) + ' y=' + round1(cl.y) + ' r=' + round1(cl.r) + ' spread=' + round1(cl.spread) + ' added=' + (cl.added ? 1 : 0) + (cl.exists ? ' (existing circle)' : ''));
+        log(TGJS + ' detect #' + (k + 1) + ' count=' + cl.count + ' x=' + round1(cl.x) + ' y=' + round1(cl.y) + ' r=' + round1(cl.r) + ' spread=' + round1(cl.spread) + ' added=' + (cl.added ? 1 : 0) + (cl.exists ? ' (existing square)' : ''));
     }
     log(TGJS + ' recording stop' + (auto ? ' (auto)' : '') + ': points=' + lastPoints + ' clusters=' + clusters.length + ' added=' + added);
     if (stop && stop.ok) {
@@ -357,7 +357,7 @@ function updateStatus() {
     var circles = readCircles();
     var lines = [];
     lines.push('状態: ' + stateLabel());
-    lines.push('遮断円: ' + circles.length + ' 個 / デバッグ枠: ' + (safeBool('debugRings', false) ? 'ON' : 'OFF') + ' / 自動追加: ' + (safeBool('autoAdd', true) ? 'ON' : 'OFF'));
+    lines.push('遮断枠: ' + circles.length + ' 個 / デバッグ枠: ' + (safeBool('debugRings', false) ? 'ON' : 'OFF') + ' / 自動追加: ' + (safeBool('autoAdd', true) ? 'ON' : 'OFF'));
     if (capturing) {
         var secs = clamp(Math.round(safeNum('recordSeconds', 45)), 5, 600);
         var remain = Math.max(0, secs - Math.floor((Date.now() - recordStart) / 1000));
@@ -377,7 +377,7 @@ function updateStatus() {
         lines.push('検出結果: なし');
     }
     lines.push('座標: 自然 ' + (st.naturalWidth || '?') + '×' + (st.naturalHeight || '?') + ' pt / ' + (st.windowMode || 'natural') + ' / 回転 ' + (st.rotation || 0) + '° / 窓 ' + (st.windowShown ? '表示中' : '非表示'));
-    lines.push('塗りつぶし遮断: ' + (st.blockerHitMode || 'filled-circle') + ' ・ 遮断窓 ' + (st.blockerWindowsShown || 0) + '/' + (st.blockerWindows || 0) + ' 表示（TouchGuardBlockWindow level ' + (st.blockerLevel || 2012) + '）・ 窓ヒット ' + (st.blockerHitTests || 0) + ' / 窓タッチ ' + (st.blockerTouches || 0) + ' ・ 捕捉窓 passive=' + (st.windowPassive ? 'YES' : 'NO'));
+    lines.push('塗りつぶし遮断: ' + (st.blockerHitMode || 'filled-square') + ' ・ 遮断窓 ' + (st.blockerWindowsShown || 0) + '/' + (st.blockerWindows || 0) + ' 表示（TouchGuardBlockWindow level ' + (st.blockerLevel || 2012) + '・四角/表示＝吸収）・ 窓ヒット ' + (st.blockerHitTests || 0) + ' / 窓タッチ ' + (st.blockerTouches || 0) + ' ・ 捕捉窓 passive=' + (st.windowPassive ? 'YES' : 'NO'));
     lines.push('捕捉内訳: 記録 ' + (st.recordedTouches || 0) + ' / バッファ ' + (st.recordBuffered || 0) + ' / ドロップ ' + (st.recordedDropped || 0) + ' / 重複 ' + (st.recordedDuplicates || 0) +
         ' / 入力 hitTest=' + (st.hitRecorded || 0) + ' touchesBegan=' + (st.touchRecorded || 0) + ' sendEvent=' + (st.sendEventRecorded || 0) +
         ' / hitTests=' + (st.hitTests || 0) + ' absorb=' + (st.hitAbsorb || 0) + ' blocked=' + (st.blockedTouches || 0) +
@@ -401,7 +401,7 @@ function handlePrefs() {
         if (safeBool('clearAll', false)) {
             clearAllSlots();
             setPref('clearAll', false);
-            log(TGJS + ' all circles cleared');
+        log(TGJS + ' all squares cleared');
             lastConfiguredSig = '';
             applyConfigIfChanged(true);
             updateStatus();

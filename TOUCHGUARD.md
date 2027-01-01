@@ -14,13 +14,13 @@ IPA ビルドまでを端末なしで完遂し、実機確認項目は §8 の�
 
 **判定**: 既存のネイティブ API（`overlay.*` / ScriptCanvas）だけでは実現できない。ScriptCanvas の
 オーバーレイウィンドウは `hitTest` が常に nil の受動ウィンドウ（`AXUIPassiveWindow` / 強制 hitTest nil）で、
-タッチ座標の取得 API も「円内だけ吸収・円外は貫通」を切り替える API も無い。したがって **ネイティブ追加は必須**。
+タッチ座標の取得 API も「枠内だけ吸収・枠外は貫通」を切り替える API も無い。したがって **ネイティブ追加は必須**。
 （script の `cls/obj/hook` で `UIWindow hitTest:` 等を JS フックする案は、全タッチ経路のフック遅延・
-安定性・円管理 UI の制約が大きく採用しない。）
+安定性・枠管理 UI の制約が大きく採用しない。）
 
 **IPA ビルドは必要か**: この機能を入れる **IPA のビルド/インストールは 1 回必要**（ネイティブの遮断ウィンドウと
 プリミティブ API を追加するため）。ただしネイティブ側は最小限の汎用プリミティブに限定し、レコーディング
-セッション・クラスタリング・自動検出・遮断円管理・永続化・Tweaks 設定 UI は **Sources から取り込む JS
+セッション・クラスタリング・自動検出・遮断枠管理・永続化・Tweaks 設定 UI は **Sources から取り込む JS
 パッケージ**に置いた。したがって一度この IPA を入れれば、以後の TouchGuard のロジック・調整・UI（script prefs）
 の更新は **Sources の repo 経由で IPA 再ビルド不要**（KnivesESP と同じ更新経路）。TouchGuard マージ前の既存
 IPA だけでは Sources の JS 版は動かない（`touchguard` プリミティブ未搭載のため。その場合はネイティブ版が
@@ -28,8 +28,8 @@ IPA だけでは Sources の JS 版は動かない（`touchguard` プリミテ�
 
 **ネイティブ側（汎用プリミティブのみ）**:
 
-- 円ごとの塗りつぶし遮断窓 `TouchGuardBlockWindow` + `TouchGuardFillView`（SpringBoard、windowLevel `Alert + 12`）
-  による円内吸収・円外貫通（§2.1）。`TouchGuardWindow` は捕捉（レコーディング）・デバッグ枠描画用の受動窓
+- 枠ごとの塗りつぶし遮断窓 `TouchGuardBlockWindow` + `TouchGuardFillView`（SpringBoard、windowLevel `Alert + 12`）
+  による枠内吸収・枠外貫通（§2.1）。`TouchGuardWindow` は捕捉（レコーディング）・デバッグ枠描画用の受動窓
 - capture-all レコーディングと自然座標の捕捉点バッファ（最大 8192 点）
 - デバッグ枠（CAShapeLayer）描画
 - Script.m の `touchguard` オブジェクト経由の JS バインディング（下記 §2.7）
@@ -65,27 +65,27 @@ IPA だけでは Sources の JS 版は動かない（`touchguard` プリミテ�
 ### 0.1 ネイティブ compiled tweak と Sources JS の排他設計（二重ウィンドウ防止）
 
 - **遮断窓は compiled tweak の単一実装が所有**: compiled tweak `TouchGuard` が、フルスクリーンの受動
-  `TouchGuardWindow` と、遮断円ごとの塗りつぶし小窓 `TouchGuardBlockWindow`（+ `TouchGuardFillView`）を
+  `TouchGuardWindow` と、遮断枠ごとの塗りつぶし小窓 `TouchGuardBlockWindow`（+ `TouchGuardFillView`）を
   管理する。Sources JS パッケージ `com.shafuneko.touchguard` は**新しい UIWindow / UIView / フックを
   一切作らず**、`touchguard.configure/start/stop/takePoints/release/status` でこの同じネイティブ実装の
-  円・有効状態・キャプチャを設定するだけ。JS 版の UI は jinsb の Tweaks prefs 画面（アプリ内）であり、
+  枠・有効状態・キャプチャを設定するだけ。JS 版の UI は jinsb の Tweaks prefs 画面（アプリ内）であり、
   SpringBoard に第 2 のオーバーレイや設定画面を作らない。
 - **JS 所有権（`gScriptOwned`）**: JS が `touchguard.configure()` を呼ぶと `scriptOwned=true` になる。以後は
   `tg_apply_state()` がネイティブ `pref.TouchGuard.*` を読まず、`tg_apply_effective_state()` で JS が設定した
-  円・有効状態・デバッグ枠をそのまま再適用する。したがってネイティブ専用ページのスイッチや
+  枠・有効状態・デバッグ枠をそのまま再適用する。したがってネイティブ専用ページのスイッチや
   `pref.TouchGuard.*` を変えても、実行時の遮断やウィンドウが二重に作られる/上書きされることはない
   （JS 所有中はネイティブ prefs 変更は無視される）。
 - **JS 解除時の復帰**: JS パッケージのスイッチ OFF、`script_stop`、`script_load` による再読込、スクリプト停止時は
   `Script.m` が `touchguard_primitive_release(identifier)` を呼び、録画を止めて `gScriptOwned=NO` にし、
-  ネイティブ prefs 状態を再適用する（既定は enabled=OFF・円 0 個なのでウィンドウ非表示・完全素通し）。
+  ネイティブ prefs 状態を再適用する（既定は enabled=OFF・枠 0 個なのでウィンドウ非表示・完全素通し）。
   以後はネイティブ専用ページだけが有効になる。
-- **運用上の排他**: ネイティブ専用ページの円操作（`touchguard_add_circle/update_circle/...`）とネイティブ側
-  MCP `touchguard` の円変更・録画開始は実行時状態を直接書き換えられるため、JS 版を使う間は行わない
+- **運用上の排他**: ネイティブ専用ページの枠操作（`touchguard_add_circle/update_circle/...`）とネイティブ側
+  MCP `touchguard` の枠変更・録画開始は実行時状態を直接書き換えられるため、JS 版を使う間は行わない
   （ネイティブページの「遮断を有効」は既定 OFF のままにする）。JS 版とネイティブ専用ページはどちらか一方を
-  使う。どちらを使ってもネイティブ実装は 1 つ（フルスクリーン受動窓 1 + 現在の円数分の塗りつぶし小窓）で、
+  使う。どちらを使ってもネイティブ実装は 1 つ（フルスクリーン受動窓 1 + 現在の枠数分の塗りつぶし小窓）で、
   二重ウィンドウ・二重遮断にはならない。
 - **respring / 再 Inject**: JS 所有中は新 SpringBoard でも `tg_apply_state()` → `tg_apply_effective_state()` が
-  JS 設定の円で同じ受動窓＋塗りつぶし小窓を作り直す（`gState` は jinsb プロセス内に保持）。jinsb 再起動時は JS が
+  JS 設定の枠で同じ受動窓＋塗りつぶし小窓を作り直す（`gState` は jinsb プロセス内に保持）。jinsb 再起動時は JS が
   prefs のスロットから再 configure する。
 
 ---
@@ -94,20 +94,20 @@ IPA だけでは Sources の JS 版は動かない（`touchguard` プリミテ�
 
 | ファイル | 内容 |
 |---|---|
-| `jinsb/TouchGuardCore.h` / `jinsb/TouchGuardCore.c` | UIKit 非依存のポータブル C コア。座標変換（自然座標 ⇄ 現在の画面座標、向き非依存）、円ヒットテスト、塗りつぶし遮断窓の矩形・ローカル円形ヒット計算（`tg_blocker_rect` / `tg_block_local_hit`）、クラスタリング（greedy leader → 近接クラスタのマージ → 最近傍再割り当て 2 回 → ばらつき → 件数降順ソート）、候補半径計算、円のクランプ。アプリとホストテストの両方でコンパイルされる。 |
-| `tweak_sources/TouchGuard/TouchGuard.m` | compiled tweak 本体（tweak 識別子 `TouchGuard`、ログ接頭辞 `[touchguard]`）。遮断は遮断円ごとの塗りつぶし小窓 `TouchGuardBlockWindow : UIWindow`（windowLevel `UIWindowLevelAlert + 12` = 2012、ESP の ScriptCanvas は `Alert + 5` = 2005）＋ `TouchGuardFillView : UIView`＋円形 `CAShapeLayer` fill で行い、標準 UIKit hit testing が塗りつぶしビューに当たる構造（twin の `hitTest` は四隅を円形に補正する補助）。フルスクリーンの `TouchGuardWindow : UIWindow` / `TouchGuardRootView : UIView` は捕捉（レコーディング）とデバッグ枠描画用の受動窓。レコーディングは (a) `hitTest`、(b) `touchesBegan`（`locationInView:` + `preciseLocationInView:` フォールバック）、(c) レコーディング中だけ有効化する SpringBoard `UIApplication -sendEvent:` 観測フック（`MSHookMessageEx`）の 3 経路で捕捉し、同一タップを 50ms/3pt で重複排除する。クラスタリング、円 CRUD、検出候補の自動追加、デバッグ枠（CAShapeLayer）、永続化、フェイルセーフ、再 Inject 復帰、公開 C API（`touchguard_*`）を含む。 |
+| `jinsb/TouchGuardCore.h` / `jinsb/TouchGuardCore.c` | UIKit 非依存のポータブル C コア。座標変換（自然座標 ⇄ 現在の画面座標、向き非依存）、枠ヒットテスト、塗りつぶし遮断窓の矩形・ローカル正方形ヒット計算（`tg_blocker_rect` / `tg_block_local_hit`）、クラスタリング（greedy leader → 近接クラスタのマージ → 最近傍再割り当て 2 回 → ばらつき → 件数降順ソート）、候補半径計算、枠のクランプ。アプリとホストテストの両方でコンパイルされる。 |
+| `tweak_sources/TouchGuard/TouchGuard.m` | compiled tweak 本体（tweak 識別子 `TouchGuard`、ログ接頭辞 `[touchguard]`）。遮断は遮断枠ごとの塗りつぶし小窓 `TouchGuardBlockWindow : UIWindow`（windowLevel `UIWindowLevelAlert + 12` = 2012、ESP の ScriptCanvas は `Alert + 5` = 2005）＋ `TouchGuardFillView : UIView`＋正方形 `CAShapeLayer` fill で行い、**吸収範囲＝表示＝同じ正方形**（frame に余白なし、標準 UIKit hit testing が塗りつぶしビューを直接ヒット）。フルスクリーンの `TouchGuardWindow : UIWindow` / `TouchGuardRootView : UIView` は捕捉（レコーディング）とデバッグ枠描画用の受動窓。レコーディングは (a) `hitTest`、(b) `touchesBegan`（`locationInView:` + `preciseLocationInView:` フォールバック）、(c) レコーディング中だけ有効化する SpringBoard `UIApplication -sendEvent:` 観測フック（`MSHookMessageEx`）の 3 経路で捕捉し、同一タップを 50ms/3pt で重複排除する。クラスタリング、枠 CRUD、検出候補の自動追加、デバッグ枠（矩形 CAShapeLayer）、永続化、フェイルセーフ、再 Inject 復帰、公開 C API（`touchguard_*`）を含む。 |
 | `jinsb/TouchGuard.h` | UI / MCP から呼ぶ公開 C API 宣言（`touchguard_status` / `touchguard_start_recording` / `touchguard_stop_recording` / `touchguard_add_circle` / `touchguard_update_circle` / `touchguard_remove_circle` / `touchguard_clear_circles` / `touchguard_apply_detection_to_circles` / `touchguard_refresh`）。 |
-| `jinsb/TouchGuardUI.h` / `jinsb/TouchGuardUI.m` | Tweaks の専用ページ「タッチバグ遮断」と遮断円エディタ（位置 X/Y・半径スライダー、削除）。オン/オフ、レコーディング開始/停止、状態表示、検出結果（件数順）、候補の円への追加、円の一覧・手動追加・全消去・スワイプ削除、デバッグ枠トグル、検出設定スライダー。0.5 秒ごとに `touchguard_status()` を `rl_tweak_queue()` 経由で取得。 |
+| `jinsb/TouchGuardUI.h` / `jinsb/TouchGuardUI.m` | Tweaks の専用ページ「タッチバグ遮断」と遮断枠エディタ（位置 X/Y・半径スライダー、削除）。オン/オフ、レコーディング開始/停止、状態表示、検出結果（件数順）、候補の枠への追加、枠の一覧・手動追加・全消去・スワイプ削除、デバッグ枠トグル、検出設定スライダー。0.5 秒ごとに `touchguard_status()` を `rl_tweak_queue()` 経由で取得。 |
 | `jinsb/Prefs.m` | `@"TouchGuard"` の prefs スキーマを追加（独立キー `pref.TouchGuard.*`）。 |
-| `jinsb/PrefsUI.m` | Tweaks 一覧で `TouchGuard` を「タッチバグ遮断」と表示し、タップで `TouchGuardPrefsViewController` を開く（既存 tweak の設定画面・ESP には触れない）。Script prefs ページは `NSUserDefaultsDidChangeNotification` を監視し、スクリプトが `setPref` で書いた状態（TouchGuard JS の status/recording/円スロット等）を表示中でも最大 0.35 秒で反映する（スライダー操作中・スイッチ押下中・テキスト編集中はリロードを保留）。 |
-| `jinsb/TweakRT.m` | `kTweaksOnByDefault` に `TouchGuard` を追加（Inject 直後から専用ページが使える。遮断自体は既定 OFF・円 0 個なので何も起きない。外側スイッチを OFF にして再 Inject すれば tweak 自体を止められる）。 |
+| `jinsb/PrefsUI.m` | Tweaks 一覧で `TouchGuard` を「タッチバグ遮断」と表示し、タップで `TouchGuardPrefsViewController` を開く（既存 tweak の設定画面・ESP には触れない）。Script prefs ページは `NSUserDefaultsDidChangeNotification` を監視し、スクリプトが `setPref` で書いた状態（TouchGuard JS の status/recording/枠スロット等）を表示中でも最大 0.35 秒で反映する（スライダー操作中・スイッチ押下中・テキスト編集中はリロードを保留）。 |
+| `jinsb/TweakRT.m` | `kTweaksOnByDefault` に `TouchGuard` を追加（Inject 直後から専用ページが使える。遮断自体は既定 OFF・枠 0 個なので何も起きない。外側スイッチを OFF にして再 Inject すれば tweak 自体を止められる）。 |
 | `jinsb/MCP.m` | MCP ツール `touchguard` を追加（下記 §6）。`jinsb_status` に `touchguard` 状態を追加。既存の `script_load` / `script_eval` / `esp_demo` 等は変更なし。 |
 | `jinsb/Script.m` | `touchguard` JS バインディングを追加（`available/configure/start/stop/takePoints/release/status`）。スクリプト停止・スイッチ OFF 時に `touchguard_primitive_release(identifier)` を呼んでネイティブ状態を解放。既存の `mem` / `overlay` / `cls` 等は未変更。 |
-| `source/tweaks/TouchGuard/package.json` + `tweak.js` | Sources 用 JS パッケージ `com.shafuneko.touchguard`（「タッチバグ遮断 (JS)」）。レコーディングセッション、クラスタリング（C コアと同等アルゴリズムの JS 移植）、自動候補追加（6 スロット、重複スキップ）、円スロット管理、prefs 永続化、script prefs UI。 |
+| `source/tweaks/TouchGuard/package.json` + `tweak.js` | Sources 用 JS パッケージ `com.shafuneko.touchguard`（「タッチバグ遮断 (JS)」）。レコーディングセッション、クラスタリング（C コアと同等アルゴリズムの JS 移植）、自動候補追加（6 スロット、重複スキップ）、枠スロット管理、prefs 永続化、script prefs UI。 |
 | `esp-repo/repo.json` + `esp-repo/packages/com.shafuneko.touchguard-1.0.2.json` | Sources 配布用エントリ（KnivesESP と併記）。CI で `--only com.34306.knivesesp,com.shafuneko.touchguard` により再生成（旧 1.0.0 / 1.0.1 は削除）。 |
 | `jinsb/default_source.json` | 同梱ソース再生成（9 tweaks、TouchGuard JS を含む。`auto` なし）。 |
 | `tools/test_touchguard_js.js` | JS パッケージのホストテスト。Node VM 上で実際の `tweak.js` をモック `touchguard` / prefs で実行し、クラスタリング・記録→停止→自動候補・重複・手動スロット編集・全消去・autoAdd OFF+addDetected・自動停止・configure 失敗・未利用→復帰・switch OFF/ON・再起動後の永続化・録画中の再 configure 抑止・捕捉内訳 status 表示・開始失敗時の recording 復帰・package/repo/CI/ドキュメント配線を検証。 |
-| `tools/test_touchguard_core.c` / `tools/test_touchguard.js` | ホストテスト。C コアを実際にホスト C コンパイラ（CI の clang / ローカル Windows の MSVC）でコンパイル・実行し、座標変換の向き非依存性・ヒットテスト（円内吸収/境界/円外貫通/無効円/空リスト）・塗りつぶし遮断窓の矩形とローカル円形ヒット（自然/4回転/複数円/無効入力）・クラスタリング（件数順・閾値・マージ・ノイズ除去・4 向き不変）・レコーディング重複排除（同一タップの 50ms/3pt 重複、窓切れ、別座標、回転変換後の一致）を検証。さらに JS パッケージテスト（`tools/test_touchguard_js.js`）と tweak の塗りつぶし遮断窓 / 受動捕捉窓 / 3 経路捕捉 / `sendEvent` フック / カウンタ / UI の捕捉内訳 / prefs ライブ更新 / MCP / CI / ESP 非干渉の静的検査を行う。`tools/test_knivesesp.js` から require されるので CI の既存ホストテストステップで実行される。 |
+| `tools/test_touchguard_core.c` / `tools/test_touchguard.js` | ホストテスト。C コアを実際にホスト C コンパイラ（CI の clang / ローカル Windows の MSVC）でコンパイル・実行し、座標変換の向き非依存性・ヒットテスト（枠内吸収/境界/枠外貫通/無効枠/空リスト）・塗りつぶし遮断窓の矩形とローカル正方形ヒット（自然/4回転/複数枠/無効入力）・クラスタリング（件数順・閾値・マージ・ノイズ除去・4 向き不変）・レコーディング重複排除（同一タップの 50ms/3pt 重複、窓切れ、別座標、回転変換後の一致）を検証。さらに JS パッケージテスト（`tools/test_touchguard_js.js`）と tweak の塗りつぶし遮断窓 / 受動捕捉窓 / 3 経路捕捉 / `sendEvent` フック / カウンタ / UI の捕捉内訳 / prefs ライブ更新 / MCP / CI / ESP 非干渉の静的検査を行う。`tools/test_knivesesp.js` から require されるので CI の既存ホストテストステップで実行される。 |
 | `jinsb/Tweaks/TouchGuard/TouchGuard_TouchGuard.s` | `tools/add_tweak.sh tweak_sources/TouchGuard TouchGuard` が CI で生成する arm64e アセンブリ（アーティファクト `generated-tweaks.tar.gz` から取り込んでコミット）。 |
 | `.github/workflows/mcp-overlay.yml` | CI: トリガに `shafuneko/touchguard` を追加、TouchGuard の assembly 生成・artifact tar/upload・シンボル検査（`_touchguard_*` / `_tg_*`）を追加、Release タグをブランチ別に `touchguard-latest`（esp では従来どおり `mcp-overlay-latest`）へ分離、リリースノートに TouchGuard を追記。 |
 | `TOUCHGUARD.md` | 本ドキュメント。 |
@@ -122,54 +122,63 @@ IPA だけでは Sources の JS 版は動かない（`touchguard` プリミテ�
 
 **方式変更（2027-01-01 実機報告）**: 実機で「debugRings はゲーム前面で見えるが、ゲーム前面のタップで
 `hitTests` が増えないケースがあり吸収が安定しない（フルスクリーン透過ウィンドウの `hitTest` オーバーライド
-頼みの方式が環境によって呼ばれない/不安定）」と報告されたため、**遮断円ごとの塗りつぶし小窓方式**に変更した。
+頼みの方式が環境によって呼ばれない/不安定）」と報告されたため、**遮断枠ごとの塗りつぶし小窓方式**に変更した。
 フルスクリーン 1 枚の `hitTest` override に依存せず、**塗りつぶし UIView サブビューを持つ小窓の標準 UIKit
-hit testing** で円内のタッチを捕捉する。
+hit testing** で枠内のタッチを捕捉する。
 
-- **塗りつぶし遮断窓（実際の遮断機構）**: 遮断円 1 個につき `TouchGuardBlockWindow : UIWindow` を 1 つ
+**四角への統一（オーナー指示）**: 旧実装では吸収範囲が四角だったのに表示が別形状（塗りつぶし＋輪郭）だったため、
+**吸収範囲と表示を同じ正方形**に統一した。中心 (x,y) と半径 r（=半分の辺長）から
+`[x-r, x+r] × [y-r, y+r]` の正方形を作り、小窓 frame・塗りつぶしビュー・矩形 `CAShapeLayer` fill・
+デバッグ枠線をすべて同一矩形にする（余白 margin なし、四隅も吸収、辺の外は貫通）。保存データと prefs キー
+（`circleRadius` / `circles` / `x,y,r`）は互換のまま r を半分の辺長として使う。
+
+- **塗りつぶし遮断窓（実際の遮断機構）**: 遮断枠 1 個につき `TouchGuardBlockWindow : UIWindow` を 1 つ
   （twin は SpringBoard 内）、windowLevel は `UIWindowLevelAlert + 12` = **2012**。ESP の ScriptCanvas は
   `UIWindowLevelAlert + 5` = 2005 なので常に ESP より上。
-  - frame は円の外接正方形 + `kTGBlockMargin` (3pt)。`tg_blocker_rect()` が自然座標の円中心を
-    windowMode/rotation に従ってウィンドウ座標へ変換し、`frameX/Y/W/H` とローカル円中心
-    `centerX/centerY/radius` を計算する。複数円はそれぞれ独立した小窓になる。
+  - **吸収範囲＝表示＝同じ正方形**: 中心 (x, y)、半径 r（半分の辺長）から正方形 `[x-r, x+r] × [y-r, y+r]`
+    を作る。frame に余白は付けない（`kTGBlockMargin` は廃止）。`tg_blocker_rect()` が自然座標の中心を
+    windowMode/rotation に従ってウィンドウ座標へ変換し、`frameX/Y/W/H`（正方形の frame）とローカル中心・
+    `centerX/centerY/halfSize` を計算する。複数枠はそれぞれ独立した小窓になる。
   - 各小窓の中に frame いっぱいの `TouchGuardFillView : UIView` をサブビューとして追加する。
     `userInteractionEnabled = YES`、`alpha = 1.0`、`hidden = NO`、`opaque = NO`、backgroundColor は
     ごく薄い非透明 tint（alpha 0.01）で、標準 UIKit hit testing はこの**塗りつぶしビュー**をヒットビューとして
     返す。`touchesBegan:withEvent:` は `blockedTouches` / `blockerTouches` を増やして飲み込む。
-  - fill view の layer に円形の `CAShapeLayer` を追加し、`fillColor` で円内を塗りつぶす
+  - fill view の layer に **正方形の `CAShapeLayer`** を追加する（`UIBezierPath bezierPathWithRect:` で
+    fill view の bounds ちょうどの矩形。`oval` 描画は使わない）。`fillColor` で枠内を塗りつぶす
     （通常 alpha 0.02 でほぼ不可視、`debugRings=ON` で alpha 0.24 の可視塗りつぶし + 緑 stroke 2pt）。
-  - **円外は完全貫通**: 円外の点はどの遮断小窓の frame にも入らないため、TouchGuard の窓は UIApplication の
+    `layer.masksToBounds = YES` で stroke を吸収正方形の内側にクリップし、表示の外縁＝吸収範囲の外縁にする。
+  - **枠外は完全貫通**: 枠外の点はどの遮断小窓の frame にも入らないため、TouchGuard の窓は UIApplication の
     ヒットテスト対象にならず、そのまま ESP オーバーレイ → アプリ/ゲーム/SpringBoard へ配送される。
-  - **円形の補助フィルタ**: twin の `TouchGuardBlockWindow -hitTest:withEvent:` が呼ばれた場合だけ、
-    ローカル座標で `tg_block_local_hit()`（中心=(w/2,h/2)、半径=min(w,h)/2−margin、境界含む）を計算し、
-    円外（外接正方形の四隅）なら `nil` を返してさらに下へ通す。円内なら `[super hitTest:...]` を呼び、
-    戻り値が window 自身なら `nil`（フェイルセーフ素通し）、それ以外（fill view）を返す。
+  - **正方形ヒット（twin 経路の補助）**: twin の `TouchGuardBlockWindow -hitTest:withEvent:` が呼ばれた場合は
+    ローカル座標で `tg_block_local_hit()`（`[0,width] × [0,height]`、境界・四隅も吸収）を計算し、枠外なら
+    `nil` を返してさらに下へ通す。枠内なら `[super hitTest:...]` を呼び、戻り値が window 自身なら `nil`
+    （フェイルセーフ素通し）、それ以外（fill view）を返す。
     `TouchGuardFillView -hitTest:` は `hitTests` / `hitAbsorb` / `blockerHitTests` を増やして `self` を返す。
     **twin メソッドが呼ばれない環境でも、小窓 frame 内の塗りつぶしビューは標準 UIKit hit testing で
-    そのままヒットする**（円内の吸収は失われない。四隅はごく小さな過剰吸収になるが、従来の
-    「円内でも吸収されない」より優先）。twin メソッドが動く環境では四隅も貫通して円形どおりになる。
+    そのままヒットする**。どちらの経路でも吸収範囲は同じ正方形（境界・四隅を含む）で、表示の塗りつぶし／
+    枠線とも一致する。
 - **フルスクリーンの `TouchGuardWindow : UIWindow`（捕捉・デバッグ用の受動窓）**: windowLevel は同じく 2012。
   `TouchGuardRootView : UIView` を 1 つ持ち、主にデバッグ枠（既存の緑 `CAShapeLayer` 輪郭）描画と
   ステータス表示、レコーディング時の capture-all に使う。
   - 遮断モード（`mode = 1`）: ウィンドウは表示するが `userInteractionEnabled = NO`（root も NO）の**受動窓**。
     タッチは受けず、仮に `hitTest` override が呼ばれても `tg_hit_test_point` は mode != 2 で即 `nil`。
-    既定の UIKit hit testing でも `userInteractionEnabled = NO` のウィンドウは `nil` を返すため、円外の
+    既定の UIKit hit testing でも `userInteractionEnabled = NO` のウィンドウは `nil` を返すため、枠外の
     タッチはブロッカー小窓 → ESP → アプリ/ゲームへ完全に貫通する。
   - レコーディングモード（`mode = 2`）: このウィンドウだけ `userInteractionEnabled = YES` にして
     画面全体を capture-all する（`hitTest` → root、root `touchesBegan:` 記録、さらに §2.3.1 の
     SpringBoard `UIApplication -sendEvent:` フックがタッチイベント自体を飲み込む）。この間ブロッカー小窓は
     すべて非表示。
-  - 機能 OFF（`enabled=false`）・円 0 個・フェイルセーフ中（`mode = 0`）: フルスクリーン窓・ブロッカー小窓を
+  - 機能 OFF（`enabled=false`）・枠 0 個・フェイルセーフ中（`mode = 0`）: フルスクリーン窓・ブロッカー小窓を
     すべて `hidden = YES` / `userInteractionEnabled = NO` にして完全素通し。
 - **更新とライフサイクル**: ブロッカー小窓・fill view・`CAShapeLayer` は
   `gBlockWindows` / `gBlockFills` / `gBlockLayers` にプール保持し、`tg_update_blockers_now()` が
-  tweak queue 上で必要数だけ生成・frame/円 path/色を更新する（`tg_window_show` と 60ms デバウンスの
+  tweak queue 上で必要数だけ生成・frame/枠 path/色を更新する（`tg_window_show` と 60ms デバウンスの
   `tg_schedule_rings` → `tg_update_rings_now` から呼ぶ）。どの生成/更新で例外が出ても全ブロッカーを
   hidden にして素通し（`lastError` 記録）。SpringBoard の pid が変わったら
   `tg_retire_window_objects()` が全小窓/fill/layer の proxy を保持したまま参照を捨て、新しい
   SpringBoard で作り直す。Bridge の dead-man は `shadow_bind` で作成した全ての tweak UIWindow
   （ブロッカー小窓を含む）に `setHidden:` を登録するため、jinsb が落ちても約 4 秒で全遮断窓が消える。
-- **through/pass-through の安全性**: ブロッカー小窓は `hidden = YES` 初期化、表示は mode 1 の円がある時だけ。
+- **through/pass-through の安全性**: ブロッカー小窓は `hidden = YES` 初期化、表示は mode 1 の枠がある時だけ。
   fill view がヒットしない/例外時は `TouchGuardBlockWindow -hitTest:` が `nil` を返して素通し。
   状態ロックは trylock のカウンタ更新のみで、SpringBoard のタッチ配送をブロックしない。
   ホットパスでリモート呼び出しを行うのは `TouchGuardBlockWindow -hitTest:` の `self.bounds` と
@@ -177,14 +186,15 @@ hit testing** で円内のタッチを捕捉する。
 - **キーウィンドウにしない**: `makeKeyWindow` / `makeKeyAndVisible` / `becomeFirstResponder` は呼ばない。
   キーボードやテキスト入力のフォーカスを奪わない。ブロッカー小窓も `hidden = NO` だけで表示する
   （ClipLog 等の SpringBoard 小窓と同じ方式）。
-- **デバッグ枠**（`debugRings`、既定 OFF）: ブロッカー円の `CAShapeLayer` に塗りつぶし（赤 0.24）と
-  緑輪郭（線幅 2pt）を描き、従来のフルスクリーン root の緑リングも同じ位置に描く。OFF では塗りつぶし
-  alpha 0.02（ほぼ不可視）・輪郭なし。円変更時は 60ms デバウンスで更新。描画失敗時はリングだけ無効化
-  （塗りつぶし遮断自体は継続）。
+- **デバッグ枠**（`debugRings`、既定 OFF）: ブロッカー枠の `CAShapeLayer` に塗りつぶし（赤 0.24）と
+  緑輪郭（線幅 2pt、`masksToBounds` で正方形内にクリップ）を描く。フルスクリーン root のデバッグ枠も
+  `bezierPathWithRect:` の正方形（外周が吸収正方形に一致するよう `kTGBlockStrokeInset = 1pt` 内側に
+  線幅 2pt で描く）に変更した。OFF では塗りつぶし alpha 0.02（ほぼ不可視）・輪郭なし。枠変更時は 60ms
+  デバウンスで更新。描画失敗時はリングだけ無効化（塗りつぶし遮断自体は継続）。
 
 ### 2.2 座標系（向き非依存）
 
-- 遮断円は **デバイス自然向き（ポートレート）の pt 座標**で保存する。自然幅 = 短辺、自然高 = 長辺
+- 遮断枠は **デバイス自然向き（ポートレート）の pt 座標**で保存する。自然幅 = 短辺、自然高 = 長辺
   （例: iPad 810×1080 pt）。物理的な液晶位置は向きを変えてもこの座標で不変。
 - タッチは `TouchGuardWindow` のウィンドウ座標で届く。ウィンドウの種類を bounds から判定する:
   - `TGWindowModeNatural`: ウィンドウ bounds が自然サイズ（例 810×1080）。SpringBoard のオーバーレイ
@@ -203,10 +213,10 @@ hit testing** で円内のタッチを捕捉する。
 - `touchguard_status()` に `windowMode` / `rotation` / `naturalWidth/Height` / `windowWidth/Height` /
   `orientation{device,statusBar,scene,active,fbs,rotation,source,effective}` を出すので、実機で
   変換モードと座標系を確認できる。
-- 塗りつぶし遮断小窓の frame も同じ変換を使う（`tg_blocker_rect`）。`TGWindowModeNatural` では円の自然座標が
+- 塗りつぶし遮断小窓の frame も同じ変換を使う（`tg_blocker_rect`）。`TGWindowModeNatural` では枠の自然座標が
   そのまま SpringBoard 画面座標になる。`TGWindowModeRotated` では `tg_natural_to_logical` で論理座標へ
-  変換した位置に小窓を置き、小窓ローカルの円形ヒット/塗りつぶしも円半径は自然 pt のまま一定。
-  4 向きとも「同じ液晶位置の円が同じように塗りつぶされ遮断される」ことを C コアテストで検証している。
+  変換した位置に小窓を置き、小窓ローカルの正方形ヒット/塗りつぶしも半径（半分の辺長）は自然 pt のまま一定。
+  4 向きとも「同じ液晶位置の枠が同じように塗りつぶされ遮断される」ことを C コアテストで検証している。
 
 ### 2.3 レコーディングと自動検出
 
@@ -228,11 +238,11 @@ hit testing** で円内のタッチを捕捉する。
    - **再割り当て 2 回**: 全点を最近傍クラスタへ割り当て直して重心を再計算。
    - **ばらつき**: 各クラスタのメンバーの重心からの最大距離 `spread`。
    - `minCount`（既定 3 件、1〜30）未満を除外し、**件数降順**（同数なら spread 小 → x → y）で最大 16 件。
-   - 候補円半径 = `max(circleRadius 設定, spread + 6pt)` を `[6, 160]` にクランプ。
+   - 候補半径（半分の辺長） = `max(circleRadius 設定, spread + 6pt)` を `[6, 160]` にクランプ。
 5. 検出結果は `pref.TouchGuard.lastDetect` に保存し、専用ページの「検出結果（件数順）」に
    `候補 N: count 件 (x, y) r=..pt ばらつき ..pt / 追加済み・重複・未追加` を表示。
-6. `autoAdd`（既定 ON）なら候補円を遮断円リストへ自動追加。既存円の中心から
-   `max(12, clusterRadius)` pt 以内の候補は重複として追加しない。`autoAdd` OFF でも「検出候補を遮断円に追加」
+6. `autoAdd`（既定 ON）なら候補枠を遮断枠リストへ自動追加。既存枠の中心から
+   `max(12, clusterRadius)` pt 以内の候補は重複として追加しない。`autoAdd` OFF でも「検出候補を遮断枠に追加」
    ボタン / MCP `apply_detection` で後から追加可能。
 
 > ゴーストタッチが SpringBoard の UIKit タッチ配送に乗るかは実機確認が必要（§8-3）。壊れたデジタイザの
@@ -257,7 +267,7 @@ hit testing** で円内のタッチを捕捉する。
    `tg_note_hit_failure` → 0.5 秒後のフェイルセーフで記録停止・ウィンドウ非表示になっていた。
    座標取得の失敗はドロップ計上と 1 回のログに留め、記録バッファの状態を維持するよう変更した。
 3. **JS 版の設定ページが script の `setPref` を反映しなかった**: 記録できていても状態欄の「捕捉 N 件」や
-   自動追加された円スロット、自動停止後の「レコーディング」スイッチが再表示まで更新されず、「記録されて
+   自動追加された枠スロット、自動停止後の「レコーディング」スイッチが再表示まで更新されず、「記録されて
    いない」ように見えた。`TweakPrefsViewController` が外部 prefs 変更を 0.35 秒デバウンスで再読込する
    ようにした（操作中コントロールがある間は保留、`PrefsUI.m`）。
 4. **JS 版が記録中に再 configure していた**: `startRecordingSession()` が `lastConfiguredSig = ''` を
@@ -287,16 +297,16 @@ hit testing** で円内のタッチを捕捉する。
   録画停止・フェイルセーフ・スクリプト解放時は必ず `sendEvent` フックを無効化して元の IMP に戻す。
   状態ロックは trylock のままなので SpringBoard をブロックしない。
 
-### 2.4 遮断円の管理
+### 2.4 遮断枠の管理
 
-- Tweaks → タッチバグ遮断 → 遮断円:
-  - 円をタップ → 専用エディタで **X / Y / 半径** を 1pt 単位のスライダーで微調整、または削除。
-  - 「＋ 手動追加（画面中央に円を追加）」→ 自然座標の画面中央に `circleRadius` の円を追加。
+- Tweaks → タッチバグ遮断 → 遮断枠:
+  - 枠をタップ → 専用エディタで **X / Y / 半径** を 1pt 単位のスライダーで微調整、または削除。
+  - 「＋ 手動追加（画面中央に枠を追加）」→ 自然座標の画面中央に `circleRadius` の枠を追加。
   - 「全消去」→ 確認後すべて削除（左スワイプでも個別削除）。
 - 追加・更新・削除・全消去・検出候補追加はすべて `TouchGuard.h` の API 経由で、`pref.TouchGuard.circles` に
   JSON 保存（`[{"x":..,"y":..,"r":..}, ...]`、最大 64 個）し、即座にウィンドウ状態へ反映する。値は
   `[0, naturalW] × [0, naturalH]`、半径 `[4, max(naturalW,H)]` にクランプ。
-- 円が 0 個になるとウィンドウは隠れ、完全素通しに戻る。
+- 枠が 0 個になるとウィンドウは隠れ、完全素通しに戻る。
 
 ### 2.5 永続化
 
@@ -305,19 +315,19 @@ respring / 再起動後も保持。
 
 | prefs キー | 既定 | 説明 |
 |---|---|---|
-| `enabled` | OFF | 遮断を有効（円 ≥ 1 のときだけウィンドウ表示） |
-| `debugRings` | OFF | デバッグ枠（遮断円の輪郭）を表示 |
-| `autoAdd` | ON | 検出候補を遮断円へ自動追加（重複は除外） |
+| `enabled` | OFF | 遮断を有効（枠 ≥ 1 のときだけウィンドウ表示） |
+| `debugRings` | OFF | デバッグ枠（遮断枠の輪郭）を表示 |
+| `autoAdd` | ON | 検出候補を遮断枠へ自動追加（重複は除外） |
 | `recordSeconds` | 45 | レコーディング時間（秒、10〜120、5 刻み） |
 | `clusterRadius` | 24 | クラスタリング半径（pt、6〜80） |
 | `minCount` | 3 | 最小検出件数（1〜30） |
-| `circleRadius` | 24 | 候補円の半径（pt、6〜120） |
-| `circles` | `"[]"` | 遮断円 JSON（自然座標 pt） |
+| `circleRadius` | 24 | 候補枠の半径＝半分の辺長（pt、6〜120） |
+| `circles` | `"[]"` | 遮断枠 JSON（自然座標 pt） |
 | `lastDetect` | `""` | 直近の検出結果 JSON（at / points / added / clusters） |
 
 ### 2.6 安全性・安定性・フェイルセーフ
 
-- **OFF / 円 0 個 / 非表示時**: ウィンドウを生成しない（または隠す）＋ `gState.mode = 0` でヒットテストは
+- **OFF / 枠 0 個 / 非表示時**: ウィンドウを生成しない（または隠す）＋ `gState.mode = 0` でヒットテストは
   ローカル即 nil。イベントにもリモート呼び出しにも触れない。
 - **ヒットテスト / タッチハンドラの例外・異常**: `@try/@catch` で必ず nil（素通し）にフォールバックし、
   `tg_note_hit_failure()` で失敗を記録。0.5 秒タイマーまたは次の API 呼び出しで `tg_enter_failsafe()` が走り、
@@ -326,9 +336,9 @@ respring / 再起動後も保持。
   ループしない）。
 - **状態ロック競合**: `hitTest` は `pthread_mutex_trylock` が失敗したら素通し。タッチ配送を待たせない。
 - **ウィンドウ作成失敗**: 例外を捕まえてログし、フェイルセーフ（非表示・素通し）。操作不能にしない。
-- **マルチタッチ / ジェスチャ**: 円外のタッチは window が nil を返すため、下のウィンドウ（ESP・アプリ・
-  ゲーム）へ通常どおり配送される。円内のタッチだけ root に渡り、moved/ended も root が保持して吸収する
-  （円外へドラッグしても吸収継続）。円外から始まったタッチは下の画面が受け取り、途中で円内に入っても
+- **マルチタッチ / ジェスチャ**: 枠外のタッチは window が nil を返すため、下のウィンドウ（ESP・アプリ・
+  ゲーム）へ通常どおり配送される。枠内のタッチだけ root に渡り、moved/ended も root が保持して吸収する
+  （枠外へドラッグしても吸収継続）。枠外から始まったタッチは下の画面が受け取り、途中で枠内に入っても
   奪わない（UIKit の標準動作）。
 - **画面ロック / 回転 / アプリ切替 / ゲーム前面・背面**: ウィンドウは通常の UIWindow なのでロック・アプリ
   切替で消えず、前面のゲーム/アプリの上に残る。回転しても座標変換で同じ物理位置を遮断。ロック画面・
@@ -337,10 +347,10 @@ respring / 再起動後も保持。
   プロキシを解放せず退避（`gRetiredProxies`）し、新しい Inject 後にプリファレンスから状態を再適用して
   ウィンドウを作り直す。tweak の dead-man（`Bridge.m` が tweak ウィンドウに `setHidden:YES` を登録）により、
   jinsb が落ちた場合も SpringBoard 側のウィンドウは自動で隠れる。
-- **UI 側**: 全操作は `rl_tweak_queue()` に投げ、失敗はアラート / ステータス行に表示。円エディタの
+- **UI 側**: 全操作は `rl_tweak_queue()` に投げ、失敗はアラート / ステータス行に表示。枠エディタの
   スライダー値は tweak 側でクランプされる。Tweaks の外側スイッチを OFF にして再 Inject すれば tweak 自体を
   無効化できる。
-- **計測**: `touchguard_status()` に `hitTests` / `hitAbsorb`（円内で吸収）/ `hitPass`（円外貫通）/
+- **計測**: `touchguard_status()` に `hitTests` / `hitAbsorb`（枠内で吸収）/ `hitPass`（枠外貫通）/
   `blockedTouches` / `failsafe` / `lastError` / `windowShown` / `ringBroken` を出す。
 
 ### 2.7 JS プリミティブ API（`touchguard.*`、Script.m 経由）
@@ -351,7 +361,7 @@ respring / 再起動後も保持。
 | 関数 | 内容 |
 |---|---|
 | `touchguard.available()` | ネイティブ TouchGuard tweak がロード済み（外側スイッチ ON + Inject）なら true |
-| `touchguard.configure({enabled, debugRings, circles:[{x,y,r}]})` | ネイティブ prefs を触らずに実行時状態を設定（自然座標 pt、最大 64 円、クランプあり）。スクリプト所有フラグを立て、以後ネイティブ prefs 変更は無視される。status 辞書を返す |
+| `touchguard.configure({enabled, debugRings, circles:[{x,y,r}]})` | ネイティブ prefs を触らずに実行時状態を設定（自然座標 pt、最大 64 枠、クランプあり）。スクリプト所有フラグを立て、以後ネイティブ prefs 変更は無視される。status 辞書を返す |
 | `touchguard.start(maxSeconds)` | capture-all レコーディング開始（5〜600 秒にクランプ、既定 60）。ネイティブの 0.5 秒タイマーでも期限停止する。開始時に `hitTest` / `touchesBegan` / `sendEvent` 捕捉カウンタをリセットし、`sendEvent` フックを有効化する |
 | `touchguard.stop()` | レコーディング停止（クラスタリング・保存はしない）。`{ok, wasRecording, points, dropped, duplicates, total, hitTests, hitAbsorb, blocked, hitRecorded, touchCallbacks, touchRecorded, sendEventEvents, sendEventRecorded}`（診断カウンタは自動停止後でも取得可能） |
 | `touchguard.takePoints()` | 捕捉点を取り出してクリア。`{ok, count, dropped, total, points:[x0,y0,x1,y1,...]}`（自然座標 pt） |
@@ -359,8 +369,8 @@ respring / 再起動後も保持。
 | `touchguard.release()` | スクリプト所有の実行時状態を破棄し、ネイティブ prefs 状態へ戻す（通常は非表示・素通し）。スクリプト停止/スイッチ OFF 時は Script.m からも自動で呼ばれる |
 
 ネイティブ側の実装は `TouchGuard.m` の `touchguard_primitive_*` 関数（`gScriptOwned` / `gPrimitiveRecording`）。
-スクリプト所有中は `tg_apply_state()` が prefs を読まず `tg_apply_effective_state()` で現在の円・有効状態を再適用し、
-respring 後の再 Inject でも同じ円でウィンドウを作り直す。ネイティブの「タッチバグ遮断」専用ページで保存される
+スクリプト所有中は `tg_apply_state()` が prefs を読まず `tg_apply_effective_state()` で現在の枠・有効状態を再適用し、
+respring 後の再 Inject でも同じ枠でウィンドウを作り直す。ネイティブの「タッチバグ遮断」専用ページで保存される
 `pref.TouchGuard.*` とは別状態で、併用は想定しない（JS 版を使う間はネイティブ旧ページの遮断を有効にしない）。
 
 ---
@@ -369,7 +379,7 @@ respring 後の再 Inject でも同じ円でウィンドウを作り直す。ネ
 
 - **別インスタンス・別レベル**: ESP は `ScriptCanvas` の 1 ウィンドウ（`ScriptCanvasWindow` / `AXUIPassiveWindow`、
   `UIWindowLevelAlert + 5`）、TouchGuard は `TouchGuardWindow`（`UIWindowLevelAlert + 12`）。TouchGuard は常に
-  ESP より上でヒットテストされるが、**円外は `nil` を返す**ので、ESP オーバーレイは何も変わらず、
+  ESP より上でヒットテストされるが、**枠外は `nil` を返す**ので、ESP オーバーレイは何も変わらず、
   タッチは ESP を貫通して下のゲーム/アプリへ届く（ScriptCanvas の貫通実装 `_ignoresHitTest` /
   `gWinForcedHitTestNil` / `sc_disable_interaction_recursive` は未変更）。
 - **コード・設定の独立**: `ScriptCanvas.m`、`KnivesESP` JS、`esp-repo`、`default_source.json`、`Script.m` の
@@ -390,21 +400,21 @@ jinsb 起動 → Log タブで **Inject**。TouchGuard は既定で Inject 時�
 「タッチバグ遮断」スイッチは既定 ON）。
 
 1. **Inject** 後、Tweaks タブ → **タッチバグ遮断** を開く。
-2. まずデバッグ枠で位置合わせを試す場合: 「＋ 手動追加」で円を 1 個作り、円をタップ → スライダーで X/Y/半径を
+2. まずデバッグ枠で位置合わせを試す場合: 「＋ 手動追加」で枠を 1 個作り、枠をタップ → スライダーで X/Y/半径を
    調整しながら「デバッグ枠を表示」を ON。緑の輪郭＋半透明の赤い塗りつぶしが目的の液晶位置に出ることを
-   確認（向きを変えても同じ物理位置に出る）。確認後いったん「全消去」または円を削除してよい。
+   確認（向きを変えても同じ物理位置に出る）。確認後いったん「全消去」または枠を削除してよい。
 3. **レコーディング**: 「● レコーディング開始」を押すと 45 秒（設定可）カウントダウン開始。**画面に触らず**
    待つ（ゴーストタッチが発生すると「捕捉 N 件」が増える）。ゴーストタッチが十分起きたら「■ レコーディング停止」
    で途中終了してもよいし、自動停止を待ってもよい。
-4. 停止後、「検出結果（件数順）」に候補が件数付きで並び、`autoAdd` ON なら自動で遮断円に追加される
-   （既存円と近いものは重複扱いでスキップ）。候補が未追加なら「検出候補を遮断円に追加」を押す。
-5. **有効化**: 「遮断を有効（遮断円の内側のタッチを吸収）」を ON。状態行が「遮断中」になり、
-   **円ごとの塗りつぶし遮断窓 `TouchGuardBlockWindow` が円数分表示される**（状態欄
+4. 停止後、「検出結果（件数順）」に候補が件数付きで並び、`autoAdd` ON なら自動で遮断枠に追加される
+   （既存枠と近いものは重複扱いでスキップ）。候補が未追加なら「検出候補を遮断枠に追加」を押す。
+5. **有効化**: 「遮断を有効（遮断枠の内側のタッチを吸収）」を ON。状態行が「遮断中」になり、
+   **枠ごとの塗りつぶし遮断窓 `TouchGuardBlockWindow` が枠数分表示される**（状態欄
    「塗りつぶし遮断窓: N/N 表示」、`blockerWindowsShown == circleCount`、`blockerActive=true`、level 2012）。
    フルスクリーンの `TouchGuardWindow` はデバッグ枠用の受動窓（`windowUserInteractionEnabled=false`）になる。
-6. **調整**: 遮断円の各円をタップし、X / Y / 半径を微調整。不要な円は削除、必要なら手動追加。円が 0 個に
+6. **調整**: 遮断枠の各枠をタップし、X / Y / 半径を微調整。不要な枠は削除、必要なら手動追加。枠が 0 個に
    なると自動で完全素通しに戻る。
-7. **確認**: 円の内側をタップしてもホーム画面/アプリ/ゲームに反応しないこと、円の外は通常どおり操作できる
+7. **確認**: 枠の内側をタップしてもホーム画面/アプリ/ゲームに反応しないこと、枠の外は通常どおり操作できる
    ことを確認する（塗りつぶしビューへの標準 UIKit hit testing で吸収。ゲーム前面でも確認）。
    ESP を使う場合も KnivesESP を有効にしたまま同じ確認をする。
 8. 問題があれば「遮断を有効」を OFF、または Tweaks 一覧で「タッチバグ遮断」スイッチを OFF にして再 Inject。
@@ -444,11 +454,11 @@ jinsb 起動 → Log タブで **Inject**。TouchGuard は既定で Inject 時�
 
 | 状態欄・status の値 | 意味 / 対処 |
 |---|---|
-| `mode="blocking"`, `blockerWindowsShown == circleCount`, `blockerActive=true`, `failsafe=false` | 塗りつぶし遮断窓が円数分表示されている。円内タップが下のゲーム/ESP に届かなければ正常。`windowUserInteractionEnabled=false` / `windowPassive=true` はフルスクリーン窓が受動（デバッグ用）である意味で正常 |
+| `mode="blocking"`, `blockerWindowsShown == circleCount`, `blockerActive=true`, `failsafe=false` | 塗りつぶし遮断窓が枠数分表示されている。枠内タップが下のゲーム/ESP に届かなければ正常。`windowUserInteractionEnabled=false` / `windowPassive=true` はフルスクリーン窓が受動（デバッグ用）である意味で正常 |
 | `blockerWindowsShown < circleCount` または `blockerActive=false` | 小窓が未作成/非表示。`blockerWindows`（プール数）、`lastError`、`failsafe`、`windowHidden`、`[touchguard] filled blocker setup failed` ログを確認 |
-| `blockerHitTests` / `blockerTouches` が 0 のままでも円内が吸収される | 正常: twin の `hitTest`/`touchesBegan` が呼ばれなくても、標準 UIKit hit testing が塗りつぶしビュー（`TouchGuardFillView`）を直接ヒットして吸収している。カウンタは補助経路が動いた回数にすぎない |
-| 円内タップがゲームに届いてしまう | `blockerWindowsShown` / `blockerActive` が true なら、SpringBoard の小窓へのタッチ配送自体がゲーム前面で行われていない可能性。status と `get_logs` を報告（HID 観測経路が必要か判断、§7-10） |
-| 円の外（四隅含む）が吸収される | 円の外接正方形の四隅は、twin の `TouchGuardBlockWindow -hitTest:` が呼ばれない環境では塗りつぶしビューの矩形ヒットにより吸収されるフォールバックがある（§7-2）。円形補正が動く環境では四隅は素通し |
+| `blockerHitTests` / `blockerTouches` が 0 のままでも枠内が吸収される | 正常: twin の `hitTest`/`touchesBegan` が呼ばれなくても、標準 UIKit hit testing が塗りつぶしビュー（`TouchGuardFillView`）を直接ヒットして吸収している。カウンタは補助経路が動いた回数にすぎない |
+| 枠内タップがゲームに届いてしまう | `blockerWindowsShown` / `blockerActive` が true なら、SpringBoard の小窓へのタッチ配送自体がゲーム前面で行われていない可能性。status と `get_logs` を報告（HID 観測経路が必要か判断、§7-10） |
+| 枠の外（旧・外接正方形の四隅だった位置を含む）も吸収される | 表示＝吸収範囲の正方形なので、旧・外接正方形の四隅も枠内として吸収される（正常）。正方形の辺の外側は貫通する |
 
 > 注意: レコーディング中は capture-all のため画面タッチは jinsb の UI にも届かない。録画中の手動停止は
 > 待つ（`recordSeconds` で自動停止）、MCP `touchguard {"action":"stop"}`、または JS 版なら
@@ -458,41 +468,41 @@ jinsb 起動 → Log タブで **Inject**。TouchGuard は既定で Inject 時�
 
 ## 5. 設定画面の構成
 
-- **操作**: 遮断を有効 / ● レコーディング開始（レコーディング中は ■ 停止）/ 状態（複数行: モード、円数、
+- **操作**: 遮断を有効 / ● レコーディング開始（レコーディング中は ■ 停止）/ 状態（複数行: モード、枠数、
   塗りつぶし遮断窓の表示数・level、デバッグ/捕捉窓の表示・passive、座標系、検出数、吸収/貫通カウンタ、
   遮断窓ヒット/タッチ、残り秒、lastError）/ デバッグ枠を表示（塗りつぶし＋輪郭）。
-- **検出結果（件数順）**: 候補ごとの件数・中心・半径・ばらつき・追加状態 + 「検出候補を遮断円に追加」。
-- **遮断円**: 円一覧（自然座標 x,y,r）、＋ 手動追加、全消去、左スワイプ削除。円タップでエディタ
+- **検出結果（件数順）**: 候補ごとの件数・中心・半径・ばらつき・追加状態 + 「検出候補を遮断枠に追加」。
+- **遮断枠**: 枠一覧（自然座標 x,y,r）、＋ 手動追加、全消去、左スワイプ削除。枠タップでエディタ
   （X / Y / 半径スライダー、座標系説明、削除）。
-- **検出設定**: 検出候補を自動追加、レコーディング時間、クラスタリング半径、最小検出件数、候補円の半径。
-- 右上「初期化」で `prefs_reset("TouchGuard")`（全設定・円・検出結果を初期値へ）。
+- **検出設定**: 検出候補を自動追加、レコーディング時間、クラスタリング半径、最小検出件数、候補枠の半径。
+- 右上「初期化」で `prefs_reset("TouchGuard")`（全設定・枠・検出結果を初期値へ）。
 
 ### 5.1 Sources JS 版「タッチバグ遮断 (JS)」の設定画面
 
 `source/tweaks/TouchGuard/package.json` の prefs スキーマが Tweaks の設定ページとして表示される
-（`pref.com.shafuneko.touchguard.*` に保存、respring / 再起動後も保持）。ネイティブ版のような専用の円エディタ
-画面はスクリプトから作れないため、**6 個の遮断円スロット**で管理する。
+（`pref.com.shafuneko.touchguard.*` に保存、respring / 再起動後も保持）。ネイティブ版のような専用の枠エディタ
+画面はスクリプトから作れないため、**6 個の遮断枠スロット**で管理する。
 
 - 概要/操作/ESP 共存の NOTE
-- **遮断を有効（円内のタッチを吸収）**（switch, 既定 OFF）
+- **遮断を有効（枠内のタッチを吸収）**（switch, 既定 OFF）
 - **レコーディング（ONで開始 / OFFで停止・解析）**（switch, 既定 OFF）— ON で capture 開始、OFF または
   `recordSeconds` 経過で停止・クラスタリング・自動候補追加。自動停止時はスクリプトが `recording` を OFF に戻す
   （設定ページは外部 prefs 変更を自動再読込するため、表示中でもスイッチが OFF に戻る）
-- **デバッグ枠を表示（遮断円の塗りつぶし表示＋輪郭・既定OFF）**（switch, 既定 OFF）— OFF でも塗りつぶし
+- **デバッグ枠を表示（遮断枠の塗りつぶし表示＋輪郭・既定OFF）**（switch, 既定 OFF）— OFF でも塗りつぶし
   ビューはヒット対象として存在する（塗りつぶし alpha 0.02 でほぼ不可視、ON で alpha 0.24 ＋ 緑輪郭）
-- **検出候補を自動追加**（switch, 既定 ON）— 検出候補を空きスロットへ件数順に追加（既存円と
+- **検出候補を自動追加**（switch, 既定 ON）— 検出候補を空きスロットへ件数順に追加（既存枠と
   `max(12, clusterRadius)` pt 以内は重複スキップ）
-- **検出候補を円に追加（実行）**（switch）— `autoAdd` OFF のとき直近検出を空きスロットへ追加して自動で OFF に戻る
-- **全遮断円を消去（実行）**（switch）— 全スロットを OFF にして自動で OFF に戻る
+- **検出候補を枠に追加（実行）**（switch）— `autoAdd` OFF のとき直近検出を空きスロットへ追加して自動で OFF に戻る
+- **全遮断枠を消去（実行）**（switch）— 全スロットを OFF にして自動で OFF に戻る
 - `recordSeconds`（10〜120 秒、既定 45）/ `clusterRadius`（6〜80 pt、既定 24）/ `minCount`（1〜30、既定 3）/
   `circleRadius`（6〜120 pt、既定 24）のスライダー
-- **状態 / 検出結果**（text）— 状態、円数、塗りつぶし遮断（`filled-circle`、遮断窓 M/N 表示、
+- **状態 / 検出結果**（text）— 状態、枠数、塗りつぶし遮断（`filled-square`、遮断窓 M/N 表示、
   TouchGuardBlockWindow level、窓ヒット/窓タッチ、捕捉窓 passive）、レコーディング残り秒/捕捉数、
   捕捉内訳（記録/バッファ/ドロップ/重複、hitTest/touchesBegan/sendEvent の入力数、ヒットテスト数、フック状態）、
   検出結果の件数順サマリー、座標系、
   スクリプト/ネイティブのエラーをスクリプトが書き込む。表示中の text 欄は `PrefsUI` の外部変更リロードで
   0.35 秒以内に最新になる（操作中コントロールがある間は保留）。ログ `[TouchGuardJS] detect #N count=...` にも出る
-- **円1〜円6**: 各スロットに「使用」switch、X（0〜1600 pt）、Y（0〜1600 pt）、半径（4〜160 pt）スライダー。
+- **枠1〜枠6**: 各スロットに「使用」switch、X（0〜1600 pt）、Y（0〜1600 pt）、半径（4〜160 pt）スライダー。
   自動検出は空きスロットへ X/Y/半径を設定して「使用」を ON にする。手動追加は空きスロットを ON にして
   スライダーで位置・半径を設定。削除は「使用」OFF。座標は自然向き（ポートレート）pt。
 
@@ -517,7 +527,7 @@ jinsb 起動 → Log タブで **Inject**。TouchGuard は既定で Inject 時�
 {"action":"set_enabled","enabled":true}
 {"action":"set_debug","enabled":true}
 {"action":"set_pref","key":"recordSeconds","value":60}
-// 円（自然座標 pt）
+// 枠（自然座標 pt）
 {"action":"add_circle","x":405,"y":880,"r":24}
 {"action":"update_circle","index":0,"x":410,"y":885,"r":28}
 {"action":"remove_circle","index":0}
@@ -541,15 +551,17 @@ MCP の `script_load` / `script_eval` / `script_status` / `script_stop` / `esp_d
    実機では `touchguard_status().windowMode` / `bounds` / デバッグ枠の位置で確認する。
 2. **塗りつぶし遮断小窓と標準 UIKit hit testing（今回の方式変更）**: 実機で「フルスクリーン透過ウィンドウの
    hitTest オーバーライド頼みだとゲーム前面で `hitTests` が増えず吸収が不安定」と報告されたため、遮断を
-   円ごとの `TouchGuardBlockWindow`（`TouchGuardFillView` サブビュー＋円形 `CAShapeLayer` fill）に変更した。
-   円内は小窓の frame 自体が円の外接正方形なので、**twin の `hitTest` / `touchesBegan` が呼ばれない環境でも
+   枠ごとの `TouchGuardBlockWindow`（`TouchGuardFillView` サブビュー＋正方形 `CAShapeLayer` fill）に変更した。
+枠内は小窓の frame 自体が吸収正方形なので、**twin の `hitTest` / `touchesBegan` が呼ばれない環境でも
    標準 UIKit hit testing が塗りつぶしビューをヒットして吸収する**（`blockerWindowsShown == circleCount`、
-   `blockerActive=true` を状態欄で確認）。円外はどの小窓の frame にも入らないため貫通する。
-   - twin の `TouchGuardBlockWindow -hitTest:` が呼ばれる環境では `tg_block_local_hit` で四隅を円形に補正し、
-     円の外接正方形の四隅も素通しになる。呼ばれない環境では四隅がごく小さく過剰吸収されるフォールバックに
-     なる（円内の吸収は失われない）。実機では円内/円外/四隅のタップと、`blockerHitTests` / `blockerTouches`
-     カウンタ、`[touchguard] window shown ... passive=1` ログを確認する。
-   - もし塗りつぶし小窓を表示してもゲーム前面の円内タップがゲームに届く場合（`blockerWindowsShown == circleCount`
+   `blockerActive=true` を状態欄で確認）。枠外はどの小窓の frame にも入らないため貫通する。
+- **表示＝吸収範囲の正方形**: 枠の中心 (x,y) と半径 r（半分の辺長）から `[x-r,x+r] × [y-r,y+r]` の
+  正方形を吸収範囲とし、小窓 frame・`TouchGuardFillView` frame・`CAShapeLayer` の矩形パス・フルスクリーン
+  デバッグ枠（rect パス）をすべて同じ正方形に統一した。余白（旧 margin）はなく、四隅も枠内として吸収され、
+  辺のすぐ外は貫通する。`tg_blocker_rect` / `tg_block_local_hit` / `tg_circle_contains`（互換名、正方形判定）を
+  ホストテストで検証済み。実機では正方形の塗りつぶし＋輪郭と吸収範囲が一致すること、枠内/境界/枠外のタップ、
+  `blockerHitTests` / `blockerTouches` カウンタ、`[touchguard] window shown ... passive=1` ログを確認する。
+   - もし塗りつぶし小窓を表示してもゲーム前面の枠内タップがゲームに届く場合（`blockerWindowsShown == circleCount`
      かつ `blockerActive=true` なのに吸収されない）、SpringBoard の小窓にタッチ自体が配送されていない
      可能性がある。その場合は status とログを報告（HID 観測経路 §7-10 の検討が必要）。
    - デバッグ枠（`debugRings=ON`）では塗りつぶし alpha 0.24 ＋ 緑輪郭で見える。OFF では塗りつぶし alpha 0.02
@@ -572,7 +584,7 @@ MCP の `script_load` / `script_eval` / `script_status` / `script_stop` / `esp_d
    `sendEventHookActive=false` で確認する。
 4. **ウィンドウレベルの十分性**: Alert + 12 (2012) は通常アプリ・ゲーム・ESP オーバーレイ (2005) より上だが、
    ロック画面・パスコード・Siri・コントロールセンター・システムアラート等の一部はこれより上または別レイヤー
-   の可能性がある。ロック画面で円内タッチが吸収されるかは未確認（円外は素通しなので操作不能にはならない）。
+   の可能性がある。ロック画面で枠内タッチが吸収されるかは未確認（枠外は素通しなので操作不能にはならない）。
 5. **向き変換の実機検証**: 実機で 4 方向（ポートレート / 左右ランドスケープ / 逆ポートレート）に回転して
    同じ液晶位置が遮断されるか、デバッグ枠と実タッチで確認（ホストテストでは 4 向き不変を検証済み）。
 6. **ゲーム前面 / 背面、マルチタッチ、ジェスチャ、アプリ切替、ロック/解除、SpringBoard リロード**:
@@ -594,7 +606,7 @@ MCP の `script_load` / `script_eval` / `script_status` / `script_stop` / `esp_d
 11. **`UIApplication sendEvent:` フックの実機検証**: `MSHookMessageEx` の E_HOOK 経路は既存の Logos 互換
     フック（MilkyWay 等）と同じ機構だが、`UIApplication -sendEvent:` を録画中だけフックして
     `UIEventTypeTouches` を飲み込む動作（および停止時の `class_replaceMethod` による元 IMP 復元）は
-    実機未検証。録画後に「円外タップが通常どおりアプリ/ゲームに届く」「ゲームのタッチ操作が従来どおり」
+    実機未検証。録画後に「枠外タップが通常どおりアプリ/ゲームに届く」「ゲームのタッチ操作が従来どおり」
     「`sendEventHookActive=false` に戻る」ことを必ず確認する。万一 `sendEvent` フックが原因で問題が出た
     場合は、外側スイッチ OFF → 再 Inject で無効化できる（フックは再 Inject で消える）。
 12. **`PrefsUI` の外部変更リロード**: 設定ページ表示中に script が `setPref` を呼ぶと最大 0.35 秒で
@@ -603,9 +615,9 @@ MCP の `script_load` / `script_eval` / `script_status` / `script_stop` / `esp_d
 13. **録画中は設定ページのボタン/スイッチを押せない**: capture-all のため意図どおり画面タッチは
     jinsb UI にも届かない。手動停止は待つ / MCP `touchguard stop` / JS 版は `script_eval` の
     `setPref('recording', false)` を使う（§4 の注意）。
-14. **複数円の小窓数と負荷**: 遮断円 1 個につき UIWindow 1 枚（`TouchGuardBlockWindow`）＋ UIView 1 個＋
-    CAShapeLayer 1 個。最大 64 円で最大 64 枚の小窓になるが、通常のゴーストタッチ用途は数個。円の増減時は
-    プールを再利用し、不要な小窓は hidden にする。実機で円を複数置いたときの描画・タッチ・メモリを確認する。
+14. **複数枠の小窓数と負荷**: 遮断枠 1 個につき UIWindow 1 枚（`TouchGuardBlockWindow`）＋ UIView 1 個＋
+    CAShapeLayer 1 個。最大 64 枠で最大 64 枚の小窓になるが、通常のゴーストタッチ用途は数個。枠の増減時は
+    プールを再利用し、不要な小窓は hidden にする。実機で枠を複数置いたときの描画・タッチ・メモリを確認する。
 15. **回転時の小窓 frame 更新**: `tg_refresh_geometry` の変化を 0.5 秒タイマーが検出し、60ms デバウンスで
     小窓 frame を再計算する（自然モードでは通常変化なし、回転モードで更新）。実機で 4 向きの回転直後に
     小窓が追従するか、デバッグ塗りつぶし位置で確認する。
@@ -623,31 +635,31 @@ MCP の `script_load` / `script_eval` / `script_status` / `script_stop` / `esp_d
 - [ ] Tweaks タブに **タッチバグ遮断** が表示され、タップで専用ページが開く。状態行が「未 Inject」でないこと。
 
 ### 基本（遮断しないことの確認）
-- [ ] 円 0 個・OFF のまま、ホーム画面/アプリ/ゲームのタップがすべて通常どおり効く（ウィンドウ非表示・完全素通し）。
+- [ ] 枠 0 個・OFF のまま、ホーム画面/アプリ/ゲームのタップがすべて通常どおり効く（ウィンドウ非表示・完全素通し）。
 - [ ] MCP `touchguard {"action":"status"}` で `enabled=false`, `circleCount=0`, `windowShown=false`, `failsafe=false`。
 
 ### 座標・デバッグ枠・向き
-- [ ] 「＋ 手動追加」→ 円が 1 個追加される。円を開いて X/Y/半径スライダーが動き、値が保存される。
-- [ ] 「デバッグ枠を表示」ON + 「遮断を有効」ON → 緑の輪郭＋半透明の赤い塗りつぶしが円の位置に表示される
+- [ ] 「＋ 手動追加」→ 枠が 1 個追加される。枠を開いて X/Y/半径スライダーが動き、値が保存される。
+- [ ] 「デバッグ枠を表示」ON + 「遮断を有効」ON → 緑の輪郭＋半透明の赤い塗りつぶしが枠の位置に表示される
       （`windowShown=true`, `windowMode=natural`, `rotation=...`, level 2012, `blockerWindowsShown=N`,
       `blockerActive=true`）。
 - [ ] 端末をポートレート/左ランドスケープ/右ランドスケープ/逆ポートレートに回転しても、輪郭が同じ液晶の
       物理位置に出る（`rotation` が変わり `windowMode` が natural のまま、または rotated 変換が正しい）。
-- [ ] 円の内側をタップしてもホーム画面/アプリ/ゲームに反応せず、円の外をタップすると通常どおり反応する。
+- [ ] 枠の内側をタップしてもホーム画面/アプリ/ゲームに反応せず、枠の外をタップすると通常どおり反応する。
       塗りつぶし遮断小窓の標準 UIKit hit testing で吸収されるため、`hitTests` が増えない場合でも
-      `blockerWindowsShown == circleCount` / `blockerActive=true` で円内が吸収されていれば正常
+      `blockerWindowsShown == circleCount` / `blockerActive=true` で枠内が吸収されていれば正常
       （`blockerHitTests` / `blockerTouches` は補助カウンタ）。
-- [ ] 円の縁のすぐ外（境界の外）をタップすると通る。円を大きな半径にしても、その外は通る。
+- [ ] 枠の縁のすぐ外（境界の外）をタップすると通る。枠を大きな半径にしても、その外は通る。
 
 ### レコーディング→検出→調整
-- [ ] 遮断を有効にした直後、状態欄「塗りつぶし遮断: filled-circle ・ 遮断窓 N/N 表示
+- [ ] 遮断を有効にした直後、状態欄「塗りつぶし遮断: filled-square ・ 遮断窓 N/N 表示
       （TouchGuardBlockWindow level 2012）・ 捕捉/デバッグ窓 passive=YES」を確認する
       （`blockerWindowsShown == circleCount`, `blockerActive=true`, `windowUserInteractionEnabled=false`）。
-- [ ] **ゲーム前面で**円の内側をタップしてもゲーム/ESP に反応せず、円の外は通常どおりゲーム操作できる。
-      複数円・向きを変えて同じ物理位置が遮断されることも確認する。デバッグ枠 ON で半透明の赤い塗りつぶし＋
+- [ ] **ゲーム前面で**枠の内側をタップしてもゲーム/ESP に反応せず、枠の外は通常どおりゲーム操作できる。
+      複数枠・向きを変えて同じ物理位置が遮断されることも確認する。デバッグ枠 ON で半透明の赤い塗りつぶし＋
       緑輪郭がゲーム前面に見え、OFF ではほぼ見えない（が遮断は効く）。
-      `blockerHitTests` / `blockerTouches` が 0 でも円内が吸収されていれば標準 hit testing フォールバックで
-      正常（§4 の切り分け表）。円内タップがゲームに届く場合は status とログを報告する。
+      `blockerHitTests` / `blockerTouches` が 0 でも枠内が吸収されていれば標準 hit testing フォールバックで
+      正常（§4 の切り分け表）。枠内タップがゲームに届く場合は status とログを報告する。
 - [ ] ゴーストタッチが頻発する状態で「レコーディング開始」（例 45 秒）。画面に触らず待つ。カウントダウンと
       「捕捉 N 件」が増える（`recordedTouches` > 0、`mode="recording"`）。状態欄の「捕捉内訳」で
       `hitTest` / `touchesBegan` / `sendEvent` のどの経路が捕捉したか（通常は `sendEvent` が増え、
@@ -659,29 +671,29 @@ MCP の `script_load` / `script_eval` / `script_status` / `script_stop` / `esp_d
       `[touchguard] recording stop: ... hitTests=.. hitRec=.. touchCb=.. touchRec=.. sendEvents=.. sendRec=..`
       と `first touch recorded: source=...` をログで確認する。
 - [ ] 停止後に `touchguard {"action":"status"}` で `sendEventHookActive=false`（フックが元 IMP に戻った）、
-      `sendEventHookConfirmed=true`、`failsafe=false`、`lastError=""` を確認する。録画停止後に円外タップが
+      `sendEventHookConfirmed=true`、`failsafe=false`、`lastError=""` を確認する。録画停止後に枠外タップが
       通常どおりアプリ/ゲームに届き、ゲーム操作が従来どおりであることも確認する。
-- [ ] `autoAdd` ON なら候補円が遮断円に自動作成される。`autoAdd` OFF では「検出候補を遮断円に追加」で追加できる。
-- [ ] 円のエディタで位置・半径を微調整 → デバッグ枠が追従し、遮断位置も追従する。
-- [ ] 円の削除・左スワイプ削除・全消去・手動追加が動く。全消去でウィンドウが消え素通しに戻る。
-- [ ] レコーディング中は塗りつぶし遮断窓が隠れ（`blockerWindowsShown=0`）、停止後に元の円数へ戻る。
-- [ ] レコーディングを再度行ったとき、既存円に近い候補が重複追加されない（`exists=true` 表示）。
+- [ ] `autoAdd` ON なら候補枠が遮断枠に自動作成される。`autoAdd` OFF では「検出候補を遮断枠に追加」で追加できる。
+- [ ] 枠のエディタで位置・半径を微調整 → デバッグ枠が追従し、遮断位置も追従する。
+- [ ] 枠の削除・左スワイプ削除・全消去・手動追加が動く。全消去でウィンドウが消え素通しに戻る。
+- [ ] レコーディング中は塗りつぶし遮断窓が隠れ（`blockerWindowsShown=0`）、停止後に元の枠数へ戻る。
+- [ ] レコーディングを再度行ったとき、既存枠に近い候補が重複追加されない（`exists=true` 表示）。
 
 ### 永続化・再起動
-- [ ] 遮断有効・円・デバッグ枠・検出設定を設定後、jinsb の respring（または端末再起動）→ jinsb 再起動 →
-      Inject → Tweaks を開くと同じ設定・円・検出結果が残っている。遮断も再開される。
+- [ ] 遮断有効・枠・デバッグ枠・検出設定を設定後、jinsb の respring（または端末再起動）→ jinsb 再起動 →
+      Inject → Tweaks を開くと同じ設定・枠・検出結果が残っている。遮断も再開される。
 - [ ] respring 後に `[touchguard] SpringBoard changed (pid ... -> ...): dropping stale window references` が出ても
       クラッシュせず、新しいウィンドウが表示される。
-- [ ] 「初期化」で設定・円・検出結果が初期値に戻る。
+- [ ] 「初期化」で設定・枠・検出結果が初期値に戻る。
 
 ### ESP 共存（重要）
 - [ ] KnivesESP スクリプトを有効化（`script_load` または Tweaks の Knives Out ESP ON）し、Start KRW →
       ゲーム起動 → ESP 描画が出ることを確認（TouchGuard の遮断を ON にしたまま）。
-- [ ] ESP 描画中も、遮断円の外では ESP の表示・ゲーム操作・タッチ貫通が従来どおり（`overlay.status().window`
+- [ ] ESP 描画中も、遮断枠の外では ESP の表示・ゲーム操作・タッチ貫通が従来どおり（`overlay.status().window`
       の貫通検証が従来のまま）。
-- [ ] 遮断円の内側のタップは ESP にもゲームにも届かない。円外はゲームに届く。
+- [ ] 遮断枠の内側のタップは ESP にもゲームにも届かない。枠外はゲームに届く。
 - [ ] ESP Canvas 有効のまま塗りつぶし遮断を ON にしても、ESP の表示位置・操作・MCP が壊れない
-      （遮断小窓は Alert+12、ESP は Alert+5。円外タップは従来どおり ESP/ゲームへ貫通）。
+      （遮断小窓は Alert+12、ESP は Alert+5。枠外タップは従来どおり ESP/ゲームへ貫通）。
 - [ ] MCP `script_status` / `script_eval`（例 `espSetConfig({...})`）/ `script_load` が TouchGuard 有効化中も
       正常に動く。`esp_demo` も従来どおり動く。
 - [ ] KnivesESP を無効化 / 未ロードでも TouchGuard は単体で遮断できる。
@@ -699,7 +711,7 @@ MCP の `script_load` / `script_eval` / `script_status` / `script_stop` / `esp_d
 
 ### 不具合報告に含めるもの
 `touchguard {"action":"status"}` の結果、`jinsb_status` の `touchguard` / `bridge`、`get_logs {"tail":200}` の
-`[touchguard]` / `[TouchGuardJS]` / `[TWEAK]` / `[HOOK]` 行、再現手順（向き、前面アプリ、円の座標と半径）。
+`[touchguard]` / `[TouchGuardJS]` / `[TWEAK]` / `[HOOK]` 行、再現手順（向き、前面アプリ、枠の座標と半径）。
 レコーディング不具合では特に `recordedTouches` / `recordBuffered` / `recordedDropped` / `recordedDuplicates` /
 `hitTests` / `hitRecorded` / `touchCallbacks` / `touchRecorded` / `sendEventEvents` / `sendEventRecorded` /
 `sendEventHookInstalled` / `sendEventHookActive` / `sendEventHookConfirmed` / `windowHidden` /
@@ -710,22 +722,22 @@ MCP の `script_load` / `script_eval` / `script_status` / `script_stop` / `esp_d
 - [ ] Sources タブに `https://raw.githubusercontent.com/shafuneko/jinsb/esp/esp-repo` を追加し、
       **タッチバグ遮断 (JS)** が一覧に出る（出ない場合は §0 の CDN キャッシュ注意）。インストール後、
       Tweaks タブの「タッチバグ遮断 (JS)」スイッチを ON にできる。
-- [ ] 設定ページに NOTE・スイッチ・スライダー・状態欄・円1〜円6 スロットが表示される。
+- [ ] 設定ページに NOTE・スイッチ・スライダー・状態欄・枠1〜枠6 スロットが表示される。
       `get_logs` に `[TouchGuardJS] loaded (native=ready, slots=6)` が出る。
-- [ ] 「遮断を有効」ON で状態欄の「塗りつぶし遮断」行が `filled-circle ・ 遮断窓 N/N 表示
-      （TouchGuardBlockWindow level 2012）・ … 捕捉窓 passive=YES` になり、ゲーム前面で円内が吸収・
-      円外が貫通する（§4 の切り分け表も参照）。
+- [ ] 「遮断を有効」ON で状態欄の「塗りつぶし遮断」行が `filled-square ・ 遮断窓 N/N 表示
+      （TouchGuardBlockWindow level 2012）・ … 捕捉窓 passive=YES` になり、ゲーム前面で枠内が吸収・
+      枠外が貫通する（§4 の切り分け表も参照）。
 - [ ] ネイティブ「タッチバグ遮断」専用ページの「遮断を有効」は OFF のまま（併用しない）。
-      デバッグ枠 ON / 円を 1 つ手動 ON（X/Y/半径スライダー）→「遮断を有効」ON で輪郭が出て、
-      円内だけ吸収・円外は貫通する（ネイティブプリミティブが JS 設定で動く）。
+      デバッグ枠 ON / 枠を 1 つ手動 ON（X/Y/半径スライダー）→「遮断を有効」ON で輪郭が出て、
+      枠内だけ吸収・枠外は貫通する（ネイティブプリミティブが JS 設定で動く）。
 - [ ] 「レコーディング」ON → 45 秒（または OFF）で捕捉 → 停止後に `[TouchGuardJS] detect #1 count=...` が出て、
-      自動追加 ON なら円スロットに候補が入り、状態欄に件数順サマリーが出る。autoAdd OFF では
-      「検出候補を円に追加（実行）」で空きスロットへ追加できる。
+      自動追加 ON なら枠スロットに候補が入り、状態欄に件数順サマリーが出る。autoAdd OFF では
+      「検出候補を枠に追加（実行）」で空きスロットへ追加できる。
 - [ ] JS 版でもレコーディング中に状態欄が自動更新され（0.35 秒リロード）、「状態: レコーディング中」・
       「捕捉 N 件」・「捕捉内訳: 記録 .. / 入力 hitTest=.. touchesBegan=.. sendEvent=.. / sendEvents=.. hook=ON」
       が増える。録画中は画面タッチが飲み込まれるため「レコーディング」スイッチは押せない（自動停止、
       または MCP `script_eval` で `setPref('recording', false)`）。停止後はスイッチが自動で OFF に戻り、
-      候補円スロットの「使用」スイッチと X/Y/半径が表示中でも更新される。
+      候補枠スロットの「使用」スイッチと X/Y/半径が表示中でも更新される。
       `[TouchGuardJS] capture stats: ...` と `[touchguard] script capture stop: ...` の内訳も確認する。
 - [ ] JS 版の録画開始が失敗した場合（ネイティブ未ロード等）、状態欄に「スクリプトエラー / ネイティブエラー」が
       出て「レコーディング」スイッチが OFF に戻る（通知で自動再読込）。
@@ -734,7 +746,7 @@ MCP の `script_load` / `script_eval` / `script_status` / `script_stop` / `esp_d
 - [ ] Tweaks の JS スイッチを OFF → ネイティブプリミティブが解放され、遮断ウィンドウが消えて素通しに戻る
       （ログ `[TouchGuardJS] switched off (native primitive released)` / `[touchguard] script primitive released by ...`）。
       ON に戻すとスロット内容から再適用される。MCP `script_stop` / `script_load` でも解放・再適用される。
-- [ ] respring → 再 Inject でも JS 版の設定・円が復元され、遮断が再開される（`[TouchGuardJS]` /
+- [ ] respring → 再 Inject でも JS 版の設定・枠が復元され、遮断が再開される（`[TouchGuardJS]` /
       `[touchguard]` ログ）。jinsb 再起動後は Sources のインストール済みパッケージと prefs から復元される。
 - [ ] ESP Canvas 有効のまま JS 版を ON にしても ESP の描画・設定・MCP `script_load`/`script_eval` が壊れない。
 - [ ] ESP Canvas 有効のままレコーディングを実行し、同じように捕捉件数が増え、停止後に候補が出る。
@@ -759,7 +771,7 @@ MCP の `script_load` / `script_eval` / `script_status` / `script_stop` / `esp_d
   - cormorant の fixes19 latency/prediction（`f68b46d` + docs `843df79` / `7a1a517`）の上に、実機報告
     「ゲーム前面で hitTests が増えない」を受けた**塗りつぶし遮断方式への変更**を rebase して `esp` に
     fast-forward push:
-    - `a95253c`: 遮断を円ごとの `TouchGuardBlockWindow` + `TouchGuardFillView` + 円形 `CAShapeLayer` fill に
+    - `a95253c`: 遮断を枠ごとの `TouchGuardBlockWindow` + `TouchGuardFillView` + 正方形 `CAShapeLayer` fill に
       変更、フルスクリーン `TouchGuardWindow` は受動窓（レコーディング時のみ interactive）、
       C コア `tg_blocker_rect` / `tg_block_local_hit`、JS 1.0.2、テスト/ドキュメント初期版
     - `7e722a5`: `_tg_hit_any` を app バイナリに残す（`used`）＋生成 assembly の静的検査を遮断シンボルに更新
@@ -794,7 +806,7 @@ MCP の `script_load` / `script_eval` / `script_status` / `script_stop` / `esp_d
   raw URL: `https://raw.githubusercontent.com/shafuneko/jinsb/esp/esp-repo`
   （CDN キャッシュの注意は §0 参照）。
 - 未実施: 実機インストール・実機検証（§8 チェックリスト。特に**ゲーム前面での塗りつぶし遮断**
-  （円内吸収・円外貫通・複数円・4 向き）、状態欄の `塗りつぶし遮断窓: N/N 表示` / `blockerActive=true`、
+  （枠内吸収・枠外貫通・複数枠・4 向き）、状態欄の `塗りつぶし遮断窓: N/N 表示` / `blockerActive=true`、
   デバッグ枠 ON/OFF の見え方、レコーディング 3 経路捕捉と録画後の `sendEvent` フック復元。
   JS 版の実機確認は §8 の JS 版項目も参照）。
 

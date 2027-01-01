@@ -7,20 +7,19 @@
 // What it does
 //   * A dedicated transparent SpringBoard window (TouchGuardWindow : UIWindow, windowLevel UIWindowLevelAlert + 12,
 //     i.e. above the ESP ScriptCanvas overlay at Alert + 5) sits above apps / games for the whole device.
-//   * Its -hitTest:withEvent: answers from a local snapshot (no remote calls in the hot path):
-//       - feature off, no circles, failsafe: returns nil (and the window is hidden) -> complete pass-through.
-//       - blocking: a point inside any configured circle returns the TouchGuardRootView (the touch is swallowed by
-//         the root view and never reaches SpringBoard / apps / games / the ESP overlay); a point outside every circle
-//         returns nil so the touch goes on to the window below (ESP overlay pass-through, game controls, home screen).
-//       - recording: every point returns the root view; TouchGuardRootView -touchesBegan:withEvent: records the
-//         touch location (window coordinates -> natural portrait points).
-//   * Circles are stored in natural portrait points (pref.TouchGuard.circles JSON) so the blocked physical LCD spot
-//     does not depend on the device orientation. See jinsb/TouchGuardCore.h for the coordinate conversion and the
-//     clustering algorithm (shared with the host tests).
+//   * Blocking uses one filled small TouchGuardBlockWindow per blocking square (frame = [x-r,x+r] x [y-r,y+r],
+//     level Alert + 12) containing a full-bounds TouchGuardFillView and a square CAShapeLayer fill. The visible
+//     square and the touch absorption square are the same rectangle; standard UIKit hit testing catches it even
+//     if the twin hitTest override never runs. The full-screen TouchGuardWindow is shown passive while blocking
+//     for debug rings/status and becomes interactive only during recording (capture-all).
+//   * Squares are stored in natural portrait points (pref.TouchGuard.circles JSON, legacy key/type names kept)
+//     as center (x, y) and half side r (square = x±r, y±r), so the blocked physical LCD spot does not depend on
+//     the device orientation. See jinsb/TouchGuardCore.h for the coordinate conversion and the clustering
+//     algorithm (shared with the host tests).
 //   * Recording (レコーディング): start via Tweaks / MCP -> the window captures every touch for recordSeconds
 //     (default 45 s, auto-stop; manual stop too) -> TouchGuardCore clusters the recorded points -> clusters sorted by
-//     count are persisted in pref.TouchGuard.lastDetect and (autoAdd pref, default ON) added as candidate circles.
-//   * Debug rings (debugRings pref, default OFF): CAShapeLayers on the root view outline every blocking circle.
+//     count are persisted in pref.TouchGuard.lastDetect and (autoAdd pref, default ON) added as candidate squares.
+//   * Debug rings (debugRings pref, default OFF): filled squares + outlines drawn with the same square geometry.
 //   * Failsafe: any exception in the hit-test / touch path sets a flag and the next tweak-queue tick hides the
 //     window and answers pass-through until the settings change or a new recording starts. A failed window setup
 //     also leaves the window hidden. Bridge.m's dead-man switch hides any tweak window if this app disappears.
@@ -59,7 +58,7 @@ static NSString *const kTGTweak = @"TouchGuard";
 static const double kTGWindowLevelOffset = 12.0;            // above ScriptCanvas (UIWindowLevelAlert + 5)
 static const double kTGMaxRecordSeconds = 600.0;            // absolute cap for one recording session
 static const double kTGMinRecordSeconds = 5.0;
-static const double kTGBlockMargin = 3.0;                   // padding around a filled blocker circle (debug stroke room)
+static const double kTGBlockStrokeInset = 1.0;              // full-screen debug outline is inset by half its 2pt stroke
 
 // SpringBoard's private orientation method (same source as ScriptCanvas / MilkyWay) and the FrontBoardServices
 // observer. Both return a UIInterfaceOrientation value (1..4): 1 -> 0, 2 -> 180, 3 -> 90, 4 -> 270.
@@ -75,11 +74,11 @@ static const double kTGBlockMargin = 3.0;                   // padding around a 
 @end
 @interface TouchGuardRootView : UIView
 @end
-// Filled blocking windows ("塗りつぶし" blocking). One small window per blocking circle: its frame is the circle's
-// bounding square (plus kTGBlockMargin) at UIWindowLevelAlert + 12, so standard UIKit window/view hit testing
-// captures touches inside the filled area without depending on TouchGuardWindow's hitTest override at all.
-// TouchGuardBlockWindow -hitTest: is only a refinement that trims the square frame corners to the circle when
-// the twin method runs; TouchGuardFillView is the actual filled UIView subview that becomes the hit-test view.
+// Filled blocking windows ("塗りつぶし" blocking). One small window per blocking square: its frame IS the square
+// [x-r, x+r] x [y-r, y+r] at UIWindowLevelAlert + 12 (no extra margin), so standard UIKit window/view hit testing
+// captures touches inside exactly the same square that is displayed (fill + debug outline), without depending on
+// TouchGuardWindow's hitTest override at all. TouchGuardFillView is the actual filled UIView subview that becomes
+// the hit-test view; TouchGuardBlockWindow -hitTest: is an explicit square bounds guard for the twin path.
 @interface TouchGuardBlockWindow : UIWindow
 @end
 @interface TouchGuardFillView : UIView
@@ -96,7 +95,7 @@ static void tg_send_event_hook(id self, SEL _cmd, UIEvent *event);
 
 @implementation TouchGuardWindow
 // Full-screen window: used for recording capture-all (and passive debug ring drawing). While blocking it is
-// shown passive (userInteractionEnabled = NO) so it cannot swallow touches; the per-circle TouchGuardBlockWindow
+// shown passive (userInteractionEnabled = NO) so it cannot swallow touches; the per-square TouchGuardBlockWindow
 // filled windows do the blocking instead. During recording absorb every point so touches are captured and cannot
 // reach anything below (the SpringBoard sendEvent: hook also swallows touch events while recording). In blocking
 // mode the passive full-screen window and every point outside the filled blocker windows pass through untouched
@@ -128,12 +127,12 @@ static void tg_send_event_hook(id self, SEL _cmd, UIEvent *event);
 
 @implementation TouchGuardBlockWindow
 // Standard UIKit hit testing already finds the full-bounds filled TouchGuardFillView inside this small window
-// even when this method is not called (the window frame itself is the circle's bounding square). When it is
-// called, trim the corners outside the circle and return nil so those pass through to the window below.
+// even when this method is not called (the window frame itself is the absorption square). When it is called,
+// check the same square [0,width] x [0,height] (edges and corners absorb) and pass outside points through.
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     @try {
         CGRect b = self.bounds;
-        if (!tg_block_local_hit(point.x, point.y, b.size.width, b.size.height, kTGBlockMargin)) return nil;
+        if (!tg_block_local_hit(point.x, point.y, b.size.width, b.size.height)) return nil;
         UIView *v = [super hitTest:point withEvent:event];
         return (v == (UIView *)self) ? nil : v;
     } @catch (id e) {
@@ -149,10 +148,9 @@ static void tg_send_event_hook(id self, SEL _cmd, UIEvent *event);
 @end
 
 @implementation TouchGuardFillView
-// The filled UIView that actually receives the touch. Its frame fills the blocker window, its alpha is 1 and
-// userInteractionEnabled is YES, so standard UIKit hit testing returns it even if every tweak method override is
-// skipped. The circular shape is enforced by TouchGuardBlockWindow -hitTest: when available; otherwise the whole
-// square frame still captures (a small over-block at the corners, never a missed block).
+// The filled UIView that actually receives the touch. Its frame is the same square as the blocker window, its
+// alpha is 1 and userInteractionEnabled is YES, so standard UIKit hit testing returns it even if every tweak
+// method override is skipped. The visible fill/outline and the touch area are both this square.
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     (void)point; (void)event;
     @try { tg_blocker_count_hit(); } @catch (id e) {}
@@ -186,7 +184,7 @@ static void tg_send_event_hook(id self, SEL _cmd, UIEvent *event);
     }
 }
 
-// Only touchesBegan is needed: blocked touches start inside a circle / anywhere while recording; touchesMoved /
+// Only touchesBegan is needed: blocked touches start inside a square / anywhere while recording; touchesMoved /
 // touchesEnded / touchesCancelled stay with UIResponder's no-op defaults (they are swallowed without a callback).
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     (void)event;
@@ -208,7 +206,7 @@ typedef struct {
     double clusterRadius;
     double minCount;
     double circleRadius;
-    /* blocking circles, natural portrait points */
+    /* blocking squares, natural portrait points (legacy field names; r = half side) */
     TGCircle circles[TG_MAX_CIRCLES];
     int circleCount;
     /* last detection, sorted by count descending */
@@ -220,7 +218,7 @@ typedef struct {
     int detectPoints;
     int detectAdded;
     /* runtime */
-    int mode;                                               // 0 off, 1 blocking (circles), 2 recording (capture all)
+    int mode;                                               // 0 off, 1 blocking (squares), 2 recording (capture all)
     BOOL recording;
     unsigned recordGen;
     double recordStart;
@@ -262,7 +260,7 @@ static BOOL gInstalled;
 static TouchGuardWindow *gWin;
 static TouchGuardRootView *gRoot;
 static NSMutableArray *gRingLayers;
-static NSMutableArray *gBlockWindows;                        // TouchGuardBlockWindow (one filled window per circle)
+static NSMutableArray *gBlockWindows;                        // TouchGuardBlockWindow (one filled window per square)
 static NSMutableArray *gBlockFills;                          // TouchGuardFillView (filled hit-target subview)
 static NSMutableArray *gBlockLayers;                         // CAShapeLayer circular fill (+ debug stroke)
 static int gBlockerShownCount;
@@ -486,7 +484,7 @@ static void tg_handle_touches_began(NSSet *touches) {
     BOOL rec = NO;
     if (pthread_mutex_trylock(&gLock) == 0) {
         rec = gState.recording && gState.mode == 2 && gPoints != NULL;
-        if (!rec) gState.blockedTouches += 1.0;             // touches swallowed inside a circle
+        if (!rec) gState.blockedTouches += 1.0;             // touches swallowed inside a blocking square
         else gState.touchCallbacks += 1.0;
         pthread_mutex_unlock(&gLock);
     } else {
@@ -949,12 +947,12 @@ static BOOL tg_window_ensure(void) {
     }
 }
 
-// Reconcile the per-circle filled blocker windows with the current state (tweak queue only).
-// Blocking mode 1: one small TouchGuardBlockWindow per circle (frame = circle bounds + margin, level Alert + 12)
-// containing a full-bounds TouchGuardFillView and a circular CAShapeLayer fill. The small window's frame itself
-// is the filled hit target, so standard UIKit hit testing blocks touches inside it even when the twin hitTest
-// override never runs. Off / failsafe / recording / zero circles: every blocker window is hidden (pass-through);
-// recording uses TouchGuardWindow's capture-all + the sendEvent hook instead.
+// Reconcile the per-square filled blocker windows with the current state (tweak queue only).
+// Blocking mode 1: one small TouchGuardBlockWindow per blocking square (frame = [x-r,x+r] x [y-r,y+r], exactly
+// the absorption square, level Alert + 12) containing a full-bounds TouchGuardFillView and a square CAShapeLayer
+// fill. The small window's frame itself is the displayed square and the hit target, so standard UIKit hit testing
+// blocks touches inside it even when the twin hitTest override never runs. Off / failsafe / recording / zero
+// squares: every blocker window is hidden (pass-through); recording uses TouchGuardWindow's capture-all + hook.
 static void tg_update_blockers_now(void) {
     if (!gWin || !gRoot || g_rl_ready == 0 || g_inj_ready == 0) return;
     TGCircle circles[TG_MAX_CIRCLES];
@@ -1017,7 +1015,7 @@ static void tg_update_blockers_now(void) {
             TouchGuardFillView *fill = gBlockFills[(NSUInteger)i];
             CAShapeLayer *layer = gBlockLayers[(NSUInteger)i];
             TGBlockerRect br;
-            if (!tg_blocker_rect(&circles[i], wmode, rot, natW, natH, kTGBlockMargin, &br)) {
+            if (!tg_blocker_rect(&circles[i], wmode, rot, natW, natH, &br)) {
                 w.userInteractionEnabled = NO;
                 if (!w.hidden) w.hidden = YES;
                 continue;
@@ -1030,7 +1028,8 @@ static void tg_update_blockers_now(void) {
             fill.alpha = 1.0;
             fill.hidden = NO;
             layer.frame = CGRectMake(0, 0, br.frameW, br.frameH);
-            UIBezierPath *path = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(br.centerX - br.radius, br.centerY - br.radius, 2.0 * br.radius, 2.0 * br.radius)];
+            layer.masksToBounds = YES;                      // keep the 2pt debug stroke inside the absorption square
+            UIBezierPath *path = [UIBezierPath bezierPathWithRect:CGRectMake(br.centerX - br.halfSize, br.centerY - br.halfSize, 2.0 * br.halfSize, 2.0 * br.halfSize)];
             layer.path = path.CGPath;
             UIColor *fillCol = debug ? (gFillColorDebug ?: gFillColor) : (gFillColor ?: [UIColor colorWithRed:1.0 green:0.18 blue:0.18 alpha:0.02]);
             layer.fillColor = fillCol.CGColor;
@@ -1144,7 +1143,8 @@ static void tg_update_rings_now(void) {
                 [gRingLayers addObject:layer];
             }
             layer.frame = fr;
-            UIBezierPath *path = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(wx - r, wy - r, 2.0 * r, 2.0 * r)];
+            CGRect box = CGRectMake(wx - r, wy - r, 2.0 * r, 2.0 * r);
+            UIBezierPath *path = [UIBezierPath bezierPathWithRect:CGRectInset(box, kTGBlockStrokeInset, kTGBlockStrokeInset)];
             layer.path = path.CGPath;
             layer.fillColor = gClearColor.CGColor;
             layer.strokeColor = gRingColor.CGColor;
@@ -1691,7 +1691,7 @@ NSDictionary *touchguard_stop_recording(BOOL analyze) {
             prefs_set(kTGTweak, @"lastDetect", tg_detect_json(dc, da, de, dcn, dat, dpts, dadd));
             for (int i = 0; i < dcn; i++) {
                 rl_log(@"[touchguard] detect #%d count=%d x=%.1f y=%.1f r=%.1f spread=%.1f added=%d%s",
-                      i + 1, dc[i].count, dc[i].x, dc[i].y, dc[i].r, dc[i].spread, da[i], de[i] ? " (existing circle)" : "");
+                      i + 1, dc[i].count, dc[i].x, dc[i].y, dc[i].r, dc[i].spread, da[i], de[i] ? " (existing square)" : "");
             }
             rl_log(@"[touchguard] recording stop: points=%d dropped=%d duplicates=%d clusters=%d added=%d totalCircles=%d autoAdd=%d hitTests=%.0f hitAbsorb=%.0f blocked=%.0f hitRec=%.0f touchCb=%.0f touchRec=%.0f sendEvents=%.0f sendRec=%.0f",
                   npts, dropped, (int)statDup, dcn, dadd, ccn, autoAdd ? 1 : 0,
@@ -2014,7 +2014,8 @@ NSDictionary *touchguard_status(void) {
         out[@"blockerWindowsShown"] = @(blockerShown);
         out[@"blockerWindowClass"] = @"TouchGuardBlockWindow";
         out[@"blockerFillClass"] = @"TouchGuardFillView";
-        out[@"blockerHitMode"] = @"filled-circle";
+        out[@"blockerHitMode"] = @"filled-square";
+        out[@"blockerShape"] = @"square";
         out[@"blockerLevel"] = @(UIWindowLevelAlert + kTGWindowLevelOffset);
         out[@"blockerActive"] = @(s.mode == 1 && !s.failsafe && blockerShown > 0);
         out[@"windowPassive"] = @(s.mode == 1);

@@ -1237,24 +1237,24 @@ static NSDictionary *MCPToolTouchGuard(NSDictionary *arguments, BOOL *isError) {
                 prefs_set(@"TouchGuard", @"debugRings", @(MCPBoolArg(arguments, @"enabled", NO)));
                 touchguard_refresh();
                 return touchguard_status();
-            } else if ([action isEqualToString:@"add"] || [action isEqualToString:@"add_circle"]) {
+            } else if ([action isEqualToString:@"add"] || [action isEqualToString:@"add_circle"] || [action isEqualToString:@"add_square"]) {
                 BOOL ok = touchguard_add_circle(x, y, r, &err);
                 out = [NSMutableDictionary dictionaryWithDictionary:touchguard_status()];
                 out[@"added"] = @(ok);
                 if (!ok) { out[@"ok"] = @NO; out[@"error"] = err ?: @"add_circle failed"; }
                 return out;
-            } else if ([action isEqualToString:@"update"] || [action isEqualToString:@"update_circle"]) {
+            } else if ([action isEqualToString:@"update"] || [action isEqualToString:@"update_circle"] || [action isEqualToString:@"update_square"]) {
                 BOOL ok = touchguard_update_circle(index, x, y, r, &err);
                 out = [NSMutableDictionary dictionaryWithDictionary:touchguard_status()];
                 if (!ok) { out[@"ok"] = @NO; out[@"error"] = err ?: @"update_circle failed"; }
                 return out;
-            } else if ([action isEqualToString:@"remove"] || [action isEqualToString:@"remove_circle"]) {
+            } else if ([action isEqualToString:@"remove"] || [action isEqualToString:@"remove_circle"] || [action isEqualToString:@"remove_square"]) {
                 BOOL ok = touchguard_remove_circle(index);
                 out = [NSMutableDictionary dictionaryWithDictionary:touchguard_status()];
                 out[@"removed"] = @(ok);
-                if (!ok) { out[@"ok"] = @NO; out[@"error"] = [NSString stringWithFormat:@"no circle at index %ld", (long)index]; }
+                if (!ok) { out[@"ok"] = @NO; out[@"error"] = [NSString stringWithFormat:@"no square at index %ld", (long)index]; }
                 return out;
-            } else if ([action isEqualToString:@"clear"] || [action isEqualToString:@"clear_circles"]) {
+            } else if ([action isEqualToString:@"clear"] || [action isEqualToString:@"clear_circles"] || [action isEqualToString:@"clear_squares"]) {
                 NSInteger removed = touchguard_clear_circles();
                 out = [NSMutableDictionary dictionaryWithDictionary:touchguard_status()];
                 out[@"removed"] = @(removed);
@@ -1293,7 +1293,7 @@ static NSDictionary *MCPToolTouchGuard(NSDictionary *arguments, BOOL *isError) {
             }
             out = [NSMutableDictionary dictionaryWithDictionary:touchguard_status()];
             out[@"ok"] = @NO;
-            out[@"error"] = [NSString stringWithFormat:@"unknown action: %@ (status, refresh, start, stop, set_enabled, set_debug, add_circle, update_circle, remove_circle, clear_circles, apply_detection, set_pref)", action];
+            out[@"error"] = [NSString stringWithFormat:@"unknown action: %@ (status, refresh, start, stop, set_enabled, set_debug, add_circle/add_square, update_circle/update_square, remove_circle/remove_square, clear_circles/clear_squares, apply_detection, set_pref)", action];
             return out;
         } @catch (id e) {
             return @{@"ok": @NO, @"error": [NSString stringWithFormat:@"touchguard exception: %@", e]};
@@ -1615,13 +1615,13 @@ static void MCPRegisterTools(void) {
 
         // ---- TouchGuard ghost-touch blocker (compiled tweak "TouchGuard") ----
         MCPRegisterTool(@"touchguard",
-            @"TouchGuard (タッチバグ遮断, compiled tweak \"TouchGuard\") ghost-touch blocker: a dedicated SpringBoard window (TouchGuardWindow, level Alert + 12, above the ESP overlay at Alert + 5) absorbs touches inside the configured circles and passes all other touches through. Circles are stored in natural portrait points. Actions: status | refresh | start | stop (start/stop recording; stop clusters the recorded points, stores detection results and auto-adds candidates when autoAdd is ON) | set_enabled {enabled} | set_debug {enabled} (debug rings) | add_circle {x,y,r} | update_circle {index,x,y,r} | remove_circle {index} | clear_circles | apply_detection | set_pref {key,value: enabled/debugRings/autoAdd/recordSeconds/clusterRadius/minCount/circleRadius}. Requires Inject and the TouchGuard tweak switch ON. Settings persist in pref.TouchGuard.*; logs use [touchguard].",
-            @{@"action": @{@"type": @"string", @"description": @"status, refresh, start, stop, set_enabled, set_debug, add_circle, update_circle, remove_circle, clear_circles, apply_detection, set_pref (default status)"},
+            @"TouchGuard (タッチバグ遮断, compiled tweak \"TouchGuard\") ghost-touch blocker: filled per-square SpringBoard blocker windows (TouchGuardBlockWindow + TouchGuardFillView, level Alert + 12, above the ESP overlay at Alert + 5) absorb touches inside the configured squares and pass all other touches through (the visible fill/outline and the absorption area are the same square). Blocking squares are stored in natural portrait points as center (x,y) and half-side r (square = x±r, y±r); legacy pref/action names (circles, circleRadius, add_circle, ...) are kept for compatibility. Actions: status | refresh | start | stop (start/stop recording; stop clusters the recorded points, stores detection results and auto-adds candidates when autoAdd is ON) | set_enabled {enabled} | set_debug {enabled} (debug fill/outline) | add_circle/add_square {x,y,r} | update_circle/update_square {index,x,y,r} | remove_circle/remove_square {index} | clear_circles/clear_squares | apply_detection | set_pref {key,value: enabled/debugRings/autoAdd/recordSeconds/clusterRadius/minCount/circleRadius}. Requires Inject and the TouchGuard tweak switch ON. Settings persist in pref.TouchGuard.*; logs use [touchguard].",
+            @{@"action": @{@"type": @"string", @"description": @"status, refresh, start, stop, set_enabled, set_debug, add_circle/add_square, update_circle/update_square, remove_circle/remove_square, clear_circles/clear_squares, apply_detection, set_pref (default status)"},
               @"enabled": @{@"type": @"boolean", @"description": @"For set_enabled / set_debug"},
-              @"x": @{@"type": @"number", @"description": @"Circle center X in natural portrait points"},
-              @"y": @{@"type": @"number", @"description": @"Circle center Y in natural portrait points"},
-              @"r": @{@"type": @"number", @"description": @"Circle radius in points (default 24)"},
-              @"index": @{@"type": @"integer", @"description": @"Circle index for update_circle / remove_circle"},
+              @"x": @{@"type": @"number", @"description": @"Blocking square center X in natural portrait points"},
+              @"y": @{@"type": @"number", @"description": @"Blocking square center Y in natural portrait points"},
+              @"r": @{@"type": @"number", @"description": @"Blocking square half-side in points (default 24; square = x±r, y±r)"},
+              @"index": @{@"type": @"integer", @"description": @"Blocking square index for update_circle/update_square / remove_circle/remove_square"},
               @"key": @{@"type": @"string", @"description": @"Pref key for set_pref"},
               @"value": @{@"description": @"Pref value for set_pref (boolean or number)"}},
             @[], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolTouchGuard(a, e); });

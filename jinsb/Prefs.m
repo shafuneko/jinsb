@@ -111,7 +111,7 @@ static NSDictionary<NSString *, NSArray<NSDictionary *> *> *Schema(void) {
             NOTE(@"Dummy-data ESP overlay for measuring overlay FPS and touch passthrough. Off by default; autoStart is off by default too (start it explicitly with MCP esp_demo; turn autoStart on to launch it at Inject with the EspDemo switch on). canvas: SpringBoard WKWebView + HTML canvas (falls back to layers if WebKit cannot be loaded). layers: one SpringBoard UIView/UILabel/CAShapeLayer set per entity through the pump (IPC baseline). image: app-side CoreGraphics bitmap, one CALayer update per frame. scene: investigation only. The orange/green/blue/purple boxes move; the small readout shows FPS, draw ms and entity count. Touches pass through to the app below. MCP: esp_demo / esp_demo_status (or run_action esp_demo)."),
         ],
         // Ghost-touch blocker ("タッチバグ遮断", tweak identifier TouchGuard). The dedicated Tweaks page
-        // (TouchGuardUI.m) edits every key; circles and lastDetect are JSON strings kept here so they persist with
+        // (TouchGuardUI.m) edits every key; blocking squares (legacy JSON key "circles") and lastDetect are JSON strings kept here so they persist with
         // the other pref.TouchGuard.* values (Prefs.m settings.plist copy included).
         @"TouchGuard": @[
             SW(@"enabled", @"遮断を有効", NO),
@@ -120,10 +120,10 @@ static NSDictionary<NSString *, NSArray<NSDictionary *> *> *Schema(void) {
             SL(@"recordSeconds", @"レコーディング時間 (秒)", 45, 10, 120, 5),
             SL(@"clusterRadius", @"クラスタリング半径 (pt)", 24, 6, 80, 1),
             SL(@"minCount", @"最小検出件数", 3, 1, 30, 1),
-            SL(@"circleRadius", @"候補円の半径 (pt)", 24, 6, 120, 1),
-            TX(@"circles", @"遮断円 (JSON)", @"[]"),
+            SL(@"circleRadius", @"候補枠の半径（半分の辺長） (pt)", 24, 6, 120, 1),
+            TX(@"circles", @"遮断枠 (JSON)", @"[]"),
             TX(@"lastDetect", @"検出結果 (JSON)", @""),
-            NOTE(@"ゴーストタッチ遮断（TouchGuard）: レコーディングで頻発位置を検出して遮断円を作成し、円内のタッチだけを吸収します。円外のタッチはそのまま下へ届きます（ESP オーバーレイやゲーム操作を妨げません）。座標はデバイス自然向きの pt 座標で保存するので、画面を回転しても同じ液晶位置を遮断します。設定は Tweaks → タッチバグ遮断 の専用画面で行います。"),
+            NOTE(@"ゴーストタッチ遮断（TouchGuard）: レコーディングで頻発位置を検出して遮断枠（四角）を作成し、枠内のタッチだけを吸収します。枠は中心 (x,y) と半径 r（半分の辺長）で x±r, y±r の正方形です。枠外のタッチはそのまま下へ届きます（ESP オーバーレイやゲーム操作を妨げません）。座標はデバイス自然向きの pt 座標で保存するので、画面を回転しても同じ液晶位置を遮断します。設定は Tweaks → タッチバグ遮断 の専用画面で行います。"),
         ],
     }; });
     return schema;

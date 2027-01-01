@@ -1,23 +1,23 @@
 {
  "id": "com.shafuneko.touchguard",
  "name": "タッチバグ遮断 (JS)",
- "version": "1.0.2",
+ "version": "1.0.3",
  "author": "jinsb",
- "description": "ゴーストタッチ遮断（TouchGuard）の Sources JS 版。ネイティブ TouchGuard の塗りつぶし遮断ウィンドウを使い、レコーディング・クラスタリング・自動検出・遮断円管理・保存をスクリプトで行います。Inject と TouchGuard の外側スイッチ ON が必要です。Sources から IPA 再インストールなしで更新できます。",
+ "description": "ゴーストタッチ遮断（TouchGuard）の Sources JS 版。ネイティブ TouchGuard の塗りつぶし遮断枠（四角・TouchGuardBlockWindow + TouchGuardFillView）を使い、レコーディング・クラスタリング・自動検出・遮断枠管理・保存をスクリプトで行います。Inject と TouchGuard の外側スイッチ ON が必要です。Sources から IPA 再インストールなしで更新できます。",
  "section": "Tweaks",
  "prefs": [
   {
    "kind": "note",
-   "title": "【概要】ゴーストタッチ遮断（TouchGuard）の Sources JS 版です。ネイティブ TouchGuard の塗りつぶし遮断ウィンドウ（遮断円ごとの TouchGuardBlockWindow + TouchGuardFillView で円内を確実に吸収、円外は貫通）を使い、レコーディング・クラスタリング・自動検出・遮断円スロット管理・保存・この設定画面をスクリプト側で行います。Inject と Tweaks の Built in にある TouchGuard の外側スイッチ ON（既定）が必要です。この JS 版を使うときは、ネイティブの「タッチバグ遮断」専用ページの「遮断を有効」を OFF にしてください（両方同時に使わない）。\n"
+   "title": "【概要】ゴーストタッチ遮断（TouchGuard）の Sources JS 版です。ネイティブ TouchGuard の塗りつぶし遮断枠（遮断枠ごとの TouchGuardBlockWindow + TouchGuardFillView で枠内の四角を確実に吸収、枠外は貫通。表示と吸収範囲は同じ正方形）を使い、レコーディング・クラスタリング・自動検出・遮断枠スロット管理・保存・この設定画面をスクリプト側で行います。Inject と Tweaks の Built in にある TouchGuard の外側スイッチ ON（既定）が必要です。この JS 版を使うときは、ネイティブの「タッチバグ遮断」専用ページの「遮断を有効」を OFF にしてください（両方同時に使わない）。\n"
   },
   {
    "kind": "note",
-   "title": "【操作】「遮断を有効」で遮断開始。「レコーディング」を ON にすると全画面タッチの捕捉を開始し、設定秒数（または OFF）で停止・クラスタリングします。検出候補は自動追加 ON なら空きスロットへ作成され、OFF なら「検出候補を円に追加」を ON にすると追加できます。「全遮断円を消去」で全スロットを解除します。状態と検出結果は下の「状態 / 検出結果」欄（表示中も自動更新）と jinsb ログ（[TouchGuardJS]）で確認できます。\n"
+   "title": "【操作】「遮断を有効」で遮断開始。「レコーディング」を ON にすると全画面タッチの捕捉を開始し、設定秒数（または OFF）で停止・クラスタリングします。検出候補は自動追加 ON なら空きスロットへ作成され、OFF なら「検出候補を枠に追加」を ON にすると追加できます。「全遮断枠を消去」で全スロットを解除します。状態と検出結果は下の「状態 / 検出結果」欄（表示中も自動更新）と jinsb ログ（[TouchGuardJS]）で確認できます。\n"
   },
   {
    "key": "enabled",
    "kind": "switch",
-   "title": "遮断を有効（遮断円の内側のタッチを吸収）",
+   "title": "遮断を有効（遮断枠の内側のタッチを吸収）",
    "default": false
   },
   {
@@ -29,7 +29,7 @@
   {
    "key": "debugRings",
    "kind": "switch",
-   "title": "デバッグ枠を表示（遮断円の塗りつぶし表示＋輪郭・既定OFF）",
+   "title": "デバッグ枠を表示（遮断枠の塗りつぶし表示＋輪郭・既定OFF）",
    "default": false
   },
   {
@@ -41,13 +41,13 @@
   {
    "key": "addDetected",
    "kind": "switch",
-   "title": "検出候補を円に追加（実行）",
+   "title": "検出候補を枠に追加（実行）",
    "default": false
   },
   {
    "key": "clearAll",
    "kind": "switch",
-   "title": "全遮断円を消去（実行）",
+   "title": "全遮断枠を消去（実行）",
    "default": false
   },
   {
@@ -80,7 +80,7 @@
   {
    "key": "circleRadius",
    "kind": "slider",
-   "title": "候補円の半径 (pt)",
+   "title": "候補枠の半径（半分の辺長） (pt)",
    "min": 6,
    "max": 120,
    "step": 1,
@@ -89,23 +89,23 @@
   {
    "key": "status",
    "kind": "text",
-   "title": "状態 / 検出結果（自動更新・ページ再表示で反映）",
+   "title": "状態 / 検出結果（自動更新）",
    "default": ""
   },
   {
    "kind": "note",
-   "title": "【遮断円スロット】検出候補は円1〜円6へ件数順に自動作成されます。手動追加は空きスロットを ON にして X/Y/半径を設定してください。削除はそのスロットの「使用」を OFF。座標はデバイス自然向き（ポートレート）の pt 座標なので、画面を回転しても同じ液晶上の物理位置を遮断します。スライダーの範囲は X/Y 0〜1600pt、半径 4〜160pt です。\n"
+   "title": "【遮断枠スロット】検出候補は枠1〜枠6へ件数順に自動作成されます。各枠は中心 (X,Y) と半径 R（半分の辺長）で x±R, y±R の正方形（吸収範囲＝表示）です。手動追加は空きスロットを ON にして X/Y/半径（半分の辺長）を設定してください。削除はそのスロットの「使用」を OFF。座標はデバイス自然向き（ポートレート）の pt 座標なので、画面を回転しても同じ液晶上の物理位置を遮断します。スライダーの範囲は X/Y 0〜1600pt、半径（半分の辺長） 4〜160pt です。\n"
   },
   {
    "key": "c1On",
    "kind": "switch",
-   "title": "円1 使用",
+   "title": "枠1 使用",
    "default": false
   },
   {
    "key": "c1X",
    "kind": "slider",
-   "title": "円1 X（自然座標 pt）",
+   "title": "枠1 X（自然座標 pt）",
    "min": 0,
    "max": 1600,
    "step": 1,
@@ -114,7 +114,7 @@
   {
    "key": "c1Y",
    "kind": "slider",
-   "title": "円1 Y（自然座標 pt）",
+   "title": "枠1 Y（自然座標 pt）",
    "min": 0,
    "max": 1600,
    "step": 1,
@@ -123,7 +123,7 @@
   {
    "key": "c1R",
    "kind": "slider",
-   "title": "円1 半径 (pt)",
+   "title": "枠1 半径（半分の辺長） (pt)",
    "min": 4,
    "max": 160,
    "step": 1,
@@ -132,13 +132,13 @@
   {
    "key": "c2On",
    "kind": "switch",
-   "title": "円2 使用",
+   "title": "枠2 使用",
    "default": false
   },
   {
    "key": "c2X",
    "kind": "slider",
-   "title": "円2 X（自然座標 pt）",
+   "title": "枠2 X（自然座標 pt）",
    "min": 0,
    "max": 1600,
    "step": 1,
@@ -147,7 +147,7 @@
   {
    "key": "c2Y",
    "kind": "slider",
-   "title": "円2 Y（自然座標 pt）",
+   "title": "枠2 Y（自然座標 pt）",
    "min": 0,
    "max": 1600,
    "step": 1,
@@ -156,7 +156,7 @@
   {
    "key": "c2R",
    "kind": "slider",
-   "title": "円2 半径 (pt)",
+   "title": "枠2 半径（半分の辺長） (pt)",
    "min": 4,
    "max": 160,
    "step": 1,
@@ -165,13 +165,13 @@
   {
    "key": "c3On",
    "kind": "switch",
-   "title": "円3 使用",
+   "title": "枠3 使用",
    "default": false
   },
   {
    "key": "c3X",
    "kind": "slider",
-   "title": "円3 X（自然座標 pt）",
+   "title": "枠3 X（自然座標 pt）",
    "min": 0,
    "max": 1600,
    "step": 1,
@@ -180,7 +180,7 @@
   {
    "key": "c3Y",
    "kind": "slider",
-   "title": "円3 Y（自然座標 pt）",
+   "title": "枠3 Y（自然座標 pt）",
    "min": 0,
    "max": 1600,
    "step": 1,
@@ -189,7 +189,7 @@
   {
    "key": "c3R",
    "kind": "slider",
-   "title": "円3 半径 (pt)",
+   "title": "枠3 半径（半分の辺長） (pt)",
    "min": 4,
    "max": 160,
    "step": 1,
@@ -198,13 +198,13 @@
   {
    "key": "c4On",
    "kind": "switch",
-   "title": "円4 使用",
+   "title": "枠4 使用",
    "default": false
   },
   {
    "key": "c4X",
    "kind": "slider",
-   "title": "円4 X（自然座標 pt）",
+   "title": "枠4 X（自然座標 pt）",
    "min": 0,
    "max": 1600,
    "step": 1,
@@ -213,7 +213,7 @@
   {
    "key": "c4Y",
    "kind": "slider",
-   "title": "円4 Y（自然座標 pt）",
+   "title": "枠4 Y（自然座標 pt）",
    "min": 0,
    "max": 1600,
    "step": 1,
@@ -222,7 +222,7 @@
   {
    "key": "c4R",
    "kind": "slider",
-   "title": "円4 半径 (pt)",
+   "title": "枠4 半径（半分の辺長） (pt)",
    "min": 4,
    "max": 160,
    "step": 1,
@@ -231,13 +231,13 @@
   {
    "key": "c5On",
    "kind": "switch",
-   "title": "円5 使用",
+   "title": "枠5 使用",
    "default": false
   },
   {
    "key": "c5X",
    "kind": "slider",
-   "title": "円5 X（自然座標 pt）",
+   "title": "枠5 X（自然座標 pt）",
    "min": 0,
    "max": 1600,
    "step": 1,
@@ -246,7 +246,7 @@
   {
    "key": "c5Y",
    "kind": "slider",
-   "title": "円5 Y（自然座標 pt）",
+   "title": "枠5 Y（自然座標 pt）",
    "min": 0,
    "max": 1600,
    "step": 1,
@@ -255,7 +255,7 @@
   {
    "key": "c5R",
    "kind": "slider",
-   "title": "円5 半径 (pt)",
+   "title": "枠5 半径（半分の辺長） (pt)",
    "min": 4,
    "max": 160,
    "step": 1,
@@ -264,13 +264,13 @@
   {
    "key": "c6On",
    "kind": "switch",
-   "title": "円6 使用",
+   "title": "枠6 使用",
    "default": false
   },
   {
    "key": "c6X",
    "kind": "slider",
-   "title": "円6 X（自然座標 pt）",
+   "title": "枠6 X（自然座標 pt）",
    "min": 0,
    "max": 1600,
    "step": 1,
@@ -279,7 +279,7 @@
   {
    "key": "c6Y",
    "kind": "slider",
-   "title": "円6 Y（自然座標 pt）",
+   "title": "枠6 Y（自然座標 pt）",
    "min": 0,
    "max": 1600,
    "step": 1,
@@ -288,7 +288,7 @@
   {
    "key": "c6R",
    "kind": "slider",
-   "title": "円6 半径 (pt)",
+   "title": "枠6 半径（半分の辺長） (pt)",
    "min": 4,
    "max": 160,
    "step": 1,
@@ -296,7 +296,7 @@
   },
   {
    "kind": "note",
-   "title": "【ESP 共存】遮断ウィンドウは ESP オーバーレイ（ScriptCanvas, Alert+5）より上の Alert+12 にあり、遮断円の外のタッチはそのまま ESP / ゲームへ貫通します。KnivesESP の描画・設定・MCP script_load/script_eval は変更しません。\n"
+   "title": "【ESP 共存】遮断ウィンドウは ESP オーバーレイ（ScriptCanvas, Alert+5）より上の Alert+12 にあり、遮断枠の外のタッチはそのまま ESP / ゲームへ貫通します。KnivesESP の描画・設定・MCP script_load/script_eval は変更しません。\n"
   }
  ]
 }

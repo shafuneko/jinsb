@@ -53,7 +53,7 @@ function makeHarness(root, code, pvals, shared) {
             recordBuffered: state.points.length / 2, recordedTouches: state.recordedTotal || 0,
             recordedDropped: st.recordedDropped || 0, recordedDuplicates: st.recordedDuplicates || 0,
             hitTests: st.hitTests || 0, hitAbsorb: st.hitAbsorb || 0, hitPass: st.hitPass || 0, blockedTouches: st.blockedTouches || 0,
-            blockerWindows: n, blockerWindowsShown: (mode === 'blocking') ? n : 0, blockerHitMode: 'filled-circle', blockerLevel: 2012,
+            blockerWindows: n, blockerWindowsShown: (mode === 'blocking') ? n : 0, blockerHitMode: 'filled-square', blockerShape: 'square', blockerLevel: 2012,
             blockerHitTests: st.blockerHitTests || 0, blockerTouches: st.blockerTouches || 0, windowPassive: mode === 'blocking',
             hitRecorded: st.hitRecorded || 0, touchCallbacks: st.touchCallbacks || 0, touchRecorded: st.touchRecorded || 0,
             sendEventEvents: st.sendEventEvents || 0, sendEventRecorded: st.sendEventRecorded || 0,
@@ -221,8 +221,9 @@ function runTouchGuardJsTests(check, root) {
         h.state.stats.blockerTouches = 2;
         h.ctx.updateStatus();
         const fillStatus = String(h.pref('status'));
-        check('TouchGuard JS: status shows filled blocker windows (TouchGuardBlockWindow), blocker hits/touches and passive capture window',
-            fillStatus.indexOf('塗りつぶし遮断: filled-circle') >= 0 && fillStatus.indexOf('遮断窓 2/2 表示') >= 0 &&
+        check('TouchGuard JS: status shows filled square blocker windows (TouchGuardBlockWindow), blocker hits/touches and passive capture window',
+            fillStatus.indexOf('遮断枠: 2 個') >= 0 && fillStatus.indexOf('塗りつぶし遮断: filled-square') >= 0 &&
+            fillStatus.indexOf('遮断窓 2/2 表示') >= 0 && fillStatus.indexOf('四角/表示＝吸収') >= 0 &&
             fillStatus.indexOf('窓ヒット 5') >= 0 && fillStatus.indexOf('窓タッチ 2') >= 0 &&
             fillStatus.indexOf('passive=YES') >= 0);
         h.setPref('debugRings', true);
@@ -241,7 +242,7 @@ function runTouchGuardJsTests(check, root) {
         h.drain();
         check('TouchGuard JS: repeated recording does not duplicate existing circles',
             h.pref('c1On') === true && h.pref('c2On') === true && h.pref('c3On') === false && h.state.configured.circles.length === 2 &&
-            h.logs.filter(l => l.indexOf('existing circle') >= 0).length >= 2 && h.unknownPrefs.length === unknownBefore);
+            h.logs.filter(l => l.indexOf('existing square') >= 0).length >= 2 && h.unknownPrefs.length === unknownBefore);
 
         // manual slot edit is applied
         h.setPref('c3On', true); h.setPref('c3X', 500); h.setPref('c3Y', 600); h.setPref('c3R', 30);
@@ -339,8 +340,8 @@ function runTouchGuardJsTests(check, root) {
         const pkgText = read(root, 'source/tweaks/TouchGuard/package.json');
         let pkg = null;
         try { pkg = JSON.parse(pkgText); } catch (e) {}
-        check('TouchGuard JS: package.json valid with id com.shafuneko.touchguard and schema keys',
-            !!pkg && pkg.id === 'com.shafuneko.touchguard' && !!pkg.version && Array.isArray(pkg.prefs) &&
+        check('TouchGuard JS: package.json valid with id com.shafuneko.touchguard, version 1.0.3 (square wording) and schema keys',
+            !!pkg && pkg.id === 'com.shafuneko.touchguard' && pkg.version === '1.0.3' && Array.isArray(pkg.prefs) &&
             ['enabled', 'recording', 'debugRings', 'autoAdd', 'addDetected', 'clearAll', 'recordSeconds', 'clusterRadius', 'minCount', 'circleRadius', 'status', 'c1On', 'c1X', 'c1Y', 'c1R', 'c6On', 'c6X', 'c6Y', 'c6R']
                 .every(k => pkg.prefs.some(r => r.key === k)));
         const usedKeys = new Set();
@@ -391,7 +392,8 @@ function runTouchGuardJsTests(check, root) {
             /touchguard_primitive_stop_recording\(\);/.test(tgm));
         const doc = read(root, 'TOUCHGUARD.md');
         check('TouchGuard JS: TOUCHGUARD.md documents Sources repo import, one-time IPA need, and JS package coexistence',
-            /esp-repo\/repo\.json/.test(doc) && /com\.shafuneko\.touchguard/.test(doc) && /From sources/.test(doc) && /TouchGuard \(JS\)|タッチバグ遮断 \(JS\)/.test(doc));
+            /esp-repo\/repo\.json/.test(doc) && /com\.shafuneko\.touchguard/.test(doc) && /From sources/.test(doc) &&
+            /TouchGuard \(JS\)|タッチバグ遮断 \(JS\)/.test(doc) && /正方形/.test(doc) && /filled-square/.test(doc) && !/円/.test(doc));
     }
 }
 

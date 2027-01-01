@@ -124,7 +124,7 @@ function runTouchGuardTests(check, root) {
     check('TouchGuard core: C header/impl exist with coordinate, hit-test and clustering API',
         /tg_logical_to_natural/.test(coreH) && /tg_natural_to_logical/.test(coreH) && /tg_window_mode/.test(coreH) &&
         /tg_window_to_natural/.test(coreH) && /tg_hit_any/.test(coreH) && /tg_circle_contains/.test(coreH) &&
-        /TGBlockerRect/.test(coreH) && /tg_blocker_rect/.test(coreH) && /tg_block_local_hit/.test(coreH) &&
+        /TGBlockerRect/.test(coreH) && /halfSize/.test(coreH) && /tg_blocker_rect/.test(coreH) && /tg_block_local_hit/.test(coreH) &&
         /tg_cluster_points/.test(coreH) && /tg_candidate_radius/.test(coreH) &&
         /#include "TouchGuardCore\.h"/.test(coreC) && /int tg_cluster_points\(/.test(coreC) && /int tg_hit_any\(/.test(coreC) &&
         /int tg_blocker_rect\(/.test(coreC) && /int tg_block_local_hit\(/.test(coreC));
@@ -139,9 +139,12 @@ function runTouchGuardTests(check, root) {
         /two nearest-centroid assignment passes/.test(coreC) && /work\[j\]\.maxd2/.test(coreC) &&
         /qsort\(tmp, \(size_t\)n, sizeof\(TGCluster\), tg_cluster_cmp\)/.test(coreC) &&
         /a->count > b->count \? -1 : 1/.test(coreC));
-    check('TouchGuard core: invalid circles/points are ignored and boundary counts as inside',
+    check('TouchGuard core: blocking shapes are squares [x-r,x+r] x [y-r,y+r]; boundary/corners count as inside, invalid entries ignored',
         /circle->r <= 0\.0\) return 0;/.test(coreC) && /tg_point_valid\(nx, ny\)/.test(coreC) &&
-        /dx \* dx \+ dy \* dy\) <= \(circle->r \* circle->r \+ 1e-9\)/.test(coreC));
+        /fabs\(dx\) <= \(h \+ 1e-9\) && fabs\(dy\) <= \(h \+ 1e-9\)/.test(coreC) &&
+        /out->halfSize = r;/.test(coreC) && /out->frameW = 2\.0 \* r;/.test(coreC) &&
+        /lx >= -1e-9 && ly >= -1e-9 && lx <= width \+ 1e-9 && ly <= height \+ 1e-9/.test(coreC) &&
+        !/tg_block_local_hit\(double lx, double ly, double width, double height, double margin\)/.test(coreH));
 
     // Actually compile + run the C core tests on the host (clang/cc on CI, MSVC on Windows).
     runCCoreTests(root, check);
@@ -171,7 +174,8 @@ function runTouchGuardTests(check, root) {
         !/static int tg_hit_test_point[\s\S]*?tg_hit_any\([\s\S]*?\n\}/.test(tweak));
     check('TouchGuard tweak: filled blocking layers — one TouchGuardBlockWindow per circle at Alert+12 with a full-bounds TouchGuardFillView and circular CAShapeLayer fill',
         /static void tg_update_blockers_now\(void\)/.test(tweak) &&
-        /tg_blocker_rect\(&circles\[i\], wmode, rot, natW, natH, kTGBlockMargin, &br\)/.test(tweak) &&
+        /tg_blocker_rect\(&circles\[i\], wmode, rot, natW, natH, &br\)/.test(tweak) &&
+        !/kTGBlockMargin/.test(tweak) &&
         /w\.frame = CGRectMake\(br\.frameX, br\.frameY, br\.frameW, br\.frameH\);/.test(tweak) &&
         /fill\.frame = CGRectMake\(0, 0, br\.frameW, br\.frameH\);/.test(tweak) &&
         /\[w addSubview:fill\];/.test(tweak) && /fill\.userInteractionEnabled = YES;/.test(tweak) && /fill\.alpha = 1\.0;/.test(tweak) &&
@@ -181,11 +185,13 @@ function runTouchGuardTests(check, root) {
         /gFillViewTint = \[UIColor colorWithRed:1\.0 green:0\.18 blue:0\.18 alpha:0\.01\];/.test(tweak) &&
         /UIColor \*fillCol = debug \? \(gFillColorDebug \?: gFillColor\) : \(gFillColor \?:/.test(tweak) &&
         /layer\.fillColor = fillCol\.CGColor;/.test(tweak) &&
-        /bezierPathWithOvalInRect:CGRectMake\(br\.centerX - br\.radius, br\.centerY - br\.radius, 2\.0 \* br\.radius, 2\.0 \* br\.radius\)/.test(tweak) &&
+        /layer\.masksToBounds = YES;/.test(tweak) &&
+        /bezierPathWithRect:CGRectMake\(br\.centerX - br\.halfSize, br\.centerY - br\.halfSize, 2\.0 \* br\.halfSize, 2\.0 \* br\.halfSize\)/.test(tweak) &&
+        !/bezierPathWithOvalInRect/.test(tweak) &&
         /w\.hidden = NO;|if \(w\.hidden\) w\.hidden = NO;/.test(tweak) &&
         /BOOL active = \(mode == 1 && n > 0 && !failsafe && gWindowShown\);/.test(tweak));
-    check('TouchGuard tweak: standard UIKit hit testing catches the filled view even without twin overrides; circular refinement only trims corners',
-        /- \(UIView \*\)hitTest:\(CGPoint\)point withEvent:\(UIEvent \*\)event \{[\s\S]*?tg_block_local_hit\(point\.x, point\.y, b\.size\.width, b\.size\.height, kTGBlockMargin\)[\s\S]*?\[super hitTest:point withEvent:event\][\s\S]*?\(v == \(UIView \*\)self\) \? nil : v;/.test(tweak) &&
+    check('TouchGuard tweak: absorption area and display use the same square (standard UIKit hit testing on the filled view; twin hit test checks the identical square bounds)',
+        /- \(UIView \*\)hitTest:\(CGPoint\)point withEvent:\(UIEvent \*\)event \{[\s\S]*?tg_block_local_hit\(point\.x, point\.y, b\.size\.width, b\.size\.height\)[\s\S]*?\[super hitTest:point withEvent:event\][\s\S]*?\(v == \(UIView \*\)self\) \? nil : v;/.test(tweak) &&
         /@implementation TouchGuardFillView[\s\S]*?- \(UIView \*\)hitTest:\(CGPoint\)point withEvent:\(UIEvent \*\)event \{[\s\S]*?tg_blocker_count_hit\(\);[\s\S]*?return self;/.test(tweak) &&
         /@implementation TouchGuardFillView[\s\S]*?- \(void\)touchesBegan:\(NSSet<UITouch \*> \*\)touches withEvent:\(UIEvent \*\)event \{[\s\S]*?tg_blocker_count_touch\(\);/.test(tweak) &&
         /@implementation TouchGuardBlockWindow[\s\S]*?- \(void\)touchesBegan:\(NSSet<UITouch \*> \*\)touches withEvent:\(UIEvent \*\)event \{[\s\S]*?tg_blocker_count_touch\(\);/.test(tweak));
@@ -252,7 +258,8 @@ function runTouchGuardTests(check, root) {
         /BOOL debugRings = tg_pref_bool\(@"debugRings", NO\);/.test(tweak) &&
         /if \(!gWindowShown \|\| !debug \|\| n == 0 \|\| gRingBroken \|\| mode == 0\)/.test(tweak) &&
         /CAShapeLayer \*layer = nil;[\s\S]*?layer = \[CAShapeLayer layer\];/.test(tweak) &&
-        /bezierPathWithOvalInRect:CGRectMake\(wx - r, wy - r, 2\.0 \* r, 2\.0 \* r\)/.test(tweak) &&
+        /CGRect box = CGRectMake\(wx - r, wy - r, 2\.0 \* r, 2\.0 \* r\);/.test(tweak) &&
+        /bezierPathWithRect:CGRectInset\(box, kTGBlockStrokeInset, kTGBlockStrokeInset\)/.test(tweak) &&
         /layer\.strokeColor = gRingColor\.CGColor;/.test(tweak) && /gRingBroken = YES;/.test(tweak));
     check('TouchGuard tweak: failsafe sets mode 0 / hides window / pass-through on hit or touch exception',
         /static void tg_note_hit_failure\(void\)/.test(tweak) && /static void tg_enter_failsafe\(NSString \*reason\)/.test(tweak) &&
@@ -262,6 +269,8 @@ function runTouchGuardTests(check, root) {
     check('TouchGuard UI: status shows capture breakdown and the script prefs page reloads external (script-driven) changes safely',
         /捕捉内訳: hitTest/.test(read(root, 'jinsb/TouchGuardUI.m')) && /塗りつぶし遮断:/.test(read(root, 'jinsb/TouchGuardUI.m')) &&
         /TouchGuardBlockWindow/.test(read(root, 'jinsb/TouchGuardUI.m')) &&
+        !/円内|円外|遮断円|候補円/.test(read(root, 'jinsb/TouchGuardUI.m')) && !/円内|円外|遮断円|候補円/.test(read(root, 'jinsb/Prefs.m')) &&
+        /四角|遮断枠/.test(read(root, 'jinsb/TouchGuardUI.m')) &&
         /NSUserDefaultsDidChangeNotification/.test(prefsUI) && /tg_control_active/.test(prefsUI) &&
         /externalReloadTimer/.test(prefsUI) && /reloadData/.test(prefsUI));
     check('TouchGuard tweak: never steals key window; dead-man hides tweak windows; no makeKeyWindow/keyWindow calls',
@@ -287,8 +296,8 @@ function runTouchGuardTests(check, root) {
         /SL\(@"recordSeconds", @"レコーディング時間 \(秒\)", 45, 10, 120, 5\)/.test(prefsM) &&
         /SL\(@"clusterRadius", @"クラスタリング半径 \(pt\)", 24, 6, 80, 1\)/.test(prefsM) &&
         /SL\(@"minCount", @"最小検出件数", 3, 1, 30, 1\)/.test(prefsM) &&
-        /SL\(@"circleRadius", @"候補円の半径 \(pt\)", 24, 6, 120, 1\)/.test(prefsM) &&
-        /TX\(@"circles", @"遮断円 \(JSON\)", @"\[\]"\)/.test(prefsM) && /TX\(@"lastDetect", @"検出結果 \(JSON\)", @""\)/.test(prefsM) &&
+        /SL\(@"circleRadius", @"候補枠の半径（半分の辺長） \(pt\)", 24, 6, 120, 1\)/.test(prefsM) &&
+        /TX\(@"circles", @"遮断枠 \(JSON\)", @"\[\]"\)/.test(prefsM) && /TX\(@"lastDetect", @"検出結果 \(JSON\)", @""\)/.test(prefsM) &&
         /hasPrefix:@"pref\."/.test(prefsM));
     check('TouchGuard Tweaks UI: independent page タッチバグ遮断 routed from Tweaks list',
         /@interface TouchGuardPrefsViewController : UITableViewController/.test(uiH) &&
@@ -296,15 +305,15 @@ function runTouchGuardTests(check, root) {
         /\[name isEqualToString:@"TouchGuard"\]/.test(prefsUI) && /TouchGuardPrefsViewController alloc\] init\]/.test(prefsUI) &&
         /self\.title = @"タッチバグ遮断";/.test(uiM));
     check('TouchGuard Tweaks UI: on/off, recording start/stop, detection results, circles add/edit/delete/clear, debug rings, parameter sliders',
-        /@"遮断を有効（遮断円の内側のタッチを吸収）"/.test(uiM) && /レコーディング開始/.test(uiM) && /レコーディング停止/.test(uiM) &&
+        /@"遮断を有効（遮断枠の内側のタッチを吸収）"/.test(uiM) && /レコーディング開始/.test(uiM) && /レコーディング停止/.test(uiM) &&
         /touchguard_start_recording\(&err\)/.test(uiM) && /touchguard_stop_recording\(YES\)/.test(uiM) &&
-        /@"検出結果（件数順）"/.test(uiM) && /@"検出候補を遮断円に追加"/.test(uiM) && /touchguard_apply_detection_to_circles\(\)/.test(uiM) &&
-        /@"＋ 手動追加（画面中央に円を追加）"/.test(uiM) && /@"全消去"/.test(uiM) && /touchguard_add_circle\(/.test(uiM) &&
+        /@"検出結果（件数順）"/.test(uiM) && /@"検出候補を遮断枠に追加"/.test(uiM) && /touchguard_apply_detection_to_circles\(\)/.test(uiM) &&
+        /@"＋ 手動追加（画面中央に枠を追加）"/.test(uiM) && /@"全消去"/.test(uiM) && /touchguard_add_circle\(/.test(uiM) &&
         /touchguard_clear_circles\(\)/.test(uiM) && /touchguard_remove_circle\(/.test(uiM) && /touchguard_update_circle\(/.test(uiM) &&
-        /@"デバッグ枠を表示（遮断円の輪郭・既定 OFF）"/.test(uiM) &&
+        /@"デバッグ枠を表示（遮断枠の塗りつぶし＋輪郭・既定 OFF）"/.test(uiM) &&
         /@"レコーディング時間 \(秒\)"/.test(uiM) && /@"クラスタリング半径 \(pt\)"/.test(uiM) &&
-        /@"最小検出件数 \(件\)"/.test(uiM) && /@"候補円の半径 \(pt\)"/.test(uiM) &&
-        /@interface TouchGuardCircleViewController : UITableViewController/.test(uiM) && /@"この遮断円を削除"/.test(uiM) &&
+        /@"最小検出件数 \(件\)"/.test(uiM) && /@"候補枠の半径（半分の辺長） \(pt\)"/.test(uiM) &&
+        /@interface TouchGuardCircleViewController : UITableViewController/.test(uiM) && /@"この遮断枠を削除"/.test(uiM) &&
         /UIContextualAction/.test(uiM));
     check('TouchGuard Tweaks UI: coordinates shown as natural portrait points and orientation independent',
         /"X（自然座標 pt）"/.test(uiM) && /"Y（自然座標 pt）"/.test(uiM) && /自然向き/.test(uiM) && /画面を回転しても同じ液晶/.test(uiM));
@@ -319,7 +328,9 @@ function runTouchGuardTests(check, root) {
         /MCPToolTouchGuard/.test(mcpM) && /touchguard_status\(\)/.test(mcpM) && /touchguard_start_recording\(&err\)/.test(mcpM) &&
         /touchguard_stop_recording\(YES\)/.test(mcpM) && /touchguard_add_circle\(x, y, r, &err\)/.test(mcpM) &&
         /touchguard_apply_detection_to_circles\(\)/.test(mcpM) && /@"touchguard": touchguard_status\(\)/.test(mcpM) &&
-        /prefs_set\(@"TouchGuard", @"enabled"/.test(mcpM));
+        /prefs_set\(@"TouchGuard", @"enabled"/.test(mcpM) &&
+        /filled per-square SpringBoard blocker windows/.test(mcpM) && /half-side r \(square = x±r, y±r\)/.test(mcpM) &&
+        /add_square/.test(mcpM) && /Blocking square center X/.test(mcpM));
     check('TouchGuard CI workflow: builds tweak assembly, packs/upload artifact, checks symbols, publishes branch release tag',
         /branches: \[mcp-overlay, esp, "shafuneko\/touchguard"\]/.test(workflow) &&
         /tools\/add_tweak\.sh tweak_sources\/TouchGuard TouchGuard/.test(workflow) &&
@@ -345,7 +356,8 @@ function runTouchGuardTests(check, root) {
             /__DATA,__rl_ctors/.test(asm) && /\[touchguard\] window created/.test(asm) &&
             /_touchguard_status/.test(asm) && /_touchguard_start_recording/.test(asm) &&
             /_touchguard_primitive_configure/.test(asm) && /_touchguard_primitive_take_points/.test(asm) &&
-            /_OBJC_CLASS_\$_RLProxy/.test(asm) && /_tg_blocker_rect/.test(asm) && /_tg_block_local_hit/.test(asm));
+            /_OBJC_CLASS_\$_RLProxy/.test(asm) && /_tg_blocker_rect/.test(asm) && /_tg_block_local_hit/.test(asm) &&
+            /bezierPathWithRect:/.test(asm) && /filled-square/.test(asm) && !/bezierPathWithOvalInRect:/.test(asm));
     } else if (process.env.CI) {
         check('TouchGuard generated assembly exists after CI tweak generation', false);
     } else {

@@ -51,7 +51,7 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
         _naturalW = 810.0;
         _naturalH = 1080.0;
         _r = 24.0;
-        self.title = [NSString stringWithFormat:@"遮断円 %ld", (long)(index + 1)];
+        self.title = [NSString stringWithFormat:@"遮断枠 %ld", (long)(index + 1)];
     }
     return self;
 }
@@ -75,7 +75,7 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
             TouchGuardCircleViewController *me = weakSelf;
             if (!me || me.deleted) return;
             if (!c) {
-                me.loadError = @"この遮断円は削除されました。";
+                me.loadError = @"この遮断枠は削除されました。";
                 [me.tableView reloadData];
                 return;
             }
@@ -99,11 +99,11 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
         BOOL ok = NO;
         @try { ok = touchguard_update_circle(idx, x, y, r, &err); } @catch (id e) { ok = NO; err = [NSString stringWithFormat:@"%@", e]; }
         if (!ok) {
-            NSString *msg = err ?: @"遮断円を更新できませんでした";
+            NSString *msg = err ?: @"遮断枠を更新できませんでした";
             dispatch_async(dispatch_get_main_queue(), ^{
                 TouchGuardCircleViewController *me = weakSelf;
                 if (!me || me.deleted || !me.view.window) return;
-                UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"遮断円を更新できません" message:msg preferredStyle:UIAlertControllerStyleAlert];
+                UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"遮断枠を更新できません" message:msg preferredStyle:UIAlertControllerStyleAlert];
                 [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
                 [me presentViewController:ac animated:YES completion:nil];
             });
@@ -162,16 +162,16 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
 
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
     if (!self.loaded) return nil;
-    if (s == 0) return @"位置と半径（自然座標 pt）";
+    if (s == 0) return @"位置と半径（半分の辺長・自然座標 pt）";
     if (s == 1) return @"座標系";
     return nil;
 }
 
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     if (!self.loaded) return nil;
-    if (s == 0) return @"スライダーは 1pt 単位。変更はすぐに遮断ウィンドウへ反映され、デバッグ枠が ON なら輪郭も動きます。";
+    if (s == 0) return @"スライダーは 1pt 単位。変更はすぐに遮断ウィンドウへ反映され、デバッグ枠が ON なら塗りつぶし＋輪郭も動きます。";
     if (s == 1) return @"X/Y はデバイス自然向き（ポートレート）の pt 座標です。画面の向きを変えても同じ液晶上の物理位置を遮断します。";
-    return @"削除すると遮断円リストから除去されます。";
+    return @"削除すると遮断枠リストから除去されます。";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
@@ -201,7 +201,7 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
                 [me pushUpdate];
             }];
         }
-        return [self sliderCellWithTitle:@"半径 (pt)" value:self.r min:4 max:160 step:1 handler:^(double v) {
+        return [self sliderCellWithTitle:@"半径（半分の辺長） (pt)" value:self.r min:4 max:160 step:1 handler:^(double v) {
             TouchGuardCircleViewController *me = weakSelf;
             if (!me) return;
             me.r = v;
@@ -214,11 +214,11 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
         cell.textLabel.numberOfLines = 0;
         cell.textLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
         cell.textLabel.textColor = UIColor.secondaryLabelColor;
-        cell.textLabel.text = [NSString stringWithFormat:@"中心 (%.1f, %.1f) pt ・ 半径 %.1f pt\n自然向き %.0f×%.0f pt の座標で保存されています。", self.x, self.y, self.r, self.naturalW, self.naturalH];
+        cell.textLabel.text = [NSString stringWithFormat:@"中心 (%.1f, %.1f) pt ・ 半径（半分の辺長） %.1f pt\n四角の吸収範囲は x±r, y±r です。自然向き %.0f×%.0f pt の座標で保存されています。", self.x, self.y, self.r, self.naturalW, self.naturalH];
         return cell;
     }
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
-    cell.textLabel.text = @"この遮断円を削除";
+    cell.textLabel.text = @"この遮断枠を削除";
     cell.textLabel.textColor = UIColor.systemRedColor;
     cell.textLabel.textAlignment = NSTextAlignmentCenter;
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
@@ -229,7 +229,7 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
     [tv deselectRowAtIndexPath:ip animated:YES];
     if (!self.loaded || ip.section != 2) return;
     __weak typeof(self) weakSelf = self;
-    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"遮断円を削除" message:[NSString stringWithFormat:@"円 %ld を削除します。", (long)(self.circleIndex + 1)] preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"遮断枠を削除" message:[NSString stringWithFormat:@"枠 %ld を削除します。", (long)(self.circleIndex + 1)] preferredStyle:UIAlertControllerStyleAlert];
     [ac addAction:[UIAlertAction actionWithTitle:@"キャンセル" style:UIAlertActionStyleCancel handler:nil]];
     [ac addAction:[UIAlertAction actionWithTitle:@"削除" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
         TouchGuardCircleViewController *me = weakSelf;
@@ -291,7 +291,7 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
 
 - (void)resetDefaults {
     __weak typeof(self) weakSelf = self;
-    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"初期化" message:@"タッチバグ遮断の設定・遮断円・検出結果をすべて初期値に戻します。" preferredStyle:UIAlertControllerStyleAlert];
+        UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"初期化" message:@"タッチバグ遮断の設定・遮断枠・検出結果をすべて初期値に戻します。" preferredStyle:UIAlertControllerStyleAlert];
     [ac addAction:[UIAlertAction actionWithTitle:@"キャンセル" style:UIAlertActionStyleCancel handler:nil]];
     [ac addAction:[UIAlertAction actionWithTitle:@"初期化" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
         prefs_reset(kTGTweakID);
@@ -382,12 +382,12 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
     NSInteger clusters = [det[@"clusters"] isKindOfClass:NSArray.class] ? (NSInteger)[det[@"clusters"] count] : 0;
     NSMutableArray *lines = [NSMutableArray array];
     [lines addObject:[NSString stringWithFormat:@"状態: %@", modeJP]];
-    [lines addObject:[NSString stringWithFormat:@"遮断円: %ld 個 ・ 塗りつぶし遮断窓: %ld/%ld 表示（TouchGuardBlockWindow, level %.0f）・ 捕捉/デバッグ窓: %@（%@）",
+    [lines addObject:[NSString stringWithFormat:@"遮断枠: %ld 個 ・ 塗りつぶし遮断窓: %ld/%ld 表示（TouchGuardBlockWindow, level %.0f）・ 捕捉/デバッグ窓: %@（%@）",
                            (long)n, (long)bShown, (long)bWin, [st[@"blockerLevel"] doubleValue], shown ? @"表示中" : @"非表示", st[@"windowClass"] ?: @"TouchGuardWindow"]];
     [lines addObject:[NSString stringWithFormat:@"座標: 自然 %.0f×%.0f pt ・ 画面回転 %ld° ・ 変換 %@", nw, nh, (long)rot, winMode]];
-    [lines addObject:[NSString stringWithFormat:@"検出: クラスタ %ld 個 ・ 円内吸収 %ld / 円外貫通 %ld / 遮断タッチ %ld", (long)clusters, (long)absorbed, (long)passed, (long)blocked]];
+    [lines addObject:[NSString stringWithFormat:@"検出: クラスタ %ld 個 ・ 枠内吸収 %ld / 枠外貫通 %ld / 遮断タッチ %ld", (long)clusters, (long)absorbed, (long)passed, (long)blocked]];
     [lines addObject:[NSString stringWithFormat:@"塗りつぶし遮断: %@ ・ 遮断窓ヒット %lld / 遮断タッチ %lld ・ 捕捉/デバッグ窓 passive=%@",
-                           [st[@"blockerHitMode"] isKindOfClass:NSString.class] ? st[@"blockerHitMode"] : @"filled-circle",
+                           [st[@"blockerHitMode"] isKindOfClass:NSString.class] ? st[@"blockerHitMode"] : @"filled-square",
                            bHit, bTouch, [st[@"windowPassive"] boolValue] ? @"YES" : @"NO"]];
     [lines addObject:[NSString stringWithFormat:@"捕捉内訳: hitTest %lld / touchesBegan %lld (cb %lld) / sendEvent %lld ・ ドロップ %lld / 重複 %lld ・ ヒットテスト %lld ・ 送信イベント %lld ・ フック %@",
                            [st[@"hitRecorded"] longLongValue], [st[@"touchRecorded"] longLongValue], [st[@"touchCallbacks"] longLongValue],
@@ -486,7 +486,7 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
     switch (s) {
         case 0: return @"操作";
         case 1: return @"検出結果（件数順）";
-        case 2: return @"遮断円";
+        case 2: return @"遮断枠";
         default: return @"検出設定";
     }
 }
@@ -494,13 +494,13 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     switch (s) {
         case 0:
-            return @"「遮断を有効」にすると遮断円の内側だけタッチを吸収し、円外は下の画面（ESP オーバーレイ・ゲーム・ホーム画面）へそのまま通します。遮断円が 0 個のとき・オフのときはウィンドウ自体を表示せず完全に素通しします。レコーディング中は画面全体のタッチを捕捉して記録するので、レコーディング中は画面に触らないでください。";
+        return @"「遮断を有効」にすると遮断枠（四角）の内側だけタッチを吸収し、枠外は下の画面（ESP オーバーレイ・ゲーム・ホーム画面）へそのまま通します。遮断枠が 0 個のとき・オフのときはウィンドウ自体を表示せず完全に素通しします。レコーディング中は画面全体のタッチを捕捉して記録するので、レコーディング中は画面に触らないでください。";
         case 1:
-            return @"レコーディング終了時に頻発位置をクラスタリングし、件数が多い順に表示して候補円（中心＋半径）を自動作成します（自動追加 ON のとき）。既存の遮断円と近い候補は重複追加しません。";
+        return @"レコーディング終了時に頻発位置をクラスタリングし、件数が多い順に表示して候補枠（中心＋半径＝半分の辺長、正方形は x±r, y±r）を自動作成します（自動追加 ON のとき）。既存の遮断枠と近い候補は重複追加しません。";
         case 2:
-            return @"座標はデバイス自然向き（ポートレート）の pt 座標で保存します。画面を回転しても同じ液晶上の物理位置を遮断します。円をタップすると位置・半径を 1pt 単位で微調整・削除できます。左スワイプでも削除できます。";
+        return @"座標はデバイス自然向き（ポートレート）の pt 座標で保存します。画面を回転しても同じ液晶上の物理位置を遮断します。枠をタップすると位置・半径（半分の辺長）を 1pt 単位で微調整・削除できます。左スワイプでも削除できます。";
         default:
-            return @"クラスタリング: 記録したタッチ点をクラスタリング半径以内でまとめ、最小検出件数以上のクラスタだけを候補にします。候補円の半径は「候補円の半径」以上、クラスタのばらつき＋6pt（上限 160pt）として決まります。設定・遮断円・検出結果は pref.TouchGuard.* に保存され、respring / 再起動後も保持されます。";
+        return @"クラスタリング: 記録したタッチ点をクラスタリング半径以内でまとめ、最小検出件数以上のクラスタだけを候補にします。候補枠の半径（半分の辺長）は「候補枠の半径」以上、クラスタのばらつき＋6pt（上限 160pt）として決まります。設定・遮断枠・検出結果は pref.TouchGuard.* に保存され、respring / 再起動後も保持されます。";
     }
 }
 
@@ -512,7 +512,7 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
     __weak typeof(self) weakSelf = self;
     if (ip.section == 0) {
         if (ip.row == 0) {
-            return [self switchCellWithTitle:@"遮断を有効（遮断円の内側のタッチを吸収）" on:[st[@"enabled"] boolValue] handler:^(BOOL v) {
+        return [self switchCellWithTitle:@"遮断を有効（遮断枠の内側のタッチを吸収）" on:[st[@"enabled"] boolValue] handler:^(BOOL v) {
                 prefs_set(kTGTweakID, @"enabled", @(v));
                 [weakSelf refreshNow];
             }];
@@ -537,7 +537,7 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
             cell.textLabel.numberOfLines = 0;
             return cell;
         }
-        return [self switchCellWithTitle:@"デバッグ枠を表示（遮断円の輪郭・既定 OFF）" on:[st[@"debugRings"] boolValue] handler:^(BOOL v) {
+        return [self switchCellWithTitle:@"デバッグ枠を表示（遮断枠の塗りつぶし＋輪郭・既定 OFF）" on:[st[@"debugRings"] boolValue] handler:^(BOOL v) {
             prefs_set(kTGTweakID, @"debugRings", @(v));
             [weakSelf refreshNow];
         }];
@@ -554,7 +554,7 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
         }
         if (ip.row >= (NSInteger)clusters.count) {
             UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
-            cell.textLabel.text = @"検出候補を遮断円に追加";
+        cell.textLabel.text = @"検出候補を遮断枠に追加";
             cell.textLabel.textColor = tv.tintColor;
             cell.selectionStyle = UITableViewCellSelectionStyleDefault;
             return cell;
@@ -567,7 +567,7 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
                                (long)(ip.row + 1), (long)[c[@"count"] integerValue], [c[@"x"] doubleValue], [c[@"y"] doubleValue],
                                [c[@"r"] doubleValue], [c[@"spread"] doubleValue]];
         BOOL added = [c[@"added"] boolValue], exists = [c[@"exists"] boolValue];
-        cell.detailTextLabel.text = added ? @"遮断円に追加済み" : (exists ? @"既存の遮断円と重複するため追加せず" : @"未追加（「検出候補を遮断円に追加」で追加）");
+        cell.detailTextLabel.text = added ? @"遮断枠に追加済み" : (exists ? @"既存の遮断枠と重複するため追加せず" : @"未追加（「検出候補を遮断枠に追加」で追加）");
         cell.detailTextLabel.textColor = added ? UIColor.systemGreenColor : UIColor.secondaryLabelColor;
         return cell;
     }
@@ -575,7 +575,7 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
         if (ip.row < (NSInteger)circles.count) {
             NSDictionary *c = circles[ip.row];
             UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
-            cell.textLabel.text = [NSString stringWithFormat:@"円 %ld: (x=%.1f, y=%.1f)  r=%.0fpt",
+            cell.textLabel.text = [NSString stringWithFormat:@"枠 %ld: (x=%.1f, y=%.1f)  r=%.0fpt（半分の辺長）",
                                    (long)(ip.row + 1), [c[@"x"] doubleValue], [c[@"y"] doubleValue], [c[@"r"] doubleValue]];
             cell.detailTextLabel.text = @"タップで位置・半径を微調整 / 削除（左スワイプでも削除）";
             cell.detailTextLabel.textColor = UIColor.secondaryLabelColor;
@@ -585,7 +585,7 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
         }
         UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
         if (ip.row == (NSInteger)circles.count) {
-            cell.textLabel.text = @"＋ 手動追加（画面中央に円を追加）";
+        cell.textLabel.text = @"＋ 手動追加（画面中央に枠を追加）";
             cell.textLabel.textColor = tv.tintColor;
             cell.selectionStyle = UITableViewCellSelectionStyleDefault;
         } else {
@@ -623,7 +623,7 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
         }];
     }
     double def = 24;
-    return [self sliderCellWithTitle:@"候補円の半径 (pt)" value:TGPrefDouble(@"circleRadius", def) min:6 max:120 step:1 handler:^(double v) {
+        return [self sliderCellWithTitle:@"候補枠の半径（半分の辺長） (pt)" value:TGPrefDouble(@"circleRadius", def) min:6 max:120 step:1 handler:^(double v) {
         if (fabs(v - TGPrefDouble(@"circleRadius", def)) < 1e-6) return;
         prefs_set(kTGTweakID, @"circleRadius", @(v));
     }];
@@ -677,7 +677,7 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
     if (ip.section == 2) {
         if (ip.row < (NSInteger)circles.count) {
             TouchGuardCircleViewController *page = [[TouchGuardCircleViewController alloc] initWithCircleIndex:ip.row];
-            page.title = [NSString stringWithFormat:@"遮断円 %ld", (long)(ip.row + 1)];
+            page.title = [NSString stringWithFormat:@"遮断枠 %ld", (long)(ip.row + 1)];
             [self.navigationController pushViewController:page animated:YES];
             return;
         }
@@ -690,7 +690,7 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
                 BOOL ok = NO;
                 @try { ok = touchguard_add_circle(w / 2.0, h / 2.0, r, &err); } @catch (id e) { ok = NO; err = [NSString stringWithFormat:@"%@", e]; }
                 if (!ok) {
-                    NSString *msg = err ?: @"遮断円を追加できませんでした";
+                NSString *msg = err ?: @"遮断枠を追加できませんでした";
                     dispatch_async(dispatch_get_main_queue(), ^{
                         [weakSelf showAlertWithTitle:@"手動追加に失敗" message:msg];
                     });
@@ -700,7 +700,7 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
             return;
         }
         if (circles.count > 0) {
-            UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"遮断円を全消去" message:[NSString stringWithFormat:@"%lu 個の遮断円をすべて削除します。", (unsigned long)circles.count] preferredStyle:UIAlertControllerStyleAlert];
+            UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"遮断枠を全消去" message:[NSString stringWithFormat:@"%lu 個の遮断枠をすべて削除します。", (unsigned long)circles.count] preferredStyle:UIAlertControllerStyleAlert];
             [ac addAction:[UIAlertAction actionWithTitle:@"キャンセル" style:UIAlertActionStyleCancel handler:nil]];
             [ac addAction:[UIAlertAction actionWithTitle:@"全消去" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
                 dispatch_async(rl_tweak_queue(), ^{

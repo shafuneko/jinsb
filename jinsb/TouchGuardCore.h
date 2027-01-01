@@ -1,15 +1,17 @@
 // TouchGuardCore.h - portable C geometry / clustering core of the TouchGuard (タッチバグ遮断) tweak.
 //
 // TouchGuard blocks ghost touches (a broken LCD digitizer reporting taps at a fixed physical spot) by swallowing
-// touches inside small circles around those spots and passing every other touch through untouched. This file has
+// touches inside small blocking squares around those spots and passing every other touch through untouched. This file has
 // no UIKit / Foundation dependencies so the same code is compiled into the app (jinsb/Tweaks/TouchGuard, built
 // from tweak_sources/TouchGuard/TouchGuard.m) and into the host tests (tools/test_touchguard_core.c via
 // tools/test_touchguard.js).
 //
 // Coordinates:
-//   * Circles are stored in DEVICE NATURAL PORTRAIT points (origin top-left of the natural portrait screen:
+//   * Blocking squares are stored in DEVICE NATURAL PORTRAIT points (origin top-left of the natural portrait screen:
 //     x to the right, y down; naturalW = shorter side, naturalH = longer side, e.g. 810 x 1080 on an iPad).
 //     A physical spot on the LCD has the same (x, y) in this coordinate system no matter how the device is held.
+//     For compatibility with the saved prefs/API, a "TGCircle" stores the square's center (x, y) and its half side
+//     length as r (the same fields as the earlier circle data; the square is [x-r, x+r] x [y-r, y+r]).
 //   * A touch arrives in the coordinate system of the TouchGuard window. Two window kinds are supported:
 //       - TGWindowModeNatural: the window itself is in natural portrait coordinates (SpringBoard overlays do this:
 //         the window buffer is always portrait and UIKit rotates the composed UI, so window point == natural point).
@@ -42,13 +44,13 @@
 extern "C" {
 #endif
 
-#define TG_MAX_CIRCLES 64           // stored blocking circles (prefs JSON is capped to this too)
+#define TG_MAX_CIRCLES 64           // stored blocking squares (legacy name; prefs JSON is capped to this too)
 #define TG_MAX_CLUSTERS 16          // detection results kept / shown (sorted by count descending)
 #define TG_MAX_RECORD_POINTS 8192   // touch points kept per recording (ghost taps are sparse; plenty)
 
 typedef struct {
-    double x, y;                    // circle center, natural portrait points
-    double r;                       // circle radius, points (>= 0; invalid circles are ignored by tg_hit_any)
+    double x, y;                    // square center, natural portrait points (legacy name TGCircle; the blocking shape is a square)
+    double r;                       // half side length, points (square = x±r, y±r; invalid entries are ignored)
 } TGCircle;
 
 typedef struct {
@@ -59,7 +61,7 @@ typedef struct {
     double x, y;                    // cluster centroid, natural portrait points
     int count;                      // number of recorded points assigned to the cluster
     double spread;                  // max distance of an assigned point from the centroid (points)
-    double r;                       // candidate circle radius (points), filled by the controller / tg_candidate_radius
+    double r;                       // candidate square half side (points), filled by the controller / tg_candidate_radius
 } TGCluster;
 
 typedef enum {
@@ -90,31 +92,34 @@ void tg_window_to_natural(TGWindowMode mode, int rotation, double naturalW, doub
 // Squared distance between two points.
 double tg_dist2(double ax, double ay, double bx, double by);
 
-// Whether the point is inside (or on the boundary of) the circle. Invalid circles (non-finite, r <= 0) never hit.
+// Whether the point is inside (or on the boundary/corner of) the square [x-r, x+r] x [y-r, y+r]. The function
+// name is kept for API/test compatibility; the blocking shape is a square and r is its half side length.
+// Invalid entries (non-finite, r <= 0) never hit.
 int tg_circle_contains(const TGCircle *circle, double nx, double ny);
 
-// 1 if any of the `count` circles contains the natural point (this is what turns a touch into \"absorbed\"),
-// 0 if the touch must pass through (outside every circle, empty list, invalid coordinates).
+// 1 if any of the `count` squares contains the natural point (this is what turns a touch into \"absorbed\"),
+// 0 if the touch must pass through (outside every square, empty list, invalid coordinates).
 int tg_hit_any(const TGCircle *circles, int count, double nx, double ny);
 
-// Filled-blocker geometry (the "塗りつぶし" blocking windows). Each blocking circle gets one small TouchGuard
-// window whose frame is the circle's bounding square in window space plus `margin` points on every side (so a
-// debug stroke is not clipped). `centerX`/`centerY`/`radius` are in the blocker window's own coordinates
-// (origin at its frame's top-left), used by the blocker's circular hitTest / fill layer path.
+// Filled-blocker geometry (the "塗りつぶし" blocking windows). Each blocking square gets one small TouchGuard
+// window whose frame IS the absorption rectangle [x-r, x+r] x [y-r, y+r] in window space (no extra margin, so the
+// visible fill/outline and the touch area are exactly the same square). `centerX`/`centerY`/`halfSize` are the
+// same square in the blocker window's own coordinates (origin at its frame's top-left).
 typedef struct {
-    double frameX, frameY, frameW, frameH;  // blocker window frame, window/screen points
-    double centerX, centerY, radius;        // circle center + radius in the blocker window's local coordinates
+    double frameX, frameY, frameW, frameH;  // absorption square / blocker window frame, window/screen points
+    double centerX, centerY, halfSize;      // square center + half side in the blocker window's local coordinates
 } TGBlockerRect;
 
-// Computes the blocker window rectangle for a natural-point circle in a natural or rotated TouchGuard window.
-// Returns 1 and writes `out` on success; 0 for NULL / non-finite / non-positive-radius input (the circle is skipped).
-int tg_blocker_rect(const TGCircle *circle, int windowMode, int rotation, double naturalW, double naturalH,
-                    double margin, TGBlockerRect *out);
+// Computes the square blocker window rectangle for a natural-point square (center x,y, half side r) in a natural
+// or rotated TouchGuard window. Returns 1 and writes `out` on success; 0 for NULL / non-finite / non-positive
+// half-side input (the square is skipped).
+int tg_blocker_rect(const TGCircle *square, int windowMode, int rotation, double naturalW, double naturalH,
+                    TGBlockerRect *out);
 
-// Circular hit test in a blocker window's local coordinates: 1 inside/on the circle centered in a width x height
-// bounds with `margin` points of frame padding, 0 outside / invalid / degenerate. This is the refinement used
-// when the twin hitTest method runs; the default UIKit hit test still captures the whole filled view if it does not.
-int tg_block_local_hit(double lx, double ly, double width, double height, double margin);
+// Square hit test in a blocker window's local coordinates: 1 for every point inside or on the boundary/corner of
+// the width x height rectangle [0,width] x [0,height], 0 outside / invalid / degenerate. This is exactly the
+// filled view's frame (display == absorption rectangle).
+int tg_block_local_hit(double lx, double ly, double width, double height);
 
 // Finite check for a coordinate.
 int tg_point_valid(double x, double y);
