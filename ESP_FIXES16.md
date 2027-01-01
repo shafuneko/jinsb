@@ -177,10 +177,19 @@ KnivesESP `espStatus().capture` は上記を `method`, `methodHint`, `configMeth
 
 ---
 
-## 5. CI / Release（push 後に記入）
-- CI run: （記入予定）
-- Release `mcp-overlay-latest` IPA size / SHA256: （記入予定）
-- ScriptCanvas assembly 同期: （記入予定）
+## 5. CI / Release
+- CI run: <https://github.com/shafuneko/jinsb/actions/runs/53074519918>（`success`、build 2m56s、`macos-26-intel` / Xcode SDK 26.5、
+  ホストテスト **299 checks PASS**、commit `7774994`、push `esp`）。
+- Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は **3,805,075 bytes**、SHA256
+  **`db0dbb1329c3431c3f17831c48143cf4d85626c64acbbd8357c5cebe4dddc5ef`**
+  （fat `arm64e + arm64e.x1`、lipo: `arm64e unknown(16777228,12)`、bundle id `com.shafuneko.jinsb.mcp`、`FAT CHECK OK` / `SYMBOL CHECK OK`）。
+- `esp-repo/repo.json`（version 1.1.14 / `packages/com.34306.knivesesp-1.1.14.json`）は `esp` に push 済み。
+  raw URL `https://raw.githubusercontent.com/shafuneko/jinsb/esp/esp-repo/repo.json` と
+  `packages/com.34306.knivesesp-1.1.14.json` が **1.1.14** を返し、`captureProtectionMethod` options（16 個）と
+  40 prefs 行（NOTE 9 + 設定 31）を配信することを確認済み。
+- 生成 assembly `jinsb/Tweaks/ScriptCanvas/ScriptCanvas_ScriptCanvas.s` は CI artifact と一致させて同期済み
+  （1,078,735 bytes、SHA256 `DC4B462F0A064EADA3DB61B417C8E1ABD29FEA8DFB1405551DE1AF23399E62DE`、
+  `ScriptCanvas_ScriptCanvasHtml.s` / OverlayHUD / EspDemo は変更なしで一致）。
 
 ---
 

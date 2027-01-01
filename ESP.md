@@ -787,8 +787,12 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   `dictEntries` に 2 秒 TTL＋異常ヘッダ短 TTL＋scanSeq、`updateSpace` の NULL slot で stale pointer を破棄、
   `espStatus().detect` に recovery 診断、`py` に dict entries/cache 診断を追加。KnivesESP **v1.1.14**、`esp-repo`/
   `default_source.json` を 1.1.14 に更新（`packages/com.34306.knivesesp-1.1.14.json`、Sources UPDATE で JS 反映・
-  ネイティブ capture 変更は新 IPA が必要）。ホストテスト **299 checks PASS**。CI run / IPA size / SHA256 は
-  [ESP_FIXES16.md](ESP_FIXES16.md) を参照。詳細・夜の実機検証手順も同ファイル。
+  ネイティブ capture 変更は新 IPA が必要）。ホストテスト **299 checks PASS**。CI run
+  <https://github.com/shafuneko/jinsb/actions/runs/53074519918>（`success`、build 2m56s、`macos-26-intel` / Xcode SDK 26.5、
+  commit `7774994`）。Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は **3,805,075 bytes**、SHA256
+  **`db0dbb1329c3431c3f17831c48143cf4d85626c64acbbd8357c5cebe4dddc5ef`**（fat `arm64e + arm64e.x1`、`FAT CHECK OK` /
+  `SYMBOL CHECK OK`）。生成 ScriptCanvas assembly は CI artifact と同期済み。詳細・夜の実機検証手順は
+  [ESP_FIXES16.md](ESP_FIXES16.md) を参照。**実機確認は Breaker / オーナーが夜に実施（未検証）**。
 - **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
   `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`）と、監査前 `80848aa`
   （run 52985513834、SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`）。
