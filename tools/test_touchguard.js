@@ -345,7 +345,7 @@ function runTouchGuardTests(check, root) {
             /__DATA,__rl_ctors/.test(asm) && /\[touchguard\] window created/.test(asm) &&
             /_touchguard_status/.test(asm) && /_touchguard_start_recording/.test(asm) &&
             /_touchguard_primitive_configure/.test(asm) && /_touchguard_primitive_take_points/.test(asm) &&
-            /_OBJC_CLASS_\$_RLProxy/.test(asm) && /_tg_hit_any/.test(asm));
+            /_OBJC_CLASS_\$_RLProxy/.test(asm) && /_tg_blocker_rect/.test(asm) && /_tg_block_local_hit/.test(asm));
     } else if (process.env.CI) {
         check('TouchGuard generated assembly exists after CI tweak generation', false);
     } else {
