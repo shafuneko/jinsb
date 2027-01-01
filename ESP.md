@@ -857,7 +857,11 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   `espStatus().render/draw/diag` も同診断を出力。`renderFps` は60上限、`updateHz` 既定60、NOTE 更新。TouchGuard 合流後は
   同一 IPA に ESP(Canvas) と TouchGuard を同梱し共存を host tests/実機手順で確認。KnivesESP **v1.1.16**、`esp-repo`/
   `default_source.json` を 1.1.16 に更新（`packages/com.34306.knivesesp-1.1.16.json`）。ホストテスト・CI run・IPA size/SHA256・
-  生成 assembly は [ESP_FIXES18.md](ESP_FIXES18.md) を参照。
+  生成 assembly は [ESP_FIXES18.md](ESP_FIXES18.md) を参照。TouchGuard 合流後の CI run
+  <https://github.com/shafuneko/jinsb/actions/runs/53143951352> は `success`（build 3m11s、ホストテスト **397 checks PASS**、
+  commit `7341139`）。Release `mcp-overlay-latest` の IPA は **4,206,713 bytes**、SHA256
+  **`895e2ea18069cbdc10c626253355fc2668082461468c959ce2ac97f0d6a170d9`**（ESP(Canvas)+TouchGuard 同梱、
+  `FAT CHECK OK` / `SYMBOL CHECK OK`）。**実機確認は Breaker / オーナーが夜に実施（未検証）**。
 - **上流 jinsb 2.6.0 取り込み（fixes17 ベース + fixes18 続く）**: merge commit `2f96aa4`（parents `95b7b3d` + upstream
   tag `2.6.0` `388ee8c`、`31eaece` 2.3.0 から 25 commits / 77 files）。上流の Sources 検索・Updates / Update All・64MB
   index、`setPref()` + Shortcuts「Change Tweak Setting」、Tweaks 画面整理、LastCall、KeepRunning（既定 OFF）、

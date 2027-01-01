@@ -138,10 +138,28 @@
 
 ---
 
-## 4. CI / Release（合流・push 後に記入）
-- CI run: （記入予定 / TouchGuard 合流後の 1 回）
-- Release `mcp-overlay-latest` IPA size / SHA256: （記入予定）
-- ScriptCanvas assembly 同期: （記入予定）
+## 4. CI / Release（TouchGuard 合流後の 1 回のビルド）
+- 合流: TouchGuard（`shafuneko/touchguard`）は origin/esp に合流済み（`5bfcec4` Merge remote-tracking branch 'origin/esp'
+  into shafuneko/touchguard）で、本 fixes18 コミット `7341139` はその上に rebase 済み。**同一 IPA に ESP(Canvas) と
+  TouchGuard を同梱**。`ScriptCanvas` / `ScriptCanvasHtml` の assembly は CI artifact と同期、TouchGuard assembly
+  （`88977BBF06EF...`）・OverlayHUD・EspDemo は CI と一致（変更なし）。
+- CI run: <https://github.com/shafuneko/jinsb/actions/runs/53143951352>（`success`、build 3m11s、`macos-26-intel` /
+  Xcode SDK 26.5、ホストテスト **397 checks PASS**、commit `7341139`、生成 tweaks: OverlayHUD / EspDemo / ScriptCanvas /
+  TouchGuard）。
+- Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は **4,206,713 bytes**、SHA256
+  **`895e2ea18069cbdc10c626253355fc2668082461468c959ce2ac97f0d6a170d9`**
+  （fat `arm64e + arm64e.x1`、lipo: `arm64e unknown(16777228,12)`、bundle id `com.shafuneko.jinsb.mcp`、
+  `FAT CHECK OK` / `SYMBOL CHECK OK`。シンボルに `_script_canvas_*` と `_touchguard_status`,
+  `_touchguard_start_recording`, `_touchguard_stop_recording`, `_touchguard_add_circle`, `_tg_cluster_points`,
+  `_tg_hit_any` の両方を確認）。
+- `esp-repo/repo.json`（version 1.1.16 / `packages/com.34306.knivesesp-1.1.16.json`、sha256
+  `d9baa735472a211d4bcf4fe3847000522de8450388e2c6d4d510be8bbc83bc37`、208,108 bytes）は `esp` に push 済み。
+  raw URL `https://raw.githubusercontent.com/shafuneko/jinsb/esp/esp-repo/repo.json` と
+  `packages/com.34306.knivesesp-1.1.16.json` が **1.1.16** を返すことを確認済み。
+- 生成 assembly 同期: `jinsb/Tweaks/ScriptCanvas/ScriptCanvas_ScriptCanvas.s`（1,379,366 bytes、SHA256
+  `19F738131782F4FE2BFCBACB5CCD9CF5C01A25BD97989EF8A2EBC7734E5EF506`）、
+  `ScriptCanvas_ScriptCanvasHtml.s`（6,253 bytes、SHA256
+  `05A21DF6A7979696747D77AEA075DF27F8EC512B8D80B82831A639D83E6AD430`）。
 
 ---
 
