@@ -705,6 +705,31 @@ espStatus()   // pid/base/cam/py/self/stats/propStats/draw/diag/drawnItems/orien
   commit `23bc0a7`）。Release `mcp-overlay-latest` IPA **3,765,314 bytes**、SHA256
   **`ba3f3f553ce89ce3e10fa624a3eb0fc41929af72d60606d0ca7fab1e8de66b83`**。詳細・実機確認手順は
   [ESP_FIXES12.md](ESP_FIXES12.md) を参照。**実機確認は Breaker / オーナーが実施（未検証）**。
+- **Fixes14（描画位置ズレ修正・secure UITextField 再設計・stale Game attach 自動復帰・driver/速度）**:
+  描画位置ズレの原因だった dpr2 transform のバグを修正: `CGContextTranslateCTM(ctx, 0, (CGFloat)gBufH)` にして
+  y-flip の translate をデバイスピクセル高さに（fixes11 は scale=1 で偶然一致、fixes12 で H=points のままだった）。
+  これで rot 0/90/180/270 × dpr1/2/3 で論理 upright 座標が WebView 時代と同じ位置に写る。captureProtection は
+  secure UITextField を再設計し、`captureProtectionMethod` pref（自動/textfield/textfield_fr/textfield_reparent/
+  filters/all、既定 自動=安全フォールバック通常描画）で切替可能に。全画面透明 alpha=1.0・空 inputView・
+  userInteraction 無効の secure field を追加し、`textfield_reparent` は window.layer を secure field の canvas
+  サブレイヤー配下へ移動（前回の alpha0.01/rootLayer 移動を廃止）して物理表示を維持する構成。解除時は
+  window.layer を元へ戻し field を除去。`captureFirstResponder/captureFieldAlpha/captureFieldInfo/captureHierarchy/
+  captureWindowLayerReparented/captureCandidates` を status に出力。Game stale attach は attached pid を allproc で
+  検証し（engine_status/target_status/read fallback）、死去/再利用を検出したら stale クリア＋
+  `Game process not running (stale attach: PID ... was not found in allproc)` を返し、専用 background queue で
+  現在の Game を自動 re-attach（`[mng] auto re-attach Game ...`）。Start KRW は実行中でも stale/不在なら
+  セッション維持のまま自動 re-attach、生存 Game なら Re-attach Game ダイアログ。MCP attach name=Game は
+  attach_game（最新 pid）、run_exploit/run_action は stale 時に自動 attach、`reattach_game` action 追加。
+  KnivesESP v1.1.12 は attachedName→attachedPid の順で検証し、no-target 時 500ms 再確認、
+  `Game process not running (stale attach cleared...)` と `/Game module not found (pid ..., Game is running)` を区別。
+  driver は一時停止で恒久 timer に落ちないよう再作成（専用 high-priority render queue、timer は最終手段で
+  デバイス最大 Hz・rl_tweak_queue 不使用・2 秒ごとに CADisplayLink 復帰再試行）。status/native に
+  `driverReason/displayLinkValid/displayLinkRecreates/displayLinkFailures/lastTickAgeMs/lastDrawAgeMs/overheadMs`、
+  JS 5 秒ログに `drv/dl/drvWhy` と draw 内訳を追加。KnivesESP v1.1.12/esp-repo 同期。ホストテスト **268 checks PASS**。
+  CI run <https://github.com/shafuneko/jinsb/actions/runs/53064057868>（`success`、2m00s、commit `bf79b34`）。
+  Release `mcp-overlay-latest` IPA **3,784,039 bytes**、SHA256
+  **`0de5c430a30a61409980634f930d4ae4d198cddc1e0f01891326339be69dd3bc`**。詳細・実機確認手順は
+  [ESP_FIXES14.md](ESP_FIXES14.md) を参照。**実機確認は Breaker / オーナーが実施（未検証）**。
 - **途中ビルド（参考）**: `373f74e`（run <https://github.com/shafuneko/jinsb/actions/runs/52996138670>、SHA256
   `4f861011f958c134a1bd58c787de477b69047eec2b205e0d7e8bc73f0f0c5ea4`）と、監査前 `80848aa`
   （run 52985513834、SHA256 `68c9e1f8db4f8893784182982c2bb6242828e7cf5d8f6fa605954e78317eec5e`）。

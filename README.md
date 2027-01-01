@@ -73,7 +73,7 @@ CADisplayLink (public `preferredFrameRateRange` only, app-side 60 Hz timer fallb
 zero-copy persistent shared-memory CGImages with one remote `setContents:` per frame, CTLine/font caches and draw
 timing diagnostics, 250 ms new/unresolved entity polling + transient HP=0 grace, and an always-applied secure
 UITextField + secure-layer reparent in `captureProtection` (通常（スクショ・録画に映る） default / 保護（スクショ・
-画面録画に映らない）, optional `captureProtectionMethod` override). KnivesESP **v1.1.10** has Japanese settings
+画面録画に映らない）, optional `captureProtectionMethod` override). KnivesESP **v1.1.12** has Japanese settings
 with 9 NOTE sections (概要/基本表示/頭・ボーン/HP・名前・距離/対象/色/統計・進捗/性能/キャプチャ), all 30 keys kept,
 `showHeadMarker`/`headFill`/`headColor`/`lineWidth` prefs, head markers independent of bones, `showBones` defaulting to
 OFF with a lightweight head-only path (early-stop head bone index scan cached per rig, 15-20 Hz single head-local
@@ -83,7 +83,7 @@ package (prefs/version/name) from explicit arguments, a package JSON URL, or the
 `tweak.js`, and `esp-repo` is kept current at v1.1.10 so adding
 `https://raw.githubusercontent.com/shafuneko/jinsb/esp/esp-repo` (or jsDelivr
 `https://cdn.jsdelivr.net/gh/shafuneko/jinsb@esp/esp-repo`) as a Source updates script + Tweaks settings without
-reinstalling the IPA (see [ESP_FIXES12.md](ESP_FIXES12.md), [ESP_FIXES11.md](ESP_FIXES11.md),
+reinstalling the IPA; Fixes14 fixes the dpr2 coordinate transform (gBufH y-flip), makes captureProtection an experimental secure-UITextField method matrix (captureProtectionMethod pref; auto = safe normal-rendering fallback), clears stale Game attaches and auto-reattaches the newest Game from allproc, and keeps CADisplayLink alive instead of permanently falling back to a JS-queue timer (see [ESP_FIXES14.md](ESP_FIXES14.md), [ESP_FIXES12.md](ESP_FIXES12.md), [ESP_FIXES11.md](ESP_FIXES11.md),
 [ESP_FIXES3.md](ESP_FIXES3.md), [ESP_FIXES4.md](ESP_FIXES4.md), [ESP_FIXES6.md](ESP_FIXES6.md) and
 [ESP_FIXES7.md](ESP_FIXES7.md)). The KRW
 engine detects 42-bit pointer tagging from `hw.optional.arm.FEAT_MTE` / machine family (fixes M1 iPad Inject panic),

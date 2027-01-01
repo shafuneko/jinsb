@@ -556,3 +556,19 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   Remote Source: `https://raw.githubusercontent.com/shafuneko/jinsb/esp/esp-repo`（または jsDelivr
   `https://cdn.jsdelivr.net/gh/shafuneko/jinsb@esp/esp-repo`）を Sources に追加 → KnivesESP を UPDATE すると
   script と設定 UI が同時に最新になる。詳細は [ESP_FIXES12.md](ESP_FIXES12.md)。
+
+## 追加（Fixes14, 2026-12-31）: 描画位置・captureProtection secure UITextField・stale Game attach・driver
+
+- **描画位置**: `sc_render_scene` の基底 y-flip translate を `gBufH`（device pixels）に修正（rot/dpr 対応）。
+- **captureProtection**: `captureProtectionMethod` prefs（自動/textfield/textfield_fr/textfield_reparent/filters/all）。
+  全画面透明 alpha=1 secure field + 空 inputView + 任意 firstResponder、textfield_reparent は window.layer を
+  secure canvas 配下へ移し解除で復元。status に captureFirstResponder/captureFieldAlpha/captureFieldInfo/
+  captureHierarchy/captureWindowLayerReparented/captureCandidates。自動（既定）は通常描画フォールバック。
+- **stale Game attach**: attached pid を allproc で検証し、stale クリア＋background auto re-attach Game。
+  Start KRW は実行中でも stale なら自動 re-attach、生存 Game は Re-attach Game ダイアログ。MCP attach name=Game は
+  attach_game、run_exploit/run_action は自動 attach、`reattach_game` action 追加。
+- **driver**: CADisplayLink は transient stall で恒久 timer に落ちず専用 render queue で再作成。timer は最終手段で
+  device max Hz・render queue 上・2 秒ごとに CADisplayLink 復帰試行。status/native に driver/displayLink/recreates/
+  lastTickAgeMs/overheadMs 等、ESP ログに drv/dl/draw 内訳。
+- KnivesESP **v1.1.12**（esp-repo 同期、captureProtectionMethod pref 追加、31 keys）。詳細は
+  [ESP_FIXES14.md](ESP_FIXES14.md)。

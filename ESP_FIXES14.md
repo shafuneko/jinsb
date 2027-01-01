@@ -141,7 +141,13 @@ KnivesESP ensureTarget の stale エラー、prefs 31 キー/version 1.1.12/NOTE
 
 ## 7. CI / Release
 
-（最終 CI 後に更新）
+- CI run: <https://github.com/shafuneko/jinsb/actions/runs/53064057868>（`success`、2m00s、`macos-26-intel` / Xcode SDK 26.5、ホストテスト **268 checks PASS**、commit `bf79b34`）。
+- Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` は **3,784,039 bytes**、SHA256
+  **`0de5c430a30a61409980634f930d4ae4d198cddc1e0f01891326339be69dd3bc`**
+  （fat `arm64e + arm64e.x1`、bundle id `com.shafuneko.jinsb.mcp`、`SYMBOL CHECK OK`）。
+- 生成 assembly `jinsb/Tweaks/ScriptCanvas/ScriptCanvas_ScriptCanvas.s` は CI artifact と一致させて同期済み
+  （`ScriptCanvas_ScriptCanvasHtml.s` は変更なし）。
+- `esp` ブランチの `esp-repo/` は KnivesESP **v1.1.12**（`packages/com.34306.knivesesp-1.1.12.json`）に更新済み。
 
 ## 8. 実機確認項目（Breaker / オーナー）
 
