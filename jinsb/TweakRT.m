@@ -47,7 +47,7 @@ void rl_when_app_gone(id target, SEL sel, NSUInteger arg) {
 // switch only the tweaks named here are on: the others are made for one device (DuoMirror, Dock5) or change more
 // than they add (Atria, Cylinder), so the user turns them on.
 typedef struct { const char *name; void *fn; } tw_ctor;
-static NSString *const kTweaksOnByDefault = @" 2nd NetHUD MilkyWay TouchGuard ";
+static NSString *const kTweaksOnByDefault = @" 2nd NetHUD MilkyWay TouchGuard TouchInject ";
 // Tweaks made for one kind of device. "duo": the two-display iPhone (iPhone19,4); "bar": every other device.
 static NSString *const kTweaksForDuo = @" DuoMirror Dock5 ", *const kTweaksForBar = @" ";
 int rl_device_is_duo(void) {

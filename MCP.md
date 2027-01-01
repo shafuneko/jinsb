@@ -770,3 +770,16 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   `esp-repo/repo.json` は KnivesESP 1.1.17 + TouchGuard JS **1.0.1** の2パッケージ。**TouchGuard 録画修正**
   (`3a53d4b` hitTest+touchesBegan+SpringBoard sendEvent hook、`da2d94e` IMP検証、JS 1.0.1) を同一 IPA に同梱。
   ホストテスト **465 PASS / 0 FAIL**。詳細・CI/IPA/夜の実機確認手順は [ESP_FIXES19.md](ESP_FIXES19.md)。
+
+## 追加（TouchInject, 2027-01-01）: 合成タッチ注入 MCP ツール `touch_inject`（ESP + TouchGuard 同梱）
+
+- **TouchInject**（compiled tweak `TouchInject`, `tweak_sources/TouchInject/TouchInject.m` + `jinsb/TouchInject.h` / `TouchInjectCore.c`）を追加。
+  SpringBoard 側から IOHIDEvent digitizer イベントを送出してシステム全体へ合成タッチを送る（Game プロセスには注入しない。
+  KnivesESP は read-only 外部読みのまま）。外部 API は `dlopen`/`dlsym` + `rl_fn` + SpringBoard `dlopen`/`dlsym` で実行時解決し、
+  欠落はエラーと `status.probe` に返す。全 remote 呼び出しは `@try/@catch`。respring 時はキャッシュとテストビュー proxy を退役。
+- **候補 API**: `iohid_local`（jinsb で event 生成→データ化→SpringBoard で `IOHIDEventCreateWithBytes`+`IOHIDEventSystemClientDispatchEvent`、`Cmd.m finger()` と同一経路）/ `iohid_sb`（SpringBoard 内で `IOHIDEventCreateDigitizerEvent`+`FingerEvent` を `rl_raw` フレームで直接呼ぶ）/ `sb_enqueue`（SpringBoard `UIApplication -_enqueueHIDEvent:`、存在確認付き）/ `bks_send`（`BKSHIDEventSendToFocusedProcess`）。`api:"auto"` は `iohid_local`→`iohid_sb`→`sb_enqueue`→`bks_send` の順に送出前失敗時のみフォールバック。
+- **senderID**: SpringBoard 内で `AppleMultitouchDevice` の IORegistry entry ID を取得（`IOServiceMatching`→`IOServiceGetMatchingService`→`IORegistryEntryGetRegistryEntryID`）。失敗時は `0x8000000817319372`。`config`/`senderId` で上書き可。
+- **MCP `touch_inject`**: `action`: `status` | `tap` | `down` | `move` | `up` | `cancel` | `test_show` | `test_hide` | `test_tap` | `config`。`x,y` は既定 **upright logical points**（ESP シーン座標、例 iPad13,4 ランドスケープ 1194×834）。`space`: `upright` | `natural` | `normalized`（`normalized` は upright 画面の 0..1）。`durationMs` 既定 30ms、`id` 0..7、`api` 明示可。返り値は `ok`, `api`（使用候補）, `coords`（raw HID 正規化 + natural/upright + rotation + senderId）, `error`, `attempts`, `steps`, `sent` 等。`jinsb_status().touch_inject` に status を追加。
+- **テストビュー**: `TouchInjectTestWindow`（UIWindow, level Alert+20、小窓・既定非表示）+ `TouchInjectTestView`（オレンジ、タップカウンタ）。`test_tap` がテストビュー中心をタップし `deliveredToTestView` / `testView.taps` を返す。ゲーム確認前に `test_hide` する。TouchGuard レコーディング中は TouchGuard が吸収する。
+- **ログ**: `[touchinject]` タグ（`local IOKit`, `ready: availableApis=...`, `senderId resolved`, `down/move/up/cancel sent api=... raw=(...)`, `failed ...`, `test view created/shown/hidden`）。
+- **ホストテスト**: `tools/test_touchinject.js`（C コア 46 チェック + 静的検証）。`tools/test_knivesesp.js` から呼ばれ CI で実行。詳細・座標系・Breaker 向け実機テスト手順は [TOUCHINJECT.md](TOUCHINJECT.md)。

@@ -1,0 +1,187 @@
+// TouchInjectCore.h - portable C core of the TouchInject (合成タッチ注入) tweak.
+//
+// This file has no UIKit / Foundation dependencies so the same code is compiled into the app
+// (jinsb/TouchInjectCore.c, linked with the TouchInject tweak assembly) and into the host tests
+// (tools/test_touchinject_core.c via tools/test_touchinject.js).
+//
+// Coordinates:
+//   * upright  : logical points of the current UI orientation (what the ESP canvas / KnivesESP scene uses,
+//                e.g. 1194 x 834 on iPad13,4 in landscape, 874 x 402 on iPhone 17 in landscape).
+//   * natural  : device natural portrait points (origin top-left, x right, y down; naturalW = shorter side,
+//                naturalH = longer side; e.g. 834 x 1194 on iPad13,4).
+//   * normalized: caller input 0..1 of the upright display; the raw HID coordinate sent to SpringBoard is
+//                0..1 in NATURAL portrait axes (rawX = naturalX / naturalW, rawY = naturalY / naturalH).
+//
+// Rotation convention (same as TouchGuardCore / ScriptCanvas):
+//   natural = natural_of(upright, rotation)
+//     0:   (x, y) = (lx, ly)
+//     90:  (x, y) = (naturalW - ly, lx)          (UIInterfaceOrientationLandscapeLeft, activeInterfaceOrientation 3)
+//     180: (x, y) = (naturalW - lx, naturalH - ly)
+//     270: (x, y) = (ly, naturalH - lx)          (UIInterfaceOrientationLandscapeRight, activeInterfaceOrientation 4)
+//   upright = upright_of(natural, rotation)
+//     0:   (lx, ly) = (x, y)
+//     90:  (lx, ly) = (y, naturalW - x)
+//     180: (lx, ly) = (naturalW - x, naturalH - y)
+//     270: (lx, ly) = (naturalH - y, x)
+#ifndef TOUCHINJECT_CORE_H
+#define TOUCHINJECT_CORE_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define TI_MAX_FINGERS 8
+#define TI_DEFAULT_DURATION_MS 30.0
+#define TI_MIN_DURATION_MS 1.0
+#define TI_MAX_DURATION_MS 5000.0
+
+// Call frame layout the pump / Bridge use for ___invoking___: x0-x7 at +0x00, x8 at +0x40, q0-q7 at
+// +0x50 (16 bytes each), stack arguments at +0xE0 (8 bytes each).
+#define TI_FRAME_SIZE 0xE0
+#define TI_STACK_SIZE 0x10
+#define TI_FRAME_X(frame, i) ((frame) + 8 * (i))
+#define TI_FRAME_Q(frame, i) ((frame) + 0x50 + 16 * (i))
+#define TI_FRAME_STACK(frame, i) ((frame) + TI_FRAME_SIZE + 8 * (i))
+
+// Digitizer sender / field constants (reference: Cmd.m finger(), ZXTouch / AuiTO).
+#define TI_SENDER_ID_TOUCH_PANEL 0x8000000817319372ULL
+#define TI_SENDER_ID_FALLBACK TI_SENDER_ID_TOUCH_PANEL
+#define TI_FIELD_BUILTIN 0x000B0019u
+#define TI_FIELD_LEGACY_BUILTIN 0x00000004u
+#define TI_FIELD_MAJOR_RADIUS 0x000B0014u
+#define TI_FIELD_MINOR_RADIUS 0x000B0015u
+#define TI_FINGER_RADIUS 0.04
+#define TI_TRANSDUCER_HAND 3u
+#define TI_TRANSDUCER_FINGER 2u
+#define TI_HAND_INDEX 0u
+#define TI_HAND_IDENTITY 1u
+
+// IOHIDDigitizerEventMask bits (kIOHIDDigitizerEvent*).
+#define TI_DIGITIZER_EVENT_RANGE 0x01u
+#define TI_DIGITIZER_EVENT_TOUCH 0x02u
+#define TI_DIGITIZER_EVENT_POSITION 0x04u
+#define TI_DIGITIZER_EVENT_CANCEL 0x80u
+
+typedef enum {
+    TI_SPACE_UPRIGHT = 0,
+    TI_SPACE_NATURAL = 1,
+    TI_SPACE_NORMALIZED = 2,
+} TiSpace;
+
+typedef enum {
+    TI_PHASE_DOWN = 0,
+    TI_PHASE_MOVE = 1,
+    TI_PHASE_UP = 2,
+    TI_PHASE_CANCEL = 3,
+} TiPhase;
+
+typedef enum {
+    TI_WINDOW_NATURAL = 0,       // window points are natural portrait points
+    TI_WINDOW_ROTATED = 1,       // window points are upright logical points of the current orientation
+} TiWindowMode;
+
+typedef enum {
+    TI_API_IOHID_LOCAL = 0,      // build in jinsb, IOHIDEventCreateWithBytes + dispatch in SpringBoard
+    TI_API_IOHID_SB = 1,         // build + dispatch entirely in SpringBoard
+    TI_API_SB_ENQUEUE = 2,       // build in SpringBoard, UIApplication _enqueueHIDEvent:
+    TI_API_BKS_SEND = 3,         // build in SpringBoard, BackBoardServices BKSHIDEventSendToFocusedProcess
+    TI_API_COUNT = 4,
+} TiApi;
+
+#define TI_API_AUTO (-1)
+
+typedef struct {
+    double x, y;
+} TiPoint;
+
+// Result of one coordinate conversion. `uprightW/H` is the logical display size for `rotation`.
+typedef struct {
+    double uprightX, uprightY, uprightW, uprightH;
+    double naturalX, naturalY, naturalW, naturalH;
+    double rawX, rawY;
+    int rotation;
+    int space;
+} TiConversion;
+
+// Error codes returned by ti_convert_point().
+#define TI_OK 0
+#define TI_ERR_ARG (-1)          // NULL output or invalid geometry (naturalW/H <= 1)
+#define TI_ERR_NONFINITE (-2)    // NaN / Inf input
+#define TI_ERR_RANGE (-3)        // point outside the display bounds
+#define TI_ERR_SPACE (-4)        // unknown space
+#define TI_ERR_PHASE (-5)        // unknown phase
+
+const char *ti_error_string(int code);
+
+// 0 / 90 / 180 / 270 after normalising by 360 (multiples of 90 only); -1 otherwise.
+int ti_norm_rotation(int rotation);
+
+// Upright logical point <-> natural portrait point (unsupported rotation is treated as 0).
+void ti_logical_to_natural(int rotation, double naturalW, double naturalH,
+                           double lx, double ly, double *nx, double *ny);
+void ti_natural_to_logical(int rotation, double naturalW, double naturalH,
+                           double nx, double ny, double *lx, double *ly);
+
+// Logical display width/height for the rotation (natural size swapped for 90/270).
+void ti_logical_size(int rotation, double naturalW, double naturalH, double *w, double *h);
+
+// Which kind of window bounds (winW x winH) this is for a natural screen (portrait) naturalW x naturalH.
+TiWindowMode ti_window_mode(double winW, double winH, double naturalW, double naturalH);
+void ti_window_to_natural(TiWindowMode mode, int rotation, double naturalW, double naturalH,
+                          double wx, double wy, double *nx, double *ny);
+
+// Space / phase / api names.
+int ti_space_from_string(const char *name);
+const char *ti_space_name(int space);
+int ti_phase_from_string(const char *name);
+const char *ti_phase_name(int phase);
+int ti_api_from_string(const char *name);
+const char *ti_api_name(int api);
+
+// Convert an input point in `space` to upright, natural and raw HID normalized (natural axes) coordinates.
+// `rotation` is 0/90/180/270 (anything else is normalised; -1/auto falls back to 0).
+// Returns TI_OK or a negative TI_ERR_* code. Outputs are only written on success (on error `out` is zeroed
+// except that naturalW/H and rotation are filled in when the geometry was valid).
+int ti_convert_point(double x, double y, int space, int rotation, double naturalW, double naturalH,
+                     TiConversion *out);
+
+// Tap down-up duration: non-finite / <= 0 -> default 30 ms; clamped to 1..5000 ms.
+double ti_clamp_duration(double ms);
+
+// Finger id (0..7). IOHID finger index = id + 1, identity = id + 3 (matches Cmd.m finger() for id 0).
+int ti_finger_valid(int fingerId);
+
+// Event masks / flags for the parent hand event and child finger event.
+uint32_t ti_hand_event_mask(int phase);
+uint32_t ti_finger_event_mask(int phase);
+int ti_hand_range(int phase);
+int ti_hand_touch(int phase);
+int ti_finger_range(int phase);
+int ti_finger_touch(int phase);
+
+// Pack the call frames for IOHIDEventCreateDigitizerFingerEvent / IOHIDEventCreateDigitizerEvent.
+// Layout: see TI_FRAME_SIZE (Bridge / Pump ___invoking___ layout).
+//   Finger: (alloc=0, ts, index, identity, eventMask) in x0..x4,
+//           (x, y, z, tipPressure, twist) in q0..q4,
+//           (range, touch, options) in x5..x7.
+//   Parent: (alloc=0, ts, transducerType, index, identity, eventMask, buttonMask) in x0..x6,
+//           (x, y, z, tipPressure, barrelPressure) in q0..q4,
+//           range in x7, touch in stack[0] (+0xE0), options in stack[1] (+0xE8).
+void ti_pack_finger_frame(uint8_t frame[TI_FRAME_SIZE], uint64_t timestamp,
+                          uint32_t index, uint32_t identity, uint32_t eventMask,
+                          double x, double y, double z, double tipPressure, double twist,
+                          int range, int touch, uint32_t options);
+void ti_pack_parent_frame(uint8_t frame[TI_FRAME_SIZE + TI_STACK_SIZE], uint64_t timestamp,
+                          uint32_t transducerType, uint32_t index, uint32_t identity,
+                          uint32_t eventMask, uint32_t buttonMask,
+                          double x, double y, double z, double tipPressure, double barrelPressure,
+                          int range, int touch, uint32_t options);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // TOUCHINJECT_CORE_H

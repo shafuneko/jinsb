@@ -15,6 +15,7 @@
 #import "OverlayHUD.h"
 #import "EspDemo.h"
 #import "TouchGuard.h"
+#import "TouchInject.h"
 #import "Prefs.h"
 #import "Sources.h"
 #import "Script.h"
@@ -380,15 +381,17 @@ static NSDictionary *MCPToolJinsbStatus(NSDictionary *arguments, BOOL *isError) 
     if (g_rl_ready) {
         NSDictionary *combined = MCPOnTweakQueue(^NSDictionary *{
             return @{@"overlay": overlay_hud_status() ?: @{}, @"esp_demo": esp_demo_status() ?: @{},
-                     @"touchguard": touchguard_status() ?: @{}};
+                     @"touchguard": touchguard_status() ?: @{}, @"touch_inject": touchinject_status() ?: @{}};
         }, 2.0);
         d[@"overlay"] = combined[@"overlay"] ?: @{@"ok": @NO, @"error": @"overlay status unavailable"};
         d[@"esp_demo"] = combined[@"esp_demo"] ?: @{@"ok": @NO, @"error": @"esp_demo status unavailable"};
         d[@"touchguard"] = combined[@"touchguard"] ?: @{@"ok": @NO, @"error": @"touchguard status unavailable"};
+        d[@"touch_inject"] = combined[@"touch_inject"] ?: @{@"ok": @NO, @"error": @"touch_inject status unavailable"};
     } else {
         d[@"overlay"] = @{@"ok": @YES, @"injected": @NO, @"shown": @NO, @"note": @"not injected"};
         d[@"esp_demo"] = @{@"ok": @YES, @"injected": @NO, @"running": @NO, @"note": @"not injected"};
         d[@"touchguard"] = @{@"ok": @YES, @"injected": @NO, @"installed": @(rl_tweak_on(@"TouchGuard") ? YES : NO), @"note": @"not injected"};
+        d[@"touch_inject"] = @{@"ok": @YES, @"injected": @NO, @"installed": @(rl_tweak_on(@"TouchInject") ? YES : NO), @"note": @"not injected"};
     }
     JinsbMCP *server = [JinsbMCP shared];
     d[@"mcp"] = @{
@@ -1301,6 +1304,78 @@ static NSDictionary *MCPToolTouchGuard(NSDictionary *arguments, BOOL *isError) {
     return result;
 }
 
+// ---- TouchInject (compiled tweak "TouchInject" / 合成タッチ注入: synthetic touch injection) ----
+static NSDictionary *MCPToolTouchInject(NSDictionary *arguments, BOOL *isError) {
+    if (!g_rl_ready) { *isError = YES; return MCPErrorDict(@"not injected: tap Inject on the Log tab first (or run_action {\"action\":\"inject\"})"); }
+    NSString *action = [[MCPStringArg(arguments, @"action") ?: @"status" lowercaseString] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    NSString *space = MCPStringArg(arguments, @"space");
+    NSString *api = MCPStringArg(arguments, @"api");
+    int finger = (int)MCPIntegerArg(arguments, @"id", 0);
+    BOOL presentX = NO, presentY = NO;
+    double x = MCPDoubleArg(arguments, @"x", 0, &presentX);
+    double y = MCPDoubleArg(arguments, @"y", 0, &presentY);
+    double duration = MCPDoubleArg(arguments, @"durationMs", 30.0, NULL);
+    if (!MCPHasArg(arguments, @"durationMs")) duration = MCPDoubleArg(arguments, @"duration", 30.0, NULL);
+    BOOL hasSender = NO;
+    uint64_t senderOverride = 0;
+    id senderValue = arguments[@"senderId"];
+    if ([senderValue isKindOfClass:NSNumber.class]) { senderOverride = [senderValue unsignedLongLongValue]; hasSender = YES; }
+    else if ([senderValue isKindOfClass:NSString.class]) {
+        NSString *t = [(NSString *)senderValue stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (t.length) { senderOverride = strtoull(t.UTF8String, NULL, 0); hasSender = YES; }
+    }
+    NSDictionary *result = MCPOnTweakQueue(^NSDictionary *{
+        @try {
+            if (hasSender) {
+                NSString *hex = [NSString stringWithFormat:@"0x%llx", (unsigned long long)senderOverride];
+                (void)touchinject_config(@{@"senderId": hex});
+            }
+            if ([action isEqualToString:@"status"]) return touchinject_status();
+            if ([action isEqualToString:@"test_show"] || [action isEqualToString:@"show_test"] || [action isEqualToString:@"show_test_view"]) {
+                return touchinject_test_view(YES);
+            }
+            if ([action isEqualToString:@"test_hide"] || [action isEqualToString:@"hide_test"] || [action isEqualToString:@"hide_test_view"]) {
+                return touchinject_test_view(NO);
+            }
+            if ([action isEqualToString:@"test_tap"] || [action isEqualToString:@"tap_test"]) {
+                return touchinject_test_tap(api);
+            }
+            if ([action isEqualToString:@"config"] || [action isEqualToString:@"set_sender"]) {
+                NSMutableDictionary *opts = [NSMutableDictionary dictionary];
+                if (hasSender) opts[@"senderId"] = senderOverride ? @(senderOverride) : @(0);
+                return touchinject_config(opts);
+            }
+            if ([action isEqualToString:@"tap"]) {
+                if (!presentX || !presentY) {
+                    return @{@"ok": @NO, @"api": @"", @"coords": @{}, @"error": @"x and y are required for tap", @"logTag": @"[touchinject]"};
+                }
+                return touchinject_tap_ex(x, y, duration, finger, space, api);
+            }
+            if ([action isEqualToString:@"down"] || [action isEqualToString:@"move"] || [action isEqualToString:@"up"]) {
+                if (!presentX || !presentY) {
+                    return @{@"ok": @NO, @"api": @"", @"coords": @{}, @"error": [NSString stringWithFormat:@"x and y are required for %@", action], @"logTag": @"[touchinject]"};
+                }
+                return touchinject_phase(action, x, y, finger, space, api);
+            }
+            if ([action isEqualToString:@"cancel"]) {
+                if (!presentX || !presentY) {
+                    // reuse the finger's last upright position, else the upright screen centre
+                    return touchinject_phase(@"cancel", NAN, NAN, finger, space, api);
+                }
+                return touchinject_phase(@"cancel", x, y, finger, space, api);
+            }
+            NSMutableDictionary *out = [NSMutableDictionary dictionaryWithDictionary:@{@"ok": @NO, @"api": @"", @"coords": @{}, @"logTag": @"[touchinject]"}];
+            out[@"error"] = [NSString stringWithFormat:@"unknown action: %@ (status, tap, down, move, up, cancel, test_show, test_hide, test_tap, config)", action];
+            return out;
+        } @catch (id e) {
+            return @{@"ok": @NO, @"api": @"", @"coords": @{}, @"error": [NSString stringWithFormat:@"touch_inject exception: %@", e], @"logTag": @"[touchinject]"};
+        }
+    }, 15.0);
+    if (!result) { *isError = YES; return MCPErrorDict(@"touch_inject returned no result"); }
+    if (![result[@"ok"] boolValue]) *isError = YES;
+    return result;
+}
+
 #pragma mark - Tool registry
 
 typedef NSDictionary *(^MCPToolBlock)(NSDictionary *arguments, BOOL *isError);
@@ -1550,6 +1625,19 @@ static void MCPRegisterTools(void) {
               @"key": @{@"type": @"string", @"description": @"Pref key for set_pref"},
               @"value": @{@"description": @"Pref value for set_pref (boolean or number)"}},
             @[], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolTouchGuard(a, e); });
+
+        // ---- TouchInject synthetic touch injection (compiled tweak "TouchInject") ----
+        MCPRegisterTool(@"touch_inject",
+            @"TouchInject (合成タッチ注入, compiled tweak \"TouchInject\") synthetic system-wide touch injection from SpringBoard (no game injection; KnivesESP stays read-only). Actions: status | tap {x,y} (down -> wait durationMs (default 30) -> up) | down {x,y} | move {x,y} | up {x,y} | cancel {x,y optional} | test_show | test_hide | test_tap (shows the SpringBoard test view at the upright centre if needed, taps it and reports deliveredToTestView) | config {senderId}. x,y default to upright logical points (ESP scene coordinates, e.g. 1194x834 landscape on iPad13,4); space: \"upright\" (default) | \"natural\" (natural portrait points) | \"normalized\" (0..1 of the upright display). id = finger index 0..7 (default 0). api: \"auto\" (default; tries iohid_local -> iohid_sb -> sb_enqueue -> bks_send) | \"iohid_local\" | \"iohid_sb\" | \"sb_enqueue\" | \"bks_send\"; test each explicitly to find which one delivers on the device. senderId optionally pins the HID sender ID (0 = auto-discover AppleMultitouchDevice registry entry ID). Returns ok, api (used), coords (converted raw HID normalized x/y + natural/upright points + rotation + senderId), error and diagnostics. Logs use [touchinject]. Requires Inject and the TouchInject tweak switch ON (default ON).",
+            @{@"action": @{@"type": @"string", @"description": @"status, tap, down, move, up, cancel, test_show, test_hide, test_tap, config (default status)"},
+              @"x": @{@"type": @"number", @"description": @"X in the selected space (default upright logical points, ESP scene coordinates)"},
+              @"y": @{@"type": @"number", @"description": @"Y in the selected space (default upright logical points, ESP scene coordinates)"},
+              @"space": @{@"type": @"string", @"description": @"upright (default) | natural | normalized"},
+              @"durationMs": @{@"type": @"number", @"description": @"Tap down-up hold in ms (default 30, clamped 1..5000)"},
+              @"id": @{@"type": @"integer", @"description": @"Finger id 0..7 (default 0; IOHID index = id+1, identity = id+3)"},
+              @"api": @{@"type": @"string", @"description": @"auto (default) | iohid_local | iohid_sb | sb_enqueue | bks_send"},
+              @"senderId": @{@"type": @"string", @"description": @"Optional override for the HID sender ID (decimal or 0x hex; 0 = auto-discover)"}},
+            @[], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolTouchInject(a, e); });
     });
 }
 

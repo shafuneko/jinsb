@@ -32,6 +32,7 @@ on:
       - 'JETSAM_INVESTIGATION.md'
       - 'TOUCH_PASSTHROUGH.md'
       - 'TOUCHGUARD.md'
+      - 'TOUCHINJECT.md'
       - 'jinsb/Tweaks/EspDemo/EspDemo_EspDemo.s'
   workflow_dispatch:
     inputs:
@@ -99,7 +100,7 @@ jobs:
           echo "deploy=$DEPLOY" >> "$GITHUB_OUTPUT"
           echo "runner=${RUNNER_NAME:-unknown}"
 
-      - name: Generate built-in source and tweak assembly (OverlayHUD, EspDemo, ScriptCanvas, TouchGuard)
+      - name: Generate built-in source and tweak assembly (OverlayHUD, EspDemo, ScriptCanvas, TouchGuard, TouchInject)
         run: |
           set -e
           python3 tools/make_source.py source --inline jinsb/default_source.json
@@ -129,12 +130,18 @@ jobs:
           else
             echo "tweak_sources/TouchGuard not present yet"
           fi
+          if [ -d tweak_sources/TouchInject ]; then
+            tools/add_tweak.sh tweak_sources/TouchInject TouchInject
+          else
+            echo "tweak_sources/TouchInject not present yet"
+          fi
           mkdir -p build-artifacts
           TAR_PATHS="jinsb/Tweaks/OverlayHUD jinsb/Tweaks/EspDemo jinsb/Tweaks/ScriptCanvas"
           if [ -d jinsb/Tweaks/TouchGuard ]; then TAR_PATHS="$TAR_PATHS jinsb/Tweaks/TouchGuard"; fi
+          if [ -d jinsb/Tweaks/TouchInject ]; then TAR_PATHS="$TAR_PATHS jinsb/Tweaks/TouchInject"; fi
           tar -czf build-artifacts/generated-tweaks.tar.gz $TAR_PATHS 2>/dev/null || true
 
-      - name: Host tests (generated sources, KnivesESP script, renderer HTML, TouchGuard core)
+      - name: Host tests (generated sources, KnivesESP script, renderer HTML, TouchGuard/TouchInject core)
         run: |
           set -e
           git diff --exit-code -- jinsb/default_source.json esp-repo jinsb/stay.json || { echo "generated sources are out of date: run tools/make_source.py / tools/make_stay.py"; exit 1; }
@@ -193,7 +200,7 @@ jobs:
           PY
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/Build/Products/Release-iphoneos/jinsb.app/Info.plist | tee build-artifacts/bundle-id.txt
           cat build-artifacts/jinsb-mcp-overlay-unsigned.ipa.sha256
-          python3 tools/check_symbols.py "$EXE" _overlay_hud_show _overlay_hud_commit _esp_demo_handle _esp_demo_status _script_canvas_show _script_canvas_draw_json _script_canvas_orientation _script_canvas_status _script_canvas_reset _script_control_load _script_control_eval _script_control_status _script_control_stop _touchguard_status _touchguard_start_recording _touchguard_stop_recording _touchguard_add_circle _tg_cluster_points _tg_hit_any _touchguard_primitive_configure _touchguard_primitive_take_points | tee build-artifacts/symbols-check.txt
+          python3 tools/check_symbols.py "$EXE" _overlay_hud_show _overlay_hud_commit _esp_demo_handle _esp_demo_status _script_canvas_show _script_canvas_draw_json _script_canvas_orientation _script_canvas_status _script_canvas_reset _script_control_load _script_control_eval _script_control_status _script_control_stop _touchguard_status _touchguard_start_recording _touchguard_stop_recording _touchguard_add_circle _tg_cluster_points _tg_hit_any _touchguard_primitive_configure _touchguard_primitive_take_points _touchinject_status _touchinject_tap _touchinject_tap_ex _touchinject_down _touchinject_move _touchinject_up _touchinject_cancel _touchinject_phase _touchinject_test_view _touchinject_test_tap _ti_convert_point _ti_pack_finger_frame _ti_pack_parent_frame | tee build-artifacts/symbols-check.txt
           rm -rf build-artifacts/ipa-check
 
       - name: Write job summary
@@ -222,6 +229,7 @@ jobs:
             jinsb/Tweaks/EspDemo/*
             jinsb/Tweaks/ScriptCanvas/*
             jinsb/Tweaks/TouchGuard/*
+            jinsb/Tweaks/TouchInject/*
           if-no-files-found: ignore
           retention-days: 30
 
@@ -280,6 +288,7 @@ jobs:
             "- Version: jinsb 2.6.0 base (upstream 34306/jinsb 2.6.0, 388ee8c) + fork fixes17 (KnivesESP v1.1.15, native ScriptCanvas, KRW/MCP)." \
             "- Includes upstream jinsb 2.6.0: search in sources/installed tweaks, Updates / Update All, 64 MB source index, setPref() + Shortcuts Change Tweak Setting, SpringBoard-resident stay.js engine (2nd/NetHUD/ClipLog/RealActionButton/Themes), KeepRunning (stay without jinsb, relaunch after exit/respring, card protection), LastCall crash attribution, MilkyWay keyboard window. Fork policy: KnivesESP and source/MCP scripts (script_load/eval/status/stop, mem.*, overlay.*/ScriptCanvas) stay in jinsb's persistent engine, never resident.js." \
             "- TouchGuard (タッチバグ遮断, compiled tweak TouchGuard): SpringBoard ghost-touch blocker; see TOUCHGUARD.md." \
+            "- TouchInject (合成タッチ注入, compiled tweak TouchInject): SpringBoard IOHIDEvent digitizer touch injection (iohid_local / iohid_sb / sb_enqueue / bks_send, dlopen/dlsym guarded), MCP tool touch_inject (status/tap/down/move/up/cancel/test_show/test_hide/test_tap, upright/natural/normalized coordinates, optional api + senderId), opt-in SpringBoard test view counter [touchinject]; see TOUCHINJECT.md." \
             "- Includes upstream jinsb 2.2.2 + 2.3.0 (31eaece): layout-constraint calls iOS would refuse are left out (rl_refused), Fonts and KeyboardStyle tweaks (Sources: tweak_sources/Fonts, tweak_sources/KeyboardStyle), keyboard (InputUI) live-target support; fork ESP/MCP/ScriptCanvas/logging kept." \
             "- Logging is batched/async by default (log.level 0 quiet / 1 info default / 2 debug; per-read and per-MCP-call logs are suppressed unless debug); use run_action {action:loglevel, level:debug} for verbose logs." \
             "- Sign with a signing tool that keeps arm64e / arm64e.x1 and install directly. Do NOT use LiveContainer." \
