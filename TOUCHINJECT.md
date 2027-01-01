@@ -401,15 +401,15 @@ MCP で `touch_inject`:
 
 ## 10. ビルド・CI・成果物
 
-（この節は CI 完了後に実測値へ更新する）
-
-- コミット: `（記入予定）`
-- CI run: `（記入予定）`
-- Release: `mcp-overlay-latest`（`esp` push で 1 回上書き）
-- IPA: `jinsb-mcp-overlay-unsigned.ipa` size `（記入予定）` bytes / SHA256 `（記入予定）`
-- host tests: `（記入予定）` PASS / 0 FAIL（`node tools/test_knivesesp.js`。TouchInject C コア 46 チェック＋静的検証を含む）
-- `check_symbols.py`: `_touchinject_status _touchinject_tap _touchinject_tap_ex _touchinject_down _touchinject_move _touchinject_up _touchinject_cancel _touchinject_phase _touchinject_test_view _touchinject_test_tap _ti_convert_point _ti_pack_finger_frame _ti_pack_parent_frame` を含む
-- 生成 assembly: `jinsb/Tweaks/TouchInject/TouchInject_TouchInject.s`（CI 生成。`generated-tweaks.tar.gz` に同梱）
+- CI 緑コミット: `6d43a89c900f8331c2d5a6928d8a31d5397160aa`（`origin/esp`。`TouchInject: mark public C API functions __attribute__((used)) ...`）
+- CI run: https://github.com/shafuneko/jinsb/actions/runs/53155495756 （**success**、全 step 成功。runner `macos-26-intel`）
+- 初回 run https://github.com/shafuneko/jinsb/actions/runs/53155213637 は tweak assembly 生成・ホストテスト・app build まで成功したが、IPA 検証の `check_symbols.py` で未参照の C API wrapper 5 関数（`_touchinject_tap`, `_touchinject_down`, `_touchinject_move`, `_touchinject_up`, `_touchinject_cancel`）が linker の dead-code stripping で消えていた。11 個の public API 関数に `__attribute__((used))` を付けて再 push（`6d43a89`）し、緑化。初回は Publish step 到達前に失敗したため Release 上書きは 2 回目 run の **1 回のみ**。
+- Release: `mcp-overlay-latest`（`esp` push で更新。Release body に TouchInject 行と SHA256 を反映、asset `jinsb-mcp-overlay-unsigned.ipa` / `.sha256` / `generated-tweaks.tar.gz` を差し替え）
+- IPA: `jinsb-mcp-overlay-unsigned.ipa` **4,324,560 bytes**（4.1M）/ SHA256 **`7ee2f7a4e2e06952c09db43ccba3219ec4db451ca7ff8cf54e90085705b30b9c`**。fat arm64e + arm64e.x1（cpusubtypes `[2, 12]`、FAT CHECK OK）、bundle id `com.shafuneko.jinsb.mcp`
+- host tests: **553 PASS / 0 FAIL**（CI `node tools/test_knivesesp.js`。TouchInject C コア 46 チェック＋静的検証＋生成 assembly 検証を含む）
+- `check_symbols.py`: `SYMBOL CHECK OK`。`_touchinject_status _touchinject_tap _touchinject_tap_ex _touchinject_down _touchinject_move _touchinject_up _touchinject_cancel _touchinject_phase _touchinject_config _touchinject_test_view _touchinject_test_tap _ti_convert_point _ti_pack_finger_frame _ti_pack_parent_frame` を含む（`_touchguard_*` / `_tg_*` / `_script_*` / `_esp_demo_*` / `_overlay_hud_*` も従来どおり存在）
+- 生成 assembly: `jinsb/Tweaks/TouchInject/TouchInject_TouchInject.s`（750,646 bytes、CI run 53155495756 の `generated-tweaks.tar.gz` から同期して同梱。public API 関数に `.no_dead_strip` 付き。TouchGuard の assembly は CI 生成物と一致していたため変更なし）
+- assembly/docs 同期コミットは `[skip ci]` で push（追加の CI / Release 上書きなし）
 
 ### 変更ファイル
 
