@@ -487,6 +487,19 @@ static void test_touch_gate(void) {
     CHECK("gate init resets everything after use",
           !g.holding && !g.simulated && !g.passThrough && g.activeTouchId == 0 &&
           g.acceptedBegins == 0 && g.ignoredNewTouches == 0 && g.rejectedOtherTouches == 0 && g.acceptedEnds == 0);
+
+    // Remote hit-test class guard: only the tweak's twin classes may have hitTest/pointInside replaced.
+    CHECK("remote class guard: accepts TapSpamButtonWindow / TapSpamButtonView and their _rl twins",
+          tsp_remote_class_matches("TapSpamButtonWindow", "TapSpamButtonView") == 1 &&
+          tsp_remote_class_matches("TapSpamButtonWindow_rl", "TapSpamButtonView_rl") == 1);
+    CHECK("remote class guard: rejects shared superclasses / unrelated names (UIWindow, UIView, nil, prefix-only)",
+          tsp_remote_class_matches("UIWindow", "UIView") == 0 &&
+          tsp_remote_class_matches("TapSpamButtonWindowX", "TapSpamButtonView") == 0 &&
+          tsp_remote_class_matches("MyTapSpamButtonWindow", "TapSpamButtonView") == 0 &&
+          tsp_remote_class_matches("TapSpamButtonWindow", "TapSpamButtonViewExtra") == 0 &&
+          tsp_remote_class_matches(NULL, "TapSpamButtonView") == 0 &&
+          tsp_remote_class_matches("TapSpamButtonWindow", NULL) == 0 &&
+          tsp_remote_class_matches("", "") == 0);
 }
 
 int main(void) {

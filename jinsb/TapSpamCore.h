@@ -207,6 +207,12 @@ int tsp_gate_should_pass_through(const TspTouchGate *g, int spamActive);
 void tsp_gate_set_pass_through(TspTouchGate *g, int on);
 void tsp_gate_force_end(TspTouchGate *g);
 
+// Guard for the SpringBoard-level remote hit-test replacement: only the tweak's own twin classes may be
+// touched (names "TapSpamButtonWindow" and "TapSpamButtonView", optionally with the runtime's "_rl" suffix
+// when a name was already taken). Replacing a shared superclass such as UIWindow/UIView would zero
+// hit-testing for every SpringBoard window and drop touches instead of passing them to the game.
+int tsp_remote_class_matches(const char *windowClassName, const char *viewClassName);
+
 #ifdef __cplusplus
 }
 #endif
