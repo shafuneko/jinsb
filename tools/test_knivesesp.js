@@ -1509,8 +1509,9 @@ check('upstream 2.6.0 AppEngine regenerated with new symbols; workflow regenerat
     /python3 tools\/make_stay\.py/.test(workflowM) && /git diff --exit-code -- jinsb\/default_source\.json esp-repo jinsb\/stay\.json/.test(workflowM) &&
     /Version: jinsb 2\.6\.0 base \(upstream 34306\/jinsb 2\.6\.0, 388ee8c\) \+ fork fixes17/.test(workflowM) &&
     /KnivesESP and source\/MCP scripts/.test(workflowM));
-check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.16 auto:true kept, LabelFade updated, 8 built-ins',
-    builtin.packages.length === 8 && builtinPkg.version === '1.1.16' && builtinPkg.auto === true &&
+check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.16 auto:true kept, LabelFade updated, 9 built-ins (incl. TouchGuard JS)',
+    builtin.packages.length === 9 && builtinPkg.version === '1.1.16' && builtinPkg.auto === true &&
+    builtin.packages.some(p => p.id === 'com.shafuneko.touchguard') &&
     /function targetScale/.test(builtin.packages.find(p => p.id === 'com.34306.labelfade').script) &&
     repoPkgFile && repoPkgFile.version === '1.1.16' && repoPkg && repoPkg.version === '1.1.16');
 

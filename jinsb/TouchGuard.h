@@ -61,4 +61,38 @@ NSInteger touchguard_apply_detection_to_circles(void);
 /// change handler; exported for MCP and the UI).
 void touchguard_refresh(void);
 
+// ---------------------------------------------------------------------------------------------------------
+// Minimal primitive API for script tweaks (JS `touchguard.*` bindings in Script.m), used by the Sources package
+// com.shafuneko.touchguard (source/tweaks/TouchGuard). A script owns the runtime configuration (blocking circles,
+// enabled, debug rings) and the recording session; clustering, candidate/circle management, persistence and the
+// settings UI live in the script. While a script owns the primitive, native pref.TouchGuard.* changes are ignored
+// (use either the native Tweaks page or the Sources script, not both). All functions run on rl_tweak_queue().
+// ---------------------------------------------------------------------------------------------------------
+
+/// YES when the compiled TouchGuard tweak is loaded (outer switch ON and Inject done).
+BOOL touchguard_primitive_available(void);
+
+/// Set the runtime blocking state without touching native prefs: {enabled?: bool, debugRings?: bool,
+/// circles?: [{x,y,r} in natural portrait points]}. Returns the status dictionary (with ok). The owner identifier
+/// (the script context name) is remembered so release can be limited to it.
+NSDictionary *touchguard_primitive_configure(NSString * _Nullable owner, NSDictionary * _Nullable config);
+
+/// Start a capture-all recording session (the TouchGuard window swallows every touch and records its natural
+/// point). maxSeconds is clamped to 5..600 (default 60). Stops automatically at the deadline; the script stops and
+/// takes the points earlier with touchguard_primitive_stop_recording / touchguard_primitive_take_points.
+NSDictionary *touchguard_primitive_start_recording(double maxSeconds);
+
+/// Stop the current recording without clustering or persisting anything. Returns {ok, wasRecording, points,
+/// dropped, total}; blocking state (enabled + circles) is restored.
+NSDictionary *touchguard_primitive_stop_recording(void);
+
+/// Copy and clear the recorded points (after or during a recording): {ok, count, dropped, total, points: [x0,y0,
+/// x1,y1, ...]} with natural portrait coordinates.
+NSDictionary *touchguard_primitive_take_points(void);
+
+/// Drop the script-owned runtime state (stops recording, restores native pref.TouchGuard.* state; normally the
+/// window is hidden / pass-through again). Only the owner that configured the primitive is released unless
+/// owner is nil.
+void touchguard_primitive_release(NSString * _Nullable owner);
+
 NS_ASSUME_NONNULL_END

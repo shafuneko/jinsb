@@ -104,7 +104,7 @@ jobs:
           set -e
           python3 tools/make_source.py source --inline jinsb/default_source.json
           git status --short jinsb/default_source.json jinsb/Sources.m || true
-          python3 tools/make_source.py source --only com.34306.knivesesp -o esp-repo
+          python3 tools/make_source.py source --only com.34306.knivesesp,com.shafuneko.touchguard -o esp-repo
           git status --short esp-repo || true
           python3 tools/make_stay.py
           git status --short jinsb/stay.json || true
@@ -193,7 +193,7 @@ jobs:
           PY
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/Build/Products/Release-iphoneos/jinsb.app/Info.plist | tee build-artifacts/bundle-id.txt
           cat build-artifacts/jinsb-mcp-overlay-unsigned.ipa.sha256
-          python3 tools/check_symbols.py "$EXE" _overlay_hud_show _overlay_hud_commit _esp_demo_handle _esp_demo_status _script_canvas_show _script_canvas_draw_json _script_canvas_orientation _script_canvas_status _script_canvas_reset _script_control_load _script_control_eval _script_control_status _script_control_stop _touchguard_status _touchguard_start_recording _touchguard_stop_recording _touchguard_add_circle _tg_cluster_points _tg_hit_any | tee build-artifacts/symbols-check.txt
+          python3 tools/check_symbols.py "$EXE" _overlay_hud_show _overlay_hud_commit _esp_demo_handle _esp_demo_status _script_canvas_show _script_canvas_draw_json _script_canvas_orientation _script_canvas_status _script_canvas_reset _script_control_load _script_control_eval _script_control_status _script_control_stop _touchguard_status _touchguard_start_recording _touchguard_stop_recording _touchguard_add_circle _tg_cluster_points _tg_hit_any _touchguard_primitive_configure _touchguard_primitive_take_points | tee build-artifacts/symbols-check.txt
           rm -rf build-artifacts/ipa-check
 
       - name: Write job summary

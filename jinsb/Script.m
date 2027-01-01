@@ -21,6 +21,7 @@
 #import "Prefs.h"
 #import "Sources.h"
 #import "ScriptCanvas.h"
+#import "TouchGuard.h"
 #import "MemoryEngine.h"
 #import "Resident.h"
 #import "LastCall.h"
@@ -666,6 +667,45 @@ static void script_bind_mem_overlay(JSContext *c, NSString *identifier) {
     overlay[@"orientation"] = ^JSValue *(void) { return obj_to_js(script_canvas_orientation(), [JSContext currentContext]); };
     overlay[@"status"] = ^JSValue *(void) { return obj_to_js(script_canvas_status(), [JSContext currentContext]); };
     c[@"overlay"] = overlay;
+
+    // TouchGuard (ghost-touch blocker) primitive API for the Sources script package com.shafuneko.touchguard.
+    // The compiled TouchGuard tweak owns the SpringBoard window / hit test / capture buffer; the script owns the
+    // runtime configuration, recording session, clustering, circle list, persistence and settings UI.
+    JSValue *tg = [JSValue valueWithNewObjectInContext:c];
+    tg[@"available"] = ^BOOL(void) { return touchguard_primitive_available() ? YES : NO; };
+    tg[@"configure"] = ^JSValue *(JSValue *config) {
+        JSContext *mc = [JSContext currentContext];
+        NSString *json = nil;
+        if (config && config.isString) json = config.toString;
+        else if (config && config.isObject) {
+            @try {
+                JSValue *s = [mc[@"JSON"] invokeMethod:@"stringify" withArguments:@[config]];
+                if (!mc.exception && s && s.isString) json = s.toString;
+            } @catch (id e) { json = nil; }
+            if (mc.exception) mc.exception = nil;
+        }
+        NSDictionary *cfg = nil;
+        if (json.length) {
+            NSData *d = [json dataUsingEncoding:NSUTF8StringEncoding];
+            id o = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:NULL] : nil;
+            if ([o isKindOfClass:NSDictionary.class]) cfg = (NSDictionary *)o;
+        }
+        return obj_to_js(touchguard_primitive_configure(identifier, cfg ?: @{}) ?: @{}, mc);
+    };
+    tg[@"start"] = ^JSValue *(double maxSeconds) {
+        return obj_to_js(touchguard_primitive_start_recording(maxSeconds) ?: @{}, [JSContext currentContext]);
+    };
+    tg[@"stop"] = ^JSValue *(void) {
+        return obj_to_js(touchguard_primitive_stop_recording() ?: @{}, [JSContext currentContext]);
+    };
+    tg[@"takePoints"] = ^JSValue *(void) {
+        return obj_to_js(touchguard_primitive_take_points() ?: @{}, [JSContext currentContext]);
+    };
+    tg[@"release"] = ^{ touchguard_primitive_release(identifier); };
+    tg[@"status"] = ^JSValue *(void) {
+        return obj_to_js(touchguard_status() ?: @{}, [JSContext currentContext]);
+    };
+    c[@"touchguard"] = tg;
 }
 #endif // !RL_APP_ENGINE
 
@@ -796,6 +836,7 @@ void script_set_active(NSString *identifier, BOOL active) {
         void (^tell)(void) = ^{ for (ScriptFixed *f in tw.fixed) fixed_apply(tw, f);
 #ifndef RL_APP_ENGINE
             if (!active && [script_canvas_owner() isEqualToString:identifier]) script_canvas_hide();
+            if (!active) touchguard_primitive_release(identifier);
 #endif
             if (g_rl_ready) for (JSValue *fn in [tw.switches copy]) run_guarded(tw, @"onSwitch", ^{ [fn callWithArguments:@[@(active)]]; }); };
         if (rl_on_tweak_thread()) tell(); else dispatch_async(rl_tweak_queue(), tell);
@@ -883,6 +924,9 @@ static BOOL script_sync_on_queue(void (^block)(void), double timeout) {
 
 static void script_stop_on_queue(NSString *identifier) {
     if (!identifier.length) return;
+#ifndef RL_APP_ENGINE
+    touchguard_primitive_release(identifier);
+#endif
     ScriptTweak *tw = nil;
     @synchronized (gTweaks) { tw = gTweaks[identifier]; if (tw) [gTweaks removeObjectForKey:identifier]; }
     if (!tw) {

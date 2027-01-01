@@ -270,6 +270,9 @@ function runTouchGuardTests(check, root) {
     check('Existing host test suite invokes the TouchGuard tests (tools/test_knivesesp.js requires test_touchguard.js)',
         /require\('\.\/test_touchguard\.js'\)\.runTouchGuardTests\(check, root\)/.test(read(root, 'tools/test_knivesesp.js')));
 
+    // ---- 3b. Sources script package (JS logic, prefs schema, esp-repo, native primitive bindings) ----
+    require('./test_touchguard_js.js').runTouchGuardJsTests(check, root);
+
     // ---- 4. Generated assembly (present after CI assembly sync / generated in CI before host tests) ----
     const asmPath = path.join(root, 'jinsb/Tweaks/TouchGuard/TouchGuard_TouchGuard.s');
     if (fs.existsSync(asmPath)) {
@@ -278,6 +281,7 @@ function runTouchGuardTests(check, root) {
             /__DATA,__rl_classes/.test(asm) && /TouchGuardWindow/.test(asm) && /TouchGuardRootView/.test(asm) &&
             /__DATA,__rl_ctors/.test(asm) && /\[touchguard\] window created/.test(asm) &&
             /_touchguard_status/.test(asm) && /_touchguard_start_recording/.test(asm) &&
+            /_touchguard_primitive_configure/.test(asm) && /_touchguard_primitive_take_points/.test(asm) &&
             /_OBJC_CLASS_\$_RLProxy/.test(asm) && /_tg_hit_any/.test(asm));
     } else if (process.env.CI) {
         check('TouchGuard generated assembly exists after CI tweak generation', false);

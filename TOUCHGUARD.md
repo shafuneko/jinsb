@@ -10,6 +10,54 @@ IPA ビルドまでを端末なしで完遂し、実機確認項目は §8 の�
 
 ---
 
+## 0. Sources（repo）取り込みと IPA ビルド要否
+
+**判定**: 既存のネイティブ API（`overlay.*` / ScriptCanvas）だけでは実現できない。ScriptCanvas の
+オーバーレイウィンドウは `hitTest` が常に nil の受動ウィンドウ（`AXUIPassiveWindow` / 強制 hitTest nil）で、
+タッチ座標の取得 API も「円内だけ吸収・円外は貫通」を切り替える API も無い。したがって **ネイティブ追加は必須**。
+（script の `cls/obj/hook` で `UIWindow hitTest:` 等を JS フックする案は、全タッチ経路のフック遅延・
+安定性・円管理 UI の制約が大きく採用しない。）
+
+**IPA ビルドは必要か**: この機能を入れる **IPA のビルド/インストールは 1 回必要**（ネイティブの遮断ウィンドウと
+プリミティブ API を追加するため）。ただしネイティブ側は最小限の汎用プリミティブに限定し、レコーディング
+セッション・クラスタリング・自動検出・遮断円管理・永続化・Tweaks 設定 UI は **Sources から取り込む JS
+パッケージ**に置いた。したがって一度この IPA を入れれば、以後の TouchGuard のロジック・調整・UI（script prefs）
+の更新は **Sources の repo 経由で IPA 再ビルド不要**（KnivesESP と同じ更新経路）。TouchGuard マージ前の既存
+IPA だけでは Sources の JS 版は動かない（`touchguard` プリミティブ未搭載のため。その場合はネイティブ版が
+入った IPA を 1 回インストールする）。
+
+**ネイティブ側（汎用プリミティブのみ）**:
+
+- `TouchGuardWindow` / `TouchGuardRootView`（SpringBoard、windowLevel `Alert + 12`）による円内吸収・円外貫通
+- capture-all レコーディングと自然座標の捕捉点バッファ（最大 8192 点）
+- デバッグ枠（CAShapeLayer）描画
+- Script.m の `touchguard` オブジェクト経由の JS バインディング（下記 §2.7）
+
+**repo 側 JS パッケージ**: `source/tweaks/TouchGuard/`（id `com.shafuneko.touchguard`、Tweaks 表示名
+**「タッチバグ遮断 (JS)」**、version `1.0.0`）。`esp-repo/repo.json` に KnivesESP と並んで登録される
+（`esp-repo/packages/com.shafuneko.touchguard-1.0.0.json`）。同梱の `jinsb/default_source.json` にも含まれる
+（`auto: false` なので自動インストールはされない）。
+
+**Sources から取り込む手順（オーナー）**:
+
+1. 上記プリミティブ入りの IPA をインストールし、jinsb を起動して Log タブで **Inject**（Tweaks → Built in の
+   **TouchGuard** 外側スイッチは既定 ON のまま。OFF にすると JS 版からプリミティブを呼べない）。
+2. **Sources** タブ（From sources）→ 右上の ＋ → `https://raw.githubusercontent.com/shafuneko/jinsb/esp/esp-repo` を追加
+   （またはビルド済み `esp-repo` を HTTP サーバに置いた URL）。一覧に **Knives Out ESP** と
+   **タッチバグ遮断 (JS)** が出る。
+3. **タッチバグ遮断 (JS)** をインストール（Sources のパッケージ画面 → Install）。Tweaks タブの Off 側
+   または検索で出るのでスイッチを **ON**。設定（歯車/行タップ）を開く。
+4. 設定ページで操作する（§5.1）。ネイティブの「タッチバグ遮断」専用ページ（Built in）とは**併用しない**：
+   JS 版を使うときはネイティブページの「遮断を有効」を OFF のままにする（逆にネイティブ版だけ使うなら
+   JS 版スイッチを OFF にすればネイティブプリミティブは解放される）。
+5. 以降の JS 更新は Sources の更新ボタン（Update / Update All）で取り込める（IPA 不要）。
+   MCP からも `script_load` で `source/tweaks/TouchGuard/tweak.js` を差し替え可能。
+
+> 既知の注意: `esp-repo` は CI が `python3 tools/make_source.py source --only com.34306.knivesesp,com.shafuneko.touchguard -o esp-repo`
+> で再生成する。この出力は `esp` ブランチにコミットされる（§10）。
+
+---
+
 ## 1. 何が入ったか（ファイル一覧）
 
 | ファイル | 内容 |
@@ -22,7 +70,12 @@ IPA ビルドまでを端末なしで完遂し、実機確認項目は §8 の�
 | `jinsb/PrefsUI.m` | Tweaks 一覧で `TouchGuard` を「タッチバグ遮断」と表示し、タップで `TouchGuardPrefsViewController` を開く（既存 tweak の設定画面・ESP には触れない）。 |
 | `jinsb/TweakRT.m` | `kTweaksOnByDefault` に `TouchGuard` を追加（Inject 直後から専用ページが使える。遮断自体は既定 OFF・円 0 個なので何も起きない。外側スイッチを OFF にして再 Inject すれば tweak 自体を止められる）。 |
 | `jinsb/MCP.m` | MCP ツール `touchguard` を追加（下記 §6）。`jinsb_status` に `touchguard` 状態を追加。既存の `script_load` / `script_eval` / `esp_demo` 等は変更なし。 |
-| `tools/test_touchguard_core.c` / `tools/test_touchguard.js` | ホストテスト。C コアを実際にホスト C コンパイラ（CI の clang / ローカル Windows の MSVC）でコンパイル・実行し、座標変換の向き非依存性・ヒットテスト（円内吸収/境界/円外貫通/無効円/空リスト）・クラスタリング（件数順・閾値・マージ・ノイズ除去・4 向き不変）を検証。さらに tweak / UI / prefs / MCP / CI / ESP 非干渉の静的検査を行う。`tools/test_knivesesp.js` から require されるので CI の既存ホストテストステップで実行される。 |
+| `jinsb/Script.m` | `touchguard` JS バインディングを追加（`available/configure/start/stop/takePoints/release/status`）。スクリプト停止・スイッチ OFF 時に `touchguard_primitive_release(identifier)` を呼んでネイティブ状態を解放。既存の `mem` / `overlay` / `cls` 等は未変更。 |
+| `source/tweaks/TouchGuard/package.json` + `tweak.js` | Sources 用 JS パッケージ `com.shafuneko.touchguard`（「タッチバグ遮断 (JS)」）。レコーディングセッション、クラスタリング（C コアと同等アルゴリズムの JS 移植）、自動候補追加（6 スロット、重複スキップ）、円スロット管理、prefs 永続化、script prefs UI。 |
+| `esp-repo/repo.json` + `esp-repo/packages/com.shafuneko.touchguard-1.0.0.json` | Sources 配布用エントリ（KnivesESP と併記）。CI で `--only com.34306.knivesesp,com.shafuneko.touchguard` により再生成。 |
+| `jinsb/default_source.json` | 同梱ソース再生成（9 tweaks、TouchGuard JS を含む。`auto` なし）。 |
+| `tools/test_touchguard_js.js` | JS パッケージのホストテスト。Node VM 上で実際の `tweak.js` をモック `touchguard` / prefs で実行し、クラスタリング・記録→停止→自動候補・重複・手動スロット編集・全消去・autoAdd OFF+addDetected・自動停止・configure 失敗・未利用→復帰・switch OFF/ON・再起動後の永続化・package/repo/CI/ドキュメント配線を検証。 |
+| `tools/test_touchguard_core.c` / `tools/test_touchguard.js` | ホストテスト。C コアを実際にホスト C コンパイラ（CI の clang / ローカル Windows の MSVC）でコンパイル・実行し、座標変換の向き非依存性・ヒットテスト（円内吸収/境界/円外貫通/無効円/空リスト）・クラスタリング（件数順・閾値・マージ・ノイズ除去・4 向き不変）を検証。さらに JS パッケージテスト（`tools/test_touchguard_js.js`）と tweak / UI / prefs / MCP / CI / ESP 非干渉の静的検査を行う。`tools/test_knivesesp.js` から require されるので CI の既存ホストテストステップで実行される。 |
 | `jinsb/Tweaks/TouchGuard/TouchGuard_TouchGuard.s` | `tools/add_tweak.sh tweak_sources/TouchGuard TouchGuard` が CI で生成する arm64e アセンブリ（アーティファクト `generated-tweaks.tar.gz` から取り込んでコミット）。 |
 | `.github/workflows/mcp-overlay.yml` | CI: トリガに `shafuneko/touchguard` を追加、TouchGuard の assembly 生成・artifact tar/upload・シンボル検査（`_touchguard_*` / `_tg_*`）を追加、Release タグをブランチ別に `touchguard-latest`（esp では従来どおり `mcp-overlay-latest`）へ分離、リリースノートに TouchGuard を追記。 |
 | `TOUCHGUARD.md` | 本ドキュメント。 |
@@ -166,6 +219,26 @@ respring / 再起動後も保持。
 - **計測**: `touchguard_status()` に `hitTests` / `hitAbsorb`（円内で吸収）/ `hitPass`（円外貫通）/
   `blockedTouches` / `failsafe` / `lastError` / `windowShown` / `ringBroken` を出す。
 
+### 2.7 JS プリミティブ API（`touchguard.*`、Script.m 経由）
+
+スクリプトの JSContext に `touchguard` オブジェクトを公開する（`jinsb/Script.m` の `script_bind_mem_overlay`）。
+すべて `rl_tweak_queue()` 上で実行され、呼び出し元スクリプトの識別子を owner として記録する。
+
+| 関数 | 内容 |
+|---|---|
+| `touchguard.available()` | ネイティブ TouchGuard tweak がロード済み（外側スイッチ ON + Inject）なら true |
+| `touchguard.configure({enabled, debugRings, circles:[{x,y,r}]})` | ネイティブ prefs を触らずに実行時状態を設定（自然座標 pt、最大 64 円、クランプあり）。スクリプト所有フラグを立て、以後ネイティブ prefs 変更は無視される。status 辞書を返す |
+| `touchguard.start(maxSeconds)` | capture-all レコーディング開始（5〜600 秒にクランプ、既定 60）。ネイティブの 0.5 秒タイマーでも期限停止する |
+| `touchguard.stop()` | レコーディング停止（クラスタリング・保存はしない）。`{ok, wasRecording, points, dropped, total}` |
+| `touchguard.takePoints()` | 捕捉点を取り出してクリア。`{ok, count, dropped, total, points:[x0,y0,x1,y1,...]}`（自然座標 pt） |
+| `touchguard.status()` | `touchguard_status()` と同じ状態辞書（`scriptOwned` / `primitiveRecording` を含む） |
+| `touchguard.release()` | スクリプト所有の実行時状態を破棄し、ネイティブ prefs 状態へ戻す（通常は非表示・素通し）。スクリプト停止/スイッチ OFF 時は Script.m からも自動で呼ばれる |
+
+ネイティブ側の実装は `TouchGuard.m` の `touchguard_primitive_*` 関数（`gScriptOwned` / `gPrimitiveRecording`）。
+スクリプト所有中は `tg_apply_state()` が prefs を読まず `tg_apply_effective_state()` で現在の円・有効状態を再適用し、
+respring 後の再 Inject でも同じ円でウィンドウを作り直す。ネイティブの「タッチバグ遮断」専用ページで保存される
+`pref.TouchGuard.*` とは別状態で、併用は想定しない（JS 版を使う間はネイティブ旧ページの遮断を有効にしない）。
+
 ---
 
 ## 3. ESP との共存設計
@@ -231,6 +304,33 @@ jinsb 起動 → Log タブで **Inject**。TouchGuard は既定で Inject 時�
   （X / Y / 半径スライダー、座標系説明、削除）。
 - **検出設定**: 検出候補を自動追加、レコーディング時間、クラスタリング半径、最小検出件数、候補円の半径。
 - 右上「初期化」で `prefs_reset("TouchGuard")`（全設定・円・検出結果を初期値へ）。
+
+### 5.1 Sources JS 版「タッチバグ遮断 (JS)」の設定画面
+
+`source/tweaks/TouchGuard/package.json` の prefs スキーマが Tweaks の設定ページとして表示される
+（`pref.com.shafuneko.touchguard.*` に保存、respring / 再起動後も保持）。ネイティブ版のような専用の円エディタ
+画面はスクリプトから作れないため、**6 個の遮断円スロット**で管理する。
+
+- 概要/操作/ESP 共存の NOTE
+- **遮断を有効（円内のタッチを吸収）**（switch, 既定 OFF）
+- **レコーディング（ONで開始 / OFFで停止・解析）**（switch, 既定 OFF）— ON で capture 開始、OFF または
+  `recordSeconds` 経過で停止・クラスタリング・自動候補追加。自動停止時はスクリプトが `recording` を OFF に戻す
+  （ページ表示中のスイッチは再表示で反映）
+- **デバッグ枠を表示**（switch, 既定 OFF）
+- **検出候補を自動追加**（switch, 既定 ON）— 検出候補を空きスロットへ件数順に追加（既存円と
+  `max(12, clusterRadius)` pt 以内は重複スキップ）
+- **検出候補を円に追加（実行）**（switch）— `autoAdd` OFF のとき直近検出を空きスロットへ追加して自動で OFF に戻る
+- **全遮断円を消去（実行）**（switch）— 全スロットを OFF にして自動で OFF に戻る
+- `recordSeconds`（10〜120 秒、既定 45）/ `clusterRadius`（6〜80 pt、既定 24）/ `minCount`（1〜30、既定 3）/
+  `circleRadius`（6〜120 pt、既定 24）のスライダー
+- **状態 / 検出結果**（text）— 状態、円数、レコーディング残り秒/捕捉数、検出結果の件数順サマリー、座標系を
+  スクリプトが書き込む（表示中の text 欄は再表示で最新になる。ログ `[TouchGuardJS] detect #N count=...` にも出る）
+- **円1〜円6**: 各スロットに「使用」switch、X（0〜1600 pt）、Y（0〜1600 pt）、半径（4〜160 pt）スライダー。
+  自動検出は空きスロットへ X/Y/半径を設定して「使用」を ON にする。手動追加は空きスロットを ON にして
+  スライダーで位置・半径を設定。削除は「使用」OFF。座標は自然向き（ポートレート）pt。
+
+ログ接頭辞は `[TouchGuardJS]`（例: `recording start: seconds=45`、`detect #1 count=8 x=... y=... r=... added=1`、
+`recording stop: points=12 clusters=2 added=2`、`configure failed: ...`）。
 
 ---
 

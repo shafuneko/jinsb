@@ -211,6 +211,9 @@ static int gGeomStampMode = -1, gGeomStampRot = -1;
 static double gGeomStampNatW, gGeomStampNatH, gGeomStampWinW, gGeomStampWinH;
 static BOOL gGeomStampValid;
 static NSMutableArray *gRetiredProxies;                     // window objects of a dead SpringBoard process (kept alive, never released into the new process)
+static BOOL gScriptOwned;                                  // runtime state owned by a script (primitive API); native prefs are ignored
+static NSString *gScriptOwner;                             // script context identifier that owns the primitive state
+static BOOL gPrimitiveRecording;                           // recording started through the primitive API (no native clustering)
 
 // orientation state (tweak queue only)
 static BOOL gOrientNotifStarted;
@@ -745,6 +748,7 @@ static void tg_enter_failsafe(NSString *reason) {
     gState.mode = 0;
     gState.recording = NO;
     gState.recordGen += 1;
+    gPrimitiveRecording = NO;
     pthread_mutex_unlock(&gLock);
     if (!was) rl_log(@"[touchguard] FAILSAFE: %@ -> blocking window disabled (pass-through)", reason ?: @"error");
     if (g_rl_ready != 0 && g_inj_ready != 0) {
@@ -823,6 +827,10 @@ static void tg_drop_stale_window_if_needed(void) {
               (unsigned long long)gWindowSBpid, (unsigned long long)g_inj_sbpid);
         tg_forget_window();
         gOrientNotifStarted = NO; gHaveRotation = NO; gLastOrientPoll = 0; gDetectedRotation = 0; gRotationSource = @"none";
+        pthread_mutex_lock(&gLock);
+        if (gState.recording) { gState.recording = NO; gState.recordGen += 1; gPointCount = 0; }
+        gPrimitiveRecording = NO;
+        pthread_mutex_unlock(&gLock);
     }
     if (!gWin) gWindowSBpid = 0;
 }
@@ -838,6 +846,25 @@ static void tg_sync_window(int mode, BOOL recording) {
     }
     tg_window_show(YES);
     (void)recording;
+}
+
+// Recompute the effective mode from the gState fields already in memory (no prefs read) and apply it to the
+// SpringBoard window. Used by the script primitive API (configure / stop / release) and by tg_apply_state when a
+// script owns the runtime configuration.
+static void tg_apply_effective_state(void) {
+    int mode = 0;
+    BOOL rec = NO;
+    pthread_mutex_lock(&gLock);
+    if (!gState.failsafe) {
+        if (gState.recording) mode = 2;
+        else if (gState.enabled && gState.circleCount > 0) mode = 1;
+    }
+    gState.mode = mode;
+    rec = gState.recording;
+    pthread_mutex_unlock(&gLock);
+    tg_sync_window(mode, rec);
+    tg_schedule_rings();
+    gAppliedSBpid = g_inj_sbpid;
 }
 
 // Merge detected candidates into the blocking circles. Caller holds gLock. Deduplicates against existing circles
@@ -880,6 +907,13 @@ static void tg_apply_state(BOOL reloadPrefs) {
         }
         tg_check_failures();
         tg_drop_stale_window_if_needed();
+        if (gScriptOwned) {
+            // A script owns the runtime configuration (blocking circles / enabled / debug rings): native prefs
+            // and the native Tweaks page must not overwrite it. Geometry is still refreshed.
+            (void)tg_refresh_geometry();
+            tg_apply_effective_state();
+            return;
+        }
         BOOL enabled = tg_pref_bool(@"enabled", NO);
         BOOL debugRings = tg_pref_bool(@"debugRings", NO);
         BOOL autoAdd = tg_pref_bool(@"autoAdd", YES);
@@ -995,8 +1029,13 @@ static void tg_timer_tick(void) {
         if (recording) {
             double now = CACurrentMediaTime();
             if (now >= deadline + 0.25) {
-                rl_log(@"[touchguard] recording deadline reached (auto-stop)");
-                touchguard_stop_recording(YES);
+                if (gPrimitiveRecording) {
+                    rl_log(@"[touchguard] script capture deadline reached (auto-stop)");
+                    touchguard_primitive_stop_recording();
+                } else {
+                    rl_log(@"[touchguard] recording deadline reached (auto-stop)");
+                    touchguard_stop_recording(YES);
+                }
             }
         }
     } @catch (id e) {
@@ -1030,6 +1069,9 @@ BOOL touchguard_start_recording(NSString **error) {
     }
     @try {
         tg_clear_failsafe();
+        gScriptOwned = NO;                                  // the native page / MCP recording takes over from a script
+        gScriptOwner = nil;
+        gPrimitiveRecording = NO;
         gPrefEnabledValid = NO;
         tg_drop_stale_window_if_needed();
         tg_apply_state(YES);                                // fresh prefs / geometry / window
@@ -1106,6 +1148,7 @@ NSDictionary *touchguard_stop_recording(BOOL analyze) {
         BOOL wasRecording = NO;
         double total = 0;
         pthread_mutex_lock(&gLock);
+        gPrimitiveRecording = NO;
         wasRecording = gState.recording;
         gState.recording = NO;
         gState.recordGen += 1;
@@ -1500,6 +1543,8 @@ NSDictionary *touchguard_status(void) {
         out[@"ringLayers"] = @(ringCount);
         out[@"ringBroken"] = @(gRingBroken);
         out[@"timerRunning"] = @(gTimerStarted);
+        out[@"scriptOwned"] = @(gScriptOwned);
+        out[@"primitiveRecording"] = @(gPrimitiveRecording);
         out[@"tag"] = @"[touchguard]";
         out[@"orientation"] = @{@"device": @(gDetectRawDevice), @"statusBar": @(gDetectRawUI), @"scene": @(gDetectRawScene),
                                 @"active": @(gDetectRawActive), @"fbs": @(gDetectRawFBS), @"rotation": @(gDetectedRotation),
@@ -1508,6 +1553,203 @@ NSDictionary *touchguard_status(void) {
     } @catch (id e) {
         return @{@"ok": @NO, @"tweak": kTGTweak, @"installed": @YES, @"error": [NSString stringWithFormat:@"%@", e],
                  @"lastError": [NSString stringWithFormat:@"%@", e]};
+    }
+}
+
+// ---------------- minimal primitive API for script tweaks (Sources package com.shafuneko.touchguard) ----------------
+BOOL touchguard_primitive_available(void) {
+    return (gInstalled && g_rl_ready != 0 && g_inj_ready != 0) ? YES : NO;
+}
+
+NSDictionary *touchguard_primitive_configure(NSString *owner, NSDictionary *config) {
+    if (!gInstalled) {
+        return @{@"ok": @NO, @"error": @"TouchGuard tweak is not loaded (enable its switch in Tweaks and Inject)"};
+    }
+    if (g_rl_ready == 0 || g_inj_ready == 0) {
+        return @{@"ok": @NO, @"error": @"not injected: tap Inject on the Log tab first"};
+    }
+    @try {
+        if (![config isKindOfClass:NSDictionary.class]) config = @{};
+        BOOL enabled = [config[@"enabled"] respondsToSelector:@selector(boolValue)] ? [config[@"enabled"] boolValue] : NO;
+        BOOL debug = [config[@"debugRings"] respondsToSelector:@selector(boolValue)] ? [config[@"debugRings"] boolValue] : NO;
+        NSArray *arr = [config[@"circles"] isKindOfClass:NSArray.class] ? config[@"circles"] : @[];
+        TGCircle parsed[TG_MAX_CIRCLES];
+        int n = 0;
+        memset(parsed, 0, sizeof parsed);
+        for (id item in arr) {
+            if (n >= TG_MAX_CIRCLES) break;
+            if (![item isKindOfClass:NSDictionary.class]) continue;
+            NSDictionary *d = (NSDictionary *)item;
+            id vx = d[@"x"], vy = d[@"y"], vr = d[@"r"];
+            if (![vx isKindOfClass:NSNumber.class] || ![vy isKindOfClass:NSNumber.class]) continue;
+            double x = [vx doubleValue], y = [vy doubleValue];
+            double r = [vr isKindOfClass:NSNumber.class] ? [vr doubleValue] : 24.0;
+            if (!tg_point_valid(x, y) || !isfinite(r)) continue;
+            parsed[n].x = x; parsed[n].y = y; parsed[n].r = r;
+            n++;
+        }
+        tg_check_failures();
+        tg_clear_failsafe();
+        tg_drop_stale_window_if_needed();
+        (void)tg_refresh_geometry();
+        pthread_mutex_lock(&gLock);
+        double w = gState.geometryKnown ? gState.naturalW : 0.0, h = gState.geometryKnown ? gState.naturalH : 0.0;
+        for (int i = 0; i < n; i++) tg_validate_circle(&parsed[i], w, h);
+        gScriptOwned = YES;
+        gScriptOwner = owner ? [owner copy] : @"";
+        gState.enabled = enabled;
+        gState.debugRings = debug;
+        if (n > 0) memcpy(gState.circles, parsed, sizeof(TGCircle) * (size_t)n);
+        gState.circleCount = n;
+        pthread_mutex_unlock(&gLock);
+        tg_apply_effective_state();
+        return touchguard_status();
+    } @catch (id e) {
+        tg_enter_failsafe([NSString stringWithFormat:@"script configure: %@", e]);
+        return @{@"ok": @NO, @"error": [NSString stringWithFormat:@"%@", e]};
+    }
+}
+
+NSDictionary *touchguard_primitive_start_recording(double maxSeconds) {
+    if (!gInstalled) return @{@"ok": @NO, @"error": @"TouchGuard tweak is not loaded"};
+    if (g_rl_ready == 0 || g_inj_ready == 0) return @{@"ok": @NO, @"error": @"not injected"};
+    @try {
+        tg_check_failures();
+        tg_drop_stale_window_if_needed();
+        double secs = (isfinite(maxSeconds) && maxSeconds > 0.0) ? maxSeconds : 60.0;
+        secs = tg_clamp(round(secs), kTGMinRecordSeconds, kTGMaxRecordSeconds);
+        unsigned gen = 0;
+        BOOL ok = NO;
+        pthread_mutex_lock(&gLock);
+        if (!gPoints) gPoints = (TGPoint *)calloc(TG_MAX_RECORD_POINTS, sizeof(TGPoint));
+        if (gPoints) {
+            gPointCount = 0;
+            gState.recordTotal = 0.0; gState.recordDropped = 0.0;
+            gState.recording = YES;
+            gState.recordStart = CACurrentMediaTime();
+            gState.recordDeadline = gState.recordStart + secs;
+            gState.recordGen += 1;
+            gen = gState.recordGen;
+            gState.mode = gState.failsafe ? 0 : 2;
+            ok = !gState.failsafe;
+            gPrimitiveRecording = ok;
+        }
+        pthread_mutex_unlock(&gLock);
+        if (!gPoints) return @{@"ok": @NO, @"error": @"out of memory for the recording buffer"};
+        if (!ok) {
+            pthread_mutex_lock(&gLock);
+            gState.recording = NO; gState.recordGen += 1; gState.mode = 0; gPrimitiveRecording = NO;
+            pthread_mutex_unlock(&gLock);
+            return @{@"ok": @NO, @"error": gLastError ?: @"TouchGuard is in failsafe (reconfigure to reset)"};
+        }
+        if (!tg_window_ensure()) {
+            pthread_mutex_lock(&gLock);
+            gState.recording = NO; gState.recordGen += 1; gState.mode = 0; gPrimitiveRecording = NO;
+            pthread_mutex_unlock(&gLock);
+            tg_enter_failsafe(gLastError ?: @"window setup failed during recording");
+            return @{@"ok": @NO, @"error": gLastError ?: @"window setup failed"};
+        }
+        tg_window_show(YES);
+        tg_start_timer();
+        tg_schedule_rings();
+        rl_log(@"[touchguard] script capture start: seconds=%.0f owner=%@", secs, gScriptOwner ?: @"");
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(secs * NSEC_PER_SEC)), rl_tweak_queue(), ^{
+            @try {
+                BOOL fire = NO;
+                pthread_mutex_lock(&gLock);
+                fire = gState.recording && gState.recordGen == gen && gPrimitiveRecording;
+                pthread_mutex_unlock(&gLock);
+                if (fire && gInstalled) {
+                    rl_log(@"[touchguard] script capture auto-stop after %.0f s", secs);
+                    touchguard_primitive_stop_recording();
+                }
+            } @catch (id e) {
+                tg_enter_failsafe([NSString stringWithFormat:@"script auto stop: %@", e]);
+            }
+        });
+        return @{@"ok": @YES, @"seconds": @(secs), @"owner": gScriptOwner ?: @""};
+    } @catch (id e) {
+        pthread_mutex_lock(&gLock); gState.recording = NO; gState.mode = 0; gPrimitiveRecording = NO; pthread_mutex_unlock(&gLock);
+        tg_enter_failsafe([NSString stringWithFormat:@"script start recording: %@", e]);
+        return @{@"ok": @NO, @"error": [NSString stringWithFormat:@"%@", e]};
+    }
+}
+
+NSDictionary *touchguard_primitive_stop_recording(void) {
+    if (!gInstalled) return @{@"ok": @NO, @"error": @"TouchGuard tweak is not loaded"};
+    @try {
+        tg_check_failures();
+        tg_drop_stale_window_if_needed();
+        BOOL was = NO;
+        int n = 0, dropped = 0;
+        double total = 0;
+        pthread_mutex_lock(&gLock);
+        was = gState.recording;
+        gState.recording = NO;
+        gState.recordGen += 1;
+        gPrimitiveRecording = NO;
+        n = gPointCount;
+        dropped = (int)gState.recordDropped;
+        total = gState.recordTotal;
+        pthread_mutex_unlock(&gLock);
+        tg_apply_effective_state();
+        return @{@"ok": @YES, @"wasRecording": @(was), @"points": @(n), @"dropped": @(dropped), @"total": @((long long)total)};
+    } @catch (id e) {
+        tg_enter_failsafe([NSString stringWithFormat:@"script stop recording: %@", e]);
+        return @{@"ok": @NO, @"error": [NSString stringWithFormat:@"%@", e]};
+    }
+}
+
+NSDictionary *touchguard_primitive_take_points(void) {
+    if (!gInstalled) return @{@"ok": @NO, @"error": @"TouchGuard tweak is not loaded"};
+    @try {
+        TGPoint *copy = NULL;
+        int n = 0, dropped = 0;
+        double total = 0;
+        pthread_mutex_lock(&gLock);
+        n = gPointCount;
+        dropped = (int)gState.recordDropped;
+        total = gState.recordTotal;
+        if (n > 0 && gPoints) {
+            copy = (TGPoint *)malloc(sizeof(TGPoint) * (size_t)n);
+            if (copy) memcpy(copy, gPoints, sizeof(TGPoint) * (size_t)n);
+            else n = 0;
+        } else {
+            n = 0;
+        }
+        gPointCount = 0;
+        pthread_mutex_unlock(&gLock);
+        NSMutableArray *flat = [NSMutableArray arrayWithCapacity:(NSUInteger)n * 2];
+        for (int i = 0; i < n; i++) {
+            [flat addObject:@(copy[i].x)];
+            [flat addObject:@(copy[i].y)];
+        }
+        if (copy) free(copy);
+        return @{@"ok": @YES, @"count": @(n), @"dropped": @(dropped), @"total": @((long long)total), @"points": flat};
+    } @catch (id e) {
+        return @{@"ok": @NO, @"error": [NSString stringWithFormat:@"%@", e]};
+    }
+}
+
+void touchguard_primitive_release(NSString *owner) {
+    if (!gInstalled) return;
+    @try {
+        BOOL mine = NO;
+        pthread_mutex_lock(&gLock);
+        mine = gScriptOwned && (owner == nil || !gScriptOwner.length || [gScriptOwner isEqualToString:owner]);
+        pthread_mutex_unlock(&gLock);
+        if (!mine) return;
+        pthread_mutex_lock(&gLock);
+        gScriptOwned = NO;
+        gScriptOwner = nil;
+        gPrimitiveRecording = NO;
+        gState.recording = NO;
+        gState.recordGen += 1;
+        pthread_mutex_unlock(&gLock);
+        rl_log(@"[touchguard] script primitive released by %@", owner ?: @"?");
+        tg_apply_state(YES);                                // back to native prefs (normally disabled -> pass-through)
+    } @catch (id e) {
+        tg_enter_failsafe([NSString stringWithFormat:@"script release: %@", e]);
     }
 }
 
@@ -1523,6 +1765,7 @@ static void tg_reset_runtime(void) {
     gGeomStampValid = NO; gGeomStampMode = -1; gGeomStampRot = -1;
     gWindowSBpid = 0; gAppliedSBpid = 0;
     gPrefEnabledValid = NO; gLastPrefEnabled = NO;
+    gScriptOwned = NO; gScriptOwner = nil; gPrimitiveRecording = NO;
     atomic_store(&gHitFailureFlag, 0); atomic_store(&gHitFailures, 0);
     pthread_mutex_lock(&gLock);
     gState.mode = 0; gState.recording = NO; gState.recordGen += 1; gState.failsafe = NO;

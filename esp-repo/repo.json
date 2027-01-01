@@ -12,6 +12,16 @@
    "auto": true,
    "file": "packages/com.34306.knivesesp-1.1.16.json",
    "sha256": "d9baa735472a211d4bcf4fe3847000522de8450388e2c6d4d510be8bbc83bc37"
+  },
+  {
+   "id": "com.shafuneko.touchguard",
+   "name": "タッチバグ遮断 (JS)",
+   "version": "1.0.0",
+   "author": "jinsb",
+   "description": "ゴーストタッチ遮断（TouchGuard）の Sources JS 版。ネイティブ TouchGuard の遮断ウィンドウを使い、レコーディング・クラスタリング・自動検出・遮断円管理・保存をスクリプトで行います。Inject と TouchGuard の外側スイッチ ON が必要です。Sources から IPA 再インストールなしで更新できます。",
+   "section": "Tweaks",
+   "file": "packages/com.shafuneko.touchguard-1.0.0.json",
+   "sha256": "b51542e905581004acf927571ae5fba335ea6c6613de8106850c7f7674d7fd40"
   }
  ],
  "icon": "icon.png"
