@@ -508,6 +508,15 @@ MCP / C API の `x,y` は既定で **upright logical points**（現在の UI 向
 
 ## 10. ビルド・CI・成果物
 
+### 10.3 最新（物理指+合成 finger 同時マルチタッチ修正 / 物理親 diagnostics / AutoAim v1.1.22 合流, 2027-01-01）
+
+- **CI**: GitHub Actions run `53258407524`（https://github.com/shafuneko/jinsb/actions/runs/53258407524, `mcp-overlay-build`, `esp`, commit `b3956f9` = AutoAim v1.1.22 `0f718c7` + cuttlefish `08d4ced` HID マルチタッチ修正 + `9841ab5` 物理 sender diagnostics + `947080c` 合流）**success**（Generate / Host tests / Build / Package / Publish release すべて成功。なお fork の Actions が自動無効化されていたため、GitHub の fork バナーから手動で再有効化して workflow_dispatch 実行した）。
+- **Release**: `mcp-overlay-latest` 更新。**IPA 4,538,111 bytes / SHA256 `8475bd85b236b316a92ff51e514f4b4e1f4a72c6b20a8bd9e8b1fc269b054fdc`**、generated-tweaks **740,687 bytes**。
+- **host tests**: CI **838 PASS / 0 FAIL**（local 829 PASS + 生成 assembly 検証）。TouchInject C コア 90 チェック、TapSpam C コア 88、dispatch 診断/config/MCP テスト、AutoAim v1.1.22 fixture を含む。
+- **`check_symbols.py`**: `SYMBOL CHECK OK`（2 slices、public symbols 変更なし）。
+- **生成 assembly sync**: `TouchInject_TouchInject.s` **1,417,425 bytes**、`TapSpam_TapSpam.s` **1,055,932 bytes**（`[skip ci]` で同期）。
+- **実機検証（Breaker / オーナー）**: 新 IPA（SHA256 `8475bd85…`）で §2.4.4 を確認する。最重要は物理射撃ボタン押下中に合成 id6 drag で yaw が15°以上回ること（`dispatch.last.children` に id6、`handIndex:99`, `handIdentity:256`）。`touch.physicalStatus().physicalDetect.servicePoll` の `events/parsed/lastParentIndex/Identity/Type/Mask/Range/Touch/lastSenderID/conformServiceIds` と `hidMonitor.matchingSet/clientCount/callbackCount/events` を確認し、まだ 0 ならその status と `[touchinject] physical ...` ログを共有。改善しない場合は §2.4.4 の config A/B（handIdentity=1 / handIndex=0 / includeActive=false / senderId固定）を試す。AutoAim v1.1.22 は物理指があっても停止せず、合成 finger の独立回転が前提（物理検知は診断用）。
+
 ### 10.2 最新（iPhone17 iOS 27.2.1 物理検知修正 / AutoAim v1.1.21 合流, 2027-01-01）
 
 - **CI**: GitHub Actions run `53184037879`（https://github.com/shafuneko/jinsb/actions/runs/53184037879, `mcp-overlay-build`, `esp`, commit `e542703`）**success**（Generate / Host tests / Build / Package / Publish release すべて成功）。native 修正 `e967d9a` + AutoAim v1.1.21 `50a58af` + BULLETSPEED docs 合流後。

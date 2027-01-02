@@ -446,6 +446,13 @@
 
 ## 9. ビルド・CI・成果物
 
+### 9.3 最新（物理+合成 HID マルチタッチ修正 / 物理診断 / AutoAim v1.1.22 合流, 2027-01-01）
+
+- **CI**: run `53258407524`（https://github.com/shafuneko/jinsb/actions/runs/53258407524, commit `b3956f9`）**success**（Actions 再認証後の workflow_dispatch）。AutoAim v1.1.22 + cuttlefish `08d4ced`（物理+合成 HID マルチタッチ修正） + `9841ab5`（物理 sender diagnostics）。
+- **Release**: `mcp-overlay-latest` 更新。**IPA 4,538,111 bytes / SHA256 `8475bd85b236b316a92ff51e514f4b4e1f4a72c6b20a8bd9e8b1fc269b054fdc`**、generated-tweaks 740,687 bytes。
+- **host tests**: CI **838 PASS / 0 FAIL**（TapSpam C コア 88、failure diagnostics static checks 含む）。TapSpam 生成 assembly 1,055,932 bytes、TouchInject 1,417,425 bytes 同期。
+- **実機検証（Breaker）**: TapSpam の「成功する時としない時がある」は、物理指+合成 finger の HID 同時マルチタッチ不成立が原因の可能性が高く、`08d4ced` の hand collection 分離 + 全アクティブ子スナップショットで改善しているか TapSpam 長押し（射撃ボタン/バックパック）で確認する。失敗時は `lastStopReason` / `lastSession`（`reason`, `strategyAtStop`, `windowRelocatedAtStop`, `touchCancelled`, `downDelta/upDelta`）/ `recentSessions` / `touchPhases` / `[tapspam] session end` ログを共有（§2.10）。
+
 ### 9.2 最新（失敗時診断強化 / 物理検知修正 / AutoAim v1.1.21 合流, 2027-01-01）
 
 - **CI**: run `53184037879`（https://github.com/shafuneko/jinsb/actions/runs/53184037879, commit `e542703`）**success**。native 物理検知修正 `e967d9a` + TapSpam 失敗時診断（`lastSession`/`recentSessions`/`touchPhases`、詳細 `session end`/`spam stopped` ログ）+ AutoAim v1.1.21 合流。
