@@ -473,7 +473,9 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
 - **Release**: `mcp-overlay-latest` 更新（2027-01-01T19:00:15Z）。IPA **4,527,478 bytes** / SHA256 **`4b87d0e9d508ad7246338a3147b19bb01289dc344868fe3b652e10d50f5464d2`**、generated-tweaks **728,031 bytes**。native には e967d9a（iPhone17/iOS27.2.1 向け物理タッチ検知修正: local IOHID monitor SetMatching/CreateSimpleClient + SpringBoard `IOHIDServiceClientCopyEvent` polling fallback + diagnostics）と cf4d6db（BULLETSPEED 調査ツール/弾速テーブル、JS 未接続）を含む。
   前版 v1.1.20: CI run 53182200600, host 819 PASS, IPA 4,511,588 bytes, SHA256 `51d8d3abc7f7995184eb272fce1ab3a788e1118183230fe730fab73e53403f74`。
   前版 v1.1.19 + native input fixes: CI run 53179250057, host 816 PASS, IPA 4,510,131 bytes, SHA256 `198f66c91e90f55331fdd9a4a9af3c9bae36085727ef23fc68fb5b1e6e07ae12`。
-- **CI / Release（v1.1.25 設定画面整理＋スナップライン）**: 最終 push 後追記。
+- **CI（v1.1.25 設定画面整理＋スナップライン）**: GitHub Actions run `53262473865`（https://github.com/shafuneko/jinsb/actions/runs/53262473865, `mcp-overlay-build`, push, commit `6e51fa5` = v1.1.25 `18cc99a` + CIのデモ時刻依存テスト修正）**success**。Generate / Host tests / Build / Package / Publish release すべて成功。
+- **host tests**: **853 PASS / 0 FAIL**（`ALL KNIVESESP HOST TESTS PASSED`。v1.1.25 の snapline endpoint/headPoint/box上端/足非接続、snaplineWidth default/clamp/独立性/loadConfig/status、12セクション・57キー・連続NOTEなし・空セクションなし・NOTE整合、既存 AutoAim/TouchInject/TapSpam/ESP テストを含む）。
+- **Release**: `mcp-overlay-latest` 更新（2027-01-02T06:54:05Z）。IPA **4,540,000 bytes** / SHA256 **`b86eda7f23c0d796a78669d07a632f82ed60421eefe47022bbd074c17bae5eb2`**、generated-tweaks **741,401 bytes**。
 
 ## 14. 未検証・留意点
 
