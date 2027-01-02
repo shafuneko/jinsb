@@ -261,3 +261,16 @@ P0 ボトルネックなので、`scheduler.tasks['p0.autoaim']` と合わせて
   `p0.autoaim` 例外時の id6 only 安全解放と継続、520 read/tick 上限下での P0 継続と貪欲 P3 のスライス。
 - `SCHEDULER.md` の設計・タスク表・診断・実機確認手順の記載チェック（1 チェック）。
 - 既存の全機能テスト（ESP 描画/HUD refresh、AutoAim v1.1.23 の安全挙動 + v1.1.27 プリセット、予測、検出リカバリ、メモリチェーン、レンダラ、タッチブリッジ、UX/prefs 12 セクション等）を維持。
+
+
+## 12. リリース・検証記録（2027-01-02）
+
+- バージョン: KnivesESP **v1.1.28**（v1.1.27 までの HUD refresh / 12 セクション prefs 59 キー / AutoAim プリセット UX を取り込み）
+- コミット: `e248fde`（origin/esp の CI build fix `ea0470f` をマージ済み）
+- ホストテスト: `node tools/test_knivesesp.js` **915 PASS / 0 FAIL**（CI の Host tests も PASS）
+- CI: GitHub Actions `mcp-overlay-build` run **53266350697** — **success**（Host tests / Build app (unsigned, arm64e) / Package and verify unsigned fat IPA / Publish release）
+- 成果物: Release `mcp-overlay-latest` の `jinsb-mcp-overlay-unsigned.ipa` = **4,589,816 bytes**、
+  SHA256 `3217aed45d12dd5289dd4f552dc885327a5ad0fbc2e4706e7b035bed4a7d96db`
+- 実機確認（オーナー）: 本ワーカーは実機 MCP には触れていません。上記「10. 実機確認手順」に沿って、
+  複数ボット/射撃場/AutoAim ON での `diag.readCallsMax`・`loop.ms`・`scheduler.tick.msP0`・`shedding`・
+  `p0.autoaim.touchCallMs` を確認してください。

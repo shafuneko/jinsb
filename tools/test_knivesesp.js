@@ -2322,6 +2322,9 @@ check('PrefsUI: PrefNote rows with 【...】 start real table sections (KnivesES
     /titleForHeaderInSection/.test(prefsUIM) && /!\[_expanded containsObject:@\(s\)\]/.test(prefsUIM) &&
     /reloadSections:\[NSIndexSet indexSetWithIndex:ip\.section\]/.test(prefsUIM) &&
     /numberOfSectionsInTableView:\(UITableView \*\)tv \{ return \(NSInteger\)_sections\.count; \}/.test(prefsUIM) &&
+    // v1.1.27/1.1.28 CI build fix (ea0470f): titleForHeaderInSection must use a valid ObjC expression, not `[cond && ...]`.
+    /titleForHeaderInSection:\(NSInteger\)s \{\s*if \(s < 0 \|\| s >= \(NSInteger\)_sections\.count\) return nil;\s*NSDictionary \*sec = _sections\[\(NSUInteger\)s\];/.test(prefsUIM) &&
+    !/\[\s*s\s*<\s*\(NSInteger\)_sections\.count\s*&&/.test(prefsUIM) &&
     !/return \[self notes\];/.test(prefsUIM),
     'PrefsUI note/section handling');
 check('PrefsUI: long or multiline PrefText values (e.g. TouchGuard JS status) render as read-only multi-line labels, short values stay editable text fields',

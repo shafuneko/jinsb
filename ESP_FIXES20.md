@@ -1,7 +1,7 @@
-# ESP_FIXES20 — KnivesESP v1.1.27 ESP ビジュアル刷新＋名前/距離の下側表示（v1.1.25 snapline・v1.1.27 AutoAim UX 統合）
+# ESP_FIXES20 — KnivesESP ESP ビジュアル刷新＋名前/距離の下側表示（v1.1.26 実装 → v1.1.28 統合リリース）
 
-対象: KnivesESP **v1.1.27**（JS + prefs パッケージのみ。native レンダラ / AutoAim 制御 / visibleCheck / scheduler の挙動は変更なし）。
-内訳: v1.1.25（polyp: `snaplineWidth`・スナップライン終点を頭側 `snaplineEndPoint` へ修正・12 セクション 57 キー）+ **v1.1.26 ビジュアル刷新**（本タスク: 下側ラベル・`labelBackdrop`・視覚プロファイル・ボーン 3 polyline・HUD チップ・レティクル）を、v1.1.27 の AutoAim UX（kokanee: `autoAimPreset`・ロック対象リング/ドット・AIM 状態ラベル・PrefsUI セクション化ほか）と統合した最終パッケージ。設定キーは **59**（56 + snaplineWidth + labelBackdrop + autoAimPreset）。
+対象: KnivesESP **v1.1.26** として実装し、**v1.1.28** として origin/esp に統合・CI green（JS + prefs パッケージのみ。native レンダラ / AutoAim 制御 / visibleCheck / scheduler の挙動は変更なし）。
+内訳: v1.1.25（polyp: `snaplineWidth`・スナップライン終点を頭側 `snaplineEndPoint` へ修正・12 セクション 57 キー）+ **v1.1.26 ビジュアル刷新**（本タスク: 下側ラベル・`labelBackdrop`・視覚プロファイル・ボーン 3 polyline・HUD チップ・レティクル）を、v1.1.27 の AutoAim UX（kokanee: `autoAimPreset`・ロック対象リング/ドット・AIM 状態ラベル・PrefsUI セクション化ほか）および v1.1.28 の協調スケジューラ（oyster: SCHEDULER.md、描画 op 仕様・prefs キーは不変）と統合。設定キーは **59**（56 + snaplineWidth + labelBackdrop + autoAimPreset）。
 設計の詳細・before/after 仕様・組合せ表・実機チェックリストは [ESP_STYLE.md](ESP_STYLE.md) を参照。
 
 ## 1. オーナー依頼
@@ -38,7 +38,7 @@
 
 ## 3. Host tests
 
-- `node tools/test_knivesesp.js`（`test_knivesesp_mem.js` / TouchGuard / TouchInject / TapSpam を含む）: **887 PASS / 0 FAIL**（local、Windows Node v24.20.0。v1.1.25 snapline・v1.1.27 UX マージ後。CI 値は §6 を参照）。
+- `node tools/test_knivesesp.js`（`test_knivesesp_mem.js` / `test_knivesesp_scheduler.js` / TouchGuard / TouchInject / TapSpam を含む）: **915 PASS / 0 FAIL**（local および CI run 53266350697 の Host tests で一致。Windows Node v24.20.0。v1.1.25 snapline・v1.1.27 UX・v1.1.28 scheduler マージ後）。
 - 追加・更新した主な検証（詳細は [ESP_STYLE.md](ESP_STYLE.md) §7）:
   - `espLabelLayout` 純関数: 下側配置座標、名前のみ/距離のみ/両方/HP なし/hasHp=false/両方 OFF、長名 ASCII/CJK/混在/空白/制御文字、左右クランプ（左端・右端・60pt 極小画面・portrait）、下端反転（頭マーカー半径 2hr+3、頭マーカー OFF は 3pt）、クランプ
   - demo 実シーン（時刻固定 `SwFixedDate` で決定論的）: チップ 29/17/15pt、名前 11pt、距離 9pt mono、長名 `Enemy3_LongDisp…`、HP バー非重複（`>= b.b+9`）、ベースライン差 12 / 12.5、`labelBackdrop=false` でチップのみ消える、距離のみシーン、`distanceTopN=8` で最下段の個体が枠上へ反転し頭マーカー円と 3pt 以上クリア、**32 通り組合せマトリクス**
@@ -46,7 +46,7 @@
   - 描画順・ops/bytes 予算: 全要素 ON 11 ops/体、24 体クラウド 262 entity ops / 29,284 B、64 KiB 未満
   - AutoAim 非ロック（破線・ドット）/ロック中（実線・太ドット・ロック色、mem fixture）＋ v1.1.27 UX のロック対象リング・AIM 状態ラベル・プリセット（控えめ/標準/強め、8pt/1.5°上限、手動変更でカスタム復帰）
   - HUD チップ（左上/右上/中央上、showBreakdown/showStats）、進捗チップ
-  - package v1.1.27 / 59 キー（56 + snaplineWidth + labelBackdrop + autoAimPreset）/ 12 セクション / NOTE / default_source / esp-repo 一致、PrefsUI セクション化・折りたたみ・複数行ラベル、Log タブ MCP コピー、release-notes 分離と 21000 文字未満の回帰テスト
+  - package v1.1.28 / 59 キー（56 + snaplineWidth + labelBackdrop + autoAimPreset）/ 12 セクション / NOTE / default_source / esp-repo 一致、PrefsUI セクション化・折りたたみ・複数行ラベル・titleForHeaderInSection の正しい ObjC 式（ea0470f 回帰ガード）、TapSpamUI プリセット、Log タブ MCP コピー、release-notes 分離と 21000 文字未満の回帰テスト、協調スケジューラ（SCHEDULER.md）
 - 計測スクリプト: `node tools/measure_esp_style.js [before-tweak.js] source/tweaks/KnivesESP/tweak.js`
 
 ## 4. ドキュメント / モックアップ
@@ -59,10 +59,13 @@
 ## 5. 並行ワーカーとの統合メモ
 
 - polyp（設定整理 + スナップライン修正）: v1.1.25 として origin/esp に push 済み（`snaplineWidth` pref・`snaplineEndPoint`・NOTE のスナップライン文言、host tests 853 PASS、CI 53262473865、IPA 4,540,000 bytes / SHA256 b86eda7f）。本ブランチにマージ済み: `snaplineEndPoint` は 1 定義、`snaplineWidth` は `lineWidth` 直後、`基本表示` NOTE は snapline と下側ラベルの両説明を含む。mem テストのスナップライン順序検証は描画順 遠→近に合わせて更新。
-- kokanee（UX 改善）: v1.1.27 として origin/esp に push 済み（`autoAimPreset`・ロック対象リング/ドット・AIM 状態ラベル・PrefsUI NOTE セクション化/折りたたみ/複数行ラベル・TapSpam/TouchGuard/TouchInject/MCP/Log タブ改善・UX_REVIEW.md、`autoAimPreset` 追加で 59 キー）。本ブランチにマージ済み。`autoAimPushCircle` のレティクル刷新の後に `autoAimLockMarkerOps` / `autoAimStatusLabel` が追加され、`addChromeOps` の文字列→チップ幅計算により `AIM ...` を含む統計行もチップ内に収まる。テストは両者の検証（v1.1.26 ビジュアル + v1.1.27 UX）を統合し、`expectedSections` は 59 キー順。
-- oyster（非同期スケジューラ）: `tick`/publish 経路。本ブランチは `drawEntitiesOps`/`addChromeOps`/`buildDemoItems`/`autoAimPushCircle`/config のみで、publish/sceneKey/送信経路は未変更。
+- kokanee（UX 改善）: v1.1.27 として origin/esp に push 済み（`autoAimPreset`・ロック対象リング/ドット・AIM 状態ラベル・PrefsUI NOTE セクション化/折りたたみ/複数行ラベル・TapSpam/TouchGuard/TouchInject/MCP/Log タブ改善・UX_REVIEW.md、`autoAimPreset` 追加で 59 キー）。本ブランチにマージ済み。kokanee の PrefsUI.m `titleForHeaderInSection` の不正な ObjC 式（`[s < count && ...]`）と TapSpamUI プリセットの cast は ea0470f で修正済み（本ブランチの host test に PrefsUI 式の回帰ガードを追加）。`autoAimPushCircle` のレティクル刷新の後に `autoAimLockMarkerOps` / `autoAimStatusLabel` が追加され、`addChromeOps` の文字列→チップ幅計算により `AIM ...` を含む統計行もチップ内に収まる。テストは両者の検証（v1.1.26 ビジュアル + v1.1.27 UX）を統合し、`expectedSections` は 59 キー順。
+- oyster（協調スケジューラ）: v1.1.28 として origin/esp に push 済み（`1f0334f` + 統合 `5154d2f`/`e248fde`、SCHEDULER.md、P0-P3 タスク・読み取り予算・単一 scene stringify など）。本ブランチにマージ済みで、ビジュアル刷新の `drawEntitiesOps`/`addChromeOps`/`buildDemoItems`/`autoAimPushCircle` と 59 キー・12 セクション・release-notes 分離は維持されている（ホストテスト 915 PASS、CI 53266350697 green）。
 - VisibleCheck フック（`aimEntityVisible` 等）は未変更。
 
 ## 6. CI / Release
 
-（push 後、CI run と Release の IPA size / SHA256 をここに追記する）
+- **CI**: GitHub Actions run `53266350697`（`mcp-overlay-build`, push to `esp`, head `e248fde`, 2027-01-02T07:29:23Z 開始, build 2m58s）**success**。Generate sources / Host tests（`git diff --exit-code` clean、**915 PASS**）/ Build app (unsigned, arm64e) / Package & verify fat IPA / symbols / Publish release すべて成功。
+- **Release `mcp-overlay-latest`**（2027-01-02T07:32:36Z 更新）: IPA **4,589,816 bytes** / SHA256 **`3217aed45d12dd5289dd4f552dc885327a5ad0fbc2e4706e7b035bed4a7d96db`**、generated-tweaks.tar.gz **750,329 bytes**（SHA256 `fae25e345a588b3cf3ed09a3b1f8a56edde3b30397a55a939fef31842ab7938b`）。リリースノートに「KnivesESP v1.1.27 ESP visual refresh + below-box labels」「UX improvements outside ESP」「KnivesESP v1.1.28 cooperative scheduler」を確認。
+- **CI アンブロックの履歴**: (1) 静的リリースノートが `Publish release` の `run:` を 23050 文字にし GitHub の `Exceeded max expression length 21000` で push が即失敗（run 53264528799 / 53265164853）→ `.github/release-notes.txt` へ分離し run ブロック 1370 文字化（今後の追記でも再発しない。host test で上限検証）。(2) 並行 push による concurrency cancel（53265533461 / 53265616794）。(3) PrefsUI.m の不正 ObjC 式で Build app 失敗（53265908652）→ kokanee が ea0470f で修正、TapSpamUI の cast も同 commit で修正。最終 run 53266350697 で全工程 green。
+- 本書・ESP_STYLE.md・テストの最終更新コミットは `[skip ci]` 付きで push（ビルド成果物は `e248fde` のまま）。

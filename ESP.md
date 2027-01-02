@@ -466,7 +466,7 @@ script_stop    {"name":"com.34306.knivesesp"}
 **v1.1.25 → v1.1.26 → v1.1.27**: prefs は 12 の機能セクション（NOTE 見出し）に整理済み（v1.1.24 の 56 キーは意味・既定値・範囲・選択肢を不変のまま維持）。
 v1.1.25 で `snaplineWidth`（slider 0.25..10 / 既定 1.0 / `基本表示` 欄の `lineWidth` の直後）とスナップライン頭側終点を追加。
 v1.1.26 で `labelBackdrop`（switch、既定 ON、`基本表示` 欄の `distanceTopN` の直後）を追加。
-v1.1.27 で `autoAimPreset`（choice カスタム/控えめ/標準/強め、既定 カスタム、`オートエイム — 基本` 欄の `autoAim` の直後）を追加し、合計 **59 キー**（NOTE 12 行、prefs エントリ 71）。
+v1.1.27 で `autoAimPreset`（choice カスタム/控えめ/標準/強め、既定 カスタム、`オートエイム — 基本` 欄の `autoAim` の直後）を追加し、合計 **59 キー**（NOTE 12 行、prefs エントリ 71）。v1.1.28 は協調スケジューラ（[SCHEDULER.md](SCHEDULER.md)）の追加のみで prefs キー・本節の描画仕様は不変。
 
 | key | 日本語タイトル | 値（表示 → 内部） | 既定 |
 |---|---|---|---|
