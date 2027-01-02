@@ -70,11 +70,20 @@ static NSDictionary<NSString *, id> *TSPresetValues(NSInteger preset) {
 }
 
 static BOOL TSPresetMatches(NSInteger preset) {
-    for (NSString *key in TSPresetValues(preset)) {
-        id want = TSPresetValues(preset)[key];
-        if ([key isEqualToString:@"shape"]) { if (![TSPrefString(key, @"circle") isEqualToString:want]) return NO; continue; }
-        if ([want isKindOfClass:NSString.class]) { if ([TSPrefString(key, want) doubleValue] != [want doubleValue]) return NO; }
-        else if (fabs(TSPrefDouble(key, [want doubleValue]) - [want doubleValue]) > 0.001) return NO;
+    NSDictionary<NSString *, id> *values = TSPresetValues(preset);
+    for (NSString *key in values) {
+        id want = values[key];
+        if ([key isEqualToString:@"shape"]) {
+            if (![TSPrefString(key, @"circle") isEqualToString:(NSString *)want]) return NO;
+            continue;
+        }
+        if ([want isKindOfClass:NSString.class]) {
+            NSString *ws = (NSString *)want;
+            if ([TSPrefString(key, ws) doubleValue] != [ws doubleValue]) return NO;
+        } else {
+            double wd = [want doubleValue];
+            if (fabs(TSPrefDouble(key, wd) - wd) > 0.001) return NO;
+        }
     }
     return YES;
 }
