@@ -2181,6 +2181,268 @@ function runMemoryTests(tweakCode, check) {
     const mem2 = makeMem(img, PID, BASE);
     // (a) The mock itself can serve another pid only when asked; KnivesESP never asks for one.
     check('mem fixture: no failed/refused reads or out-of-range addresses were issued', mock.calls.outOfRange === 0 && mock.calls.fails === 0, JSON.stringify(mock.calls));
+    // ---- Scheduler (orchestrator) integration tests on the real memory fixture ----
+    // (a) heavy/slow P3 + read latency must not stall P0 camera/AutoAim/draw; (b) real skeleton slicing/cursors;
+    // (d) AutoAim task error isolation + safe release; (e) snapshot consistency; (f) per-tick read cap.
+    const readLatency = { ms: 0 };
+    const memReadMethods = ['u8', 'u16', 'u32', 's32', 'u64', 's64', 'f32', 'f64', 'vec3f', 'readHex', 'readCString', 'readBytes'];
+    const origMemFns = {};
+    for (const mth of memReadMethods) {
+        if (typeof mock.mem[mth] !== 'function') continue;
+        origMemFns[mth] = mock.mem[mth];
+        mock.mem[mth] = function () {
+            if (readLatency.ms > 0) clock.now += readLatency.ms;
+            return origMemFns[mth].apply(mock.mem, arguments);
+        };
+    }
+    // Repair the corrupted bot rig and reset caches for a clean controlled scheduler fixture run.
+    for (let i = 0; i < 15; i++) {
+        img.f32(skelBot.localAddr(i), (i % 3) * 0.1);
+        img.f32(skelBot.localAddr(i) + 4, 1.2 - i * 0.05);
+        img.f32(skelBot.localAddr(i) + 8, 0);
+    }
+    img.u64(skelBot.actor + 0xD0, skelBot.pose);
+    img.u64(skelMain.actor + 0xD0, skelMain.pose);
+    sandbox.espResetConfig();
+    setSpaceWorld(buildAoiWorld(baseRows));
+    img.f32(cam + 0x7C, 0); img.f32(cam + 0x80, 1); img.f32(cam + 0x84, 0);
+    img.f32(cam + 0x46C, 60);
+    setFixtureCam(Math.PI, 0);
+    img.f64(enemyProps.slots.health, 75.0); img.f64(enemyProps.slots.max_health, 100.0); img.s64(enemyProps.slots.is_dying, 0);
+    touchLog.length = 0; touchMock.down = false; touchMock.failNext = ''; touchMock.failCancelNext = false;
+    touchMock.downs = 0; touchMock.moves = 0; touchMock.ups = 0; touchMock.cancels = 0; touchMock.lastMoveX = undefined; touchMock.lastMoveY = undefined;
+    touchMock.physicalActive = false; touchMock.simulateCamera = true; touchMock.camYaw = Math.PI; touchMock.camPitch = 0;
+    delete sandbox.autoAimUiOpen; delete sandbox.autoAimUiOpenProvider; delete sandbox.visibleCheckEntity; delete sandbox.visibleCheckAvailable;
+    vm.runInContext('PID = 0; BASE = 0; resetAllCaches();', sandbox);
+    sandbox.espScheduler.removeTask('t.p3.heavy');
+    sandbox.espScheduler.removeTask('t.snap.mut');
+    sandbox.espScheduler.removeTask('t.snap.throw');
+    sandbox.espScheduler.removeTask('t.p3.hog');
+    sandbox.espSetConfig({ demo: false, autoAim: true, autoAimRadius: 400, autoAimShowCircle: true, autoAimTargetPoint: 'head',
+        autoAimIncludeBots: false, autoAimIncludeDowned: false, visibleCheck: false,
+        autoAimDeadzonePt: 6, autoAimStickyPx: 0, autoAimPauseOnUi: true, autoAimPauseOnAds: false,
+        autoAimMaxAngularStepDeg: 1.5, autoAimLead: true, autoAimBulletSpeed: 800, autoAimLeadMaxMs: 1200, autoAimGravity: 0,
+        updateHz: 60, showBones: true, showHeadMarker: true, showHpBar: true, showNames: true, useTeamPalette: false, hideBots: false, showTeam: true,
+        predictionMs: 0, maxEntities: 24, showProgress: false, captureProtection: '通常（スクショ・録画に映る）' });
+    for (let i = 0; i < 26; i++) tick(100);
+    let sw = status();
+    check('mem scheduler: warm-up locks AutoAim on the fixture world and scheduler reports locked-priority budgets with P0-P3 task diagnostics',
+        sw.autoAim.locked === true && sw.autoAim.target && sw.autoAim.target.id === 'enemy1' && sw.autoAim.touchDown === true && touchMock.down === true &&
+        sw.stats.avatars === 7 && sw.drawnItems.length >= 5 && sw.scheduler.shedding.lockPriority === true &&
+        sw.scheduler.tasks['p0.target_camera'].runs >= 26 && sw.scheduler.tasks['p0.autoaim'].runs >= 26 && sw.scheduler.tasks['p0.scene'].runs >= 26 && sw.scheduler.tasks['p0.publish'].runs >= 26 &&
+        sw.scheduler.tasks['p1.entities'].runs > 0 && sw.scheduler.tasks['p2.visuals'].runs > 0 && sw.scheduler.tasks['p3.candidates'].runs > 0 &&
+        sw.scheduler.tasks['p2.visuals'].pending === false && sw.scheduler.budgets.p1Reads === 520 &&
+        sw.scheduler.budgets.p2Reads === Math.round(1250 * 0.8) && sw.scheduler.budgets.p3Reads === Math.round(450 * 0.6) &&
+        typeof sw.scheduler.tasks['p2.props'].sliceCursor === 'object' && sw.scheduler.tasks['p2.props'].sliceCursor === null &&
+        sw.scheduler.tick.reads === sw.diag.readCalls && sw.scheduler.snapshot.records >= 7 && sw.scheduler.snapshot.commits > 0 && sw.diag.scheduler &&
+        sw.diag.scheduler.lockPriority === true && sw.diag.scheduler.msP0 === sw.scheduler.tick.msP0,
+        JSON.stringify({ aa: sw.autoAim && { l: sw.autoAim.locked, t: sw.autoAim.target && sw.autoAim.target.id, down: sw.autoAim.touchDown }, stats: sw.stats, drawn: sw.drawnItems && sw.drawnItems.length,
+            budgets: sw.scheduler && sw.scheduler.budgets, pending: sw.scheduler && sw.scheduler.tasks['p2.visuals'].pending, lock: sw.scheduler && sw.scheduler.shedding.lockPriority }));
+
+    // (a) Heavy P3 task + read latency (0.4 ms per memory read): P0 camera/AutoAim/scene keep running every tick,
+    // P3 is sliced/shed, and the tick work time stays bounded.
+    sandbox.__schedBurn1 = vm.runInContext('(function () { u64(' + (cam + 0x7C) + '); })', sandbox);
+    let heavyCount = 0;
+    sandbox.espScheduler.defineTask({ name: 't.p3.heavy', priority: 3, intervalMs: 0, budgetMs: 20, maxReads: 400, sliceable: true,
+        run: (now, ctx) => {
+            for (let k = 0; k < 300; k++) {
+                sandbox.__schedBurn1(); heavyCount++;
+                ctx.setCursor('h=' + heavyCount);
+                if (ctx.step()) { ctx.yield('budget'); return sandbox.espScheduler.continueToken; }
+            }
+            return true;
+        } });
+    readLatency.ms = 0.4;
+    const latBase = status();
+    const lat0 = { built: latBase.draw.builtScenes, downs: touchMock.downs, ups: touchMock.ups, failures: latBase.autoAim.failures, camRuns: latBase.scheduler.tasks['p0.target_camera'].runs,
+        aaRuns: latBase.scheduler.tasks['p0.autoaim'].runs, sceneRuns: latBase.scheduler.tasks['p0.scene'].runs, moves: latBase.autoAim.moves };
+    let latAllCamOk = true, latAutoEvery = true, latSceneEvery = true, latLockedDown = true, latDrawn = true, latFailZero = true;
+    let latP0Max = 0, latWorkMax = 0, latP3ReadsMax = 0, latTickReadsMax = 0, latAnyPending = false, latAnyShed = false, latLevelMax = 0, latHeavyHits = 0, latP3MsMax = 0;
+    for (let i = 0; i < 14; i++) {
+        tick(16);
+        const st = status(), sc = st.scheduler, tk = sc.tasks;
+        if (!st.cam || !(st.cam.w > 0) || st.cam.error) latAllCamOk = false;
+        if (tk['p0.target_camera'].runs !== lat0.camRuns + i + 1) latAutoEvery = false;
+        if (tk['p0.autoaim'].runs !== lat0.aaRuns + i + 1) latAutoEvery = false;
+        if (tk['p0.scene'].runs !== lat0.sceneRuns + i + 1 || sc.tick.msP0 < 0) latSceneEvery = false;
+        if (!(st.autoAim.locked === true && st.autoAim.target && st.autoAim.target.id === 'enemy1' && st.autoAim.touchDown === true && touchMock.down === true)) latLockedDown = false;
+        if (st.drawnItems.length < 1) latDrawn = false;
+        if (st.autoAim.failures !== lat0.failures || touchMock.downs !== lat0.downs || touchMock.ups !== lat0.ups) latFailZero = false;
+        latP0Max = Math.max(latP0Max, sc.tick.msP0);
+        latWorkMax = Math.max(latWorkMax, sc.tick.workMs);
+        latP3ReadsMax = Math.max(latP3ReadsMax, sc.tick.readsP3);
+        latP3MsMax = Math.max(latP3MsMax, sc.tick.msP3);
+        latTickReadsMax = Math.max(latTickReadsMax, st.diag.readCalls);
+        if (tk['t.p3.heavy'].pending) latAnyPending = true;
+        latHeavyHits = tk['t.p3.heavy'].budgetHits;
+        if (sc.shedding.active) latAnyShed = true;
+        latLevelMax = Math.max(latLevelMax, sc.shedding.level);
+    }
+    check('mem scheduler (a): under heavy P3 + 0.4ms read latency, P0 camera/AutoAim/scene run every tick, AutoAim stays locked/holding the same finger, P0/P3 time and tick reads stay bounded, and P3 yields/sheds',
+        latAllCamOk && latAutoEvery && latSceneEvery && latLockedDown && latDrawn && latFailZero &&
+        latP0Max <= 16 && latWorkMax <= 40 && latP3MsMax <= 6 && latP3ReadsMax <= 80 && latTickReadsMax <= 2700 &&
+        latAnyPending === true && latHeavyHits >= 2 && (latAnyShed || latLevelMax >= 1) && heavyCount > 5,
+        JSON.stringify({ camOk: latAllCamOk, every: latAutoEvery, scene: latSceneEvery, lockedDown: latLockedDown, drawn: latDrawn, failZero: latFailZero,
+            p0Max: Math.round(latP0Max * 100) / 100, workMax: Math.round(latWorkMax * 100) / 100, p3MsMax: Math.round(latP3MsMax * 100) / 100, p3ReadsMax: latP3ReadsMax, tickReadsMax: latTickReadsMax,
+            pending: latAnyPending, hits: latHeavyHits, shed: latAnyShed, levelMax: latLevelMax, heavyCount }));
+    // Read latency removed, heavy P3 task disabled: watchdog recovers to level 0 and P2/P3 resume.
+    readLatency.ms = 0;
+    sandbox.espScheduler.removeTask('t.p3.heavy');
+    for (let i = 0; i < 26; i++) tick(16);
+    sw = status();
+    check('mem scheduler (a2): watchdog restores level 0 after fast ticks (restoreCount) and P2/P3/skeleton work resumes with AutoAim still locked',
+        sw.scheduler.shedding.level === 0 && sw.scheduler.shedding.active === false && sw.scheduler.shedding.restoreCount >= 1 &&
+        !sw.scheduler.tasks['t.p3.heavy'] && sw.scheduler.tasks['p2.visuals'].pending === false && sw.scheduler.tasks['p2.props'].runs > 0 &&
+        sw.autoAim.locked === true && sw.autoAim.touchDown === true && touchMock.down === true && sw.drawnItems.length >= 5 &&
+        sw.scheduler.tasks['p1.entities'].lastReads > 0 && sw.stats.avatars === 7,
+        JSON.stringify({ shed: sw.scheduler.shedding, aa: { l: sw.autoAim.locked, d: sw.autoAim.touchDown }, drawn: sw.drawnItems.length, stats: sw.stats, p1r: sw.scheduler.tasks['p1.entities'].lastReads }));
+
+    // (b) Real built-in slicing: a forced skeleton/model reset under latency yields mid-scan (bone-map/bone-local
+    // cursor), keeps the scene/AutoAim running from committed snapshots, and completes across ticks with bones 15.
+    readLatency.ms = 0.8;
+    sandbox.espSetConfig({ showBones: false });
+    tick(20);
+    sandbox.espSetConfig({ showBones: true });
+    let slicePendingSeen = false, sliceCursorSeen = null, sliceBuiltOk = true, sliceAutoOk = true;
+    let sliceBuilt0 = status().draw.builtScenes;
+    for (let i = 0; i < 8; i++) {
+        tick(20);
+        const st = status(), tv = st.scheduler.tasks['p2.visuals'];
+        if (tv.pending) { slicePendingSeen = true; if (!sliceCursorSeen && tv.sliceCursor) sliceCursorSeen = tv.sliceCursor; }
+        if (st.draw.builtScenes !== sliceBuilt0 + i + 1) sliceBuiltOk = false;
+        if (!(st.autoAim.locked === true && st.autoAim.touchDown === true && touchMock.down === true)) sliceAutoOk = false;
+    }
+    const sliceMid = status();
+    readLatency.ms = 0;
+    let sliceTicks = 0;
+    while (status().scheduler.tasks['p2.visuals'].pending && sliceTicks++ < 80) tick(30);
+    for (let i = 0; i < 10; i++) tick(120);
+    const sliceDone = status();
+    check('mem scheduler (b): forced skeleton re-resolution under latency slices built-in bone work with a cursor, keeps P0 scene/AutoAim publishing, then resumes to complete bones without losing data',
+        slicePendingSeen && !!sliceCursorSeen && /^(bonemap:|bonelocals:|visuals:|headrig:|props)/.test(sliceCursorSeen) &&
+        sliceBuiltOk && sliceAutoOk && sliceMid.scheduler.tasks['p2.visuals'].budgetHits >= 1 &&
+        sliceDone.scheduler.tasks['p2.visuals'].pending === false && sliceDone.drawnItems.length >= 5 &&
+        sliceDone.drawnItems.some((d) => d.id === 'enemy1' && d.bones === 15) && sliceDone.drawnItems.every((d) => d.box && d.box.b > d.box.t) &&
+        sliceDone.autoAim.locked === true && sliceDone.autoAim.touchDown === true &&
+        sliceDone.scheduler.snapshot.commits > sliceMid.scheduler.snapshot.commits,
+        JSON.stringify({ pending: slicePendingSeen, cursor: sliceCursorSeen, builtOk: sliceBuiltOk, autoOk: sliceAutoOk, midHits: sliceMid.scheduler.tasks['p2.visuals'].budgetHits, sliceTicks,
+            pendingAfter: sliceDone.scheduler.tasks['p2.visuals'].pending, drawn: sliceDone.drawnItems.map((d) => d.id + ':' + (d.bones || 0)), commits: [sliceMid.scheduler.snapshot.commits, sliceDone.scheduler.snapshot.commits] }));
+
+    // (e) Snapshot consistency: working-record mutation without commit is invisible to P0 scene/AutoAim until the
+    // task commits; old snapshot objects stay immutable and generation numbers are monotonic.
+    const schSnapProbe = vm.runInContext('(function () { var o = null; entityCache.forEach(function (r, k) { if (r.id === "enemy1" && r.snap) o = { ptr: k, gen: r.snap.gen, name: r.snap.name, hp: r.snap.hp }; }); return o; })()', sandbox);
+    vm.runInContext('globalThis.__snapCommit = function (ptr) { commitSnapshot(entityCache.get(ptr), Date.now(), "props"); };', sandbox);
+    vm.runInContext('globalThis.__snapSet = function (ptr, name, hp) { var r = entityCache.get(ptr); r.name = name; r.propName = name; r.hp = hp; };', sandbox);
+    const schSnapOldRef = vm.runInContext('entityCache.get(' + schSnapProbe.ptr + ').snap', sandbox);
+    let schSnapMutPhase = 0;
+    sandbox.espScheduler.defineTask({ name: 't.snap.mut', priority: 2, intervalMs: 0, budgetMs: 1, deadlineMs: 0, run: () => {
+        if (schSnapMutPhase === 0) { schSnapMutPhase = 1; sandbox.__snapSet(schSnapProbe.ptr, 'MUTATED_NAME', 0.11); return true; }
+        if (schSnapMutPhase === 1) { schSnapMutPhase = 2; sandbox.__snapCommit(schSnapProbe.ptr); return true; }
+        return true;
+    } });
+    tick(20);
+    const schSnap1 = status();
+    const schSnap1Ent = entById(schSnap1, 'enemy1');
+    const schScen1 = scene();
+    const schOldRefStillOld = schSnapOldRef.name === schSnapProbe.name && schSnapOldRef.hp === schSnapProbe.hp && schSnapOldRef.gen === schSnapProbe.gen;
+    const schSnapAfter1 = vm.runInContext('(function () { var r = entityCache.get(' + schSnapProbe.ptr + '); return { gen: r.snap.gen, name: r.snap.name, hp: r.snap.hp, sameObj: r.snap === ' + 'undefined' + ' }; })()', sandbox);
+    const schSceneNames1 = schScen1.ops.filter((o) => o.t === 'text').map((o) => o.s);
+    const schDrawn1 = schSnap1.drawnItems.find((d) => d.id === 'enemy1');
+    tick(20);
+    const schSnap2 = status();
+    const schSnapAfter2 = vm.runInContext('(function () { var r = entityCache.get(' + schSnapProbe.ptr + '); return { gen: r.snap.gen, name: r.snap.name, hp: r.snap.hp }; })()', sandbox);
+    const schScen2 = scene();
+    const schSceneNames2 = schScen2.ops.filter((o) => o.t === 'text').map((o) => o.s);
+    const schDrawn2 = schSnap2.drawnItems.find((d) => d.id === 'enemy1');
+    sandbox.espScheduler.removeTask('t.snap.mut');
+    check('mem scheduler (e): an uncommitted working-record mutation is invisible to P0 scene/AutoAim (old snapshot kept, still immutable), and becomes visible only after commit with a higher generation',
+        schSnapProbe && schSnapProbe.name === 'EnemyOne' && schOldRefStillOld &&
+        schSnapAfter1.name === 'EnemyOne' && schSnapAfter1.gen > schSnapProbe.gen && schSnapAfter1.hp === schSnapProbe.hp &&
+        schSnap1Ent && schSnap1Ent.name === 'MUTATED_NAME' &&
+        schDrawn1 && schDrawn1.name === 'EnemyOne' && schSceneNames1.indexOf('MUTATED_NAME') < 0 &&
+        schSnapAfter2.name === 'MUTATED_NAME' && schSnapAfter2.gen > schSnapAfter1.gen && near(schSnapAfter2.hp, 0.11, 1e-6) &&
+        schDrawn2 && schDrawn2.name === 'MUTATED_NAME' && schSceneNames2.indexOf('MUTATED_NAME') >= 0 && schOldRefStillOld,
+        JSON.stringify({ probe: schSnapProbe, after1: schSnapAfter1, after2: schSnapAfter2, oldRef: { name: schSnapOldRef.name, hp: schSnapOldRef.hp, gen: schSnapOldRef.gen }, schDrawn1: schDrawn1 && schDrawn1.name, schDrawn2: schDrawn2 && schDrawn2.name, schSceneNames1, schSceneNames2 }));
+    // Restore the mutated working fields to the committed values for the remaining checks.
+    vm.runInContext('(function () { var r = entityCache.get(' + schSnapProbe.ptr + '); r.name = "' + schSnapProbe.name + '"; r.propName = "' + schSnapProbe.name + '"; r.hp = ' + schSnapProbe.hp + '; commitSnapshot(r, Date.now(), "props"); })()', sandbox);
+    tick(20);
+
+    // (d) AutoAim task failure isolation: exception releases the reserved finger safely, loop/P0 scene/camera keep running.
+    if (!touchMock.down) {
+        img.f32(cam + 0x7C, 0.0); tick(20); img.f32(cam + 0x7C, 0.6);
+        for (let i = 0; i < 16 && !touchMock.down; i++) tick(20);
+    }
+    const preIsolate = status();
+    vm.runInContext('var __origAutoAimRun = SCHED.byName["p0.autoaim"].run;', sandbox);
+    sandbox.espScheduler.defineTask({ name: 'p0.autoaim', priority: 0, phase: 'pre', intervalMs: 0, budgetMs: 1.2, maxReads: 48, run: () => { throw new Error('autoaim-boom'); } });
+    const iso0 = { downs: touchMock.downs, ups: touchMock.ups, built: preIsolate.draw.builtScenes, camRuns: preIsolate.scheduler.tasks['p0.target_camera'].runs, cancelAll: preIsolate.autoAim.cancelAllCount };
+    const cancelLogBefore = touchLog.filter((e) => e.m === 'cancel').length;
+    tick(20);
+    const iso1 = status(), aa1 = iso1.autoAim, t1 = iso1.scheduler.tasks;
+    const upIso = touchLog.slice().reverse().find((e) => e.m === 'up');
+    check('mem scheduler (d): a throwing p0.autoaim task is isolated: finger is released safely as id6-only up (no cancel-all), error/backoff recorded, and camera/scene/P1 tasks keep running',
+        touchMock.down === false && aa1.touchDown === false && aa1.lastReleaseReason === 'autoaim-error' && aa1.pauseReason === 'error' &&
+        aa1.lastError.indexOf('autoaim task error') === 0 && aa1.lastError.indexOf('autoaim-boom') >= 0 &&
+        touchMock.ups > iso0.ups && upIso && upIso.id === 6 && Number.isFinite(upIso.x) && Number.isFinite(upIso.y) &&
+        aa1.cancelAllCount === 0 && touchLog.filter((e) => e.m === 'cancel').length === cancelLogBefore &&
+        t1['p0.autoaim'].errors === 1 && t1['p0.autoaim'].backoffUntil > clock.now && t1['p0.autoaim'].lastError.indexOf('autoaim-boom') >= 0 &&
+        iso1.cam && iso1.cam.w > 0 && !iso1.cam.error && t1['p0.target_camera'].runs === iso0.camRuns + 1 &&
+        iso1.draw.builtScenes === iso0.built + 1 && iso1.scheduler.tasks['p0.scene'].runs >= preIsolate.scheduler.tasks['p0.scene'].runs + 1 &&
+        iso1.drawnItems.length >= 5 && iso1.lastTickError === '' && iso1.scheduler.tick.errors >= 1,
+        JSON.stringify({ down: touchMock.down, aa: { td: aa1.touchDown, why: aa1.lastReleaseReason, p: aa1.pauseReason, err: aa1.lastError, cancelAll: aa1.cancelAllCount }, upIso,
+            task: { errors: t1['p0.autoaim'].errors, backoff: t1['p0.autoaim'].backoffUntil - clock.now, lastError: t1['p0.autoaim'].lastError }, built: iso1.draw.builtScenes - iso0.built, drawn: iso1.drawnItems.length }));
+    tick(20);   // still inside 100ms backoff: skipped, no touch, loop continues
+    const iso2 = status();
+    check('mem scheduler (d2): while p0.autoaim is in backoff it is skipped, the finger stays released, and P0/P1/P0.post tasks keep completing',
+        iso2.scheduler.tasks['p0.autoaim'].skipped >= 1 && touchMock.down === false && iso2.autoAim.touchDown === false &&
+        iso2.draw.builtScenes === iso0.built + 2 && iso2.scheduler.tasks['p0.target_camera'].runs === iso0.camRuns + 2 &&
+        iso2.scheduler.tasks['p0.publish'].runs >= preIsolate.scheduler.tasks['p0.publish'].runs + 2 && iso2.lastTickError === '',
+        JSON.stringify({ skipped: iso2.scheduler.tasks['p0.autoaim'].skipped, built: iso2.draw.builtScenes - iso0.built, cam: iso2.scheduler.tasks['p0.target_camera'].runs - iso0.camRuns }));
+    vm.runInContext('espScheduler.defineTask({ name: "p0.autoaim", priority: 0, phase: "pre", intervalMs: 0, budgetMs: 1.2, maxReads: 48, run: __origAutoAimRun });', sandbox);
+    setFixtureCam(touchMock.camYaw + 0.12, touchMock.camPitch + 0.02);
+    for (let i = 0; i < 12 && !touchMock.down; i++) tick(60);
+    const iso3 = status();
+    check('mem scheduler (d3): after restoring p0.autoaim it re-locks the nearest target and resumes single-finger tracking (cancelAllCount stays 0)',
+        iso3.autoAim.locked === true && iso3.autoAim.target && !!iso3.autoAim.target.id && iso3.autoAim.touchDown === true && touchMock.down === true &&
+        iso3.autoAim.cancelAllCount === 0 && iso3.drawnItems.length >= 5,
+        JSON.stringify({ locked: iso3.autoAim.locked, t: iso3.autoAim.target && iso3.autoAim.target.id, down: touchMock.down, cancelAll: iso3.autoAim.cancelAllCount }));
+
+    // (f) Per-tick read cap with a low cap + a greedy P3 task: every tick stays within schedTotalReads while P0 keeps running.
+    readLatency.ms = 0;
+    sandbox.espSetConfig({ schedTotalReads: 520, schedP0ReserveReads: 160, schedP1Reads: 180, schedP2Reads: 140, schedP3Reads: 140, schedHardMargin: 32 });
+    let hogDone = 0;
+    sandbox.espScheduler.defineTask({ name: 't.p3.hog', priority: 3, intervalMs: 0, budgetMs: 20, maxReads: 1000, sliceable: true, run: (now, ctx) => {
+        while (hogDone < 2000) {
+            sandbox.__schedBurn1(); hogDone++;
+            ctx.setCursor('g=' + hogDone);
+            if (ctx.step()) { ctx.yield('budget'); return sandbox.espScheduler.continueToken; }
+        }
+        return true;
+    } });
+    let capAllWithin = true, capMax = 0, capP0Every = true, capSceneEvery = true, capAutoOk = true;
+    const cap0 = status();
+    const capStart = { built: cap0.draw.builtScenes, camRuns: cap0.scheduler.tasks['p0.target_camera'].runs, aaRuns: cap0.scheduler.tasks['p0.autoaim'].runs };
+    for (let i = 0; i < 8; i++) {
+        tick(16);
+        const st = status();
+        capMax = Math.max(capMax, st.diag.readCalls);
+        if (st.diag.readCalls > 520) capAllWithin = false;
+        if (st.scheduler.tasks['p0.target_camera'].runs !== capStart.camRuns + i + 1 || st.scheduler.tasks['p0.autoaim'].runs !== capStart.aaRuns + i + 1) capP0Every = false;
+        if (st.draw.builtScenes !== capStart.built + i + 1) capSceneEvery = false;
+        if (!(st.autoAim.locked === true && st.autoAim.touchDown === true && touchMock.down === true && st.drawnItems.length >= 1)) capAutoOk = false;
+    }
+    const capEnd = status();
+    check('mem scheduler (f): with a 520-read per-tick cap and a greedy P3 task, every tick stays <= cap, P3 is sliced with cursors, and P0 camera/AutoAim/scene still run every tick',
+        capAllWithin && capMax <= 520 && capMax > 0 && hogDone > 0 && hogDone < 2000 && capP0Every && capSceneEvery && capAutoOk &&
+        capEnd.scheduler.tasks['t.p3.hog'].budgetHits >= 2 && capEnd.scheduler.tasks['t.p3.hog'].pending === true &&
+        capEnd.scheduler.budgets.totalReads === 520 && capEnd.scheduler.readCap.totalReads === 520 &&
+        capEnd.scheduler.tick.reads === capEnd.diag.readCalls,
+        JSON.stringify({ capAllWithin, capMax, hogDone, p0Every: capP0Every, sceneEvery: capSceneEvery, autoOk: capAutoOk, hogHits: capEnd.scheduler.tasks['t.p3.hog'].budgetHits,
+            pending: capEnd.scheduler.tasks['t.p3.hog'].pending, budgets: capEnd.scheduler.budgets, tick: capEnd.scheduler.tick }));
+    sandbox.espScheduler.removeTask('t.p3.hog');
+    // Restore default scheduler budgets for any subsequent checks.
+    sandbox.espSetConfig({ schedTotalReads: 2700, schedP0ReserveReads: 260, schedP1Reads: 520, schedP2Reads: 1250, schedP3Reads: 450, schedHardMargin: 64 });
+    readLatency.ms = 0;
     void mem2;
 }
 

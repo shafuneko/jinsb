@@ -368,7 +368,11 @@ check('fixes19 JS source: publishSceneToOverlay integrates overlay.eval direct r
     /var st = \(typeof overlay\.status === 'function'\) \? overlay\.status\(\) : null;/.test(tweakCode) &&
     /if \(typeof st\.sendEngine === 'string'\) recordInfo\.sendEngine = st\.sendEngine;/.test(tweakCode) &&
     /if \(webview && evalAvailable\) \{/.test(tweakCode) &&
-    /overlay\.eval\('window\.__frame\(' \+ JSON\.stringify\(scene\) \+ '\);'\)/.test(tweakCode) &&
+    /overlay\.eval\('window\.__frame\(' \+ json \+ '\);'\)/.test(tweakCode) &&
+    /var json = \(sceneJsonCache && sceneJsonCache\.scene === scene && sceneJsonCache\.json\) \? sceneJsonCache\.json : JSON\.stringify\(scene\)/.test(tweakCode) &&
+    // one JSON.stringify per tick: sceneKey JSON is reused for the WebView eval payload (loopHz appended)
+    /sceneKey\.slice\(0, -1\) \+ ',"loopHz":' \+ scene\.loopHz \+ '\}'/.test(tweakCode) &&
+    !/JSON\.stringify\(scene\) \+ '\);'/.test(tweakCode) &&
     /if \(!ok && webview && evalAvailable\)/.test(tweakCode) &&
     /var ok = publishSceneToOverlay\(pubScene\);/.test(tweakCode) &&
     /recordInfo\.sendEngine = os\.sendEngine \|\| '';/.test(tweakCode) &&
@@ -1029,8 +1033,8 @@ const updPref = pkg.prefs.find((x) => x.key === 'updateHz');
 const predPref = pkg.prefs.find((x) => x.key === 'predictionMs');
 const lwPref = pkg.prefs.find((x) => x.key === 'lineWidth');
 const capPref = pkg.prefs.find((x) => x.key === 'captureProtection');
-check('package v1.1.23 prefs defaults: botColor #FF2D95, palette without green, updateHz 60 (slider 5-120), predictionMs 35 (slider 0-80, 0=OFF), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動, AutoAim defaults OFF/140/頭/bots true/downed false/visibleCheck true, drag center 0.50/0.50 + maxDragPt 120 + noTargetGrace 500ms, maxStepPx 8 (human-priority cap), userOverrideMs 0 (OFF)',
-    pkg.version === '1.1.23' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 60 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
+check('package v1.1.24 prefs defaults: botColor #FF2D95, palette without green, updateHz 60 (slider 5-120), predictionMs 35 (slider 0-80, 0=OFF), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動, AutoAim defaults OFF/140/頭/bots true/downed false/visibleCheck true, drag center 0.50/0.50 + maxDragPt 120 + noTargetGrace 500ms, maxStepPx 8 (human-priority cap), userOverrideMs 0 (OFF)',
+    pkg.version === '1.1.24' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 60 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
     !!predPref && predPref.kind === 'slider' && predPref.default === 35 && predPref.min === 0 && predPref.max === 80 && predPref.step === 1 &&
     prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' && prefDef('renderFps') === '60' &&
     !!lwPref && lwPref.min === 0.5 && lwPref.max === 3 && lwPref.step === 0.25 && lwPref.default === 1 &&
@@ -1866,14 +1870,18 @@ check('upstream 2.6.0 AppEngine regenerated with new symbols; workflow regenerat
     /python3 tools\/make_stay\.py/.test(workflowM) && /git diff --exit-code -- jinsb\/default_source\.json esp-repo jinsb\/stay\.json/.test(workflowM) &&
     /Version: jinsb 2\.6\.0 base \(upstream 34306\/jinsb 2\.6\.0, 388ee8c\) \+ fork fixes17/.test(workflowM) &&
     /KnivesESP and source\/MCP scripts/.test(workflowM));
-check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.23 auto:true kept, LabelFade updated, 9 built-ins (incl. TouchGuard JS)',
-    builtin.packages.length === 9 && builtinPkg.version === '1.1.23' && builtinPkg.auto === true &&
+check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.24 auto:true kept, LabelFade updated, 9 built-ins (incl. TouchGuard JS)',
+    builtin.packages.length === 9 && builtinPkg.version === '1.1.24' && builtinPkg.auto === true &&
     builtin.packages.some(p => p.id === 'com.shafuneko.touchguard') &&
     /function targetScale/.test(builtin.packages.find(p => p.id === 'com.34306.labelfade').script) &&
-    repoPkgFile && repoPkgFile.version === '1.1.23' && repoPkg && repoPkg.version === '1.1.23');
+    repoPkgFile && repoPkgFile.version === '1.1.24' && repoPkg && repoPkg.version === '1.1.24');
 
 // 6. Synthetic memory-image fixture test of the KnivesESP Python-heap / camera / IEntity / skeleton chains.
 require('./test_knivesesp_mem.js').runMemoryTests(tweakCode, check);
+
+// 6b. Cooperative scheduler (orchestrator) host tests: ordering/interval/deadline, slicing/cursors, per-tick read cap,
+// failure isolation/backoff/timeout, lag watchdog shedding/recovery, AutoAim-lock priority, snapshot atomicity.
+require('./test_knivesesp_scheduler.js').runSchedulerTests(tweakCode, check);
 
 // 7. TouchGuard (ghost-touch blocker) tweak: C core (coordinates / hit test / clustering) + wiring checks.
 require('./test_touchguard.js').runTouchGuardTests(check, root);
