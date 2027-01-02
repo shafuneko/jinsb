@@ -452,7 +452,7 @@ var CONFIG_DEFAULTS = {
     headFill: false, headColor: '#FF3B30', captureProtection: '通常（スクショ・録画に映る）', captureProtectionMethod: '自動',
     autoAim: false, autoAimRadius: 140, autoAimShowCircle: true, autoAimTargetPoint: 'head',
     autoAimIncludeBots: true, autoAimIncludeDowned: false, autoAimMaxStepPx: 8, autoAimDeadzonePt: 6,
-    autoAimDragX: 0.50, autoAimDragY: 0.50, autoAimMaxDragPt: 80,
+    autoAimDragX: 0.50, autoAimDragY: 0.50, autoAimMaxDragPt: 120, autoAimNoTargetGraceMs: 500,
     autoAimStickyPx: 0, autoAimPauseOnUi: true, autoAimPauseOnAds: false,
     autoAimMaxAngularStepDeg: 1.5, autoAimUserOverrideMs: 0,
     autoAimLead: true, autoAimBulletSpeed: 800, autoAimLeadMaxMs: 1200, autoAimGravity: 0,
@@ -628,6 +628,7 @@ function loadConfig() {
     c.autoAimDragX = clamp(dragXP, AUTO_AIM_SAFE_RECT.xMin, AUTO_AIM_SAFE_RECT.xMax);
     c.autoAimDragY = clamp(dragYP, AUTO_AIM_SAFE_RECT.yMin, AUTO_AIM_SAFE_RECT.yMax);
     c.autoAimMaxDragPt = clamp(Math.round(pnum('autoAimMaxDragPt', CONFIG_DEFAULTS.autoAimMaxDragPt)), 20, 160);
+    c.autoAimNoTargetGraceMs = clamp(Math.round(pnum('autoAimNoTargetGraceMs', CONFIG_DEFAULTS.autoAimNoTargetGraceMs)), 0, 2000);
     c.autoAimStickyPx = clamp(Math.round(pnum('autoAimStickyPx', CONFIG_DEFAULTS.autoAimStickyPx)), 0, 60);
     c.autoAimPauseOnUi = pbool('autoAimPauseOnUi', CONFIG_DEFAULTS.autoAimPauseOnUi);
     c.autoAimPauseOnAds = pbool('autoAimPauseOnAds', CONFIG_DEFAULTS.autoAimPauseOnAds);
@@ -672,7 +673,8 @@ function loadConfig() {
     c.autoAimDeadzonePt = clamp(Math.round(Number(c.autoAimDeadzonePt) || 6), 1, 30);
     c.autoAimDragX = clamp(fin(Number(c.autoAimDragX)) ? Number(c.autoAimDragX) : 0.50, AUTO_AIM_SAFE_RECT.xMin, AUTO_AIM_SAFE_RECT.xMax);
     c.autoAimDragY = clamp(fin(Number(c.autoAimDragY)) ? Number(c.autoAimDragY) : 0.50, AUTO_AIM_SAFE_RECT.yMin, AUTO_AIM_SAFE_RECT.yMax);
-    c.autoAimMaxDragPt = clamp(Math.round(fin(Number(c.autoAimMaxDragPt)) ? Number(c.autoAimMaxDragPt) : 80), 20, 160);
+    c.autoAimMaxDragPt = clamp(Math.round(fin(Number(c.autoAimMaxDragPt)) ? Number(c.autoAimMaxDragPt) : 120), 20, 160);
+    c.autoAimNoTargetGraceMs = clamp(Math.round(fin(Number(c.autoAimNoTargetGraceMs)) ? Number(c.autoAimNoTargetGraceMs) : 500), 0, 2000);
     c.autoAimStickyPx = clamp(Math.round(fin(Number(c.autoAimStickyPx)) ? Number(c.autoAimStickyPx) : 0), 0, 60);
     c.autoAimPauseOnUi = !!c.autoAimPauseOnUi;
     c.autoAimPauseOnAds = !!c.autoAimPauseOnAds;
@@ -771,8 +773,8 @@ var AUTO_AIM_MAX_DRAG_PX = 120;
 // Central safe rectangle (fractions of upright logical screen): the drag base and every finger position are kept
 // inside it. It avoids the movement pad / exit / fire / chat buttons, overlay blockers and edge/home gestures.
 var AUTO_AIM_SAFE_RECT = { xMin: 0.35, xMax: 0.65, yMin: 0.30, yMax: 0.70 };
-var AUTO_AIM_IDLE_RELEASE_MS = 2000;     // hold down while target is valid; only very long stillness releases
-var AUTO_AIM_MAX_HOLD_MS = 3000;         // maximum continuous hold before a safe up/re-base
+var AUTO_AIM_IDLE_RELEASE_MS = 0;        // v1.1.22: deadzone/idle release disabled; one touch stays down while target is valid
+var AUTO_AIM_MAX_HOLD_MS = 0;            // v1.1.22: periodic max-hold release disabled (0 = unlimited continuous drag)
 var AUTO_AIM_ANGLE_DEADZONE_DEG = 0.5;   // angular deadzone (in addition to autoAimDeadzonePt)
 var AUTO_AIM_CTRL_KP = 0.42, AUTO_AIM_CTRL_KD = 0.60, AUTO_AIM_CTRL_KI = 0.02;
 var AUTO_AIM_CTRL_INT_CLAMP_DEG = 0.5;
@@ -805,7 +807,7 @@ var autoAim = {
     counts: { valid: 0, visible: 0, hidden: 0, unknown: 0, excludedDead: 0, excludedDowned: 0, excludedTeam: 0, excludedBot: 0, outside: 0, entities: 0 },
     visibleCheckEnabled: false, visibleCheckActive: false, visibleSystemAvailable: false,
     touchDown: false, touchApi: '', fingerId: AUTO_AIM_FINGER_ID, baseX: 0, baseY: 0, curX: 0, curY: 0, offX: 0, offY: 0,
-    baseCfg: '', recenters: 0, lastRecenterAt: 0,
+    baseCfg: '', recenters: 0, lastRecenterAt: 0, noTargetSince: 0, lastContinuousMs: 0,
     moves: 0, downs: 0, ups: 0, failures: 0, touchDownAt: 0, lastMoveAt: 0, lastMovePx: [0, 0],
     lastReleaseReason: '', releaseCount: 0, touchBridgeAvailable: false,
     calAcc: null, lastGainUpdateAt: 0, gainUpdateCount: 0,
@@ -1923,6 +1925,7 @@ function autoAimTouchCall(method, args) {
 }
 function autoAimReleaseTouch(reason) {
     if (!autoAim.touchDown) { autoAim.lastReleaseReason = reason || autoAim.lastReleaseReason; autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0; return true; }
+    if (autoAim.touchDownAt) autoAim.lastContinuousMs = Math.max(0, Date.now() - autoAim.touchDownAt);
     var r = autoAimTouchCall('up', [autoAim.curX, autoAim.curY, { id: autoAim.fingerId }]);
     var ok = !!(r && r.ok);
     if (!ok) {
@@ -1937,6 +1940,7 @@ function autoAimReleaseTouch(reason) {
     autoAim.touchDown = false; autoAim.ups++; autoAim.lastReleaseReason = reason || ''; autoAim.releaseCount++;
     autoAim.curX = autoAim.baseX; autoAim.curY = autoAim.baseY; autoAim.offX = 0; autoAim.offY = 0;
     autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0; autoAim.calAcc = null; autoAim.touchDownAt = 0;
+    autoAim.noTargetSince = 0;
     return ok;
 }
 function autoAimSafeRectPx(LW, LH) {
@@ -1977,6 +1981,7 @@ function autoAimBeginTouch(now, LW, LH) {
     autoAim.touchDownAt = now; autoAim.lastMoveAt = now; autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0;
     autoAim.calAcc = null; autoAim.lastError = ''; autoAim.baseCfg = autoAimCfgKey(LW, LH);
     autoAim.lastMovePx = [0, 0];
+    autoAim.noTargetSince = 0;
     autoAim.lastDown = { at: now, x: bx, y: by, baseX: bx, baseY: by, firstMoveAt: 0, movePx: [0, 0], expectedDeg: { yaw: 0, pitch: 0 }, measuredDeg: { yaw: 0, pitch: 0 }, anomaly: null, reason: '' };
     return true;
 }
@@ -1985,6 +1990,7 @@ function autoAimBeginTouch(now, LW, LH) {
 // zero residual fingers and retry after the backoff instead of re-downing over an unreleased touch.
 function autoAimRecenterTouch(now, LW, LH, reason) {
     if (!autoAim.touchDown) return false;
+    var oldContinuous = autoAim.touchDownAt ? Math.max(0, now - autoAim.touchDownAt) : 0;
     var upr = autoAimTouchCall('up', [autoAim.curX, autoAim.curY, { id: autoAim.fingerId }]);
     if (!(upr && upr.ok)) {
         autoAim.failures++; autoAim.lastError = 'recenter up: ' + ((upr && upr.error) || 'failed');
@@ -1992,7 +1998,7 @@ function autoAimRecenterTouch(now, LW, LH, reason) {
         autoAim.nextTouchTryAt = now + 300;
         return false;
     }
-    autoAim.ups++; autoAim.touchDown = false;
+    autoAim.ups++; autoAim.releaseCount++; autoAim.lastContinuousMs = oldContinuous; autoAim.touchDown = false; autoAim.noTargetSince = 0;
     var bp = autoAimBasePoint(LW, LH);
     autoAim.baseX = bp.x; autoAim.baseY = bp.y; autoAim.curX = bp.x; autoAim.curY = bp.y; autoAim.offX = 0; autoAim.offY = 0;
     autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0; autoAim.calAcc = null;
@@ -2006,6 +2012,8 @@ function autoAimRecenterTouch(now, LW, LH, reason) {
     autoAim.touchApi = (typeof r.api === 'string' && r.api) ? r.api : autoAim.touchApi;
     autoAim.lastReleaseReason = reason || 'recenter'; autoAim.lastRecenterAt = now;
     autoAim.baseCfg = autoAimCfgKey(LW, LH); autoAim.lastError = '';
+    autoAim.lastMovePx = [0, 0];
+    autoAim.lastDown = { at: now, x: bp.x, y: bp.y, baseX: bp.x, baseY: bp.y, firstMoveAt: 0, movePx: [0, 0], expectedDeg: { yaw: 0, pitch: 0 }, measuredDeg: { yaw: 0, pitch: 0 }, anomaly: null, reason: '' };
     return true;
 }
 function autoAimEvaluateCalAcc(now) {
@@ -2089,7 +2097,9 @@ function updateAutoAim(now) {
         // resume after the short FOV settle (unless autoAimPauseOnAds asks for the legacy release-on-ADS behavior).
         if (!fovChanged) {
             autoAim.fovSettleUntil = now + AUTO_AIM_ADS_SETTLE_MS;
-            if (autoAim.touchDown) { autoAimReleaseTouch('sensitivity-change'); autoAim.skipControlTick = true; }
+            // Keep the same held touch when only the sensitivity key changes (firing/ADS/state switch) unless the
+            // explicit legacy autoAimPauseOnAds option is ON; otherwise only the bucket/settle changes.
+            if (cfg.autoAimPauseOnAds && autoAim.touchDown) { autoAimReleaseTouch('sensitivity-change'); autoAim.skipControlTick = true; }
         }
     }
     autoAim.lastSensKey = autoAim.activeKey; autoAim.lastSensPct = autoAim.sensPct;
@@ -2358,7 +2368,8 @@ function autoAimTick(now, ops, LW, LH) {
         return;
     }
     if (autoAim.manualClearUntil && now < autoAim.manualClearUntil) {
-        if (autoAim.touchDown) autoAimReleaseTouch('manual-clear');
+        // Manual clear is a short suppression (default 500ms). Keep the held touch down so tracking resumes on
+        // the same finger after the suppression (continuous drag); only no-target grace/other safety releases up.
         clearTarget(); pause('manual_clear');
         autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
         return;
@@ -2397,12 +2408,23 @@ function autoAimTick(now, ops, LW, LH) {
     autoAim.switchReason = autoAim.lastSwitchReason || switchReason;
     if (!chosen) {
         clearTarget();
-        if (autoAim.touchDown) autoAimReleaseTouch('no-target');
         resetCtrl();
+        var graceMs = Math.max(0, cfg.autoAimNoTargetGraceMs || 0);
+        if (autoAim.touchDown && graceMs > 0) {
+            if (!autoAim.noTargetSince) autoAim.noTargetSince = now;
+            if (now - autoAim.noTargetSince < graceMs) {
+                pause('no_target_grace');
+                autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
+                return;
+            }
+        }
+        autoAim.noTargetSince = 0;
+        if (autoAim.touchDown) autoAimReleaseTouch('no-target');
         pause(switchReason === 'out_of_circle' ? 'out_of_circle' : 'no_target');
         autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimColor, 1.25);
         return;
     }
+    autoAim.noTargetSince = 0;
     autoAim.target = chosen; autoAim.targetId = newId; autoAim.locked = true;
     autoAim.targetVisible = (chosen.vis && chosen.vis.available) ? chosen.vis.visible : null;
     // 5. Ballistic lead: base aim point is the ESP latency-predicted world; add v*tFlight once.
@@ -2502,13 +2524,8 @@ function autoAimTick(now, ops, LW, LH) {
         autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
         return;
     }
-    if (autoAim.touchDown && now - autoAim.touchDownAt > AUTO_AIM_MAX_HOLD_MS) {
-        autoAimReleaseTouch('max-hold');
-        autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
-        return;
-    }
     if (plan.inDeadzone) {
-        if (autoAim.touchDown && now - autoAim.lastMoveAt > AUTO_AIM_IDLE_RELEASE_MS) autoAimReleaseTouch('deadzone-idle');
+        // Keep the finger down while the target stays valid (no deadzone-idle release); only stop sending moves.
         pause('settled');
         autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
         return;
@@ -2576,7 +2593,6 @@ function autoAimCycleTarget() {
     autoAim.manualSwitchPending = true;
     autoAim.target = null; autoAim.targetId = ''; autoAim.targetVisible = null; autoAim.locked = false;
     autoAim.lastSwitchReason = 'manual'; autoAim.switchReason = 'manual';
-    if (autoAim.touchDown) autoAimReleaseTouch('manual-cycle');
     autoAim.ctl.intYawDeg = 0; autoAim.ctl.intPitchDeg = 0; autoAim.zeroResponseTicks = 0; autoAim.calAcc = null;
     return buildAutoAimStatus(now);
 }
@@ -2588,7 +2604,6 @@ function autoAimClearTarget() {
     autoAim.manualExcludeId = ''; autoAim.manualExcludeUntil = 0;
     autoAim.target = null; autoAim.targetId = ''; autoAim.targetVisible = null; autoAim.locked = false; autoAim.inDeadzone = false;
     autoAim.lastSwitchReason = 'manual'; autoAim.switchReason = 'manual';
-    if (autoAim.touchDown) autoAimReleaseTouch('manual-clear');
     autoAim.ctl.intYawDeg = 0; autoAim.ctl.intPitchDeg = 0; autoAim.zeroResponseTicks = 0; autoAim.calAcc = null;
     return buildAutoAimStatus(now);
 }
@@ -2684,6 +2699,8 @@ function buildAutoAimStatus(now) {
     var uoActive = !!(autoAim.userOverrideActive && now < autoAim.userOverrideUntil);
     var physCool = autoAim.physicalCooldownUntil && now < autoAim.physicalCooldownUntil ? Math.max(0, autoAim.physicalCooldownUntil - now) : 0;
     var npRemain = autoAim.noProgressBackoffUntil && now < autoAim.noProgressBackoffUntil ? Math.max(0, autoAim.noProgressBackoffUntil - now) : 0;
+    var continuousMs = (autoAim.touchDown && autoAim.touchDownAt) ? Math.max(0, now - autoAim.touchDownAt) : 0;
+    var noTargetGraceRemain = (autoAim.touchDown && autoAim.noTargetSince && cfg.autoAimNoTargetGraceMs > 0) ? Math.max(0, cfg.autoAimNoTargetGraceMs - (now - autoAim.noTargetSince)) : 0;
     var adsRemain = autoAim.fovSettleUntil && now < autoAim.fovSettleUntil ? Math.max(0, autoAim.fovSettleUntil - now) : 0;
     var manualExRemain = autoAim.manualExcludeUntil && now < autoAim.manualExcludeUntil ? Math.max(0, autoAim.manualExcludeUntil - now) : 0;
     var manualClearRemain = autoAim.manualClearUntil && now < autoAim.manualClearUntil ? Math.max(0, autoAim.manualClearUntil - now) : 0;
@@ -2703,6 +2720,10 @@ function buildAutoAimStatus(now) {
         physicalDetect: autoAim.physicalDetect || null, physicalSource: autoAim.physicalSource || 'none',
         physicalLastActiveAt: autoAim.physicalLastActiveAt || 0, physicalCooldownRemainingMs: Math.round(physCool),
         downDiag: autoAim.lastDown || null, lastCmdMagPx: Math.round(Math.sqrt((autoAim.ctl.lastCmdPx ? autoAim.ctl.lastCmdPx[0] : 0) * (autoAim.ctl.lastCmdPx ? autoAim.ctl.lastCmdPx[0] : 0) + (autoAim.ctl.lastCmdPx ? autoAim.ctl.lastCmdPx[1] : 0) * (autoAim.ctl.lastCmdPx ? autoAim.ctl.lastCmdPx[1] : 0)) * 1000) / 1000,
+        touchDown: !!autoAim.touchDown, continuousMs: Math.round(continuousMs), lastContinuousMs: Math.round(autoAim.lastContinuousMs || 0),
+        downCount: autoAim.downs, recenterCount: autoAim.recenters || 0, releaseCount: autoAim.releaseCount || 0,
+        noTargetGraceMs: cfg.autoAimNoTargetGraceMs, noTargetGraceRemainingMs: Math.round(noTargetGraceRemain),
+        noTargetGraceActive: !!(autoAim.touchDown && autoAim.noTargetSince),
         userOverrideActive: uoActive, userOverrideRemainingMs: uoActive ? Math.max(0, autoAim.userOverrideUntil - now) : 0,
         userOverrideMs: cfg.autoAimUserOverrideMs, userOverrideCount: autoAim.userOverrideCount || 0, lastOverrideAt: autoAim.lastOverrideAt || 0,
         adsSettling: !!autoAim.adsSettling, adsSettleRemainingMs: Math.round(adsRemain), fovChangeCount: autoAim.fovChangeCount || 0, adsSince: autoAim.adsSince || 0,
@@ -5431,6 +5452,7 @@ function cfgSummary() {
         autoAimTargetPoint: cfg.autoAimTargetPoint, autoAimIncludeBots: !!cfg.autoAimIncludeBots, autoAimIncludeDowned: !!cfg.autoAimIncludeDowned,
         autoAimMaxStepPx: cfg.autoAimMaxStepPx, autoAimDeadzonePt: cfg.autoAimDeadzonePt,
         autoAimDragX: cfg.autoAimDragX, autoAimDragY: cfg.autoAimDragY, autoAimMaxDragPt: cfg.autoAimMaxDragPt,
+        autoAimNoTargetGraceMs: cfg.autoAimNoTargetGraceMs,
         autoAimStickyPx: cfg.autoAimStickyPx, autoAimPauseOnUi: !!cfg.autoAimPauseOnUi, autoAimPauseOnAds: !!cfg.autoAimPauseOnAds,
         autoAimMaxAngularStepDeg: cfg.autoAimMaxAngularStepDeg, autoAimUserOverrideMs: cfg.autoAimUserOverrideMs,
         autoAimLead: !!cfg.autoAimLead, autoAimBulletSpeed: cfg.autoAimBulletSpeed, autoAimLeadMaxMs: cfg.autoAimLeadMaxMs, autoAimGravity: cfg.autoAimGravity,

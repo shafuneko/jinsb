@@ -1,6 +1,6 @@
-# AutoAim（KnivesESP v1.1.21）— 実測値・設計・設定・実機検証手順
+# AutoAim（KnivesESP v1.1.22）— 実測値・設計・設定・実機検証手順
 
-対象: KnivesESP 1.1.21（JS 更新、esp-repo / default_source / MCP `script_load` で反映可能。native 変更なし）。
+対象: KnivesESP 1.1.22（JS 更新、esp-repo / default_source / MCP `script_load` で反映可能。native 変更なし）。
 native `touch` JS API（v1.1.18 IPA から）と `touch.physicalActive()` / `touch.physicalStatus()`（cuttlefish input fixes の IPA から）を利用する。
 射撃は自動化しない（エイムのみ）。実機 MCP は本実装では操作していない。
 
@@ -16,6 +16,12 @@ native `touch` JS API（v1.1.18 IPA から）と `touch.physicalActive()` / `tou
 > - 旧 `autoAimUserOverrideMs` は**既定 0（OFF）**。明示的に >0 にした場合のみ従来のカメラ差分休止・解放・再ロックを行う。
 > - 安全解放（ターゲット消滅/円外/死亡/ダウン除外/可視除外/UI 表示中/エンジン停止/OFF/スクリプト停止/touch 失敗/
 >   無進捗）は従来通り即 up・残留 0。
+> - **v1.1.22 連続ドラッグ**: hz ごと・周期的な作り直しを廃止し、**1 つのタッチダウンを保持し続ける**。
+>   `max-hold`（3000ms）と `deadzone-idle`（2000ms）の定期 release を削除。デッドゾーン静止・ターゲット切替・
+>   ADS/FOV/感度キー切替でも同じ合成 finger を保持し、move だけ継続/停止する。ターゲットが一時的に円外/消失しても
+>   `autoAimNoTargetGraceMs`（既定 **500ms**）は down を保持し、再び有効候補が入れば同じ touch で追従を再開する。
+>   `autoAimMaxDragPt` 既定を 80→**120pt** に広げ、中央安全域内で最大限使って recenter 頻度を下げる。
+>   recenter は境界超過時のみ通常の up→base down のまま（シームレス 2 本指 handoff は実機検証が必要なため未採用）。
 
 ## 1. 実機で確認済みの前提
 
@@ -47,12 +53,20 @@ native `touch` JS API（v1.1.18 IPA から）と `touch.physicalActive()` / `tou
   （`X=0.62→0.50`、`Y=0.42→0.50`。ペア一致を要求しないため、`X=0.50,Y=0.42` の環境でも Y が 0.50 になる）。
   移行した軸は `setPref` で新既定 0.50 を保存する（保存できない環境では loadConfig の移行/クランプが毎回効く）。
   それ以外の値も **中央安全域** `x∈[0.35,0.65]`、`y∈[0.30,0.70]` へクランプする。
-- **移動制限**: `autoAimMaxDragPt`（20–160pt、既定 80）。指の位置は開始点から ±`autoAimMaxDragPt`（矩形）かつ
-  中央安全域内のみ。`dragBase/DragPos/Offset/safeRect/dragLimit` を status に出す。
-- **recenter**: 次の move が ±maxDragPt/安全域を出る場合は、その tick で `touch.up`（通常 up）→ 中央 base で
-  `touch.down` し、オフセットを 0 に戻す（`recenters` 加算、`lastReleaseReason="drag-limit"`）。recenter 後も追従継続。
+- **移動制限**: `autoAimMaxDragPt`（20–160pt、既定 **120**）。指の位置は開始点から ±`autoAimMaxDragPt`（矩形）かつ
+  中央安全域内のみ。120pt は中央安全域の横幅（±131pt）をほぼ使い切るため、水平方向の recenter 頻度が下がる
+  （縦は安全域 0.30–0.70 が ±80.4pt のため実質 ±80pt で頭打ち）。`dragBase/DragPos/Offset/safeRect/dragLimit` を status に出す。
+- **recenter**: 次の move が ±maxDragPt/安全域を出る場合のみ、その tick で `touch.up`（通常 up）→ 中央 base で
+  `touch.down` し、オフセットを 0 に戻す（`recenters`/`recenterCount` 加算、`releaseCount`、`lastReleaseReason="drag-limit"`）。
+  recenter 後も追従継続。周期 release/デッドゾーン release は行わないため、recenter は境界到達時だけ発生する。
   base 上で 1 指令が maxDragPt を超える場合は no-op recenter ループを避けるため clamp して move する。
   up 失敗時は cancel 経路で残留下落を防ぎ、300ms バックオフ後に再試行する。
+  - **シームレス recenter の検討（v1.1.22）**: 単一合成 finger の位置は up せずに teleport できないため、
+    新 finger を base で先に down → 旧 finger を up する 2 本指 handoff を検討した。予約 id7 と 2 本指合成
+    （±同時押し）は cuttlefish の HID マルチタッチ修正・実機検証が完了していない段階で、ゲーム側のカメラ入力が
+    2 本指をどう合成するか（平均/優先/無視）も未確認のため、**危険な実装は採用せず**通常 up→down recenter のまま
+    頻度を最小化した（既定 120pt・安全域最大利用・周期/idle release 廃止）。`downDiag`/`recenterCount`/`releaseCount` で
+    実機の再センタリング回数を確認し、HID 2 本指が安定したら改めて handoff を検証する。
 - 開始点/指位置は移動パッド・終了ボタン・射撃/チャット・画面端/ホームバー・TouchGuard 遮断枠・TapSpam ボタンに届かない。
 
 ## 3. ゲーム UI 表示中の停止（autoAimPauseOnUi、既定 ON）
@@ -83,7 +97,10 @@ native `touch` JS API（v1.1.18 IPA から）と `touch.physicalActive()` / `tou
     `pausedReason:"ads_settling"`）を行い、その間は move を送らない。待機後、新 FOV/サイト用のバケット・感度キーで
     積分・微分・calAcc をリセットして追従を継続する。円・ターゲットは表示継続。
   - **`autoAimPauseOnAds=true`**: 従来通り FOV/ADS 切替時に即 `touch.up` し、安定待ち後に再ロックする。
-  - カメラ無効/flag430/UI pause/ターゲット消失の安全解放のみ。**物理タッチ中でも ADS 切替で停止しない**。
+  - **同じ touch を保持**: ADS/FOV 切替でも `autoAimPauseOnAds` が明示 ON の場合を除き up/down しない。感度キーだけが
+    変わる場合（射撃/左射撃キー切替、LocalConfig 更新等）も同じ finger を保持し、短い settle 後にキー/バケットだけ切替える。
+  - 解放するのはカメラ無効/flag430/UI pause/ターゲット消失 grace 超過/エラー等の安全解放のみ。
+    **物理タッチ中でも ADS 切替で停止しない**。
 - 感度キー選択: 射撃中 (`autoAimSetInputState({firing:true})`) は `fire_sensitivity_<sight>`、左射撃は
   `left_fire_sensitivity_<sight>`、通常 ADS は `sight_sensitivity_<sight>`。サイトは `reddot/2x/4x/8x/12x`。
   射撃状態の自動検出フックは未接続（既定 firing=false）。
@@ -124,8 +141,9 @@ native `touch` JS API（v1.1.18 IPA から）と `touch.physicalActive()` / `tou
   - `autoAimMaxAngularStepDeg`（0.2–5.0、既定 **1.5°/tick**）。yaw/pitch の指令角度も絶対上限。
   - PI 積分・zero-response boost・ctrlScale・飽和時も**最終 clamp は上限を超えない**。boost は「上限内で小誤差の応答を
     速める」ためだけに掛かり、角度上限/px 上限は固定（旧実装の boost で角度上限が 1.5 倍になる挙動は廃止）。
-  - デッドゾーン: px `autoAimDeadzonePt`（既定 6）**かつ** 角度 0.5° の両方を満たした軸だけ停止。デッドゾーン中は down を
-    保持し（idle 2000ms で解放、最大保持 3000ms）、短い停止で up/down チャタリングしない。
+  - デッドゾーン: px `autoAimDeadzonePt`（既定 6）**かつ** 角度 0.5° の両方を満たした軸だけ停止。デッドゾーン中は
+    **down を保持し続け**（`deadzone-idle` 解放は v1.1.22 で廃止）、move だけ止める。周期 `max-hold` 解放も廃止し、
+    ターゲットが有効な限り 1 つの touch を保持する。
 - **PD + 微小 I（角度ドメイン）**: `uYaw = (Kp*errYaw - Kd*camYawStep + Ki*intYaw) * ctrlScale * boost`（pitch 同様）、
   `Kp=0.42, Kd=0.60, Ki=0.02`（積分上限 ±0.5°、飽和/符号反転/デッドゾーンでリセット、飽和時半減）。
   生カメラ角速度ダンピングで行き過ぎを抑える。
@@ -179,6 +197,35 @@ native `touch` JS API（v1.1.18 IPA から）と `touch.physicalActive()` / `tou
 - **安全解放の維持**: ターゲット消滅/円外/死亡/ダウン除外/可視除外/UI 表示中/エンジン停止/camera invalid/OFF/スクリプト停止/
   touch 失敗/無進捗では即 up・残留 0。
 
+### 連続ドラッグ / no-target grace（v1.1.22）
+
+- **1 つのタッチダウンを保持**: hz ごと・周期的に作り直さない。`AUTO_AIM_MAX_HOLD_MS`（旧 3000ms 定期 release）と
+  `AUTO_AIM_IDLE_RELEASE_MS`（旧 2000ms デッドゾーン静止 release）は **0=無効** とし、該当分岐を削除した。
+  デッドゾーン静止中も down を保持し、move だけ止める。
+- **ターゲット切替でも down 継続**: 最寄り候補の毎 tick 再選択（sticky 0）、`autoAimCycleTarget()`、`autoAimClearTarget()`、
+  ダウングレード循環のいずれでも up/down しない。base/offset・同じ合成 finger を保持し、切替時は制御の積分/微分/
+  前回指令/calAcc だけリセットする。
+- **ADS/FOV/感度キー切替でも down 継続**: `autoAimPauseOnAds` を明示 ON にした場合のみ従来通り解放し、既定では
+  FOV/サイト/射撃・左射撃キー等の感度キー切替でも同じ touch を保持して 150ms settle 後に新しいキー/バケットへ切替える
+  （updateAutoAim の `sensitivity-change` 即 release は pauseOnAds 明示時のみに限定）。
+- **no-target grace**: `autoAimNoTargetGraceMs`（slider 0–2000、既定 **500ms**、0=即解放）。ターゲットが一時的に
+  円外/消失/死亡等で候補が無くなっても、down 中なら grace の間は **down を保持**して move を送らず待機する
+  （`pausedReason:"no_target_grace"`, `noTargetGraceActive:true`, `noTargetGraceRemainingMs`）。grace 内に有効候補が
+  戻ればそのまま同じ touch（同じ base/offset/downDiag）で追従再開。grace 超過で `touch.up`（`lastReleaseReason:"no-target"`）、
+  `pausedReason:"out_of_circle"`/`"no_target"`、残留 0。再有効化時は新しい down から追従を開始する。
+  0 を設定すると従来の即解放。
+- **recenter は境界超過時のみ**: `autoAimMaxDragPt` 既定 120（20–160）と中央安全域の組み合わせで最大限使い、
+  ±maxDragPt/安全域を出る時だけ `up→base down`。recenter は `recenters/recenterCount`・`releaseCount`・
+  `lastReleaseReason:"drag-limit"`・`lastContinuousMs` に記録。シームレス 2 本指 handoff は HID 2 本指検証待ちのため
+  未採用（§2 参照）。
+- **status カウンタ**: `touchDown`, `continuousMs`（現在の連続保持時間）, `lastContinuousMs`, `downCount` (=`downs`),
+  `recenterCount` (=`recenters`), `releaseCount`, `lastReleaseReason`, `downs/ups/moves`, `downDiag`,
+  `noTargetGraceMs/Active/RemainingMs`。実機で「何 tick 保持し続け、何回作り直したか」を確認できる。
+- **release 理由**: `ui_open` / `engine-not-ready` / `camera-invalid` / `disabled` / `switch-off` / `config-change` /
+  `drag-limit`（recenter）/ `no-target`（grace 超過）/ `move-failed` / `no-progress` / `config` / `demo` 等。
+  `max-hold` / `deadzone-idle` / `manual-cycle` / `manual-clear` による定期・切替 release は行わない
+  （`manual_clear` は 500ms のターゲット抑制中も down を保持し、同じ touch で再開する）。
+
 ## 8. 感度・ゲイン式
 
 ```
@@ -214,7 +261,8 @@ g_yaw = signX*g_yaw_mag, g_pitch = signY*g_pitch_mag   # signX=-1, signY=-1
 | `autoAimMaxAngularStepDeg` | slider 0.2–5.0 | 1.5 | 1tick の最大角度移動量（°、絶対上限） |
 | `autoAimDragX` | slider 0.35–0.65 | 0.50 | 開始位置X（中央安全域、旧0.62は個別移行） |
 | `autoAimDragY` | slider 0.30–0.70 | 0.50 | 開始位置Y（中央安全域、旧0.42は個別移行） |
-| `autoAimMaxDragPt` | slider 20–160 | 80 | base からの最大移動量 (pt)・recenter 境界 |
+| `autoAimMaxDragPt` | slider 20–160 | **120** | base からの最大移動量 (pt)・recenter 境界（中央安全域内で最大利用） |
+| `autoAimNoTargetGraceMs` | slider 0–2000 | **500** | ターゲット一時消失時に down を保持する時間 (ms, 0=即解放) |
 | `autoAimStickyPx` | slider 0–60 | **0** | 切替ヒステリシス（0=毎tick最寄り再選択） |
 | `autoAimPauseOnUi` | switch | true | UI 表示中は停止・円非表示 |
 | `autoAimPauseOnAds` | switch | false | ON で ADS/FOV 切替時に停止（OFF=150ms 後に継続） |
@@ -227,7 +275,7 @@ g_yaw = signX*g_yaw_mag, g_pitch = signY*g_pitch_mag   # signX=-1, signY=-1
 | `visibleCheck` | switch | true | 可視チェック（oracle 利用可能時のみ hidden/unknown 除外） |
 
 NOTE【エイムアシスト】更新（「1tickあたりの最大移動量。小さいほど人間の操作が優先され、大きいほど吸い付きが強くなる」を明記）。
-設定合計 55、NOTE 10。`espStatus().config` に全項目を出す。
+設定合計 **56**、NOTE 10。`espStatus().config` に全項目を出す。
 
 ## 11. `espStatus().autoAim` 診断（主な追加）
 
@@ -238,6 +286,7 @@ NOTE【エイムアシスト】更新（「1tickあたりの最大移動量。�
 `adsSettling`, `adsSettleRemainingMs`, `fovChangeCount`, `adsSince`, `adsSightSource`, `adsSight`,
 `stickyPx`, `stickyHeld`, `switchReason`, `targetSwitchCount`, `manualCycleCount`, `manualClearCount`, `manualExcludeId`, `manualExcludeRemainingMs`, `manualClearRemainingMs`,
 `touchFingerId`, `fingerId`, `touchDown`, `moves`, `downs`, `ups`, `failures`, `lastReleaseReason`,
+`continuousMs`, `lastContinuousMs`, `downCount`, `recenterCount`, `releaseCount`, `noTargetGraceMs`, `noTargetGraceActive`, `noTargetGraceRemainingMs`,
 `dragBase`, `dragPos`, `dragOffset`, `dragPointBase`, `dragPoint`, `maxDragPt`, `recenters`, `lastRecenterAt`, `safeRect`, `dragLimit`,
 `downDiag {at,x,y,baseX,baseY,firstMoveAt,movePx,expectedDeg,measuredDeg,anomaly,reason}`,
 `usesPredictedWorld`, `baseWorldSource`, `lead {...}`,
@@ -251,13 +300,27 @@ NOTE【エイムアシスト】更新（「1tickあたりの最大移動量。�
 
 ## 12. 実機検証手順（Breaker / オーナー）
 
-前提: v1.1.21 JS を `script_load` または Sources / esp-repo で更新（native は v1.1.18+ の touch bridge、physical 診断は
+前提: v1.1.22 JS を `script_load` または Sources / esp-repo で更新（native は v1.1.18+ の touch bridge、physical 診断は
 cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、MCP は実機担当者のみ。実機 MCP はワーカーからは触らない。
 
 1. `espStatus().config` の既定: `autoAimMaxStepPx=8`（範囲4–80）、`autoAimMaxAngularStepDeg=1.5`、`autoAimStickyPx=0`、
    `autoAimUserOverrideMs=0`、`autoAimPauseOnUi=true`、`autoAimPauseOnAds=false`、`autoAimDragX/Y=0.50/0.50`、
-   `autoAimMaxDragPt=80`、`autoAimLead=true`、`autoAimBulletSpeed=800`。旧保存 prefs の X=0.62 / Y=0.42 は個別に 0.50 へ
+   `autoAimMaxDragPt=120`、`autoAimNoTargetGraceMs=500`、`autoAimLead=true`、`autoAimBulletSpeed=800`。旧保存 prefs の X=0.62 / Y=0.42 は個別に 0.50 へ
    移行・保存され、`dragBase` が中央 (0.50W,0.50H) になること。`autoAim.touchFingerId===6`。
+1b. **連続ドラッグ（v1.1.22）**:
+   - AutoAim ON でボットを追従させ、デッドゾーン静止のまま 3 秒以上待つ → `touchDown:true` を維持し、
+     `downs/downCount` と `ups/releaseCount` が増えない（`max-hold`/`deadzone-idle` の定期 release なし）。
+     `continuousMs` が 3000 以上、`lastReleaseReason` が空のままであること。
+   - ターゲット切替（複数ボットで自然切替/`autoAimCycleTarget()`/`autoAimClearTarget()`）、ADS/FOV/スコープ切替、
+     射撃感度キー切替（`autoAimSetInputState({firing:true/false})`）をまたいでも `downCount` が増えず、同じ
+     `downDiag.at`・`dragBase` のまま move だけ継続すること（`autoAimPauseOnAds:true` を明示した場合のみ従来の解放）。
+   - ターゲットを一時的に円外へ出す（物理/合成カメラ回転や遮蔽）→ 500ms 未満なら `target:null` でも `touchDown:true`、
+     `pausedReason:"no_target_grace"`、`noTargetGraceRemainingMs` が減少し、`downCount` 不変。カメラを戻すと同じ touch・
+     同じ `downDiag.at` で追従再開。500ms 超過で `touch.up`（`lastReleaseReason:"no-target"`、`downFingers` 空）→
+     候補が戻ると新しい down で再開（`downCount` +1）。`autoAimNoTargetGraceMs:0` では即解放。
+   - `autoAimMaxDragPt=120` で通常追従中は recenter が頻発しないこと。`recenterCount/recenters`、`releaseCount`、
+     `lastReleaseReason:"drag-limit"`、`continuousMs`、`downDiag` を確認。`autoAimMaxDragPt=20` 等に下げると
+     recenter が発生し、その時だけ down が作り直される（安全域/±maxDragPt を出ない）。
 2. **エイム操作中も止めない（最重要）**:
    - AutoAim ON でボットを追従させたまま、物理指で射撃ボタン長押し → AutoAim は `touchDown` を維持し `pausedReason` が
      `physical_touch` / `physical_cooldown` / `user_override` にならず、ターゲット/円/追従が継続すること。
@@ -275,10 +338,12 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
    物理 finger の同時操作でカメラが正しく回るか（HID マルチタッチ修正）も確認する。
 4. 安全解放: 射撃場でターゲットを円外へ出す/死亡/ダウン（includeDowned=false 時）/可視除外/UI（インベントリ等）表示/
    AutoAim OFF/`touch.move` 失敗/無進捗（UI に吸われる等）で即 `touch.up`、`pausedReason`（`out_of_circle`/`dead`/`downed`/
-   `invisible`/`ui_open`/`disabled`/`touch_failed`/`no_progress` 等）、`touch.status().downFingers` に finger6 が残留しないこと。
+   `invisible`/`ui_open`/`disabled`/`touch_failed`/`no_progress` 等。ターゲット消失系は既定 500ms grace 超過後）、
+   `touch.status().downFingers` に finger6 が残留しないこと。
    no-progress は 160ms 無応答で 500ms バックオフ（`noProgressCount/RemainingMs`）。
-5. 安全ドラッグ: `dragBase` 中央、`dragPos` が `dragLimit`/`safeRect` 内、`recenters` で up→base down、移動パッド/終了ボタン/
-   端/遮断枠/ボタンに届かない。`downDiag` で down 開始位置と最初のカメラ実測/期待回転を確認。
+5. 安全ドラッグ: `dragBase` 中央、`dragPos` が `dragLimit`/`safeRect` 内、`recenterCount` で up→base down、移動パッド/終了ボタン/
+   端/遮断枠/ボタンに届かない。`downDiag` で down 開始位置と最初のカメラ実測/期待回転を確認。連続保持中は
+   `continuousMs` が増え続け、`downCount` が増えないことを確認。
 6. 切替/操作: 複数ボットで sticky 0 即切替、`switchReason`、`autoAimCycleTarget()`/`autoAimClearTarget()`、sticky=12 で
    `sticky_hold`。UI pause（`autoAimUiOpen` フック等）で `pausedReason:"ui_open"`・円非表示・解放、閉じると復帰。
 7. ADS: ADS/スコープ切替で解放せず 150ms settle 後に継続（`adsSettling` true→false、`sensitivityKey` が
@@ -293,7 +358,7 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
 
 ## 13. ホストテスト・変更ファイル・CI
 
-- host tests（v1.1.21 実装時 local **824 PASS**、上流合流後 CI **827 PASS**）: PD 収束シミュレーション（1tick 遅延・response 1.0/0.7）、角度上限/デッドゾーン/符号反転、
+- host tests（v1.1.22 実装時 local **833 PASS**、上流合流後 CI は最終 push 後追記）: PD 収束シミュレーション（1tick 遅延・response 1.0/0.7）、角度上限/デッドゾーン/符号反転、
   **絶対上限テスト**（大誤差 40° + 積分 + zeroBoost=2 でも hypot ≤ 8px・角度 ≤ 1.5°）、リード式（停止0・等速 v*d/vB・
   距離/弾速/上限/重力/テレポート/速度 clamp/二重加算なし/武器フック）、sticky 0 即切替・sticky>0 境界・
   死亡/ダウン/不可視/円外/manual 理由、安全ドラッグ base 中央/旧既定のX/Y個別移行+setPref保存/クランプ/recenter、
@@ -301,10 +366,16 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
   人間カメラドラッグしても停止せず追従（連続 march テスト）**、**外部カメラ回転で新ターゲットへ自然切替**、
   任意 override (>0) の解放→再ロック、override anomaly の overshoot/逆方向/非指令軸/idle/grace、無進捗ガード/復帰、
   cycle/clear、touch.move 失敗復帰、可視/死亡/ダウン/残留0、既存 TouchGuard/TouchInject/TapSpam。
-- 変更: `source/tweaks/KnivesESP/tweak.js`, `package.json`（1.1.21・prefs 55）, `jinsb/default_source.json`, `esp-repo`,
+  **v1.1.22 追加**: 3.6 秒デッドゾーン/追従保持で down/up/recenter 回数が増えない（1 touch 継続・`continuousMs>=3500`）、
+  ターゲット自然切替/ADS 切替/射撃感度キー切替で down/up 回数不変・同じ touch/base/downDiag、no-target grace（500ms 内は
+  down 保持→同じ touch 再開、超過で up→再 down、`lastReleaseReason:"no-target"`）、recenter カウンタ
+  （`recenterCount/releaseCount/lastContinuousMs`）、既定 `autoAimMaxDragPt=120`/`autoAimNoTargetGraceMs=500` と
+  dragLimit が中央安全域を最大利用、NOTE に連続ドラッグ/grace/120pt を明記。
+- 変更: `source/tweaks/KnivesESP/tweak.js`, `package.json`（1.1.22・prefs 56）, `jinsb/default_source.json`, `esp-repo`,
   `tools/test_knivesesp.js`, `tools/test_knivesesp_mem.js`, `AUTOAIM.md`, `AUTOAIM_RESEARCH.md`, `.github/workflows/mcp-overlay.yml`。
   native 変更なし（v1.1.18+ の touch JS API、cuttlefish input fixes の physical API を利用）。
 - **CI**: GitHub Actions run `53184037879`（https://github.com/shafuneko/jinsb/actions/runs/53184037879, `mcp-overlay-build`, commit `e542703` = AutoAim v1.1.21 `50a58af` + origin/esp `cf4d6db`〔BULLETSPEED investigation / native physical touch detection fix `e967d9a` 含む〕）**success**。Generate / Host tests / Build / Package / Publish release すべて成功。
+- **CI / Release（v1.1.22）**: 最終 push 後追記（上流 `08d4ced` 物理+合成 HID マルチタッチ修正、`ef01237` BulletSpeed v2 helper を合流予定）。
 - **host tests**: **827 PASS / 0 FAIL**（`ALL KNIVESESP HOST TESTS PASSED`。v1.1.21 の絶対上限・人間 march・物理診断・既定 OFF override テスト、既存 AutoAim/TouchInject/TapSpam/ESP テストを含む）。
 - **Release**: `mcp-overlay-latest` 更新（2027-01-01T19:00:15Z）。IPA **4,527,478 bytes** / SHA256 **`4b87d0e9d508ad7246338a3147b19bb01289dc344868fe3b652e10d50f5464d2`**、generated-tweaks **728,031 bytes**。native には e967d9a（iPhone17/iOS27.2.1 向け物理タッチ検知修正: local IOHID monitor SetMatching/CreateSimpleClient + SpringBoard `IOHIDServiceClientCopyEvent` polling fallback + diagnostics）と cf4d6db（BULLETSPEED 調査ツール/弾速テーブル、JS 未接続）を含む。
   前版 v1.1.20: CI run 53182200600, host 819 PASS, IPA 4,511,588 bytes, SHA256 `51d8d3abc7f7995184eb272fce1ab3a788e1118183230fe730fab73e53403f74`。
@@ -318,11 +389,21 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
   入っているため、実機で `physicalDetect` の `servicePoll/sources/matchingSet/callbackCount/events` と
   `physicalActive/physicalTouchCount/physicalFingerIds` を確認し、まだ 0 なら cuttlefish へ報告する。HID 修正後も
   AutoAim は物理操作中に停止しない方針（人間優先は 8px/1.5° の上限で確保）。
+  さらに v1.1.22 では上流 `08d4ced`（物理+合成 HID マルチタッチ修正: 合成 hand collection 予約 index 99/identity 0x100、
+  active-finger snapshot children、dispatch diagnostics、handIndex/handIdentity 上書き）も合流する。
+- **連続ドラッグ/早期解放の注意**: v1.1.22 で down を保持し続けるため、AutoAim ON 中は finger 6 が合成タッチとして
+  残り続ける（例外: 上記 release 理由/UI/OFF/grace 超過/エラー）。実機で `continuousMs/downCount/recenterCount/
+  releaseCount/lastReleaseReason/downDiag` を確認し、ゲーム側のタッチ上限や他 UI との干渉がないか確認する。
+  no-target grace は既定 500ms。`autoAimNoTargetGraceMs:0` で即解放に戻せる。
+- **シームレス recenter**: 2 本指 handoff（新 finger down→旧 finger up）は未実装。理由は §2 の通り、HID 2 本指の
+  カメラ合成挙動と安定性が実機未検証のため。通常 up→base down の recenter のみを境界超過時に実行し、既定
+  `autoAimMaxDragPt=120` と中央安全域で頻度を最小化した。
 - **UI 状態**: 単一の確定フィールドなし。フック + 候補属性のみ。実機で `uiKnown/uiFields` を確認し、確定フィールドが
   見つかれば `autoAimUiProbe` へ追加する。
 - **武器弾速**: JS への取り込みは未実装（フック `autoAimWeaponBulletSpeedProvider` + pref フォールバック 800m/s）。
   上流 cf4d6db で `BULLETSPEED.md` / `tools/weapon_bullet_speed_table.json` / `tools/bulletspeed_probe.js` /
-  `tools/bulletspeed_helper.js` が追加済み（daggertooth 調査中）。取り込み時は `autoAimWeaponBulletSpeedProvider` へ接続する。
+  `tools/bulletspeed_helper.js` が追加済み、v1.1.22 で上流 `ef01237`（v2 helper: prop.cur_weapon_guid/equip_mgr +
+  model.weapon_dict/cur_weapon_info、静的テーブル fallback）も合流する。取り込み時は `autoAimWeaponBulletSpeedProvider` へ接続する。
 - **ADS 時 FOV マップ**: 実機 FOV を測って `autoAimSetFovMap` に設定するまで hip キー＋online 校正フォールバック。
 - **射撃状態の autoAimSetInputState 接続**は未接続（既定 firing=false）。
 - **is_dying の意味**, **VisibleCheck 実体** は未確認/未接続。`autoAimUserOverrideMs` は既定 OFF の任意機能（旧挙動）。

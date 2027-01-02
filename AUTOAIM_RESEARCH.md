@@ -1193,3 +1193,42 @@ v1.1.18 実機でロック・追従自体は動作したが、ドラッグ開始
 - CI run `53184037879`（mcp-overlay-build, esp, commit `e542703` = v1.1.21 `50a58af` + origin/esp `cf4d6db`〔e967d9a 物理検知修正・BULLETSPEED 調査含む〕）: **success**、host tests **827 PASS**。
 - `mcp-overlay-latest` 更新（2027-01-01T19:00:15Z）: IPA **4,527,478 bytes** / SHA256 `4b87d0e9d508ad7246338a3147b19bb01289dc344868fe3b652e10d50f5464d2`、generated-tweaks 728,031 bytes。native e967d9a（SetMatching/CreateSimpleClient + SpringBoard IOHIDServiceClientCopyEvent polling）と cf4d6db（BULLETSPEED 調査ツール/テーブル）を同梱。
 - 実機確認: 新 IPA でエイム/物理操作中も AutoAim が停止せず 8px/1.5° 以内で追従、物理カメラドラッグで人間が上回って最寄り候補へ自然切替、物理検知 `physicalDetect` の servicePoll/events を確認。
+
+## 16. v1.1.22 連続ドラッグ（1 タッチ保持・no-target grace・recenter 最小化）
+
+オーナー要望: 「今って hz ごとにドラッグ作り直してるよね。継続的にドラッグ引き継げないの？」。v1.1.21 は down 保持＋毎 tick move が
+基本だったが、`AUTO_AIM_MAX_HOLD_MS=3000` の定期 release、`AUTO_AIM_IDLE_RELEASE_MS=2000` のデッドゾーン release、
+`autoAimRecenterTouch` の ±maxDragPt 超過、ターゲット消失/マニュアル操作/ADS 感度キー変更時の release で作り直しが起きていた。
+
+- **1 タッチダウンを保持**:
+  - `AUTO_AIM_MAX_HOLD_MS=0`, `AUTO_AIM_IDLE_RELEASE_MS=0` として定期 max-hold / deadzone-idle の分岐を削除。
+    デッドゾーン静止中も down を保持し move だけ止める。`continuousMs`（`now - touchDownAt`）と `lastContinuousMs` を記録。
+  - `updateAutoAim` の感度キー変更: 旧実装は fov 変化を伴わない key 変更（射撃/左射撃キー、LocalConfig 更新等）で
+    `sensitivity-change` release していた。`autoAimPauseOnAds` 明示 ON 時のみ release し、既定では同じ touch を保持して
+    150ms settle 後にキー/バケットだけ切替えるよう修正。ADS/FOV 切替も既定は同じ touch。
+  - ターゲット切替（毎 tick 最寄り再選択）、`autoAimCycleTarget`、`autoAimClearTarget`、`manual_clear` 抑制中も down を保持。
+    切替時は積分/微分/前回指令/calAcc のみリセットし、base/offset/downDiag は継続。
+  - **no-target grace**: 新 pref `autoAimNoTargetGraceMs`（0–2000、既定 500ms、0=即解放）。候補が一時的に無くなっても
+    down 中は grace の間 `pausedReason:"no_target_grace"` で down を保持し move を送らない。有効候補が戻れば同じ touch/
+    base/downDiag のまま追従再開。grace 超過で `touch.up`（`lastReleaseReason:"no-target"`）。UI/エンジン停止/camera invalid/
+    OFF/スクリプト停止/touch 失敗/無進捗/致命的エラーは従来通り即 up・残留 0。
+  - `autoAimReleaseTouch` は `releaseCount++`、`lastContinuousMs` 更新、`noTargetSince=0` を記録。`autoAimRecenterTouch` も
+    `releaseCount++`（up→down の作り直し）・`lastContinuousMs`・`recenters++`・`lastDown` 更新を行う。
+- **recenter 頻度削減とシームレス化の検討**:
+  - `autoAimMaxDragPt` 既定を 80→**120**（範囲 20–160 維持）。中央安全域 x 0.35–0.65（874 幅で ±131pt）をほぼ使い切る。
+    縦は安全域 y 0.30–0.70（402 高で ±80.4pt）が上限のため実質 ±80pt。`autoAimSafeRectPx`/`autoAimDragBounds` はそのまま。
+  - シームレス recenter として「新 finger を base で down → 旧 finger を up」の 2 本指 handoff を検討。単一 finger は up せずに
+    位置を teleport できないため 2 本指が必要になるが、cuttlefish の物理+合成 HID マルチタッチ修正（本版で上流 `08d4ced` を
+    合流）やゲーム側の 2 本指カメラ合成（平均/優先/無視）が実機未検証であり、危険な実装は避けた。通常 up→base down のまま
+    recenter 回数を最小化し、`recenterCount`/`releaseCount`/`lastReleaseReason:"drag-limit"`/`continuousMs`/`downDiag` を status に
+    出して実機で確認できるようにした。HID 2 本指が安定したら handoff を再検討する。
+- **status 追加**: `continuousMs`, `lastContinuousMs`, `downCount` (=`downs`), `recenterCount` (=`recenters`), `releaseCount`,
+  `touchDown`, `lastReleaseReason`, `noTargetGraceMs/Active/RemainingMs`。`downDiag` は recenter の新 down でも更新。
+- **テスト**: 3.6 秒デッドゾーン/追従保持で down/up/release/recenter が増えない（1 touch・`continuousMs>=3500`）、
+  ADS/FOV 切替・射撃感度キー切替（fire_sensitivity_2x↔sight_sensitivity_2x）・自然ターゲット切替で down/up 不変・
+  base/downDiag.at 同一、no-target grace 500ms 内は down 保持→同じ touch 再開、超過で up→再 down・`lastReleaseReason:"no-target"`、
+  recenter カウンタ/dragLimit（maxDragPt 120 で x±120・y は安全域 ±80.4 に頭打ち）、既定値/NOTE（設定 56 キー）を追加。
+  local **833 PASS**（上流 `08d4ced`/`ef01237` 合流前の実行）。既存の 8px/1.5° 上限・人間優先・物理非停止・リード・UI 停止・
+  可視/死亡/ダウン/残留 0 は維持。
+- **上流合流**: `08d4ced`（物理+合成 HID マルチタッチ修正、assemblies/docs sync）、`ef01237`（BulletSpeed v2 helper）、
+  `947080c` merge を合流予定。CI/Release は最終 push 後に AUTOAIM.md へ追記。

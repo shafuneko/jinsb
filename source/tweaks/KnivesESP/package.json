@@ -1,7 +1,7 @@
 {
  "id": "com.34306.knivesesp",
  "name": "Knives Out ESP",
- "version": "1.1.21",
+ "version": "1.1.22",
  "author": "jinsb",
  "description": "荒野行動用ESP（Canvasオーバーレイ）。jinsbのKRWエンジンで外部メモリを読み取り専用で参照し、ゲームへの注入は行いません。Sources または MCP script_load でIPAを再インストールせずに更新できます。",
  "section": "Tweaks",
@@ -299,7 +299,7 @@
   },
   {
    "kind": "note",
-   "title": "【エイムアシスト】画面中心の円（半径変更可）内で最も中心に近い有効な敵/ボットへ吸い付くエイムアシストです（既定OFF）。射撃は行わず、可視チェック（既定ON・可視判定が利用可能な時のみ不可視/不明を除外）、死亡除外、ダウン設定、ボット設定に対応します。1tickあたりの最大移動量。小さいほど人間の操作が優先され、大きいほど吸い付きが強くなる（autoAimMaxStepPx 既定8pt・範囲4〜80、角度上限 autoAimMaxAngularStepDeg 既定1.5°/tickと併用し、PI/ブースト/zero-response boostでも必ず上限以内にclamp）。ドラッグは既定で画面中央(0.50,0.50)の安全域から開始し、旧既定(0.62/0.42)はX/Y個別に新既定(0.50/0.50)へ移行・保存します。指の移動は中央安全域かつ±ドラッグ最大移動量（既定80pt）以内で、境界では自動でup→base再down（recenter）し、移動パッド・終了ボタン・画面端・遮断枠・TapSpamボタンに届きません。ADS/スコープ切替は150ms安定待ち後に同じ安全域で追従を継続し（autoAimPauseOnAds=ONで従来停止）、ADS中もlatency予測ワールド基準の弾道リード（弾速pref既定800m/s、lead.appliedInAds/adsSightSource/bucketで診断）を使います。エイム操作中・物理タッチ中もAutoAimは停止せず、毎tick画面中心に最も近い有効候補を再選択（sticky既定0）して小さいアシストを継続するため、人間が素早く視点を動かせば小さい追従を上回って狙いを変更できます。旧ユーザー視点override休止(autoAimUserOverrideMs)は既定0=OFF（明示ON時のみ休止・解放し、overrideReason/期待角/実測角を診断表示）。物理タッチ検知(touch.physicalActive/physicalStatus)はstatus診断用で停止判断には使いません。安全解放（ターゲット消滅/円外/死亡/ダウン除外/可視除外/UI表示中/エンジン停止/OFF/スクリプト停止/touch失敗/無進捗）は即up・残留0を維持し、ゲームUI表示中は円を隠してfingerを解放します（UI判定はフック/対応フィールドが読める場合）。ポーズ/行き過ぎ検出でctrlScaleを下げ、オンラインゲイン校正はrawカメラ実測の状態別バケットで更新します。円は通常シアン、ロック中は黄色（色変更可）。"
+   "title": "【エイムアシスト】画面中心の円（半径変更可）内で最も中心に近い有効な敵/ボットへ吸い付くエイムアシストです（既定OFF）。射撃は行わず、可視チェック（既定ON・可視判定が利用可能な時のみ不可視/不明を除外）、死亡除外、ダウン設定、ボット設定に対応します。1tickあたりの最大移動量。小さいほど人間の操作が優先され、大きいほど吸い付きが強くなる（autoAimMaxStepPx 既定8pt・範囲4〜80、角度上限 autoAimMaxAngularStepDeg 既定1.5°/tickと併用し、PI/ブースト/zero-response boostでも必ず上限以内にclamp）。ドラッグは既定で画面中央(0.50,0.50)の安全域から開始し、旧既定(0.62/0.42)はX/Y個別に新既定(0.50/0.50)へ移行・保存します。指の移動は中央安全域かつ±ドラッグ最大移動量（既定120pt）以内で、境界を出る時のみ自動でup→base再down（recenter）し、移動パッド・終了ボタン・画面端・遮断枠・TapSpamボタンに届きません。hzごとの定期release(max-hold)やデッドゾーン静止release(deadzone-idle)は行わず、1つのタッチダウンを保持したままmoveだけ継続する連続ドラッグです。ターゲット切替・デッドゾーン静止・ADS/FOV/感度キー切替でも同じ合成fingerを保持し、ターゲットが一時的に円外/消失しても autoAimNoTargetGraceMs（既定500ms）はdownを保持して同じtouchで再開します（grace超過/UI表示中/エンジン停止/OFF/致命的エラー/touch失敗/無進捗でのみup）。円は通常シアン、ロック中は黄色（色変更可）。ADS/スコープ切替は150ms安定待ち後に同じtouchで追従を継続し（autoAimPauseOnAds=ONで従来停止）、ADS中もlatency予測ワールド基準の弾道リード（弾速pref既定800m/s、lead.appliedInAds/adsSightSource/bucketで診断）を使います。エイム操作中・物理タッチ中もAutoAimは停止せず、毎tick画面中心に最も近い有効候補を再選択（sticky既定0）して小さいアシストを継続するため、人間が素早く視点を動かせば小さい追従を上回って狙いを変更できます。旧ユーザー視点override休止(autoAimUserOverrideMs)は既定0=OFF（明示ON時のみ休止・解放し、overrideReason/期待角/実測角を診断表示）。物理タッチ検知(touch.physicalActive/physicalStatus)はstatus診断用で停止判断には使いません。安全解放（ターゲット消滅/円外/死亡/ダウン除外/可視除外/UI表示中/エンジン停止/OFF/スクリプト停止/touch失敗/無進捗/grace超過）は即up・残留0を維持し、ゲームUI表示中は円を隠してfingerを解放します（UI判定はフック/対応フィールドが読める場合）。ポーズ/行き過ぎ検出でctrlScaleを下げ、オンラインゲイン校正はrawカメラ実測の状態別バケットで更新します。"
   },
   {
    "key": "autoAim",
@@ -383,11 +383,20 @@
   {
    "key": "autoAimMaxDragPt",
    "kind": "slider",
-   "title": "ドラッグ最大移動量 (pt)",
+   "title": "baseからの最大移動量 (pt, 既定120・中央安全域内)",
    "min": 20,
    "max": 160,
    "step": 1,
-   "default": 80
+   "default": 120
+  },
+  {
+   "key": "autoAimNoTargetGraceMs",
+   "kind": "slider",
+   "title": "ターゲット一時消失時にdragを保持する時間 (ms, 0=即解放)",
+   "min": 0,
+   "max": 2000,
+   "step": 50,
+   "default": 500
   },
   {
    "key": "autoAimStickyPx",

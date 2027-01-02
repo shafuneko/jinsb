@@ -1621,7 +1621,7 @@ function runMemoryTests(tweakCode, check) {
         autoAimIncludeBots: false, autoAimIncludeDowned: false, visibleCheck: false,
         autoAimDeadzonePt: 6, autoAimStickyPx: 0, autoAimPauseOnUi: true, autoAimPauseOnAds: false,
         autoAimMaxAngularStepDeg: 1.5, autoAimLead: true, autoAimBulletSpeed: 800, autoAimLeadMaxMs: 1200, autoAimGravity: 0,
-        autoAimMaxDragPt: 80, updateHz: 60, showBones: false, showHpBar: false, showNames: false, useTeamPalette: false, hideBots: false, showTeam: true, showHeadMarker: true });
+        updateHz: 60, showBones: false, showHpBar: false, showNames: false, useTeamPalette: false, hideBots: false, showTeam: true, showHeadMarker: true });
     tick(1600); tick(20); tick(20);
     let aaSt = status(), aa = aaSt.autoAim;
     const baseX = 0.50 * 874, baseY = 0.50 * 402;
@@ -1632,18 +1632,18 @@ function runMemoryTests(tweakCode, check) {
         aa.sensitivityKey === 'sight_sensitivity' && aa.sensitivity === 85 && aa.ads === false &&
         Math.abs(aa.gainYaw + 5.24705e-3) < 1e-6 && Math.abs(aa.gainYawDegPerPt + 0.3006) < 0.002 &&
         aa.target && aa.target.id === 'enemy1' && aa.locked === true && aa.visibleCheckEnabled === false &&
-        aa.touchFingerId === 6 && aa.fingerId === 6 && aa.maxDragPt === 80 &&
+        aa.touchFingerId === 6 && aa.fingerId === 6 && aa.maxDragPt === 120 && aa.noTargetGraceMs === 500 &&
         Math.abs(aa.dragBase.x - baseX) < 0.05 && Math.abs(aa.dragBase.y - baseY) < 0.05 &&
         Math.abs(aa.safeRect.xMin - safeXMin) < 0.05 && Math.abs(aa.safeRect.yMin - safeYMin) < 0.05 &&
         scene().ops.some((o) => o.t === 'circle' && o.r === 400 && o.c.indexOf('rgba(255,214,10,') === 0),
         JSON.stringify({ ok: aa.readOk, s: aa.sensitivity, base: aa.dragBase, finger: aa.touchFingerId, t: aa.target && aa.target.id }));
     const down0 = touchLog.find((e) => e.m === 'down');
-    check('mem autoAim: continuous drag uses reserved finger 6, holds down across moves toward target, every finger coordinate inside ±80pt / central safe rect',
+    check('mem autoAim: continuous drag uses reserved finger 6, holds down across moves toward target, every finger coordinate inside ±120pt / central safe rect',
         touchMock.down === true && aa.touchDown === true && aa.touchBridgeAvailable === true &&
         aa.moves > 0 && aa.failures === 0 && down0 && down0.id === 6 && Math.abs(down0.x - baseX) < 0.05 && Math.abs(down0.y - baseY) < 0.05 &&
         touchLog.filter((e) => e.m === 'move' && e.id === 6).length >= 1 &&
         touchLog.filter((e) => typeof e.x === 'number').every((e) => e.x >= safeXMin - 0.01 && e.x <= safeXMax + 0.01 && e.y >= safeYMin - 0.01 && e.y <= safeYMax + 0.01 &&
-            Math.abs(e.x - baseX) <= 80.01 && Math.abs(e.y - baseY) <= 80.01),
+            Math.abs(e.x - baseX) <= 120.01 && Math.abs(e.y - baseY) <= 120.01),
         JSON.stringify({ down: down0, moves: aa.moves, tail: touchLog.slice(-4) }));
     check('mem autoAim: predicted-world/lead diagnostics (predictionMs=0 -> world base; static target lead 0; bulletSpeed pref 800)',
         aa.usesPredictedWorld === false && aa.baseWorldSource === 'world' && aa.lead && aa.lead.enabled === true &&
@@ -1660,7 +1660,7 @@ function runMemoryTests(tweakCode, check) {
         JSON.stringify({ cmd: aa.lastAngularCmdDeg, ang: aa.maxAngularStepDeg, osc: aa.overshootCount, raw: aa.rawVsPredCam }));
 
     // Safe drag: maxDragPt=20 -> up + re-down at base when the next move would exceed the safe limit, then continue.
-    const logStart = touchLog.length, upsBeforeRe = touchMock.ups, movesBeforeRe = touchMock.moves;
+    const logStart = touchLog.length, upsBeforeRe = touchMock.ups, movesBeforeRe = touchMock.moves, downsBeforeRe = touchMock.downs;
     sandbox.espSetConfig({ autoAimMaxDragPt: 20 });
     for (let i = 0; i < 14; i++) tick(20);
     aa = status().autoAim;
@@ -1670,14 +1670,16 @@ function runMemoryTests(tweakCode, check) {
     const firstDownIdx = segLog.findIndex((e) => e.m === 'down' && Math.abs(e.x - baseX) < 0.05 && Math.abs(e.y - baseY) < 0.05);
     const postRebaseLog = firstDownIdx >= 0 ? segLog.slice(firstDownIdx) : segLog;
     check('mem autoAim safe drag: maxDragPt=20 triggers up->down at centre base (recenter), keeps tracking, never leaves ±20pt/central safe rect',
-        aa.maxDragPt === 20 && aa.recenters >= 1 && touchMock.ups > upsBeforeRe && recenterEvents.length >= 1 &&
+        aa.maxDragPt === 20 && aa.recenters >= 1 && aa.recenterCount === aa.recenters && aa.downCount === touchMock.downs &&
+        aa.releaseCount >= aa.recenters && aa.lastReleaseReason === 'drag-limit' && aa.lastContinuousMs > 0 && touchMock.downs > downsBeforeRe &&
+        touchMock.ups > upsBeforeRe && recenterEvents.length >= 1 &&
         recenterEvents.every((e) => Math.abs(e.x - baseX) < 0.05 && Math.abs(e.y - baseY) < 0.05) &&
         postRebaseLog.every((e) => typeof e.x !== 'number' || (e.x >= safeXMin - 0.01 && e.x <= safeXMax + 0.01 && e.y >= safeYMin - 0.01 && e.y <= safeYMax + 0.01 &&
             Math.abs(e.x - baseX) <= 20.01 && Math.abs(e.y - baseY) <= 20.01)) &&
         touchMock.moves > movesBeforeRe &&
         Math.abs(aa.dragPos.x - baseX) <= 20.01 && Math.abs(aa.dragPos.y - baseY) <= 20.01,
         JSON.stringify({ recenters: aa.recenters, events: recenterEvents.length, log: segLog.slice(0, 14), cur: aa.dragPos, ey: aa.errorYawDeg, ep: aa.errorPitchDeg, p: aa.pauseReason, camPitch: touchMock.camPitch }));
-    sandbox.espSetConfig({ autoAimMaxDragPt: 80 });
+    sandbox.espSetConfig({ autoAimMaxDragPt: 120 });
     for (let i = 0; i < 12; i++) tick(20);
     aa = status().autoAim;
     check('mem autoAim PD convergence (simulated camera): settles within ~1deg without sustained overshoot, no no-progress release',
@@ -1685,8 +1687,24 @@ function runMemoryTests(tweakCode, check) {
         aa.target && aa.target.id === 'enemy1' && aa.locked === true,
         JSON.stringify({ ey: aa.errorYawDeg, ep: aa.errorPitchDeg, osc: aa.overshootCount, np: aa.noProgressCount, t: aa.target && aa.target.id }));
 
+    // Continuous drag: keep ONE touch down through a long deadzone/tracking hold (no periodic max-hold or idle release).
+    img.f32(cam + 0x7C, 0.7);
+    for (let i = 0; i < 20 && !touchMock.down; i++) tick(20);
+    aa = status().autoAim;
+    const holdDowns = touchMock.downs, holdUps = touchMock.ups, holdReleases = aa.releaseCount, holdRecenters = aa.recenters;
+    for (let i = 0; i < 36; i++) tick(100);
+    aa = status().autoAim;
+    check('mem autoAim continuous drag hold: 3.6s deadzone/tracking keeps the SAME single touch down (no max-hold/deadzone-idle release), continuousMs>=3500 and counters unchanged',
+        touchMock.down === true && aa.touchDown === true && touchMock.downs === holdDowns && aa.downCount === holdDowns &&
+        touchMock.ups === holdUps && aa.releaseCount === holdReleases && aa.recenters === holdRecenters &&
+        aa.continuousMs >= 3500 && aa.lastContinuousMs >= 0 && aa.target && aa.target.id === 'enemy1' && aa.locked === true &&
+        Math.abs(aa.errorYawDeg) < 1.5 && Math.abs(aa.errorPitchDeg) < 1.5,
+        JSON.stringify({ down: aa.touchDown, downs: touchMock.downs - holdDowns, ups: touchMock.ups - holdUps, rel: aa.releaseCount - holdReleases, cont: aa.continuousMs, t: aa.target && aa.target.id }));
+    img.f32(cam + 0x7C, 0);
+    tick(40);
+
     // ADS/FOV default: keep touch held, settle 150ms, then continue with 2x sensitivity key/bucket.
-    const logStartAds = touchLog.length, upsBeforeAds = touchMock.ups, downBeforeAds = touchMock.down;
+    const logStartAds = touchLog.length, upsBeforeAds = touchMock.ups, downBeforeAds = touchMock.down, downsBeforeAds = touchMock.downs;
     img.f32(cam + 0x46C, 20);
     sandbox.autoAimSetFovMap([{ key: '2x', fov: 20, tolerance: 2 }]);
     tick(20);
@@ -1694,7 +1712,7 @@ function runMemoryTests(tweakCode, check) {
     check('mem autoAim ADS continue (default pauseOnAds=false): FOV/ADS switch keeps touch (no up), chooses 2x key, enters 150ms settle with circle/target kept',
         aa.ads === true && aa.sight === '2x' && aa.sensitivityKey === 'sight_sensitivity_2x' && aa.sensitivity === 50 &&
         Math.abs(aa.gainYaw + 6.173e-3 * 0.5) < 1e-6 && aa.adsSettling === true && aa.paused === true && aa.pauseReason === 'ads_settling' &&
-        touchMock.ups === upsBeforeAds && touchMock.down === downBeforeAds && aa.target && aa.target.id === 'enemy1' &&
+        touchMock.ups === upsBeforeAds && touchMock.down === downBeforeAds && touchMock.downs === downsBeforeAds && aa.downCount === downsBeforeAds && aa.target && aa.target.id === 'enemy1' &&
         touchLog.slice(logStartAds).every((e) => e.m !== 'up'),
         JSON.stringify({ ads: aa.ads, sight: aa.sight, k: aa.sensitivityKey, settling: aa.adsSettling, ups: touchMock.ups - upsBeforeAds, down: aa.touchDown }));
     tick(100); tick(100); tick(100);
@@ -1705,6 +1723,27 @@ function runMemoryTests(tweakCode, check) {
         aa.lead && aa.lead.appliedInAds === true && aa.lead.adsSight === '2x' && aa.lead.adsSightSource === 'fov-map' &&
         aa.lead.bucket === aa.bucket && aa.adsSightSource === 'fov-map' && aa.bucket.indexOf('ads:2x:') === 0,
         JSON.stringify({ settling: aa.adsSettling, k: aa.sensitivityKey, ups: touchMock.ups - upsBeforeAds, down: aa.touchDown, lead: aa.lead && { applied: aa.lead.appliedInAds, adsSight: aa.lead.adsSight, src: aa.lead.adsSightSource, bucket: aa.bucket } }));
+    // Sensitivity-key change (ADS firing key) must keep the same held touch and only switch key/bucket/settle.
+    const downsBeforeSens = touchMock.downs, upsBeforeSens = touchMock.ups, baseBeforeSens = [aa.dragBase.x, aa.dragBase.y], upAtBeforeSens = aa.downDiag && aa.downDiag.at;
+    sandbox.autoAimSetInputState({ firing: true });
+    tick(20);
+    aa = status().autoAim;
+    check('mem autoAim ADS firing sensitivity-key switch: keeps the SAME touch (no up/down), switches to fire_sensitivity_2x bucket and settles',
+        aa.ads === true && aa.sensitivityKey === 'fire_sensitivity_2x' && aa.adsSettling === true &&
+        touchMock.downs === downsBeforeSens && touchMock.ups === upsBeforeSens && aa.touchDown === true && touchMock.down === true &&
+        aa.target && aa.target.id === 'enemy1' && Math.abs(aa.dragBase.x - baseBeforeSens[0]) < 0.05 &&
+        aa.downDiag && aa.downDiag.at === upAtBeforeSens,
+        JSON.stringify({ key: aa.sensitivityKey, settling: aa.adsSettling, downs: touchMock.downs - downsBeforeSens, ups: touchMock.ups - upsBeforeSens, down: aa.touchDown, t: aa.target && aa.target.id }));
+    tick(100); tick(100); tick(100);
+    sandbox.autoAimSetInputState({ firing: false });
+    tick(20);
+    aa = status().autoAim;
+    check('mem autoAim ADS firing OFF: keeps the same touch and returns to sight_sensitivity_2x bucket without up/down',
+        aa.ads === true && aa.sensitivityKey === 'sight_sensitivity_2x' && aa.adsSettling === true &&
+        touchMock.downs === downsBeforeSens && touchMock.ups === upsBeforeSens && aa.touchDown === true && touchMock.down === true &&
+        aa.target && aa.target.id === 'enemy1',
+        JSON.stringify({ key: aa.sensitivityKey, settling: aa.adsSettling, downs: touchMock.downs - downsBeforeSens, ups: touchMock.ups - upsBeforeSens, down: aa.touchDown }));
+    tick(100); tick(100); tick(100);
     // Legacy pause-on-ADS option releases on FOV change and resumes after settle.
     sandbox.espSetConfig({ autoAimPauseOnAds: true });
     tick(300); tick(100);
@@ -1726,6 +1765,54 @@ function runMemoryTests(tweakCode, check) {
     check('mem autoAim: hip FOV restores sight_sensitivity=85 without ADS state',
         aa.ads === false && aa.adsState === 'hip' && aa.sensitivityKey === 'sight_sensitivity' && aa.sensitivity === 85 && aa.adsSettling === false,
         JSON.stringify({ ads: aa.ads, k: aa.sensitivityKey, s: aa.sensitivity }));
+
+    // No-target grace (autoAimNoTargetGraceMs default 500): brief target loss keeps the SAME touch down so the drag
+    // continues seamlessly when a valid candidate returns; grace expiry releases with residual 0.
+    img.f32(cam + 0x7C, 0.7);
+    for (let i = 0; i < 20 && !touchMock.down; i++) tick(20);
+    aa = status().autoAim;
+    const yawPreGrace = touchMock.camYaw, pitchPreGrace = touchMock.camPitch;
+    const downsPreGrace = touchMock.downs, upsPreGrace = touchMock.ups, relPreGrace = aa.releaseCount;
+    const basePreGrace = [aa.dragBase.x, aa.dragBase.y], downAtPreGrace = aa.downDiag && aa.downDiag.at;
+    setFixtureCam(yawPreGrace + 0.95, pitchPreGrace);
+    tick(20);
+    aa = status().autoAim;
+    check('mem autoAim no-target grace (default 500ms): target out of circle briefly keeps the SAME touch down (no release, pauseReason no_target_grace)',
+        aa.target === null && aa.touchDown === true && touchMock.down === true && aa.pauseReason === 'no_target_grace' &&
+        aa.noTargetGraceActive === true && aa.noTargetGraceMs === 500 && aa.noTargetGraceRemainingMs > 0 && aa.noTargetGraceRemainingMs <= 500 &&
+        touchMock.downs === downsPreGrace && touchMock.ups === upsPreGrace && aa.downCount === downsPreGrace &&
+        Math.abs(aa.dragBase.x - basePreGrace[0]) < 0.05 && aa.downDiag && aa.downDiag.at === downAtPreGrace,
+        JSON.stringify({ t: aa.target, down: aa.touchDown, p: aa.pauseReason, grace: [aa.noTargetGraceMs, aa.noTargetGraceRemainingMs], downs: touchMock.downs - downsPreGrace, ups: touchMock.ups - upsPreGrace }));
+    tick(100); tick(100);
+    aa = status().autoAim;
+    const graceHeld = aa.touchDown === true && touchMock.down === true && aa.pauseReason === 'no_target_grace' && touchMock.downs === downsPreGrace && touchMock.ups === upsPreGrace;
+    setFixtureCam(yawPreGrace, pitchPreGrace);
+    tick(20);
+    aa = status().autoAim;
+    check('mem autoAim no-target grace: valid target returns within grace -> same touch continues (no up/down, same base/downDiag) and tracking resumes',
+        graceHeld && aa.target && aa.target.id === 'enemy1' && aa.touchDown === true && touchMock.down === true &&
+        touchMock.downs === downsPreGrace && touchMock.ups === upsPreGrace && aa.downDiag && aa.downDiag.at === downAtPreGrace &&
+        Math.abs(aa.dragBase.x - basePreGrace[0]) < 0.05 && aa.locked === true,
+        JSON.stringify({ held: graceHeld, t: aa.target && aa.target.id, down: aa.touchDown, downs: touchMock.downs - downsPreGrace, ups: touchMock.ups - upsPreGrace }));
+    const yawGrace2 = touchMock.camYaw, pitchGrace2 = touchMock.camPitch;
+    setFixtureCam(yawGrace2 + 0.95, pitchGrace2);
+    for (let i = 0; i < 7; i++) tick(100);
+    aa = status().autoAim;
+    check('mem autoAim no-target grace exceeded (>500ms): releases touch safely (residual 0), lastReleaseReason=no-target, grace inactive',
+        aa.target === null && aa.touchDown === false && touchMock.down === false && aa.noTargetGraceActive === false &&
+        touchMock.ups > upsPreGrace && aa.releaseCount > relPreGrace && aa.lastReleaseReason === 'no-target' &&
+        (aa.pauseReason === 'out_of_circle' || aa.pauseReason === 'no_target'),
+        JSON.stringify({ t: aa.target, down: aa.touchDown, p: aa.pauseReason, why: aa.lastReleaseReason, ups: touchMock.ups - upsPreGrace }));
+    setFixtureCam(yawGrace2, pitchGrace2);
+    tick(40); tick(40);
+    img.f32(cam + 0x7C, 0);
+    tick(20); tick(20);
+    aa = status().autoAim;
+    check('mem autoAim after grace release: target reacquired with a single new down (normal tracking resumes, residual never stuck)',
+        aa.target && aa.target.id === 'enemy1' && aa.touchDown === true && touchMock.down === true && touchMock.downs === downsPreGrace + 1,
+        JSON.stringify({ t: aa.target && aa.target.id, down: aa.touchDown, downs: touchMock.downs - downsPreGrace }));
+    img.f32(cam + 0x7C, 0);
+    tick(40);
 
     // UI pause via shared hook: hide circle + release immediately, resume when closed; pref OFF ignores.
     sandbox.autoAimUiOpen = true;
@@ -1838,7 +1925,8 @@ function runMemoryTests(tweakCode, check) {
     const dys = (botEntNow && botEntNow.headPoint ? botEntNow.headPoint[1] : 180) - 201;
     const deltaYawRad = (dxs * (aa.gainYawDegPerPt || -0.3006)) * Math.PI / 180;
     const deltaPitchRad = (dys * (aa.gainPitchDegPerPt || -0.10958)) * Math.PI / 180;
-    const movesBeforeSwitch = touchMock.moves, upsBeforeSwitch = touchMock.ups;
+    const movesBeforeSwitch = touchMock.moves, upsBeforeSwitch = touchMock.ups, downsBeforeSwitch = touchMock.downs;
+    const baseBeforeSwitch = [aa.dragBase.x, aa.dragBase.y], downAtBeforeSwitch = aa.downDiag && aa.downDiag.at;
     setFixtureCam(touchMock.camYaw + deltaYawRad, touchMock.camPitch + deltaPitchRad);
     tick(20); tick(20);
     aa = status().autoAim;
@@ -1847,8 +1935,11 @@ function runMemoryTests(tweakCode, check) {
         aa.pauseReason !== 'user_override' && aa.target && aa.target.id === 'bot1' &&
         preSwitchId && preSwitchId !== 'bot1' && aa.switchReason !== 'user_override' && aa.locked === true &&
         touchMock.down === true && aa.touchDown === true && touchMock.moves >= movesBeforeSwitch &&
+        touchMock.downs === downsBeforeSwitch && touchMock.ups === upsBeforeSwitch && aa.downCount === downsBeforeSwitch &&
+        aa.downDiag && aa.downDiag.at === downAtBeforeSwitch &&
+        Math.abs(aa.dragBase.x - baseBeforeSwitch[0]) < 0.05 && Math.abs(aa.dragBase.y - baseBeforeSwitch[1]) < 0.05 &&
         Math.sqrt(aa.lastCmdPx[0] * aa.lastCmdPx[0] + aa.lastCmdPx[1] * aa.lastCmdPx[1]) <= 8.01,
-        JSON.stringify({ before: preSwitchId, t: aa.target && aa.target.id, r: aa.switchReason, p: aa.pauseReason, uo: aa.userOverrideActive, delta: [dxs, dys], cmd: aa.lastCmdPx }));
+        JSON.stringify({ before: preSwitchId, t: aa.target && aa.target.id, r: aa.switchReason, p: aa.pauseReason, uo: aa.userOverrideActive, delta: [dxs, dys], cmd: aa.lastCmdPx, downs: touchMock.downs - downsBeforeSwitch, ups: touchMock.ups - upsBeforeSwitch }));
     sandbox.espSetConfig({ autoAimIncludeBots: false });
     img.f32(cam + 0x7C, 0);
     setFixtureCam(Math.PI, 0);
@@ -1953,7 +2044,7 @@ function runMemoryTests(tweakCode, check) {
 
     // Downed / dead / visible filters.
     img.s64(enemyProps.slots.is_dying, 1);
-    tick(520); tick(120); tick(120);
+    tick(520); tick(120); tick(120); tick(300); tick(300);
     aa = status().autoAim;
     let eDown = entById(status(), 'enemy1');
     check('mem autoAim: downed target (is_dying=1) excluded with includeDowned=false and finger released',
@@ -1968,7 +2059,7 @@ function runMemoryTests(tweakCode, check) {
         aa.includeDowned === true && aa.target && aa.target.id === 'enemy1' && aa.targetDowned === true && aa.targetAlive === true,
         JSON.stringify({ t: aa.target && aa.target.id, d: aa.targetDowned }));
     img.f64(enemyProps.slots.health, 0.0); img.s64(enemyProps.slots.is_dying, 0);
-    tick(520); tick(110); tick(110); tick(110); tick(110); tick(60);
+    tick(520); tick(110); tick(110); tick(110); tick(110); tick(60); tick(200); tick(200);
     aaSt = status(); aa = aaSt.autoAim; eDown = entById(aaSt, 'enemy1');
     check('mem autoAim/ESP: confirmed dead HP=0 is excluded from AutoAim and ESP draw/stats (showHpBar/showNames OFF)',
         eDown && eDown.alive === false && eDown.dead === true && eDown.downed === false &&
@@ -1984,7 +2075,7 @@ function runMemoryTests(tweakCode, check) {
     sandbox.visibleCheckAvailable = () => true;
     sandbox.visibleCheckEntity = () => false;
     sandbox.espSetConfig({ visibleCheck: true, autoAimIncludeDowned: false });
-    tick(400); tick(100); tick(100);
+    tick(400); tick(100); tick(100); tick(350); tick(200);
     aa = status().autoAim;
     check('mem autoAim/visibleCheck: oracle active + all hidden -> no target, visibleCheckActive, candidatesExcludedHidden>=1, touch released',
         aa.visibleCheckEnabled === true && aa.visibleCheckActive === true && aa.visibleSystemAvailable === true &&
