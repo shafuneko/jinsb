@@ -340,10 +340,10 @@ globalThis.__bsReadMapping = function (valPtr, rxStr, maxN) {
     }
     var o = __bsObj(valPtr, rxStr, maxN || 512);
     var out = { ok: !!(o && o.ok), kind: tn, source: o && o.source, entries: (o && o.entries) || [], error: o && o.error };
-    // Heuristic: scan first 0x100 bytes of the C struct for pointers to Python dicts and read matching keys.
+    // Heuristic: scan first 0x200 bytes of the C struct for pointers to Python dicts and read matching keys.
     if (!out.entries.length) {
       var extra = [];
-      for (var off = 0; off <= 0x100; off += 8) {
+      for (var off = 0; off <= 0x200; off += 8) {
         var q = u64(valPtr + off); if (!isPtr(q)) continue;
         if (typeName(q) !== 'dict') continue;
         var dd = __bsDict(q, rx, maxN || 512);
@@ -358,17 +358,34 @@ globalThis.__bsReadMapping = function (valPtr, rxStr, maxN) {
   } catch (e) { return { ok: false, error: String(e) }; }
 };
 
+// Scan first maxOff bytes of a C/Python object for pointers to Python dicts matching rx (returns distinct dicts).
+globalThis.__bsEmbeddedDicts = function (objPtr, rxStr, maxN, maxOff) {
+  var out = [], seen = new Set();
+  try {
+    if (!isPtr(objPtr)) return out;
+    var rx = rxStr ? new RegExp(rxStr, 'i') : null, lim = maxOff || 0x200;
+    for (var off = 0; off <= lim; off += 8) {
+      var q = u64(objPtr + off); if (!isPtr(q) || seen.has(q) || typeName(q) !== 'dict') continue;
+      seen.add(q);
+      var d = __bsDict(q, rx, maxN || 512);
+      if (d && d.ok && d.entries && d.entries.length) out.push({ off: '0x' + off.toString(16), ptr: '0x' + q.toString(16), dictPtr: q, entries: d.entries });
+      if (out.length >= 6) break;
+    }
+  } catch (e) {}
+  return out;
+};
+
 // Read one CEquipment object (attached to equip_mgr.equip_dict or returned by GetCurrentWeapon in-game code).
 globalThis.__bsReadEquip = function (equipPtr, protoRx) {
   try {
     if (!isPtr(equipPtr)) return { ok: false, why: 'bad equip ptr' };
-    var attrs = __bsObjMap(equipPtr, '^(guid|item_id|equip_proto|proto|ammo|max_ammo|ammo_extra|skin_id|durability|current_weapon_guid|shoot_mode|equip_id)$', 256);
-    var res = { ok: true, ptr: '0x' + equipPtr.toString(16), type: typeName(equipPtr), attrs: attrs.entries, protoType: null, proto: null, protoKeys: 0, protoError: null };
+    var attrs = __bsObjMap(equipPtr, '^(guid|weapon_guid|item_id|equip_id|equip_proto|proto|ammo|max_ammo|ammo_extra|skin_id|durability|current_weapon_guid|shoot_mode|is_tmp_equip|weapon)$', 512);
+    var res = { ok: true, ptr: '0x' + equipPtr.toString(16), type: typeName(equipPtr), attrs: attrs.entries, protoType: null, proto: null, protoKeys: 0, protoError: null, epSource: null };
     var epEntry = attrs.entries['equip_proto'];
     // If attrs are Cython/extension descriptors rather than instance-dict entries, inspect MRO descriptors.
     var etp = typeInfo(equipPtr);
     if (etp) {
-      var mro = __bsMro(etp.tp, '^(equip_proto|guid|item_id|ammo|max_ammo|ammo_extra|proto|skin_id|durability|current_weapon_guid)$');
+      var mro = __bsMro(etp.tp, '^(equip_proto|guid|weapon_guid|item_id|equip_id|ammo|max_ammo|ammo_extra|proto|skin_id|durability|current_weapon_guid|is_tmp_equip|weapon)$');
       if (mro && mro.hits && mro.hits.length) {
         res.descriptors = mro.hits.map(function (h) {
           var vp2 = h.ptr ? parseInt(h.ptr, 16) : 0, d = __bsDesc(vp2), r = { cls: h.cls, k: h.k };
@@ -383,6 +400,11 @@ globalThis.__bsReadEquip = function (equipPtr, protoRx) {
       }
     }
     var epPtr = epEntry && epEntry.ptr ? parseInt(epEntry.ptr, 16) : 0;
+    if (isPtr(epPtr)) res.epSource = 'instance/dict';
+    if (!isPtr(epPtr)) {
+      var embProto = __bsEmbeddedDicts(equipPtr, '^(bullet_speed|original_shoot_speed|gravity|air_damping|shoot_speed)$', 256, 0x200);
+      if (embProto.length) { epPtr = embProto[0].dictPtr; res.epSource = 'embedded+' + embProto[0].off; res.embeddedProtoCandidates = embProto.map(function (d) { return { off: d.off, ptr: d.ptr, n: d.entries.length, keys: d.entries.slice(0, 8).map(function (e) { return e.k; }) }; }); }
+    }
     if (!isPtr(epPtr)) {
       // fallback: GetCurrentWeapon returns equip; if equip_proto is a C field not in the Python dict,
       // try __bsSlot? (instanceCollect only sees Python dict). Report absence.
@@ -403,6 +425,14 @@ globalThis.__bsReadEquip = function (equipPtr, protoRx) {
     // Optional: item proto (equip.proto) often carries the display name / short_desc for the current item.
     var protoEntry = attrs.entries['proto'];
     var protoPtr = protoEntry && protoEntry.ptr ? parseInt(protoEntry.ptr, 16) : 0;
+    if (!isPtr(protoPtr)) {
+      var embItem = __bsEmbeddedDicts(equipPtr, '^(name|short_desc|equip_id|item_id)$', 64, 0x200);
+      for (var ei = 0; ei < embItem.length; ei++) {
+        var hasName = false;
+        for (var ej = 0; ej < embItem[ei].entries.length; ej++) if (embItem[ei].entries[ej].k === 'name' || embItem[ei].entries[ej].k === 'short_desc') { hasName = true; break; }
+        if (hasName) { protoPtr = embItem[ei].dictPtr; res.protoSource = 'embedded+' + embItem[ei].off; break; }
+      }
+    }
     if (isPtr(protoPtr)) {
       var nm = __bsReadMapping(protoPtr, '^(name|short_desc|gun_type|item_id|equip_id)$', 64);
       res.itemProtoType = typeName(protoPtr);
@@ -418,6 +448,37 @@ globalThis.__bsReadEquip = function (equipPtr, protoRx) {
     }
     return res;
   } catch (e) { return { ok: false, error: String(e) }; }
+};
+
+globalThis.__bsReadWeaponInfo = function (ptr) { return __bsReadEquip(ptr); };
+
+// Inspect model.weapon_dict / model.cur_weapon_info / _current_weapon_guid (device-verified managed-dict attrs).
+globalThis.__bsModelWeaponProbe = function (modelPtr, maxInfos) {
+  var out = { ok: false, model: modelPtr ? '0x' + modelPtr.toString(16) : '0', modelKeys: {}, weaponDict: null, curWeaponInfo: null };
+  try {
+    if (!isPtr(modelPtr)) return out;
+    out.ok = true;
+    var mk = __bsObjMap(modelPtr, '^(weapon_dict|cur_weapon_info|_current_weapon_guid|current_weapon_guid|cur_weapon_guid|gun_type)$', 8192);
+    out.modelKeys = mk;
+    var mke = (mk && mk.entries) || {};
+    var wd = mke.weapon_dict && mke.weapon_dict.ptr ? parseInt(mke.weapon_dict.ptr, 16) : 0;
+    if (isPtr(wd)) {
+      out.weaponDict = { ptr: '0x' + wd.toString(16), type: typeName(wd), entries: [] };
+      if (typeName(wd) === 'dict') {
+        var de = __bsDict(wd, null, maxInfos || 24);
+        out.weaponDict.used = de.used; out.weaponDict.nentries = de.nentries; out.weaponDict.kind = de.kind;
+        var ents = de.entries || [];
+        for (var i = 0; i < ents.length && i < (maxInfos || 12); i++) {
+          var e = ents[i], vp = e.ptr ? parseInt(e.ptr, 16) : 0;
+          var wi = isPtr(vp) ? __bsReadEquip(vp) : { ok: false, why: 'non-ptr type=' + e.type };
+          out.weaponDict.entries.push({ key: e.k, valuePtr: e.ptr, valueType: e.type, info: wi });
+        }
+      }
+    }
+    var ci = mke.cur_weapon_info && mke.cur_weapon_info.ptr ? parseInt(mke.cur_weapon_info.ptr, 16) : 0;
+    if (isPtr(ci)) out.curWeaponInfo = { ptr: '0x' + ci.toString(16), type: typeName(ci), info: __bsReadEquip(ci) };
+    return out;
+  } catch (e) { out.error = String(e); return out; }
 };
 
 // D. Survey probes
@@ -437,7 +498,8 @@ globalThis.__bsModelProbe = function () {
     var mp = __bsSlot(cp, 'model');
     var out = { ok: true, combatPlayer: '0x' + cp.toString(16), model: __bsPtrAt(mp) };
     if (!isPtr(mp)) return out;
-    out.modelKeys = __bsObjMap(mp, 'weapon|equip|gun|ammo|bullet|cur_|current|item|shoot|fire|hand|arm|durab|capacity', 256);
+    out.modelKeys = __bsObjMap(mp, 'weapon|equip|gun|ammo|bullet|cur_|current|item|shoot|fire|hand|arm|durab|capacity', 8192);
+    out.modelWeapon = __bsModelWeaponProbe(mp, 16);
     out.modelProps = __bsPropScan(mp, 'weapon|equip|gun|ammo|bullet|cur_|current|item|shoot|fire|hand|arm|durab', 80);
     return out;
   } catch (e) { return { ok: false, error: String(e) }; }
@@ -455,19 +517,36 @@ globalThis.__bsPropScanOnSelf = function () {
 };
 
 globalThis.__bsCollectEquips = function (equipMgrPtr, maxEquips) {
-  var out = { ok: false, equipMgr: equipMgrPtr ? '0x' + equipMgrPtr.toString(16) : '0', equipMgrType: equipMgrPtr ? typeName(equipMgrPtr) : '' };
+  var out = { ok: false, equipMgr: equipMgrPtr ? '0x' + equipMgrPtr.toString(16) : '0', equipMgrType: equipMgrPtr ? typeName(equipMgrPtr) : '', candidates: [] };
   try {
     if (!isPtr(equipMgrPtr)) { out.why = 'no equip_mgr ptr'; return out; }
     out.mgrAttrs = __bsObjMap(equipMgrPtr, 'equip|dict|data|guid|weapon|item', 256);
     var edEntry = out.mgrAttrs.entries && out.mgrAttrs.entries['equip_dict'];
     var edPtr = edEntry && edEntry.ptr ? parseInt(edEntry.ptr, 16) : 0;
-    if (!isPtr(edPtr)) {
-      // Maybe equip_dict is a C member: try embedded dict scan of the manager object
-      var em = __bsReadMapping(equipMgrPtr, '.*', 64);
-      out.equipDictFallback = em;
-      out.why = 'equip_dict not found in equip_mgr instance attrs';
+    var mgrMro = null, etp = typeInfo(equipMgrPtr);
+    if (etp) {
+      mgrMro = __bsMro(etp.tp, '^(equip_dict|equip|dict|equips|weapon_dict)$');
+      if (mgrMro && mgrMro.hits) {
+        out.mgrDescriptors = mgrMro.hits.map(function (h) {
+          var d = __bsDesc(h.ptr ? parseInt(h.ptr, 16) : 0), r = { cls: h.cls, k: h.k };
+          if (d) { r.type = d.type; r.getRva = d.getRva; r.offset = d.offset; r.memberType = d.memberType; r.getType = d.getType; }
+          if (d && d.type === 'member_descriptor' && d.offset >= 0) { var mv = __bsMemberValue(equipMgrPtr, d); if (mv) r.memberValue = mv; if (h.k === 'equip_dict' && mv && mv.ptr) edPtr = parseInt(mv.ptr, 16); }
+          return r;
+        });
+      }
+    }
+    var cands = [];
+    function addCand(p, src) { if (isPtr(p) && typeName(p) === 'dict' && !cands.some(function (c) { return c.ptr === p; })) cands.push({ ptr: p, src: src }); }
+    addCand(edPtr, 'attr/member');
+    var emb = __bsEmbeddedDicts(equipMgrPtr, null, 16, 0x200);
+    for (var ei = 0; ei < emb.length; ei++) addCand(emb[ei].dictPtr, 'embedded+' + emb[ei].off);
+    out.candidates = cands.map(function (c) { var de = __bsDict(c.ptr, null, 16); return { ptr: '0x' + c.ptr.toString(16), src: c.src, used: de ? de.used : null, keys: de && de.entries ? de.entries.slice(0, 6).map(function (e) { return e.k; }) : [] }; });
+    if (!cands.length) {
+      out.equipDictFallback = __bsReadMapping(equipMgrPtr, '.*', 64);
+      out.why = 'equip_dict not found in equip_mgr attrs/member/embedded dicts';
       return out;
     }
+    edPtr = cands[0].ptr;
     out.equipDict = '0x' + edPtr.toString(16); out.equipDictType = typeName(edPtr);
     var lim = maxEquips || 80, ent = null;
     if (typeName(edPtr) === 'dict') { ent = __bsDict(edPtr, null, lim); out.equipDictUsed = ent.used; out.equipDictEntries = ent.used; }
@@ -524,7 +603,8 @@ globalThis.__bsWeaponProbe = function () {
     var mp = isPtr(cp) ? __bsSlot(cp, 'model') : null;
     out.model = __bsPtrAt(mp);
     if (isPtr(mp)) {
-      out.modelKeys = __bsObjMap(mp, 'weapon|equip|gun|ammo|bullet|cur_|current|item|shoot|fire|hand|arm|durab', 256);
+      out.modelKeys = __bsObjMap(mp, 'weapon|equip|gun|ammo|bullet|cur_|current|item|shoot|fire|hand|arm|durab', 8192);
+      out.modelWeapon = __bsModelWeaponProbe(mp, 16);
       out.modelProps = __bsPropScan(mp, rxProp, 80);
     }
     // Determine candidate current weapon guid sources
@@ -534,7 +614,7 @@ globalThis.__bsWeaponProbe = function () {
       if (typeof v === 'object') { guidSources[name] = v; return; }
       guidSources[name] = v;
     }
-    var cpm = __bsObjMap(cp, '^(cur_weapon_guid|last_weapon_guid|current_weapon_guid|cur_weapon|weapon|equip_mgr|equip_dict|cur_weapon_item_id|weapon_id|cur_weapon_id)$', 16384);
+    var cpm = __bsObjMap(cp, '^(cur_weapon_guid|last_weapon_guid|last_gun_guid|current_weapon_guid|cur_weapon|weapon|equip_mgr|equip_dict|cur_weapon_item_id|weapon_id|cur_weapon_id)$', 16384);
     out.combatPlayerWeaponAttrs = cpm;
     if (cpm.entries) {
       if (cpm.entries.cur_weapon_guid) addGuid('combat_player.cur_weapon_guid', cpm.entries.cur_weapon_guid);
@@ -544,6 +624,7 @@ globalThis.__bsWeaponProbe = function () {
     if (out.modelKeys && out.modelKeys.entries) {
       if (out.modelKeys.entries.current_weapon_guid) addGuid('model.current_weapon_guid', out.modelKeys.entries.current_weapon_guid);
       if (out.modelKeys.entries.cur_weapon_guid) addGuid('model.cur_weapon_guid', out.modelKeys.entries.cur_weapon_guid);
+      if (out.modelKeys.entries._current_weapon_guid) addGuid('model._current_weapon_guid', out.modelKeys.entries._current_weapon_guid);
     }
     // asiocore prop hits for guid / weapon
     function addPropHits(hits, label) {
@@ -569,6 +650,12 @@ globalThis.__bsWeaponProbe = function () {
     if (!isPtr(emPtr) && out.playerTypeInfo && out.playerTypeInfo.entries && out.playerTypeInfo.entries.equip_mgr) {
       emPtr = parseInt(out.playerTypeInfo.entries.equip_mgr.ptr, 16); emSrc = 'genv.player instance dict';
     }
+    if (!isPtr(emPtr) && out.combatPlayerProps && out.combatPlayerProps.hits) {
+      for (var pi = 0; pi < out.combatPlayerProps.hits.length && !isPtr(emPtr); pi++) {
+        var ph = out.combatPlayerProps.hits[pi];
+        if (ph.name === 'equip_mgr' && ph.value && ph.value.ptr) { emPtr = parseInt(ph.value.ptr, 16); emSrc = 'prop.equip_mgr'; }
+      }
+    }
     if (isPtr(emPtr)) {
       out.equipMgr = { ptr: '0x' + emPtr.toString(16), source: emSrc, type: typeName(emPtr) };
       out.equips = __bsCollectEquips(emPtr, 60);
@@ -584,19 +671,38 @@ globalThis.__bsQuick = function () {
   try {
     var p = __bsWeaponProbe();
     var q = { ok: p.ok, error: p.error, ids: p.ids, guidSources: p.guidSources, equipMgr: p.equipMgr,
-      cpKeys: p.combatPlayerWeaponAttrs, modelKeys: p.modelKeys && p.modelKeys.entries, model: p.model,
+      cpKeys: (p.combatPlayerWeaponAttrs && p.combatPlayerWeaponAttrs.entries) || {}, modelKeys: p.modelKeys && p.modelKeys.entries, model: p.model,
       propHits: (p.combatPlayerProps && p.combatPlayerProps.hits) || [],
       mroHits: (p.combatPlayerDescriptors || []).map(function (x) { return { cls: x.cls, k: x.k, type: x.type, getRva: x.getRva, offset: x.offset, memberValue: x.memberValue }; }) };
+    if (p.modelWeapon) {
+      var mw = p.modelWeapon;
+      q.modelWeapon = {
+        ok: mw.ok, model: mw.model,
+        curGuid: mw.modelKeys && mw.modelKeys.entries && mw.modelKeys.entries._current_weapon_guid,
+        weaponDict: mw.weaponDict ? { ptr: mw.weaponDict.ptr, used: mw.weaponDict.used, entries: (mw.weaponDict.entries || []).slice(0, 4).map(function (e) {
+          var pr = (e.info && e.info.proto) || {};
+          return { key: e.key, valueType: e.valueType, ptr: e.valuePtr, infoType: e.info && e.info.type, protoType: e.info && e.info.protoType,
+            protoKeys: e.info && e.info.protoKeys, weaponName: e.info && e.info.weaponName,
+            bullet_speed: pr.bullet_speed, original_shoot_speed: pr.original_shoot_speed, gravity: pr.gravity, attrKeys: e.info && e.info.attrs ? Object.keys(e.info.attrs) : [] };
+        }) } : null,
+        curWeaponInfo: mw.curWeaponInfo ? (function () {
+          var ci = mw.curWeaponInfo, pr = (ci.info && ci.info.proto) || {};
+          return { ptr: ci.ptr, type: ci.type, protoType: ci.info && ci.info.protoType, protoKeys: ci.info && ci.info.protoKeys, weaponName: ci.info && ci.info.weaponName,
+            bullet_speed: pr.bullet_speed, original_shoot_speed: pr.original_shoot_speed, gravity: pr.gravity, attrKeys: ci.info && ci.info.attrs ? Object.keys(ci.info.attrs) : [] };
+        })() : null
+      };
+    }
     if (p.equips && p.equips.equips) {
       q.equips = p.equips.equips.map(function (e) {
         var a = e.attrs || {}, pr = e.proto || {};
-        return { guid: a.guid && (a.guid.num !== undefined ? a.guid.num : a.guid.str), item_id: a.item_id && a.item_id.num, ammo: a.ammo && a.ammo.num,
+        return { guidKey: e.guidKey, guid: a.guid && (a.guid.num !== undefined ? a.guid.num : a.guid.str), item_id: a.item_id && a.item_id.num, ammo: a.ammo && a.ammo.num,
           max_ammo: a.max_ammo && a.max_ammo.num, equip_ptr: e.ptr, protoType: e.protoType, protoKeys: e.protoKeys,
-          weaponName: e.weaponName, itemProto: e.itemProto,
+          weaponName: e.weaponName, itemProto: e.itemProto, epSource: e.epSource,
           bullet_speed: pr.bullet_speed, original_shoot_speed: pr.original_shoot_speed, air_damping: pr.air_damping, gravity: pr.gravity,
           shoot_speed: pr.shoot_speed, capacity: pr.capacity, gun_type: pr.gun_type, model_id: pr.model_id, sight_graph: pr.sight_graph, err: e.error || e.protoError };
       });
     }
+    if (p.equips) q.equipCollect = { ok: p.equips.ok, candidates: p.equips.candidates, mgrDescriptors: p.equips.mgrDescriptors, why: p.equips.why };
     return q;
   } catch (e) { return { ok: false, error: String(e) }; }
 };
