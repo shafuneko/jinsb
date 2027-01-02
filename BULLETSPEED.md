@@ -1,10 +1,10 @@
 # BULLETSPEED — AutoAim リード用「武器ごとの弾速」と現在武器の外部 read-only 取得調査
 
-作成: 2027-01-02 / 担当: BulletSpeed 調査ワーカー
-対象: `shafuneko/jinsb` ブランチ `esp`（基点 `5dd48d2`、KnivesESP v1.1.20 の AutoAim リード/フック実装を参照）、荒野行動 iOS v20.0（`com.netease.ko`、build 238）
+作成: 2027-01-02 / 更新: 2027-01-02（実機結果反映）/ 担当: BulletSpeed 調査ワーカー
+対象: `shafuneko/jinsb` ブランチ `esp`（基点 `c46fb54`、KnivesESP v1.1.21 の AutoAim リード/フック実装を参照）、荒野行動 iOS v20.0（`com.netease.ko`、build 238）
 関連: [AUTOAIM.md](AUTOAIM.md) / [AUTOAIM_RESEARCH.md](AUTOAIM_RESEARCH.md) / [ESP.md](ESP.md) / `tools/bulletspeed_probe.js` / `tools/bulletspeed_helper.js` / `tools/weapon_bullet_speed_table.json`
 
-> **範囲**: 静的分析が中心。**実機 MCP は触っていない**（実機検証は Breaker が実施）。
+> **範囲**: 静的分析 + Breaker が実施した実機結果（iPad13,4 M4A1、Token 9069…、Game アタッチ）の反映。**本ワーカーは実機 MCP を触っていない**。
 > 対象データ: 復号 Python 18,902 モジュール（`C:\Users\szk27\.orca\workspaces\knivesout-ios\dumps\` の `pyc-final` / `pyc-b22-clean` / `pyc-bformat-modules`）、`dumps/Game`（v20.0 arm64、VA = fileoff + 0x100000000）、既存レポート、KnivesESP の JS。
 > **確度表記**: `[確認済み]` = 静的解析（バイトコード/バイナリ/文字列）または既存実機証跡で裏付け。`[高確度]` = 静的根拠が強いが実機未確認。`[推定]` = 名前・文脈からの推定。`[未検証]` = 今回の範囲では確認できず、実機確認が必要。
 
@@ -15,12 +15,12 @@
 | 問い | 結論 | 確度 |
 |---|---|---|
 | 現在武器をゲーム内 Python はどう取るか | `genv.combat_player.GetCurrentWeapon(True)` が装備オブジェクトを返す。装備オブジェクトは `.equip_proto`（武器射撃パラメータの dict 状）、`.guid`、`.item_id`、`.ammo`、`.max_ammo`、`.proto`、`.skin_id` を持つ。加えて `genv.combat_player.cur_weapon_guid`、`genv.combat_player.equip_mgr.equip_dict`（guid→装備オブジェクト dict）、`model.current_weapon_guid` が使われる。 | `[確認済み]`（静的: 復号 Python の実コード） |
-| 外部 read-only（Game 注入なし）で現在武器を取れるか | **候補経路は 3 系統**: (A) `genv.combat_player` instance dict の `equip_mgr` → `equip_dict` → guid 一致装備 → `equip_proto`、(B) `cur_weapon_guid` を instance dict / `model.current_weapon_guid` / asiocore プロパティ / MRO の `member_descriptor` から、(C) 取れた `item_id`/`weaponName` から同梱の静的テーブルを引く。**実機での成否は未確認**で、`tools/bulletspeed_probe.js` で確定させる。 | `[高確度]`（経路） / `[未検証]`（実機値の取得） |
+| 外部 read-only（Game 注入なし）で現在武器を取れるか | **実機で確認済み**: `combat_player` の asiocore prop `cur_weapon_guid`（文字列 guid）・`last_gun_guid`、`equip_mgr`（`CEquipmentMgr*`）が取れる。`model`（`BattleRoyaleModel`）の managed-dict に `_current_weapon_guid`・`weapon_dict`（Python dict）・`cur_weapon_info`（`WeaponInfo`）がある。v2 helper は (M) `model.weapon_dict[guid]` / `cur_weapon_info` → `equip_proto`、(E) `combat_player.prop.equip_mgr` → `equip_dict` → `equip_proto`、(T) `item_id`/`equip_id`/名前 → 同梱の静的テーブル、の順で読む。**`equip_proto` 実読みの最終確認は次回実機実行**。 | `[確認済み]`（prop/model の所在・型） / `[高確度]`（`equip_proto` 読み出し実装） / `[未検証]`（次回実行での値） |
 | 弾速はどこにあるか | **装備データ行の `equip_proto` に直接ある**。`bullet_speed`（既定 600）、`original_shoot_speed`（既定 600）、`air_damping`（既定 0.0001）、`gravity`（既定 12）、`shoot_speed`（**発射間隔・秒。弾速ではない**）。`gshare/spell_core/spell_core_main.py::GetShootInfo` が `shoot_optimation`（= `add_bullet_damp_and_g`）の真偽で `original_shoot_speed` と `bullet_speed` を使い分け、`weapon.CalcPartsEffectedParam('bullet_speed_parts', speed)` を適用する。 | `[確認済み]`（フィールドと式） |
 | 武器ごとの弾速値は回収できたか | **回収済み**。`equip_data_0.py` の bindict blob を復号し、`combat_item_data_0.py` + 英語/日本語ローカライズ文字列プールと結合して **武器名 → 弾速の表 358 行（重複排除後）** を `tools/weapon_bullet_speed_table.json` に保存。M4A1: `bullet_speed=880`, `original_shoot_speed=500`, `gravity=12`。AK-47: `715 / 600`, `gravity=12`。AWM: `1600 / 900`, `gravity=3`。UZI: `350 / 300`。 | `[確認済み]`（静的デコード。raw `pyc-final` の一部バイト破損は prefix-XOR 長を再探索して修正） |
-| 直接読み vs ID→表 | **`equip_proto` が実行時 Python dict として読めれば直接読みが最優先**（スキン/バリアント/パーツ補正を反映できるため）。読めない場合は `item_id`/名前から静的テーブル。どちらも不可なら prefs フォールバック（既定 800 m/s）。 | 設計提案 |
+| 直接読み vs ID→表 | **`equip_proto` が実行時 Python dict として読めれば直接読みが最優先**（スキン/バリアント/パーツ補正を反映できるため）。v2 helper は `model.weapon_dict[guid]`/`cur_weapon_info` → `prop.equip_mgr` → `equip_dict` の順で試し、読めない場合は `item_id`/`equip_id`/名前から同梱の静的テーブル（helper に埋め込み済み）。どちらも不可なら prefs フォールバック（既定 800 m/s）。 | 実装済み・次回実機で確認 |
 | 速度フィールドはどちらを使うべきか | `bullet_speed` が実銃の銃口初速に近い値（M4A1 880、AK-47 715、AWM 1600/910、Kar98k 1000 等）で、名前も「bullet speed」。`original_shoot_speed` は `add_bullet_damp_and_g` が真のとき `gravity`/`air_damping` と一緒に使われる値（M4A1 500、AK-47 600 等）。**通常射撃がどちらの分岐かは復号 Python だけでは確定できない**（呼び出し元が B 形式/Cython 側）。既定は `bullet_speed` とし、`original_shoot_speed` に切り替えられる設定を用意して実機 A/B で確定するのを推奨。 | `[高確度]`（`bullet_speed` が名前・実銃値と整合） / `[未検証]`（通常射撃の分岐） |
-| 実機検証 | `tools/bulletspeed_probe.js` を `script_eval` でロード → `__bsQuick()` → M4A1/AK-47 で値と guid を確認。詳細手順は §4。 | — |
+| 実機検証 | **v2 helper** を `script_eval` でロード → `__bsBulletSpeedInfo()` / `autoAimWeaponBulletSpeedProvider({})`。M4A1 で `{speed:880, source:'equip_proto.bullet_speed', weapon:'M4A1', weaponId:'3'}`、AK-47 で `{speed:715, ...}` が期待値。詳細手順と既実施の実機結果は §4。 | — |
 
 **最重要の注意**:
 - 静的テーブルの `bullet_speed`/`original_shoot_speed` は**装備行の素の値**。`GetShootInfo` は最後に `CalcPartsEffectedParam('bullet_speed_parts', speed)` を呼ぶため、パーツ（銃口/バレル等）で弾速が変わる場合は実行時の補正後速度が正となる。`equip_data_0` 内で `bullet_speed_parts` を持つ行は特殊パーツ `id=330000000`（値 1000.0）のみで、通常パーツ（3019 等）には無い `[確認済み]`（静的）。
@@ -44,34 +44,39 @@
 | NoaMod 復号スニペット（既存レポート） | `combat_player.GetCurrentWeapon(True).ammo`、`.spell_mgr.current_spell.spell_id` | 実機 Python 文脈でこの API が実在（外部注入側の証拠）。 |
 
 - 装備オブジェクトの型: `gclient/combat_avatarmembers/cimp_equipment_combat.pyc` に `CEquipmentMgr` / `CEquipment` / `CGunSkinKill` / `CGunSkinSettings`、`gclient/avatarmembers/cimp_equipment.pyc` / `cimp_combat_weapon*.pyc` が `PlayerAvatarMember` として合成される `[確認済み]`（B 形式スタブのクラス名）。
-- `PlayerAvatar` の instance dict は実機で 1,303 キー、`setting` は instance dict に無く MRO の descriptor だった（[AUTOAIM_RESEARCH.md](AUTOAIM_RESEARCH.md) §11.1–11.2）。`PlayerCombatAvatar` は既存 ESP レポートで約 6,600 キー `[確認済み]`。したがって `equip_mgr` / `cur_weapon_guid` も **instance dict にある場合と、MRO の `member_descriptor` / `getset_descriptor` / `property` に隠れている場合の両方**を probe で確認する必要がある。
+- `PlayerAvatar` の instance dict は実機で 1,303 キー、`setting` は instance dict に無く MRO の descriptor だった（[AUTOAIM_RESEARCH.md](AUTOAIM_RESEARCH.md) §11.1–11.2）。**実機（2027-01-02、iPad13,4）では `PlayerCombatAvatar`（`@0x1457ee200`）の instance dict に武器関連キーが無く（`cur_weapon_guid` / `equip_mgr` は asiocore prop 側）、`model` は instance dict から取得できた** `[確認済み]`（実機 `__bsQuick`）。`equip_mgr` / `cur_weapon_guid` の所在は instance dict 前提にせず、asiocore prop・model managed dict・MRO descriptor を順に確認する必要がある（v2 helper は実装済み）。
 
 ### 1.2 外部 read-only の候補経路
 
 ```
 genv (ClientEnv)
- ├─ combat_player (PlayerCombatAvatar)
- │   ├─ [instance dict / inline / managed dict / asiocore property / MRO member descriptor]
- │   │     ├─ cur_weapon_guid  (現在武器の guid)
- │   │     ├─ equip_mgr        (CEquipmentMgr)
- │   │     │     └─ equip_dict (dict: guid -> CEquipment)
- │   │     │            └─ equip: guid / item_id / equip_proto / proto / ammo / max_ammo / skin_id
- │   │     │                   └─ equip_proto: bullet_speed / original_shoot_speed / air_damping / gravity / shoot_speed / capacity / gun_type / model_id / sight_graph ...
- │   │     └─ model (native/py model wrapper)
- │   │            └─ current_weapon_guid  (PreBombAttack で使用)
- │   └─ asiocore entity property map (E+0x20 → ds → shared → P1 → ... → props_type hash map)
+ ├─ combat_player (PlayerCombatAvatar)   ※実機: instance dict entries 0（武器関連）
+ │   ├─ asiocore property map (E+0x20 → ds → shared → P1 → ... → props_type hash map)
+ │   │     ├─ cur_weapon_guid = "azfoAkIaqQ+IDI7e" (std::string, 現在武器 guid)   [実機確認済み]
+ │   │     ├─ last_gun_guid  = 同上                                           [実機確認済み]
+ │   │     └─ equip_mgr = CEquipmentMgr@0x1369910c0 (PyObject*)                [実機確認済み]
+ │   │           └─ equip_dict (dict: guid -> CEquipment)
+ │   │                 └─ equip: guid / item_id / equip_proto / proto / ammo / max_ammo / skin_id
+ │   │                       └─ equip_proto: bullet_speed / original_shoot_speed / air_damping / gravity / shoot_speed / capacity / gun_type / model_id / sight_graph ...
+ │   └─ instance dict: model = BattleRoyaleModel@0x14e6b1160                   [実機確認済み]
+ │         ├─ _current_weapon_guid = "azfoAkIaqQ+IDI7e" (managed-dict)         [実機確認済み]
+ │         ├─ weapon_dict = dict@0x13686cd40 (guid -> WeaponInfo)              [実機確認済み]
+ │         ├─ cur_weapon_info = WeaponInfo@0x164277b60                         [実機確認済み]
+ │         └─ WeaponInfo: weapon_guid / equip_proto / proto / ammo / ammo_extra / weapon / is_tmp_equip
+ │               └─ equip_proto: bullet_speed / original_shoot_speed / air_damping / gravity / shoot_speed ...
  └─ player (PlayerAvatar) — 参考: 同じく equip_mgr があるか probe で確認
 ```
 
 | 経路 | 内容 | 確度 |
 |---|---|---|
-| **A. `equip_mgr.equip_dict` 直読み** | `combat_player` instance dict の `equip_mgr`（または MRO `member_descriptor`）→ `.equip_dict` を `__bsDict` で全件走査 → 各 `CEquipment` の `guid` が `cur_weapon_guid` と一致するものを選択 → `equip.equip_proto` の dict から `bullet_speed` 等を読む。 | `[高確度]`（ゲーム内 Python がこの経路で読んでいる） / `[未検証]`（`equip_mgr`/`equip_proto` が C 拡張側で Python 辞書として露出しているか） |
-| **B. guid 源の代替** | `combat_player.cur_weapon_guid` が instance dict に無ければ (i) `model.current_weapon_guid`、(ii) クラス MRO の `member_descriptor` の offset、(iii) asiocore エンティティプロパティ（`cur_weapon_guid` / `current_weapon_guid` / `weapon_guid`）を走査。 | `[高確度]`（静的コードに3系統） / `[未検証]`（実機での所在） |
-| **C. 代替: 名前/ID のみ → 静的テーブル** | `equip_proto` 自体が読めず `item_id` / `model_id` / `weaponName` だけ読める場合は `tools/weapon_bullet_speed_table.json` を引く。`equip.proto.name` や `combat_item_data` 経由の名前取得も probe で確認。 | `[高確度]`（表は回収済み） / `[未検証]`（ID/名前の外部読み取り） |
-| **D. 不可の場合** | AutoAim の `cfg.autoAimBulletSpeed`（既定 800）へフォールバック。 | 設計済み（polyp 実装） |
+| **M. `model.weapon_dict` / `cur_weapon_info` → `equip_proto`（v2 helper の第一経路）** | `combat_player` instance dict の `model` → managed-dict の `_current_weapon_guid` / `weapon_dict` / `cur_weapon_info` を読む。`weapon_dict[guid]`（guid 文字列キー一致）または `cur_weapon_info` の `WeaponInfo` から `equip_proto` を取得。`WeaponInfo` の属性が instance dict に無い場合は C 構造体先頭 0x200 バイト内の dict ポインタ（`equip_proto`/item proto）も走査する。 | `[確認済み]`（model のキー・`weapon_dict`/`cur_weapon_info` の所在と型） / `[高確度]`（`WeaponInfo.equip_proto` の読み出し） / `[未検証]`（次回実機での値） |
+| **E. `prop.equip_mgr` → `equip_dict` → `equip_proto`（v2 helper の第二経路）** | `combat_player` の asiocore prop `equip_mgr`（実機: `CEquipmentMgr@0x1369910c0`）を取得。`CEquipmentMgr` の instance dict / MRO `member_descriptor` / C 構造体内の dict ポインタから `equip_dict` を探し、guid 一致の `CEquipment` の `equip_proto` を読む。 | `[確認済み]`（prop `equip_mgr` が取れる） / `[高確度]`（`equip_dict` が dict として読める） / `[未検証]`（走査結果） |
+| **T. 名前/ID のみ → 静的テーブル（v2 helper の第三経路）** | `equip_proto` が読めず `item_id` / `equip_id` / `model_id` / `weaponName` だけ読める場合は `tools/weapon_bullet_speed_table.json` 由来の同梱テーブル（helper 埋め込み）を引く。`WeaponInfo.proto` の `name` / `equip_id` も利用。 | `[確認済み]`（表は回収済み・helper に埋め込み済み） / `[未検証]`（ID/名前の外部読み取り） |
+| **D. 不可の場合** | AutoAim の `cfg.autoAimBulletSpeed`（既定 800）へフォールバック（provider が `null` を返す）。 | 実装済み（v1.1.21 フック） |
 
-- `combat_player` の instance dict は 6,600 キー規模なので、probe の dict 走査は `maxN=16384` で全エントリを舐めるようにしている（先頭 256/512 件だけ見るとキーを見落とすため）。
-- `equip_proto` は `front_sight.py` で `.get()` / `.items()` / `in` が使われ、`ModifyEquipProto` では `equip_data.data[new_id].items()` をコピーして plain `dict` を作る。実行時 `equip_data` の行が plain dict なら `__bsDict` でそのまま読める。もし `bindict.BinDict` 等の C オブジェクトなら `typeName` が dict 以外になるので、probe は C 構造体先頭 0x100 バイト内の dict ポインタも走査する（`__bsReadMapping`）。
+- `combat_player` の instance dict 走査は `maxN=16384`、`model` の managed dict 走査は `maxN=8192` で全エントリを舐める（先頭 256/512 件だけ見るとキーを見落とすため）。
+- `equip_proto` は `front_sight.py` で `.get()` / `.items()` / `in` が使われ、`ModifyEquipProto` では `equip_data.data[new_id].items()` をコピーして plain `dict` を作る。実行時 `equip_data` の行が plain dict なら `__bsDict` でそのまま読める。もし `bindict.BinDict` 等の C オブジェクトなら `typeName` が dict 以外になるので、probe/helper は C 構造体先頭 0x200 バイト内の dict ポインタも走査する（`__bsEmbeddedDicts` / `__bswEmbeddedDicts`。`__bsReadEquip` は `protoType` / `epSource` / `embeddedProtoCandidates` を返す）。
+- **実機の重要な訂正**: `combat_player` の instance dict には武器関連キー（cur_weapon_guid / equip_mgr）が無く、`equip_mgr` は asiocore prop として `CEquipmentMgr` ポインタで取得できた。`cur_weapon_guid` も prop が文字列 guid を返す。v1 helper は instance dict / member descriptor しか見ていなかったため `equip_mgr not reachable` で失敗した → v2 で prop 経路と `model.weapon_dict`/`cur_weapon_info` 経路を追加。
 
 ---
 
@@ -181,23 +186,29 @@ def GetShootInfo(caster, spell_attack_range, aim_when_near_wall, shoot_optimatio
 
 ## 3. AutoAim 統合案
 
-### 3.1 実行時取得の推奨フロー（`tools/bulletspeed_helper.js` 実装済み・実機未検証）
+### 3.1 実行時取得の推奨フロー（`tools/bulletspeed_helper.js` v2 実装済み・次回実機で最終確認）
 
 1. `py.slots['combat_player']`（無ければ `instanceCollect(py.genv, ['combat_player'])`）で `genv.combat_player` ポインタ取得。
-2. `cur_weapon_guid` を次の順で取得: (a) `combat_player` instance dict の `cur_weapon_guid` / `current_weapon_guid`、(b) `combat_player.model` の `current_weapon_guid`、(c) クラス MRO の `member_descriptor`、(d) asiocore プロパティ走査（probe ロード時のみ）。
-3. `equip_mgr` を `combat_player` instance dict（無ければ MRO `member_descriptor`）から取得。
-4. `equip_mgr.equip_dict`（dict）を走査し、`equip.guid == cur_weapon_guid` の装備を選択（`equip_dict` が dict でない場合は先頭 0x100 バイト内の dict ポインタも試す）。
+2. `cur_weapon_guid`（文字列 guid）を次の順で取得:
+   - (a) `combat_player` instance dict の `cur_weapon_guid` / `current_weapon_guid`
+   - (b) `model`（`combat_player.model`）の managed-dict / attrs の `_current_weapon_guid` / `current_weapon_guid` / `cur_weapon_guid`（**実機確認済み: `_current_weapon_guid`**）
+   - (c) `combat_player` の asiocore prop `cur_weapon_guid` / `current_weapon_guid` / `weapon_guid`（**実機確認済み: `prop.cur_weapon_guid`**、`last_gun_guid` は予備）
+   - (d) MRO `member_descriptor`
+3. **Path M（第一経路）**: `model` の managed-dict から `weapon_dict`（dict: guid → `WeaponInfo`）と `cur_weapon_info`（`WeaponInfo`）を読み、`weapon_dict[guid]` の完全一致キーを優先して選択（guid 不明時のみ `cur_weapon_info` → 先頭候補）。選択した `WeaponInfo` の `equip_proto` / `proto` を instance dict → MRO `member_descriptor` → C 構造体先頭 0x200 バイト内の埋め込み dict ポインタの順で読む。`WeaponInfo.proto`（item proto）から `name` / `equip_id` / `item_id` を取得。
+4. **Path E（第二経路）**: `combat_player` の asiocore prop `equip_mgr`（**実機確認済み: `CEquipmentMgr@0x1369910c0`**）→ `CEquipmentMgr` の instance dict / MRO `member_descriptor` / C 構造体内の dict ポインタから `equip_dict`（guid → `CEquipment`）を取得 → guid 一致の `CEquipment` の `equip_proto` を読む。
    - guid が取れない場合、**銃器らしい equip が 1 個だけ**ならそれを使い、複数なら推測しない（primary/secondary を誤るため）。
-5. 選択装備の `equip_proto`（dict または C オブジェクト内 dict）から `bullet_speed` / `original_shoot_speed` / `air_damping` / `gravity` / `shoot_speed` / `capacity` / `gun_type` / `model_id` / `sight_graph` を読む。`equip.proto` から `name` が取れれば `weaponName` も返す。
-6. 速度フィールドは既定 `bullet_speed`。`__bsSetSpeedField('original_shoot_speed')` で切替可能。
-7. キャッシュ TTL は既定 500ms（`__bsSetTtl(ms)`）。guid が変わったら即再取得。取得失敗時は `{ok:false}` を返し、AutoAim 側の prefs（800 m/s）フォールバックに任せる。
+5. **Path T（第三経路）**: `equip_proto` が読めず `item_id` / `equip_id` / `model_id` / `weaponName` だけ読める場合は、`tools/weapon_bullet_speed_table.json` から生成して helper に埋め込んだ基本武器テーブルを引く（`table.bullet_speed` / `table.original_shoot_speed`）。
+6. 選択した速度フィールドは既定 `bullet_speed`。`__bsSetSpeedField('original_shoot_speed')` で切替可能（`__bsBulletSpeedInfo().field` に反映）。`bullet_speed` / `original_shoot_speed` / `gravity` / `air_damping` / `shoot_speed` / `capacity` / `gun_type` / `model_id` を返す。
+7. キャッシュ TTL は既定 500ms（`__bsSetTtl(ms)`）。guid が変わったら即再取得（`weapon_dict` の guid キー一致を優先するため、切替直後の `cur_weapon_info` 遅延にも耐える）。取得失敗時は `{ok:false}` を返し、provider は `null` → AutoAim の prefs（800 m/s）フォールバック。
 
-### 3.2 AutoAim フックとの接続（KnivesESP v1.1.20 / `5dd48d2` 時点の実装に合わせたアダプタ）
+実機で失敗した場合の診断は `__bsWeaponDebug()`（helper 単体で完結。`cpProps` / `cpAttrs` / `modelAttrs` / `modelWeapon` / `equipMgr` / `equipMgrAttrs` / `equipMgrEmbedded` / `equipDictCandidates` / `info` / `lastError` を返す）または `tools/bulletspeed_probe.js` の `__bsQuick()` / `__bsWeaponProbe()` を使う。
 
-`source/tweaks/KnivesESP/tweak.js`（v1.1.20、L1440–1458）では次のフックが用意されている:
+### 3.2 AutoAim フックとの接続（KnivesESP v1.1.21 / `c46fb54` 時点の実装に合わせたアダプタ）
+
+`source/tweaks/KnivesESP/tweak.js`（v1.1.21、L1442–1459）では次のフックが用意されている（v1.1.20 から契約は不変）:
 
 ```js
-// v1.1.20 実装: globalThis.autoAimWeaponBulletSpeedProvider(rec) を最初に探す
+// v1.1.21 実装: globalThis.autoAimWeaponBulletSpeedProvider(rec) を最初に探す
 function autoAimWeaponBulletSpeed(rec) {
     var speed = cfg.autoAimBulletSpeed, source = 'pref', weapon = '', weaponId = '';
     ...
@@ -216,12 +227,21 @@ function autoAimWeaponBulletSpeed(rec) {
 }
 ```
 
-- 重要: polyp のフックが受けるのは **`speed`** プロパティ（`bulletSpeed` ではない）、武器名は **`weapon`**（`weaponName` も可）。タスク文面の `{weaponId, weaponName, bulletSpeed, source}` は `autoAimWeaponBulletSpeedInfo()` がその形で返し、`autoAimWeaponBulletSpeedProvider(rec)` が polyp 形式 `{speed, source, weapon, weaponId}` に変換する。
+- 重要: フックが受けるのは **`speed`** プロパティ（`bulletSpeed` ではない）、武器名は **`weapon`**（`weaponName` も可）。タスク文面の `{weaponId, weaponName, bulletSpeed, source}` は `autoAimWeaponBulletSpeedInfo()` がその形で返し、`autoAimWeaponBulletSpeedProvider(rec)` が AutoAim 形式 `{speed, source, weapon, weaponId, field, originalShootSpeed, gravity, airDamping, ...}` に変換する。
 - `tools/bulletspeed_helper.js` をロードすると `globalThis.autoAimWeaponBulletSpeedProvider` が自動設定される（`__bsInstallProvider()` でも再設定可、`__bsUninstallProvider()` で解除）。
-- 推奨する AutoAim 側の追加（polyp が実装中なので本ワーカーは `tweak.js` を変更していない）:
-  - prefs に `autoAimBulletSpeedField: 'bullet_speed'`（`'original_shoot_speed'` 選択可）を追加し、`__bsBulletSpeedInfo()` の `field` を見て A/B できるようにする。
-  - `lead` ステータスに既に `bulletSpeed` / `bulletSpeedSource` / `weapon` / `weaponId` があるので、`source` が `'equip_proto.bullet_speed'` 等のとき実読み、`'pref'` のときフォールバックと分かるようにする。`__bsBulletSpeedInfo()` の `originalShootSpeed` / `gravity` / `airDamping` / `shootSpeed` / `capacity` / `itemId` / `guid` も status に載せると実機検証が楽。
-  - 取得ヘルパーが `{ok:false}` のときは provider が `null` を返すので、polyp の既存ロジックで自動的に `pref` に落ちる。
+- 実機で期待される provider の返り値（M4A1 / item 3）:
+  ```js
+  { speed: 880, source: 'equip_proto.bullet_speed', weapon: 'M4A1', weaponId: '3',
+    field: 'bullet_speed', originalShootSpeed: 500, gravity: 12, airDamping: 0,
+    shootSpeed: 0.084, capacity: 32, gunType: 1, guid: 'azfoAkIaqQ+IDI7e', itemId: 3,
+    sourcePath: 'model.weapon_dict[azfoAkIaqQ+IDI7e]' }
+  ```
+  AK-47 に切り替えると `speed:715`, `weaponId:'198'`, `weapon:'AK-47'`, `sourcePath:'model.weapon_dict[...]'`（または `equip_mgr...`）。静的テーブル経由なら `source:'table.bullet_speed'`。
+- 実機で `__bsBulletSpeedInfo()` が `ok:false` のときは provider が `null` を返し、AutoAim は既存の `pref`（800 m/s）に落ちる。`source` が `'pref'` か実読みかは `espStatus().autoAim.lead.bulletSpeedSource` で判別できる。
+- AutoAim 側への推奨（本ワーカーは `tweak.js` を変更していない）:
+  - `autoAimGravity` は v1.1.21 では独立した pref（既定 0）。provider は `gravity` を返すので、`autoAimWeaponBulletSpeed` の戻り値に `gravity` を通し、`autoAimGravity` 未設定時に装備の `gravity` を使う選択肢を polyp が後で追加できる（`original_shoot_speed` 分岐のときだけ有効。既定 0 のままでも害なし）。
+  - 速度フィールド A/B は helper 側の `__bsSetSpeedField('original_shoot_speed')` / `('bullet_speed')` で切替可能。AutoAim の pref に `autoAimBulletSpeedField` を追加する場合は helper の `field` を参照。
+  - `lead` ステータスに既に `bulletSpeed` / `bulletSpeedSource` / `weapon` / `weaponId` があるので、`source` が `'equip_proto.bullet_speed'` 等なら実読み、`'pref'` ならフォールバックと分かる。`__bsBulletSpeedInfo()` の `originalShootSpeed` / `gravity` / `airDamping` / `shootSpeed` / `capacity` / `itemId` / `guid` も status に出すと検証が楽。
 - 既定値 800 m/s について: M4A1 の `bullet_speed` は 880、`original_shoot_speed` は 500、AK-47 は 715 / 600。実機で分岐が確定するまで既定 800 は変更しないか、`bullet_speed` を使うなら 850〜880 程度が M4A1 に近い。設定で調整可能にするのが安全。
 
 ### 3.3 確度まとめ
@@ -231,9 +251,12 @@ function autoAimWeaponBulletSpeed(rec) {
 | `equip_proto` に `bullet_speed` / `original_shoot_speed` / `air_damping` / `gravity` が存在し、`GetShootInfo` がその 2 速度を使い分ける | `[確認済み]`（静的） |
 | M4A1=880/500、AK-47=715/600、AWM=1600/900（別行 910/900）、UZI=350/300 等の数値 | `[確認済み]`（静的デコード。クリーン再デコードで検証） |
 | `bullet_speed` の単位が m/s | `[高確度]`（`GetMissileTargetPos` の距離計算・世界座標スケール） |
-| `genv.combat_player.equip_mgr.equip_dict` が外部 read-only で辿れる | `[高確度]`（ゲーム内 Python はこの経路） / `[未検証]`（実機メモリ上での型・descriptor） |
-| `cur_weapon_guid` の在処（instance dict / model / asiocore prop / MRO） | `[高確度]`（静的コードに候補） / `[未検証]`（実機） |
-| 実行時 `equip_proto` が plain dict として読める | `[未検証]`（probe の `protoType` / `protoKeys` で判定） |
+| `combat_player.prop.cur_weapon_guid` が文字列 guid（`"azfoAkIaqQ+IDI7e"`）を返し、`last_gun_guid` も同じ | `[確認済み]`（実機 2027-01-02 iPad13,4 M4A1） |
+| `combat_player.prop.equip_mgr` が `CEquipmentMgr@0x1369910c0` として取れる | `[確認済み]`（実機） |
+| `model` の managed-dict に `_current_weapon_guid` / `weapon_dict`（dict）/ `cur_weapon_info`（WeaponInfo）がある | `[確認済み]`（実機） |
+| `model.weapon_dict[guid]` または `cur_weapon_info` の `WeaponInfo.equip_proto` から弾速を直接読める | `[高確度]`（ゲーム内 Python はこのフィールドを読む） / `[未検証]`（v2 helper の次回実機実行で確定） |
+| `prop.equip_mgr` → `CEquipmentMgr.equip_dict` → `CEquipment.equip_proto` が外部 read-only で辿れる | `[高確度]`（prop `equip_mgr` は実機確認済み。`equip_dict` の露出形式は次回実機で確定） |
+| 実行時 `equip_proto` が plain dict として読める | `[未検証]`（v2 helper/probe の `protoType` / `epSource` / `protoKeys` で判定） |
 | 通常射撃が `bullet_speed` と `original_shoot_speed` のどちらを使うか | `[未検証]`（実機 A/B が必要） |
 | `equip_proto` の素の値とパーツ補正後（`CalcPartsEffectedParam('bullet_speed_parts')`）の差 | `[未検証]`（通常パーツでは補正フィールドなし。特殊パーツ 330000000 のみ `bullet_speed_parts=1000.0`） |
 
@@ -241,88 +264,106 @@ function autoAimWeaponBulletSpeed(rec) {
 
 ## 4. 実機検証手順（Breaker 向け）
 
-### 4.1 準備
+### 4.0 既実施の実機結果（2027-01-02 / iPad13,4 / M4A1 / Token 9069… / Game アタッチ）
 
-1. 実機で KnivesESP（v1.1.20 以降）を有効化し、射撃場で **M4A1** を装備。`espStatus().py` が `ok:true` であることを確認。
-2. `tools/bulletspeed_probe.js` の全文を `script_eval` でロード:
-   ```sh
-   curl -s http://<device>:8765/mcp -H 'Authorization: Bearer <token>' -H 'Content-Type: application/json' \
-     -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"script_eval","arguments":{"name":"com.34306.knivesesp","code":"<tools/bulletspeed_probe.js の内容>"}}}'
-   ```
-   （PC からは `script_eval` の `code` にファイル内容を入れても同じ。`script_load` で本体を差し替える必要はない。）
-3. `script_eval` で `__bsQuick()` を実行し、返った JSON を控える。大きい場合は `JSON.stringify(__bsQuick())` ではなくオブジェクトのまま返す（MCP が JSON 化する）。必要なら個別に:
-   - `__bsWeaponProbe()`: 全体（instance dict / MRO descriptor / asiocore props / model / equips）
-   - `__bsPropScanOnSelf()`: `cur_weapon_guid` が asiocore プロパティか確認
-   - `__bsModelProbe()`: `combat_player.model` の `current_weapon_guid` 確認
-   - `__bsSelf()`: ポインタと型だけ確認
+初回実機（v1 helper / probe v1）で確認できたこと:
 
-   MCP リクエストの例（`code` は JSON 文字列なので改行等はエスケープされる）:
+- `__bsQuick()`: `combat_player` = `PlayerCombatAvatar@0x1457ee200`、instance dict entries 0（武器関連キーは asiocore prop 側）。
+- **`combat_player.prop.cur_weapon_guid = "azfoAkIaqQ+IDI7e"`**（取得 OK）、`last_gun_guid` も同じ。
+- **`combat_player.prop.equip_mgr = CEquipmentMgr@0x1369910c0`**（asiocore prop として取得できている）。
+- `model` = `BattleRoyaleModel@0x14e6b1160`、modelKeys（managed-dict）に `_current_weapon_guid = "azfoAkIaqQ+IDI7e"`、`weapon_dict = dict@0x13686cd40`、`cur_weapon_info = WeaponInfo@0x164277b60`、`gun_type = 2`、`is_shooting_pose = 0`、`last_fire_event = "StartHandIK"` 等。
+- v1 helper の `__bsBulletSpeedInfo()` は `{"ok":false,"source":"unavailable","error":"equip_mgr not reachable (instance dict / member descriptor / prop)","guidSource":"prop.cur_weapon_guid"}` で失敗。v1 helper が instance dict / member descriptor しか見ておらず、prop 経路と model 経路を実装していなかったため。
+
+**v2 での修正**:
+
+- helper に asiocore property-map reader を内蔵し、`prop.cur_weapon_guid` / `prop.equip_mgr` を読むようにした。
+- `model` の managed-dict から `_current_weapon_guid` / `weapon_dict` / `cur_weapon_info` を読み、`model.weapon_dict[guid]`（guid 文字列キー完全一致を優先）または `cur_weapon_info` の `WeaponInfo` から `equip_proto`（instance dict / MRO member / 埋め込み dict ポインタ）を読む Path M を追加。
+- `prop.equip_mgr` → `CEquipmentMgr` の `equip_dict`（instance dict / MRO member / 埋め込み dict ポインタ）→ `CEquipment` の `equip_proto` を読む Path E を追加。
+- `equip_proto` が読めない場合に備え、`item_id` / `equip_id` / `model_id` / `weaponName` から基本武器テーブル（358 行、helper に埋め込み）を引く Path T を追加。
+- probe も `__bsModelWeaponProbe()` / `__bsReadWeaponInfo()` / `__bsEmbeddedDicts()` を追加し、`__bsQuick()` に `modelWeapon`（`weapon_dict` entries / `cur_weapon_info` の attrs・proto・弾速値）と `equipCollect`（候補 dict・`epSource`）を出力するようにした。
+- helper は Node 模擬ヒープ（実機と同じ `prop.cur_weapon_guid` / `prop.equip_mgr` / model managed-dict / `weapon_dict` / `cur_weapon_info` / CEquipmentMgr 構成）で、M4A1 880/500、AK-47 715/600、切替、equip_mgr 経路、テーブル経路、`field` 切替をすべて検証済み。
+
+### 4.1 準備と実行（v2 helper を先にロード）
+
+1. KnivesESP **v1.1.21 以降**（`c46fb54`）を有効化し、射撃場で **M4A1** を装備。`espStatus().py.ok === true` を確認。
+2. `tools/bulletspeed_helper.js` の全文を `script_eval` でロードする（テーブル埋め込み済み・単体で動作）:
    ```json
-   {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"script_eval","arguments":{"name":"com.34306.knivesesp","code":"__bsQuick()"}}}
+   {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"script_eval","arguments":{"name":"com.34306.knivesesp","code":"<tools/bulletspeed_helper.js の内容>"}}}
+   ```
+3. helper 関数を実行:
+   ```json
+   {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"script_eval","arguments":{"name":"com.34306.knivesesp","code":"__bsBulletSpeedInfo()"}}}
    ```
    ```json
-   {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"script_eval","arguments":{"name":"com.34306.knivesesp","code":"__bsWeaponProbe()"}}}
+   {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"script_eval","arguments":{"name":"com.34306.knivesesp","code":"autoAimWeaponBulletSpeedProvider({})"}}}
    ```
+4. 失敗時は `__bsWeaponDebug()` を実行し、JSON をそのまま共有:
    ```json
-   {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"script_eval","arguments":{"name":"com.34306.knivesesp","code":"__bsModelProbe()"}}}
+   {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"script_eval","arguments":{"name":"com.34306.knivesesp","code":"__bsWeaponDebug()"}}}
    ```
-   `__bsQuick()` の返り値の見方: `ids`（genv/combat_player/player のポインタと型）、`guidSources`（guid 候補と値）、`equipMgr`（`ptr`/`source`/`type`）、`cpKeys`（instance dict で見つかった武器関連キー）、`modelKeys`、`propHits`（asiocore プロパティ一致）、`mroHits`（MRO descriptor 一致と `memberValue`）、`equips[]`（各装備の guid/item_id/ammo/equip_proto の弾速値）。
+5. 必要なら `tools/bulletspeed_probe.js` もロードして詳細確認（`__bsQuick()` / `__bsModelProbe()` / `__bsWeaponProbe()` / `__bsPropScanOnSelf()`）。probe v2 は `modelWeapon.weaponDict.entries[]` と `modelWeapon.curWeaponInfo` に `WeaponInfo` の attrs・`protoType`・`epSource`・`bullet_speed` / `original_shoot_speed` を、`equipCollect` に `CEquipmentMgr` の候補 dict を出力する。
 
-### 4.2 M4A1 で期待される値（静的テーブル基準）
+### 4.2 M4A1 で期待される値
 
-`__bsQuick()` の `equips` に以下の装備が含まれ、`guidSources`（`cur_weapon_guid` 等）と `guid` が一致すれば成功:
+`__bsBulletSpeedInfo()` が `ok:true` で以下を返せば成功:
 
 | 項目 | 期待値 |
 |---|---|
-| `equip.item_id` | `3` または `197`（射撃場/バリアントによる） |
-| `equip.equip_proto` の `bullet_speed` | `880` |
-| `original_shoot_speed` | `500` |
-| `air_damping` | `0` |
-| `gravity` | `12` |
-| `shoot_speed` | `0.084`（item 3）または `0.086`（item 197） |
-| `capacity` | `32`（item 3）または `30`（item 197） |
-| `gun_type` / `model_id` | `1` / `11003` |
-| `sight_graph` | `m4_Sight.graph` |
-| `weaponName`（`equip.proto.name` が読めた場合） | `M4A1` |
+| `weaponId` / `weaponName` | `"3"`（または 197）/ `"M4A1"` |
+| `bulletSpeed`（既定 field=`bullet_speed`） | `880` |
+| `field` / `source` | `"bullet_speed"` / `"equip_proto.bullet_speed"`（直接読み）または `"table.bullet_speed"`（テーブル経路） |
+| `originalShootSpeed` | `500` |
+| `gravity` / `airDamping` | `12` / `0` |
+| `shootSpeed` / `capacity` | `0.084` / `32`（item 3）または `0.086` / `30`（item 197） |
+| `gunType` / `modelId` | `1` / `11003` |
+| `guid` | 実行時の `prop.cur_weapon_guid` と一致（初回実機では `"azfoAkIaqQ+IDI7e"`） |
+| `sourcePath` | `"model.weapon_dict[<guid>]"` / `"model.cur_weapon_info"` / `"equip_mgr.<src>[<guid>]"` / `"table"` のいずれか |
+
+`autoAimWeaponBulletSpeedProvider({})` は `{speed:880, source:'equip_proto.bullet_speed', weapon:'M4A1', weaponId:'3', ...}` を返す（AutoAim フックは `speed`/`source`/`weapon`/`weaponId` を使用）。`weaponName` が空でも helper が item_id/model_id/equip_id からテーブルで補完する。
 
 ### 4.3 武器切替テスト
 
-射撃場で AK-47（または別の銃）に切り替え、再度 `__bsQuick()` を実行:
+射撃場で AK-47（または別の銃）に切り替え、`__bsBulletSpeedInfo()` / `autoAimWeaponBulletSpeedProvider({})` を再実行:
 
-- 期待値（AK-47）: `item_id` = `198`（またはスキン行 `5` など）、`bullet_speed=715`、`original_shoot_speed=600`、`gravity=12`、`air_damping=0`、`shoot_speed=0.1`、`capacity=30`、`gun_type=1`、`model_id=11001`。
-- `guidSources` の値と `equips` の `guid` が切り替わり、選択装備の `bullet_speed` が 880 → 715 に変わることを確認。
-- 切替直後（1 フレーム〜数百 ms）に古い値が残らないかも確認（helper の TTL 500ms / guid 変化で即再取得の設計）。
+- 期待値（AK-47）: `weaponId` = `"198"`（またはスキン行 `5` など）、`weaponName` = `"AK-47"`、`bulletSpeed=715`、`originalShootSpeed=600`、`gravity=12`、`airDamping=0`、`shootSpeed=0.1`、`capacity=30`、`gunType=1`、`modelId=11001`。
+- `guid` が切り替わり、`sourcePath` が新しい guid の `model.weapon_dict[...]` を指すこと（切替直後は guid 変化でキャッシュが無効化され即再取得。`cur_weapon_info` が旧武器のままでも guid キー一致の `weapon_dict` を優先する）。
+- `autoAimWeaponBulletSpeedProvider({})` の `speed` が 880 → 715 に変わること。
 
-### 4.4 失敗時の切り分け（probe の JSON をそのまま共有）
+### 4.4 失敗時の切り分け（`__bsWeaponDebug()` / probe v2 の JSON を共有）
 
-| 症状 | 確認する probe フィールド | 次の一手 |
+| 症状 | 確認するフィールド | 次の一手 |
 |---|---|---|
-| `ids.combatPlayerPtr` が `0` | `espStatus().py`（`py.ok` 等） | ESP の Python 解決が先。既存 ESP の不具合。 |
-| `guidSources` が空 | `combatPlayerDescriptors`（`member_descriptor` の offset / `getset_descriptor` の `getRva`）、`combatPlayerProps.hits`、`modelKeys`、`modelProps` | `member_descriptor` なら `memberValue` が取れているはず。`getset_descriptor` なら getter RVA を共有 → native 逆アセンブルで C フィールド offset を特定。asiocore prop に guid があれば helper の prop fallback を有効化（probe をロードした状態で helper を使う）。 |
-| `equipMgr` が `null` | `combatPlayerDescriptors` の `equip_mgr`、`playerTypeInfo` | instance dict に無い場合は `member_descriptor` の `offset` で読めるか確認。`getset_descriptor` なら getter RVA を共有。 |
-| `equipMgr` は取れるが `equips` が空/失敗 | `equips.why`、`equips.mgrAttrs`、`equips.equipDictFallback` | `equip_dict` が C フィールドなら embedded dict fallback が効くか確認。`mgrAttrs` に別名（`_equip_dict` 等）があれば共有。 |
-| `equips` は取れるが `equip_proto` が読めない | 各 equip の `protoType` / `protoError` / `descriptors` | `protoType` が `practice` 等 dict 以外なら、C 構造体内の dict ポインタ探索が効いているか `equips[].protoKeys` を確認。必要なら `typeName` と `descriptors` を共有 → ヘルパー側の読み方を追加。 |
-| `equip_proto` は読めるが `bullet_speed` が無い | `equip.proto` のキー一覧（`protoKeys`） | キー名違い/別型の可能性。probe の `__bsReadEquip` の regex を広げて `__bsQuick()` を取り直す。 |
-| 値は取れるがリードが合わない | `__bsBulletSpeedInfo()` の `bulletSpeed` / `originalShootSpeed` / `gravity` | `__bsSetSpeedField('original_shoot_speed')` で A/B。`__bsBulletSpeedInfo()` を status に出す。 |
+| helper が `combat_player not reachable` | `espStatus().py`（`py.ok`） | ESP の Python 解決が先。既存 ESP の不具合。 |
+| `guid` が空 | `__bsWeaponDebug().cpProps`（`prop.cur_weapon_guid`）、`modelAttrs`（`_current_weapon_guid`） | 実機では両方取れているはず。prop scan が失敗したら `cpProps.ok` / `hits` を共有。 |
+| `equipMgr` が 0 | `equipMgrSource` / `cpProps` の `equip_mgr` | prop `equip_mgr` は実機確認済み。タグ種別・ポインタを共有。 |
+| Path M が失敗 | `__bsWeaponDebug().modelWeapon`（`source` / `weaponDictEntries` / `curWeaponInfo` / `curInfoEpType` / `curInfoAttrs` / `curInfoProtoKeys`）、probe の `modelWeapon.weaponDict.entries[]`（`valueType` / `infoType` / `protoType` / `epSource` / `attrKeys`） | `WeaponInfo` が getset descriptor のみで埋め込み dict も無い場合は、probe の `mroHits` / `getRva` を共有 → native getter 解析。`proto` の `name`/`equip_id` だけ読める場合は Path T が効くはずなので `itemProto` / `weaponName` を共有。 |
+| Path E が失敗 | `equipMgrAttrs` / `equipMgrEmbedded` / `equipDictCandidates`、probe の `equipCollect`（`candidates` / `mgrDescriptors` / `why`）、`equips[].epSource` / `protoType` | `equip_dict` の実体（型名・候補 dict のキー・CEquipment の attrs/埋め込み dict）を共有。Cython getset の `getRva` があれば共有。 |
+| `equip_proto` が読めるが `bullet_speed` が無い | `protoKeys` / `__bsWeaponDebug().modelWeapon.curInfoProtoKeys` | キー名違い/別マッピングの可能性。probe の `__bsReadEquip` regex を広げて `__bsQuick()` を取り直す。 |
+| Path T も効かず `ok:false` | `__bsWeaponDebug().lastError` / `modelWeapon.curInfoAttrs`（`item_id`/`equip_id` があるか） | `item_id` / `equip_id` / `name` のどこが取れるか共有 → テーブル索引を追加。 |
+| 値は取れるがリードが合わない | `__bsBulletSpeedInfo()` の `bulletSpeed` / `originalShootSpeed` / `gravity` | `__bsSetSpeedField('original_shoot_speed')` で A/B（§4.5）。 |
 
-### 4.5 ヘルパー/プロバイダの実機確認
+### 4.5 ヘルパー/プロバイダの実機確認と速度フィールド A/B
 
-1. 上記で経路が確認できたら `tools/bulletspeed_helper.js` を `script_eval` でロード。
-2. `__bsBulletSpeedInfo()` を実行し、`ok:true`、`bulletSpeed:880`（M4A1）、`source:"equip_proto.bullet_speed"`、`guid` 一致を確認。
-3. `__bsInstallProvider()` を実行（ロード時に自動設定済みだが明示してもよい）。`autoAimWeaponBulletSpeedProvider({})` が `{speed:880, source:'equip_proto.bullet_speed', weapon:'M4A1', weaponId:'3', ...}` を返すことを確認。
-4. AK-47 に切り替え、`autoAimWeaponBulletSpeedProvider({})` が `speed:715` に変わることを確認。
-5. 射撃場で AutoAim を有効にし、`espStatus().autoAim.lead`（polyp 実装の status フィールド）の `bulletSpeed` / `bulletSpeedSource` / `weapon` / `weaponId` が実読みに変わることを確認。
-6. 速度フィールド A/B: `__bsSetSpeedField('original_shoot_speed')` → `__bsBulletSpeedInfo()` が 500（M4A1）を返す → 動く的/敵に対するリードの当たりを比較。どちらがゲームの弾道と一致するか記録。`__bsSetSpeedField('bullet_speed')` で戻す。
+1. `tools/bulletspeed_helper.js` をロード（ロード時に `globalThis.autoAimWeaponBulletSpeedProvider` を自動設定）。
+2. M4A1 で `__bsBulletSpeedInfo()` → `ok:true`、`bulletSpeed:880`、`source:"equip_proto.bullet_speed"`（または `"table.bullet_speed"`）、`guid` 一致を確認。
+3. `__bsInstallProvider()` を実行（任意。再設定と `{installed, ok, info}` 返却）。`autoAimWeaponBulletSpeedProvider({})` が `{speed:880, source:'equip_proto.bullet_speed', weapon:'M4A1', weaponId:'3', ...}` を返すことを確認。
+4. AK-47 に切り替え、`autoAimWeaponBulletSpeedProvider({})` が `speed:715` / `weaponId:'198'` に変わることを確認。
+5. 射撃場で AutoAim を有効にし、`espStatus().autoAim.lead` の `bulletSpeed` / `bulletSpeedSource` / `weapon` / `weaponId` が実読み（`source` が `equip_proto.*` または `table.*`）に変わることを確認。`pref` のままなら provider が null を返している（§4.4 の debug を共有）。
+6. 速度フィールド A/B:
+   - `__bsSetSpeedField('original_shoot_speed')` → `__bsBulletSpeedInfo()` が M4A1 で `bulletSpeed:500`, `field:"original_shoot_speed"`, `source:"equip_proto.original_shoot_speed"`（または `table.original_shoot_speed`）を返すことを確認。
+   - 動く的/敵に対するリードの当たりを `bullet_speed`（880）と `original_shoot_speed`（500）で比較し、どちらがゲームの弾道と一致するか記録。
+   - `__bsSetSpeedField('bullet_speed')` で既定に戻す。
 
 ---
 
 ## 5. 変更ファイル・参考
 
 - **新規**: `BULLETSPEED.md`（本ファイル）
-- **新規**: `tools/bulletspeed_probe.js` — 実機 read-only プローブ（`__bsWeaponProbe`, `__bsQuick`, `__bsPropScanOnSelf`, `__bsModelProbe`, `__bsSelf`, `__bsReadEquip` 等）
-- **新規**: `tools/bulletspeed_helper.js` — 実行時読み取りヘルパー + `autoAimWeaponBulletSpeedProvider` アダプタ（`autoAimWeaponBulletSpeedInfo` は `{weaponId, weaponName, bulletSpeed, source}` を返す）
+- **新規**: `tools/bulletspeed_probe.js` — 実機 read-only プローブ v2（`__bsWeaponProbe`, `__bsQuick`, `__bsModelProbe`, `__bsModelWeaponProbe`, `__bsReadWeaponInfo`, `__bsEmbeddedDicts`, `__bsPropScanOnSelf` 等）
+- **新規**: `tools/bulletspeed_helper.js` — 実行時読み取りヘルパー v2 + `autoAimWeaponBulletSpeedProvider` アダプタ（`model.weapon_dict`/`cur_weapon_info` → `prop.equip_mgr` → 静的テーブル、asiocore prop reader 内蔵、基本武器テーブル埋め込み、`autoAimWeaponBulletSpeedInfo` は `{weaponId, weaponName, bulletSpeed, source}` を返す）
 - **新規**: `tools/weapon_bullet_speed_table.json` — 基本武器 358 行の静的テーブル（英語名 / 日本語名 / item_id / equip_id / bullet_speed / original_shoot_speed / gravity / air_damping / shoot_speed / capacity / gun_type / model_id / sight_graph）
-- **未変更**: `source/tweaks/KnivesESP/tweak.js`（polyp が AutoAim リードを実装中のため触っていない。統合は §3.2 のフック経由）
+- **新規**: `tools/test_bulletspeed_helper.js` — helper/probe のホスト単体テスト（Node で実機と同じ heap 構成を模擬。13 assertions: M4A1 880/500、AK-47 715/600 切替、`field` 切替、`equip_mgr` prop 経路、テーブル経路、provider shape、probe diagnostics）。実行: `node tools/test_bulletspeed_helper.js`
+- **未変更**: `source/tweaks/KnivesESP/tweak.js`（AutoAim リードは polyp 実装。統合は §3.2 のフック経由。v1.1.21 `c46fb54` でフック契約が変わっていないことを確認）
 - **実機 MCP**: 不使用（Breaker が §4 を実施）
 
 ### 参考モジュール（復号 Python / データ）
@@ -335,6 +376,9 @@ function autoAimWeaponBulletSpeed(rec) {
 | A 形式 | `gclient/data/combat_item_data_0.py`（96124）、`gclient/data_lang/data_en/combat_item_data_0.py`（24349）、`data_jp/combat_item_data_0.py`（27558） | アイテム行（`equip_id`, `name`）と英語/日本語文字列プール。結合して武器名→弾速表を生成 |
 | A 形式 | `gclient/data/us_weapon_data_0.py`（49636） | US 用 `name` + `bullet_velocity`（M4A1 850 / AK47 850 / M700 600） |
 | B 形式 | `gclient/combat_avatarmembers/cimp_equipment_combat.pyc`、`gclient/avatarmembers/cimp_equipment.pyc`、`cimp_combat_weapon*.pyc` | `CEquipmentMgr` / `CEquipment` / `PlayerAvatarMember` クラス名 |
+| B 形式 | `gclient/util/weapon_info.pyc`（`WeaponInfo` / `FpsWeaponInfo` / `FixGunWeaponInfo`）、`gclient/util/battleroyalemodel.pyc`（`BattleRoyaleModel`） | 実機で見つかった `model.weapon_dict` / `cur_weapon_info` / `WeaponInfo` の型定義元（B 形式スタブ） |
+| A 形式 | `gclient/ai/components/robot_action_patch_component.py` の `SelectWeapon` / `GetAmmoByWeaponGuid` / `GetRecommendWeapon`（L1876–1984） | `model.weapon_dict.values()` → `weapon.weapon_guid` / `weapon.equip_proto.get('ammunition_id')`、`equip_mgr.Get(weapon.weapon_guid)` → `equip.ammo` / `equip.proto` の実コード証拠 |
+| A 形式 | `gshare/spell_core/spell_core_main.py` の `_GetShootPositionContext`（L680） | `caster.model.GetCurWeaponInfo(True)` → `weapon_info.GetBoneWorldPosition('HP_M')` |
 | Game バイナリ | bindict デコーダ（`0x10167cbcc` 他）、bindict モジュールメソッドテーブル（`0x66d9178` 付近） | bindict 形式の逆解析に使用 |
 
 ### ローカル解析メモ（再現用・リポジトリ外）
@@ -343,3 +387,4 @@ function autoAimWeaponBulletSpeed(rec) {
 - direct-zstd の prefix XOR 長再探索: `C:\Users\szk27\AppData\Local\Temp\bulletspeed_research\redecode_quiet.py`（Python 3.13 + `zstandard` + `knivesout-ios/scripts/mpk.py`）、検証: `eval_candidates_fast.py` / `pick_clean.py` / `score_clean.py`（Python 3.14）。
 - bindict デコーダ: `C:\Users\szk27\AppData\Local\Temp\bulletspeed_research\bindict_decode.py`（`Reader`）、表生成: `build_table.py` / `gen_static_table.py`。
 - 生成物 `tools/weapon_bullet_speed_table.json` は上記クリーン再デコード結果から生成。`pyc-final` の破損バイトをそのまま使うと一部の行・文字列が化けるため注意。
+- helper 埋め込みテーブルは `tools/weapon_bullet_speed_table.json` から生成（`item_id`/`name`/`bullet_speed`/`original_shoot_speed`/`gravity`/`air_damping`/`shoot_speed`/`capacity`/`gun_type`/`model_id`/`equip_id` の 358 行）。`tools/test_bulletspeed_helper.js`（`node tools/test_bulletspeed_helper.js` → `13 PASS, 0 FAIL`）で M4A1/AK-47 切替・equip_mgr 経路・テーブル経路・field 切替・provider shape・probe diagnostics を確認。

@@ -384,13 +384,13 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
 ## 14. 未検証・留意点
 
 - **物理 + 合成 HID マルチタッチ**: 合成 2 本（id0+id6）は実機で正常確認済み。物理指 + 合成指の同時配送は cuttlefish が
-  修正・検証中。native 物理検知（`physicalActive`）は実機 v1.1.19 で events=0 のため、v1.1.21 は停止判断に使わず
-  status 診断のみ。今回の IPA には e967d9a の物理検知修正（SetMatching/CreateSimpleClient + servicePoll + diagnostics）が
-  入っているため、実機で `physicalDetect` の `servicePoll/sources/matchingSet/callbackCount/events` と
-  `physicalActive/physicalTouchCount/physicalFingerIds` を確認し、まだ 0 なら cuttlefish へ報告する。HID 修正後も
-  AutoAim は物理操作中に停止しない方針（人間優先は 8px/1.5° の上限で確保）。
-  さらに v1.1.22 では上流 `08d4ced`（物理+合成 HID マルチタッチ修正: 合成 hand collection 予約 index 99/identity 0x100、
-  active-finger snapshot children、dispatch diagnostics、handIndex/handIdentity 上書き）も合流する。
+  native 修正済み（TOUCHINJECT.md §2.3.7 + §2.4: local monitor SetMatching/CreateSimpleClient + SpringBoard servicePoll +
+  synthetic hand collection 99/0x100 全アクティブ子スナップショット）。実機 v1.1.19 で events=0 だったため v1.1.21 は
+  停止判断に使わず status 診断のみ。物理指 + 合成 finger の同時マルチタッチは §2.4 の hand collection 分離で修正し、
+  Breaker が新 IPA で `dispatch.last` / `physicalDetect.servicePoll` を確認する。HID 修正後も AutoAim は物理操作中に
+  停止しない方針（人間優先は 8px/1.5° の上限で確保）。v1.1.22 では上流 `08d4ced`（物理+合成 HID マルチタッチ修正:
+  合成 hand collection 予約 index 99/identity 0x100、active-finger snapshot children、dispatch diagnostics、
+  handIndex/handIdentity 上書き）を合流する。
 - **連続ドラッグ/早期解放の注意**: v1.1.22 で down を保持し続けるため、AutoAim ON 中は finger 6 が合成タッチとして
   残り続ける（例外: 上記 release 理由/UI/OFF/grace 超過/エラー）。実機で `continuousMs/downCount/recenterCount/
   releaseCount/lastReleaseReason/downDiag` を確認し、ゲーム側のタッチ上限や他 UI との干渉がないか確認する。

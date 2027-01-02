@@ -121,7 +121,7 @@ native が AutoAim 合成 finger を勝手に cancel することはない（JS 
     - `source`: `"hid_monitor"`（ローカル HID モニタ）/ `"service_poll"`（SpringBoard IOHID service polling）/ `"enqueue_hook"`（SpringBoard `_enqueueHIDEvent:` hook、SpringBoard 宛てイベントのみ）/ `"none"`
     - `sources {hidMonitor, servicePoll, enqueueHook}`（各 digitizer event 数）、`lastActivityAt`, `error`
     - `hidMonitor {attempted, started, available, running, failed, client, client2, clientCount, matchingSet, callbackCount, events, digitizerEvents, fingerEvents, syntheticIgnored, adds, removes, updates, errors, lastEventAt, lastType, lastIndex, lastIdentity, lastRange, lastTouch, lastMask, symbols {clientCreate, createSimpleClient, setMatching, setDispatchQueue, registerEventBlock, registerCallback, scheduleRunLoop, getType, getIntegerValue, getChildren, createWithBytes}, error}`
-    - `servicePoll {attempted, available, ready, matchingSet, clientDedicated, client, service, services, serviceMatched, symbols {copyServices, arrayCount, arrayAt, conforms, registryID, copyEvent, getType, createData, cfRetain}, polls, events, nulls, parsed, digitizerEvents, fingerEvents, physicalSamples, syntheticIgnored, errors, lastPollAt, lastEventAt, lastType, lastChildren, lastIndex, lastIdentity, lastRange, lastTouch, lastMask, error}`
+    - `servicePoll {attempted, available, ready, matchingSet, clientDedicated, client, service, services, serviceMatched, conformServiceIds, symbols {copyServices, arrayCount, arrayAt, conforms, registryID, copyEvent, getType, createData, cfRetain}, polls, events, nulls, parsed, digitizerEvents, fingerEvents, physicalSamples, syntheticIgnored, errors, lastPollAt, lastEventAt, lastType, lastChildren, lastIndex, lastIdentity, lastRange, lastTouch, lastMask, lastParentType, lastParentIndex, lastParentIdentity, lastParentMask, lastParentRange, lastParentTouch, lastParentChildren, lastParentAt, lastSenderID, error}`
     - `enqueueHook {attempted, installed, confirmed, events, digitizerEvents, fingerEvents, syntheticIgnored, lastEventAt, errorCode, error}`
     - `tracker {count, adds, removes, updates, ignoredSynthetic, ignoredInvalid, seq}`
   - `config`: `tapspamFingerId:5`, `autoAimFingerId:6`。
@@ -185,7 +185,7 @@ native が AutoAim 合成 finger を勝手に cancel することはない（JS 
 2. **SpringBoard IOHID service polling フォールバック**（`ti_phys_poll_init` / `ti_phys_poll_once` / `ti_phys_poll_pulse`）:
    - ローカルモニタの `digitizerEvents` が 0 の間だけ、`touch.physicalActive()` / `touch.status()` / `touch.physicalStatus()` 呼び出し時に SpringBoard 側の既存特権 IOHID クライアントでサービスを走査し、最新 digitizer event を取得する。
    - 手順: `IOHIDEventSystemClientCopyServices` → 各サービスに `IOHIDServiceClientConformsTo(service, 13, 4)`（usagePage 0x0D, usage 0x04）→ `IOHIDServiceClientGetRegistryID(service)` が `senderId`（AppleMultitouchDevice）と一致するものを選択（無ければ最初の touchscreen サービス）→ `IOHIDServiceClientCopyEvent(service, 11, 0, 0)`（4 引数 raw call `ti_sb_call4`）→ `IOHIDEventCreateData`/`CFDataGetLength`/`CFDataGetBytePtr`/`memcpy` で jinsb にコピー → ローカル `IOHIDEventCreateWithBytes` → 既存 digitizer parser（予約 finger ペア除外）→ `CFRelease(event)`。
-   - ポーリングは 8ms throttle。`servicePoll {attempted, available, ready, client, service, services, serviceMatched, symbols, polls, events, nulls, parsed, digitizerEvents, fingerEvents, syntheticIgnored, errors, lastPollAt, lastEventAt, lastType, lastChildren, lastIndex, lastIdentity, lastRange, lastTouch, lastMask, error}` を status に出す。`CopyEvent` が NULL の間は `nulls` が増える（指を置くと `events/parsed` が増え、離すと `lastRange/lastTouch` が 0 の up event になる）。
+   - ポーリングは 8ms throttle。`servicePoll {attempted, available, ready, client, service, services, serviceMatched, conformServiceIds (ConformsTo 0x0D/0x04 の registry ID 一覧), symbols, polls, events, nulls, parsed, digitizerEvents, fingerEvents, syntheticIgnored, errors, lastPollAt, lastEventAt, lastType, lastChildren, lastIndex, lastIdentity, lastRange, lastTouch, lastMask, lastParentType/Index/Identity/Mask/Range/Touch/Children/At, lastSenderID, error}` を status に出す。`CopyEvent` が NULL の間は `nulls` が増える（指を置くと `events/parsed` が増え、離すと `lastRange/lastTouch` が 0 の up event になる）。
    - ローカルモニタが **物理（合成以外）サンプル** を最近 1 秒以内に観測したらポーリングは止める（`hidMonitor.localPhysicalSamples/localPhysicalLastAt`。合成イベントだけ見えている状態ではポーリングを止めない）。`source` は `hid_monitor` > `service_poll` > `enqueue_hook` の優先。ポーリング用クライアントは専用の `IOHIDEventSystemClientCreate` + `IOHIDEventSystemClientSetMatching`（`servicePoll.matchingSet/clientDedicated`）を優先し、失敗時は既存クライアントを使う。
 3. **デバッグ情報 / ログ**:
    - status の `physicalDetect.sources` に 3 経路の digitizer event 数、`hidMonitor.callbackCount/matchingSet/clientCount/errors`、`servicePoll.*` を追加。
@@ -217,6 +217,47 @@ native が AutoAim 合成 finger を勝手に cancel することはない（JS 
    `enqueueHook {installed, confirmed, events, error}`、`[touchinject]` ログ、`TouchInject`/TapSpam の状態を報告
    （iOS の HID モニタ権限/サンドボックスや SpringBoard へのゲームタッチ配送経路により、両方式ともゲーム領域の
    物理タッチを観測できない可能性がある。その場合は SpringBoard 側 HID モニタ/`_handleHIDEvent:` 経路の追加調査が必要）。
+
+---
+
+## 2.4 物理指 + 合成 finger の同時マルチタッチ修正（2027-01-01）
+
+### 2.4.1 実機で確定した症状（Breaker / iPad13,4 / iOS 27.2.1）
+- 合成単体: 中央 `(597,417)→(720,417)` id6 → yaw -22.2°（iohid_local）/ -28.2°（iohid_sb）。正常。
+- 合成2本: id0 を射撃ボタン `(136,298)` に down 保持 + id6 を中央から右へ 120px drag → yaw -24.5°。正常（当時 id0 が保持され続けたかは未確認）。
+- **物理1本 + 合成1本**: オーナーが射撃ボタンを物理指で押しっぱなし（弾が減り物理射撃は機能）の状態で、合成 id6 を中央に down→move 120px → **yaw -0.14°（回らない）**、up→再down→move → **yaw -0.75°**。TouchInject の `downFingers` には id6 active、counts 一致、residual 0。
+- AutoAim の「射撃ボタンを物理長押し中に、ドラッグが射撃ボタン位置から始まる」症状と整合。**物理指1本がアクティブな間、合成 finger の down/move/up が独立した2本目のタッチとしてゲームに届いていない**。
+
+### 2.4.2 原因の整理
+- 旧実装の合成 hand event は `hand index=0, identity=1`（物理 AppleMultitouchDevice の hand collection と同一の可能性が高い）で、各イベントの子 finger は **1本だけ**だった。
+- HID digitizer の hand event はコレクションの状態スナップショットとして扱われる。物理ハードウェアのレポート（物理指のみ）と合成レポート（合成指のみ）が同じ sender/hand collection 上で交互に届くと、片方の指が消されたり、合成 finger の move が既存の物理 finger にマージ/上書きされる（合成2本は最新の指 id6 だけが動き続けるため回転し、id0 の保持は失われていた可能性）。
+- ZXTouch / ios-mcp 系の実装は `hand index=99`, hand `EventMask=0x23`, `Range/Touch=1`, IsDisplayIntegrated=1, Type=1 とし、**現在アクティブな全 finger を毎イベントの子として再掲**している。本修正はこの構造へ寄せ、さらに hand identity を `0x100` にして物理 hand と完全に分離する（status の `physicalDetect.servicePoll.lastParentIndex/Identity` と `dispatch.last.handIndex/handIdentity` で実機比較可能）。
+
+### 2.4.3 修正内容（`e967d9a` 以降の native 変更）
+1. **合成 hand collection の予約**:
+   - 既定 `handIndex=99`, `handIdentity=0x100`（物理 hand は通常 index 0/1, identity 1）。`touchinject_config(@{@"handIndex":@99, @"handIdentity":@0x100, @"includeActive":@YES})` で A/B 変更可能（status `config` / `dispatch` に反映）。
+   - 子 finger の予約 index/identity は従来通り `id+1` / `id+3`（id5 TapSpam→index6/identity8、id6 AutoAim→index7/identity9）。
+2. **全アクティブ synthetic finger のスナップショット**（`TiDispatchPlan` / `ti_build_dispatch_plan`）:
+   - jinsb の `gState.fingerActive[]` / `fingerRawX[]` / `fingerRawY[]` から、対象 finger を先頭に、他のアクティブ synthetic finger を down 相当（mask=range|touch=3, range=1, touch=1）で子に追加（`includeActive:true` 既定）。対象の down/move/up/cancel は先頭の子に従来 mask で入れる。
+   - `hand` 親は `IOHIDEventCreateDigitizerEvent(alloc, ts, Hand, handIndex=99, handIdentity=0x100, eventMask=0, buttonMask=0, x=y=0, range=0, touch=0, 0)` で作成し、`IsDisplayIntegrated(0xB0019)=1`, `Type(0x4)=1` を設定。全子を append 後、`EventMask(0xB0007)=0x23` (Range|Touch|Identity), `Range(0xB0008)=activeAfter?1:0`, `Touch(0xB0009)=activeAfter?1:0` を設定（最後の up/cancel では 0）。
+   - 子 finger は `IOHIDEventCreateDigitizerFingerEvent(alloc, ts, index, identity, eventMask, rawX, rawY, 0,0,0, range, touch, 0)` + `IsDisplayIntegrated=1` + major/minor radius 0.04。子の `Type(0x4)` は上書きしない（factory の Finger=2 のまま）。up の mask は 3、cancel は 0x83。
+   - `iohid_local`（jinsb で構築→`IOHIDEventCreateData`→SpringBoard で `IOHIDEventCreateWithBytes`）と `iohid_sb`（SpringBoard 内で直接構築）の両経路を同じ plan で生成。`sb_enqueue` も同 plan を使用。
+3. **status / 結果 / ログ**:
+   - `touch.status().dispatch` = `{handIndex, handIdentity, includeActive, last {valid, targetFinger, phase, handIndex, handIdentity, parentMask, parentRange, parentTouch, childCount, activeAfter, at, children [{id,index,identity,eventMask,range,touch,rawX,rawY}]}}`。
+   - phase 結果にも `handIndex`, `handIdentity`, `childrenCount`, `activeAfter`, `children []` を追加。
+   - ログ `[touchinject] down sent api=... finger=... ... hand=99/0x100 children=2 activeAfter=1`。物理イベント側は `physicalDetect.{hidMonitor,servicePoll}.lastParentType/Index/Identity/Mask/Range/Touch/Children/At` と初回ログ `[touchinject] physical parent (servicePoll): type=... index=... identity=... mask=0x... range=... touch=... children=...` を追加（物理 hand index/identity と child index/identity を合成と比較できる）。
+4. **合成 finger 除外は不変**: 物理検知 parser は合成 reserve ペア id0..7 を除外。`physicalActive` が true の間も AutoAim は v1.1.21 方針で停止しない（診断専用）が、合成ドラッグが物理指と独立に回転することが前提。
+
+### 2.4.4 実機確認手順（Breaker / オーナー, 新 IPA）
+1. **物理射撃 + 合成ドラッグ**（最重要）: オーナーが射撃ボタンを物理指で長押し（弾が減ることを確認）したまま、MCP/スクリプトで `touch_inject down id6 (597,417)` → `move id6 (720,417)` を数 step。**yaw が15°以上変化**し、射撃も継続、`touch.status().downFingers` に id6 active、up 後 `residualDown:false`、`dispatch.last` が `handIndex:99, handIdentity:256, childCount>=1, children[0].id==6` であることを確認。
+2. **合成2本の保持確認**: id0 を射撃ボタンに down 保持 → id6 を中央 down→move。`dispatch.last.children` に id0 と id6 の両方が入り、id6 move 中も弾が減り続け（id0 が消されない）、yaw が回ることを確認。up 後 residual 0。
+3. **物理検知の診断**: 指を置いている間 `touch.physicalStatus()` の `physicalDetect.servicePoll {events, digitizerEvents, lastParentIndex, lastParentIdentity, lastParentType, lastParentMask, lastParentRange, lastParentTouch, lastParentChildren}` / `hidMonitor.*` / `sources` を確認。`physicalActive:true` になること、物理 hand index/identity が合成の 99/0x100 と異なることを確認。合成 finger id6 の index7/identity9 と物理 child index/identity が衝突していないかも比較。
+4. **改善しない場合の A/B テスト**（MCP `touch_inject {"action":"config", ...}` で即変更可能）:
+   - `{"handIndex":99,"handIdentity":1}`（ZXTouch と同じ identity=1）
+   - `{"handIndex":1,"handIdentity":1}` / `{"handIndex":0,"handIdentity":1}`（旧相当）
+   - `{"handIndex":99,"handIdentity":257,"includeActive":false}`
+   - `{"senderId":"0x8000000817319372"}`（ios-mcp/Cmd.m 固定 sender。現在の senderId と異なる場合の切り分け）
+   - それぞれ物理射撃保持+合成 id6 drag を試し、`dispatch` / `physicalDetect` / ログを共有。それでも回らない場合は sender 単位のタッチ状態分離（第2の digitizer sender/service が必要）またはゲーム側タッチ所有権が次の調査候補。
 
 ---
 
@@ -312,7 +353,8 @@ MCP / C API の `x,y` は既定で **upright logical points**（現在の UI 向
 - **起動時クリーンアップ**: `initCleanup {done, at, ok, sent, errors, error, fingers [...], ...}`
 - `testView {exists, shown, level, taps, touchesBegan, touchesMoved, touchesEnded, touchesCancelled, frameUpright, centerUpright, centerNatural, rectNatural, windowFrame, windowFrameValid, lastPoint {windowX, windowY, screenX, screenY, naturalX, naturalY, uprightX, uprightY, phase}, windowMode, windowWidth, windowHeight, rectValid}`
 - `physicalActive`, `physicalTouchCount`, `physicalFingerIds`, `physicalFingers`, `physicalDetect {source, active, touchCount, hidMonitor {...}, enqueueHook {...}, tracker {...}, lastActivityAt, error}`, `reservedIds {default, tapspam, autoaim, extra}`, `fingerMap [{id, fingerIndex, identity, role, reserved}]`
-- `config {senderIdOverride, defaultDurationMs, maxFingers, tapspamFingerId, autoAimFingerId}`, `logTag`
+- `dispatch {handIndex, handIdentity, includeActive, last {valid, targetFinger, phase, handIndex, handIdentity, parentMask, parentRange, parentTouch, childCount, activeAfter, at, children [{id, index, identity, eventMask, range, touch, rawX, rawY}]}}`
+- `config {senderIdOverride, defaultDurationMs, maxFingers, tapspamFingerId, autoAimFingerId, handIndex, handIdentity, includeActive}`, `logTag`
 
 ログは `[touchinject]` タグ:
 - `TouchInject tweak loaded ...` / `local IOKit: ...` / `SpringBoard dlopen IOKit ...` / `senderId resolved: 0x... source=...`
@@ -465,6 +507,15 @@ MCP / C API の `x,y` は既定で **upright logical points**（現在の UI 向
 ---
 
 ## 10. ビルド・CI・成果物
+
+### 10.2 最新（iPhone17 iOS 27.2.1 物理検知修正 / AutoAim v1.1.21 合流, 2027-01-01）
+
+- **CI**: GitHub Actions run `53184037879`（https://github.com/shafuneko/jinsb/actions/runs/53184037879, `mcp-overlay-build`, `esp`, commit `e542703`）**success**（Generate / Host tests / Build / Package / Publish release すべて成功）。native 修正 `e967d9a` + AutoAim v1.1.21 `50a58af` + BULLETSPEED docs 合流後。
+- **Release**: `mcp-overlay-latest` 更新（asset digest 一致）。**IPA 4,527,478 bytes / SHA256 `4b87d0e9d508ad7246338a3147b19bb01289dc344868fe3b652e10d50f5464d2`**、generated-tweaks 728,031 bytes。
+- **host tests**: CI **827 PASS / 0 FAIL**（local 820 PASS + 新規生成 assembly 等）。TouchInject C コア 89 チェック、TapSpam C コア 88 チェック、physical detection 修正の static checks（SetMatching/CreateSimpleClient/servicePoll/CopyServices/ConformsTo/GetRegistryID/CopyEvent/dedicated client/localPhysicalLastAt/logs）、TapSpam failure diagnostics checks、AutoAim v1.1.21 mem fixture を含む。
+- **`check_symbols.py`**: `SYMBOL CHECK OK`（2 slices）。追加 public symbols 変更なし（`_touchinject_physical_active _touchinject_physical_status` 等は present）。
+- **生成 assembly sync**: `TouchInject_TouchInject.s` **1,314,741 bytes**、`TapSpam_TapSpam.s` **1,055,932 bytes**（`[skip ci]`）。
+- **実機検証（Breaker）**: 新 IPA（SHA256 `4b87d0e9…`）で §2.3.7 の手順（`physicalDetect.hidMonitor.matchingSet/clientCount`、`servicePoll.available/ready/services/serviceMatched/symbols.copyEvent`、物理指押下で `physicalActive:true`/`physicalTouchCount>=1`/`source=hid_monitor|service_poll`、離すと false、合成 finger は syntheticIgnored のみ）。AutoAim は v1.1.21 の方針（オーナー確定: 物理タッチ中も停止せず `maxStepPx=8`、`physicalActive` は診断用）で合流しているため、`pausedReason:"physical_touch"` の旧挙動は既定では行わない。`espStatus().autoAim.physicalActive/physicalTouchCount/physicalDetect` で検知状態を確認し、物理ドラッグで狙いを変更できること（合成ドラッグに負けないこと）を確認する。
 
 ### 10.1 最新（input fixes / 物理タッチ検知 API / 予約 ID, 2027-01-01）
 

@@ -416,6 +416,10 @@ static void test_residual_and_cleanup_helpers(void) {
         if (read_x(f, 5) != 0u || read_x(f, 6) != 0u) framesOk = 0;
     }
     CHECK("multi-finger cancel/up: ids 0..7 map to index 1..8 / identity 3..10 with range=0 touch=0 and cancel bit 0x80", framesOk);
+    CHECK("digitizer event mask constants include Identity bit 0x20 (used by parent hand EventMask 0x23)",
+          TI_DIGITIZER_EVENT_RANGE == 0x01u && TI_DIGITIZER_EVENT_TOUCH == 0x02u &&
+          TI_DIGITIZER_EVENT_POSITION == 0x04u && TI_DIGITIZER_EVENT_IDENTITY == 0x20u &&
+          (TI_DIGITIZER_EVENT_RANGE | TI_DIGITIZER_EVENT_TOUCH | TI_DIGITIZER_EVENT_IDENTITY) == 0x23u);
 
     // Simulated continuous taps (10x down -> up) and error paths:
     //  - successful taps clear downAt each time -> never residual;

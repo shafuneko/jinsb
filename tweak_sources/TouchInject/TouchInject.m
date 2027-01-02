@@ -145,6 +145,7 @@ typedef struct {
     long long taps, downs, moves, ups, cancels, sends, failures;
     /* per-finger last state (upright logical points) */
     double fingerX[TI_MAX_FINGERS], fingerY[TI_MAX_FINGERS];
+    double fingerRawX[TI_MAX_FINGERS], fingerRawY[TI_MAX_FINGERS];
     double fingerDownAt[TI_MAX_FINGERS];    // CACurrentMediaTime() when the finger went down (0 = not down)
     int fingerHas[TI_MAX_FINGERS];
     int fingerActive[TI_MAX_FINGERS];
@@ -195,6 +196,9 @@ typedef struct {
     long long events, digitizerEvents, fingerEvents, syntheticIgnored, adds, removes, updates;
     double lastEventAt;
     int lastType, lastIndex, lastIdentity, lastRange, lastTouch, lastMask;
+    int lastParentType, lastParentIndex, lastParentIdentity, lastParentMask, lastParentRange, lastParentTouch, lastParentChildren;
+    double lastParentAt;
+    uint64_t lastSenderID;
     /* SpringBoard _enqueueHIDEvent: hook */
     int hookInstalled, hookConfirmed, hookAttempted;
     uint64_t hookAppClass, hookSel, hookOrigIMP, hookHookIMP;
@@ -206,6 +210,19 @@ typedef struct {
 } TiPhysDetect;
 static TiPhysDetect gPhysMon;
 static void (*gEnqOrigFn)(id, SEL, uint64_t);
+
+// Last synthetic digitizer event tree sent (for physical+synthetic coexistence debugging / status).
+typedef struct {
+    int valid, targetFinger, phase, childCount, activeAfter;
+    uint32_t handIndex, handIdentity, parentMask;
+    int parentRange, parentTouch;
+    double at;
+    int childId[TI_MAX_FINGERS];
+    uint32_t childIndex[TI_MAX_FINGERS], childIdentity[TI_MAX_FINGERS], childMask[TI_MAX_FINGERS];
+    int childRange[TI_MAX_FINGERS], childTouch[TI_MAX_FINGERS];
+    double childRawX[TI_MAX_FINGERS], childRawY[TI_MAX_FINGERS];
+} TiDispatchDiag;
+static TiDispatchDiag gDispatchDiag;        // guarded by gLock
 
 // SpringBoard IOHID service polling fallback. IOHIDEventSystemClient event callbacks are not guaranteed
 // to be delivered to a normal app (and a SpringBoard UIApplication only sees touches routed to SpringBoard
@@ -219,6 +236,11 @@ typedef struct {
     long long physicalSamples;
     double lastPollAt, lastEventAt;
     int lastType, lastChildren, lastIndex, lastIdentity, lastRange, lastTouch, lastMask;
+    int lastParentType, lastParentIndex, lastParentIdentity, lastParentMask, lastParentRange, lastParentTouch, lastParentChildren;
+    double lastParentAt;
+    uint64_t lastSenderID;
+    int conformCount;
+    uint64_t conformIDs[8];
     char error[192];
     uint64_t fnCopyServices, fnArrayCount, fnArrayAt, fnConforms, fnRegistryID, fnCopyEvent;
     uint64_t fnGetType, fnCreateData, fnDataLen, fnDataPtr, fnMemcpy, fnRelease, fnCFRetain;
@@ -233,6 +255,9 @@ static NSString *gLastAction;
 static NSDictionary *gLastCoords;
 static int gLastGoodApi = TI_API_AUTO;
 static uint64_t gSenderIdOverride;          // 0 = auto discover
+static uint32_t gSyntheticHandIndex = 99;   // distinct digitizer hand/collection index (physical hand is usually 0/1)
+static uint32_t gSyntheticHandIdentity = 0x100; // distinct from physical hand identity (usually 1)
+static int gSyntheticIncludeActive = 1;     // every synthetic hand event carries all active synthetic fingers
 static NSDictionary *gInitCleanup;          // result of the Inject/load-time residual touch cleanup
 static long long gApiSends[TI_API_COUNT];
 static long long gApiFails[TI_API_COUNT];
@@ -456,6 +481,7 @@ typedef void (*TiHIDScheduleRunLoopFn)(CFTypeRef, CFRunLoopRef, CFStringRef);
 typedef int (*TiHIDGetTypeFn)(CFTypeRef);
 typedef int64_t (*TiHIDGetIntegerFn)(CFTypeRef, uint32_t);
 typedef CFTypeRef (*TiHIDGetChildrenFn)(CFTypeRef);
+typedef uint64_t (*TiHIDGetSenderIDFn)(CFTypeRef);
 
 typedef struct {
     int tried, ok;
@@ -479,6 +505,7 @@ typedef struct {
     TiHIDGetTypeFn getType;
     TiHIDGetIntegerFn getIntegerValue;
     TiHIDGetChildrenFn getChildren;
+    TiHIDGetSenderIDFn getSenderID;
 } TiLocalHID;
 
 static TiLocalHID gLocalHID;
@@ -519,6 +546,7 @@ static void ti_load_local_hid(void) {
         gLocalHID.getType = (TiHIDGetTypeFn)dlsym(handle, "IOHIDEventGetType");
         gLocalHID.getIntegerValue = (TiHIDGetIntegerFn)dlsym(handle, "IOHIDEventGetIntegerValue");
         gLocalHID.getChildren = (TiHIDGetChildrenFn)dlsym(handle, "IOHIDEventGetChildren");
+        gLocalHID.getSenderID = (TiHIDGetSenderIDFn)dlsym(handle, "IOHIDEventGetSenderID");
     } else {
         gLocalHID.createDigitizerEvent = (TiCreateDigitizerEventFn)dlsym(RTLD_DEFAULT, "IOHIDEventCreateDigitizerEvent");
         gLocalHID.createFingerEvent = (TiCreateFingerEventFn)dlsym(RTLD_DEFAULT, "IOHIDEventCreateDigitizerFingerEvent");
@@ -537,6 +565,7 @@ static void ti_load_local_hid(void) {
         gLocalHID.getType = (TiHIDGetTypeFn)dlsym(RTLD_DEFAULT, "IOHIDEventGetType");
         gLocalHID.getIntegerValue = (TiHIDGetIntegerFn)dlsym(RTLD_DEFAULT, "IOHIDEventGetIntegerValue");
         gLocalHID.getChildren = (TiHIDGetChildrenFn)dlsym(RTLD_DEFAULT, "IOHIDEventGetChildren");
+        gLocalHID.getSenderID = (TiHIDGetSenderIDFn)dlsym(RTLD_DEFAULT, "IOHIDEventGetSenderID");
         strlcpy(gLocalHID.path, "(RTLD_DEFAULT)", sizeof gLocalHID.path);
     }
     gLocalHID.ok = (gLocalHID.createDigitizerEvent && gLocalHID.createFingerEvent && gLocalHID.setIntegerValue &&
@@ -569,10 +598,36 @@ static void ti_phys_parse_digitizer_local(CFTypeRef event, int source) {
     CFTypeRef kids = h->getChildren ? h->getChildren(event) : NULL;
     int kidCount = 0;
     if (kids && CFGetTypeID(kids) == CFArrayGetTypeID()) kidCount = (int)CFArrayGetCount((CFArrayRef)kids);
+    int pType = (int)h->getIntegerValue(event, TI_FIELD_DIGITIZER_TYPE);
+    int pIndex = (int)h->getIntegerValue(event, TI_FIELD_DIGITIZER_INDEX);
+    int pIdentity = (int)h->getIntegerValue(event, TI_FIELD_DIGITIZER_IDENTITY);
+    int pMask = (int)h->getIntegerValue(event, TI_FIELD_DIGITIZER_EVENT_MASK);
+    int pRange = (int)h->getIntegerValue(event, TI_FIELD_DIGITIZER_RANGE);
+    int pTouch = (int)h->getIntegerValue(event, TI_FIELD_DIGITIZER_TOUCH);
+    BOOL firstParent = NO;
+    double parentNow = CACurrentMediaTime();
     if (source == TI_PHYS_SRC_SERVICE_POLL) {
         pthread_mutex_lock(&gLock);
         gPhysPoll.lastChildren = kidCount;
+        if (gPhysPoll.lastParentAt == 0.0) firstParent = YES;
+        gPhysPoll.lastParentType = pType; gPhysPoll.lastParentIndex = pIndex;
+        gPhysPoll.lastParentIdentity = pIdentity; gPhysPoll.lastParentMask = pMask;
+        gPhysPoll.lastParentRange = pRange; gPhysPoll.lastParentTouch = pTouch;
+        gPhysPoll.lastParentChildren = kidCount; gPhysPoll.lastParentAt = parentNow;
         pthread_mutex_unlock(&gLock);
+    } else {
+        pthread_mutex_lock(&gLock);
+        if (gPhysMon.lastParentAt == 0.0) firstParent = YES;
+        gPhysMon.lastParentType = pType; gPhysMon.lastParentIndex = pIndex;
+        gPhysMon.lastParentIdentity = pIdentity; gPhysMon.lastParentMask = pMask;
+        gPhysMon.lastParentRange = pRange; gPhysMon.lastParentTouch = pTouch;
+        gPhysMon.lastParentChildren = kidCount; gPhysMon.lastParentAt = parentNow;
+        pthread_mutex_unlock(&gLock);
+    }
+    if (firstParent) {
+        rl_log(@"[touchinject] physical parent (%s): type=%d index=%d identity=%d mask=0x%x range=%d touch=%d children=%d",
+              source == TI_PHYS_SRC_SERVICE_POLL ? "servicePoll" : "hidMonitor",
+              pType, pIndex, pIdentity, pMask, pRange, pTouch, kidCount);
     }
     int processed = 0;
     if (kidCount > 0) {
@@ -620,12 +675,14 @@ static void ti_phys_hid_callback(void *target, void *refcon, uint64_t service, u
     CFTypeRef ev = (CFTypeRef)(uintptr_t)event;
     if (!ev || !gLocalHID.getType) return;
     int type = gLocalHID.getType(ev);
+    uint64_t senderID = gLocalHID.getSenderID ? gLocalHID.getSenderID(ev) : 0;
     long long evCount = 0;
     pthread_mutex_lock(&gLock);
     gPhysMon.callbackCount++;
     gPhysMon.events++;
     evCount = gPhysMon.events;
     gPhysMon.lastType = type;
+    gPhysMon.lastSenderID = senderID;
     gPhysMon.lastEventAt = CACurrentMediaTime();
     pthread_mutex_unlock(&gLock);
     if (evCount == 1) rl_log(@"[touchinject] physical hidMonitor first event type=%d", type);
@@ -870,10 +927,11 @@ static uint64_t ti_call_frame(uint64_t fn, const uint8_t *frame, uint32_t len, B
 // ---------------- physical touch detection: SpringBoard UIApplication -_enqueueHIDEvent: hook ----------------
 // Copies a digitizer event's serialized bytes from SpringBoard into local memory and parses it with the
 // local IOKit functions (the same parser as the local monitor). Synthetic reserved finger pairs are ignored.
-static uint64_t gEnqFnGetType, gEnqFnCreateData, gEnqFnDataLen, gEnqFnDataPtr, gEnqFnMemcpy, gEnqFnRelease;
+static uint64_t gEnqFnGetType, gEnqFnGetSenderID, gEnqFnCreateData, gEnqFnDataLen, gEnqFnDataPtr, gEnqFnMemcpy, gEnqFnRelease;
 
 static int ti_phys_resolve_remote_parse_symbols(void) {
     if (!gEnqFnGetType) gEnqFnGetType = ti_sb_sym("IOHIDEventGetType", TI_FW_IOKIT);
+    if (!gEnqFnGetSenderID) gEnqFnGetSenderID = ti_sb_sym("IOHIDEventGetSenderID", TI_FW_IOKIT);
     if (!gEnqFnCreateData) gEnqFnCreateData = ti_sb_sym("IOHIDEventCreateData", TI_FW_IOKIT);
     if (!gEnqFnDataLen) gEnqFnDataLen = ti_sb_sym("CFDataGetLength", TI_FW_DEFAULT);
     if (!gEnqFnDataPtr) gEnqFnDataPtr = ti_sb_sym("CFDataGetBytePtr", TI_FW_DEFAULT);
@@ -890,10 +948,13 @@ static int ti_phys_parse_remote_event(uint64_t event, int source) {
     if (!gEnqFnGetType) return 0;
     BOOL ok = NO;
     int type = (int)ti_sb_call(gEnqFnGetType, event, 0, 0, 1, &ok);
+    uint64_t senderID = gEnqFnGetSenderID ? ti_sb_call(gEnqFnGetSenderID, event, 0, 0, 1, NULL) : 0;
     long long evCount = 0;
     pthread_mutex_lock(&gLock);
     if (source == TI_PHYS_SRC_SERVICE_POLL) gPhysPoll.events++;
     else gPhysMon.hookEvents++;
+    if (source == TI_PHYS_SRC_SERVICE_POLL) gPhysPoll.lastSenderID = senderID;
+    else gPhysMon.lastSenderID = senderID;
     evCount = (source == TI_PHYS_SRC_SERVICE_POLL) ? gPhysPoll.events : gPhysMon.hookEvents;
     pthread_mutex_unlock(&gLock);
     if (evCount == 1) {
@@ -1048,28 +1109,6 @@ static uint64_t ti_sb_set_float(uint64_t fn, uint64_t event, uint32_t field, dou
     memcpy(frame + 0x50, &bits, 8);                     // q0
     BOOL ok = NO;
     return ti_call_frame(fn, frame, TI_FRAME_SIZE, &ok);
-}
-
-static uint64_t ti_sb_create_parent(uint64_t timestamp, int phase, double rawX, double rawY, BOOL *ok) {
-    if (ok) *ok = NO;
-    uint64_t fn = ti_sb_sym("IOHIDEventCreateDigitizerEvent", TI_FW_IOKIT);
-    if (!fn) return 0;
-    uint8_t frame[TI_FRAME_SIZE + TI_STACK_SIZE];
-    ti_pack_parent_frame(frame, timestamp, TI_TRANSDUCER_HAND, TI_HAND_INDEX, TI_HAND_IDENTITY,
-                         ti_hand_event_mask(phase), 0, rawX, rawY, 0.0, 0.0, 0.0,
-                         ti_hand_range(phase), ti_hand_touch(phase), 0);
-    return ti_call_frame(fn, frame, TI_FRAME_SIZE + TI_STACK_SIZE, ok);
-}
-
-static uint64_t ti_sb_create_finger(uint64_t timestamp, int fingerId, int phase, double rawX, double rawY, BOOL *ok) {
-    if (ok) *ok = NO;
-    uint64_t fn = ti_sb_sym("IOHIDEventCreateDigitizerFingerEvent", TI_FW_IOKIT);
-    if (!fn) return 0;
-    uint8_t frame[TI_FRAME_SIZE];
-    ti_pack_finger_frame(frame, timestamp, (uint32_t)ti_finger_index(fingerId), (uint32_t)ti_finger_identity(fingerId),
-                         ti_finger_event_mask(phase), rawX, rawY, 0.0, 0.0, 0.0,
-                         ti_finger_range(phase), ti_finger_touch(phase), 0);
-    return ti_call_frame(fn, frame, TI_FRAME_SIZE, ok);
 }
 
 // Resolve the real touch panel sender ID (AppleMultitouchDevice IORegistry entry ID) inside SpringBoard;
@@ -1231,6 +1270,7 @@ static void ti_phys_poll_init(void) {
         uint64_t con = ti_sb_call(gPhysPoll.fnConforms, s, 13, 4, 3, NULL);
         if (!(con & 1)) continue;
         uint64_t rid = gPhysPoll.fnRegistryID ? ti_sb_call(gPhysPoll.fnRegistryID, s, 0, 0, 1, NULL) : 0;
+        if (rid && gPhysPoll.conformCount < 8) gPhysPoll.conformIDs[gPhysPoll.conformCount++] = rid;
         if (!firstTouch) firstTouch = s;
         if (sender && rid == sender) { matched = s; break; }
     }
@@ -1447,55 +1487,153 @@ static NSString *ti_missing_symbols_message(NSArray<NSString *> *missing) {
     return [NSString stringWithFormat:@"missing symbol(s): %@", [missing componentsJoinedByString:@", "]];
 }
 
-// Build the hand+finger IOHIDEvent tree locally in jinsb; returns the serialized event data via outData
-// (caller CFReleases it and both events).
-static BOOL ti_build_local_event(int phase, const TiConversion *c, int fingerId, BOOL *okOut,
-                                 CFTypeRef *handOut, CFTypeRef *fingerOut, CFDataRef *dataOut,
-                                 NSString **errorOut) {
-    if (okOut) *okOut = NO;
-    if (handOut) *handOut = NULL;
-    if (fingerOut) *fingerOut = NULL;
+// A synthetic hand event is a complete snapshot of TouchInject's active synthetic fingers. Each finger
+// keeps its reserved child index/identity (id 0..7 -> index id+1 / identity id+3). The parent hand uses
+// reserved hand index/identity defaults (99 / 0x100) so it is a separate HID digitizer collection from
+// the physical AppleMultitouchDevice hand (usually index 0/1, identity 1). Without this separation the
+// physical hardware reports and synthetic reports replace/cancel each other's touches: a synthetic drag
+// while a physical finger is held is ignored or merged into the physical touch (observed on
+// iPhone17/iOS27.2.1: physical fire hold + synthetic id6 drag -> yaw -0.14 deg instead of -22 deg).
+// ZXTouch-style collection fields are also set (hand IsDisplayIntegrated=1, Type=1, EventMask=0x23,
+// Range/Touch=1 while active); child events carry IsDisplayIntegrated=1 + radii and factory type Finger.
+typedef struct {
+    int fingerId;
+    int phase;
+    uint32_t index, identity, eventMask;
+    int range, touch;
+    double rawX, rawY;
+    int isTarget;
+} TiFingerPlan;
+
+typedef struct {
+    TiFingerPlan fingers[TI_MAX_FINGERS];
+    int count;
+    int targetFingerId, targetPhase, activeAfter;
+    double targetRawX, targetRawY;
+    uint32_t handIndex, handIdentity, parentMask;
+    int parentRange, parentTouch;
+} TiDispatchPlan;
+
+static void ti_build_dispatch_plan(int phase, const TiConversion *c, int fingerId, TiDispatchPlan *plan) {
+    if (!plan) return;
+    memset(plan, 0, sizeof *plan);
+    plan->targetFingerId = fingerId;
+    plan->targetPhase = phase;
+    plan->targetRawX = c ? c->rawX : 0.0;
+    plan->targetRawY = c ? c->rawY : 0.0;
+    plan->handIndex = gSyntheticHandIndex;
+    plan->handIdentity = gSyntheticHandIdentity;
+    // Target finger first (same order as ZXTouch: changed child, then the other active children).
+    if (plan->count < TI_MAX_FINGERS) {
+        TiFingerPlan *fp = &plan->fingers[plan->count++];
+        fp->fingerId = fingerId;
+        fp->phase = phase;
+        fp->index = (uint32_t)ti_finger_index(fingerId);
+        fp->identity = (uint32_t)ti_finger_identity(fingerId);
+        fp->eventMask = ti_finger_event_mask(phase);
+        fp->range = ti_finger_range(phase);
+        fp->touch = ti_finger_touch(phase);
+        fp->rawX = plan->targetRawX;
+        fp->rawY = plan->targetRawY;
+        fp->isTarget = 1;
+    }
+    int others = 0;
+    if (gSyntheticIncludeActive) {
+        pthread_mutex_lock(&gLock);
+        for (int id = 0; id < TI_MAX_FINGERS && plan->count < TI_MAX_FINGERS; id++) {
+            if (id == fingerId) continue;
+            if (!gState.fingerActive[id]) continue;
+            TiFingerPlan *fp = &plan->fingers[plan->count++];
+            fp->fingerId = id;
+            fp->phase = TI_PHASE_DOWN;              // active snapshot child: mask=range|touch, range/touch=1
+            fp->index = (uint32_t)ti_finger_index(id);
+            fp->identity = (uint32_t)ti_finger_identity(id);
+            fp->eventMask = TI_DIGITIZER_EVENT_RANGE | TI_DIGITIZER_EVENT_TOUCH;
+            fp->range = 1;
+            fp->touch = 1;
+            fp->rawX = gState.fingerRawX[id];
+            fp->rawY = gState.fingerRawY[id];
+            fp->isTarget = 0;
+            others++;
+        }
+        pthread_mutex_unlock(&gLock);
+    }
+    int targetActive = (phase == TI_PHASE_DOWN || phase == TI_PHASE_MOVE) ? 1 : 0;
+    plan->activeAfter = (targetActive || others > 0) ? 1 : 0;
+    plan->parentMask = TI_DIGITIZER_EVENT_RANGE | TI_DIGITIZER_EVENT_TOUCH | TI_DIGITIZER_EVENT_IDENTITY;
+    plan->parentRange = plan->activeAfter ? 1 : 0;
+    plan->parentTouch = plan->activeAfter ? 1 : 0;
+}
+
+static CFTypeRef ti_local_make_parent(uint64_t ts, const TiDispatchPlan *plan) {
+    TiLocalHID *h = &gLocalHID;
+    if (!h->createDigitizerEvent) return NULL;
+    return h->createDigitizerEvent(NULL, ts, TI_TRANSDUCER_HAND, plan->handIndex, plan->handIdentity,
+                                   0, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 0, 0, 0);
+}
+
+static CFTypeRef ti_local_make_finger(uint64_t ts, const TiFingerPlan *fp) {
+    TiLocalHID *h = &gLocalHID;
+    if (!h->createFingerEvent) return NULL;
+    CFTypeRef finger = h->createFingerEvent(NULL, ts, fp->index, fp->identity, fp->eventMask,
+                                            fp->rawX, fp->rawY, 0.0, 0.0, 0.0, fp->range, fp->touch, 0);
+    if (!finger) return NULL;
+    if (h->setIntegerValue) h->setIntegerValue(finger, TI_FIELD_BUILTIN, 1);
+    if (h->setFloatValue) {
+        h->setFloatValue(finger, TI_FIELD_MAJOR_RADIUS, TI_FINGER_RADIUS);
+        h->setFloatValue(finger, TI_FIELD_MINOR_RADIUS, TI_FINGER_RADIUS);
+    }
+    return finger;
+}
+
+// Build the hand+finger snapshot locally in jinsb and serialize it. All child events are appended to the
+// hand collection; the parent fields are written after the children (IsDisplayIntegrated=1, Type=1,
+// EventMask=0x23, Range/Touch per active state).
+static BOOL ti_build_local_event(const TiDispatchPlan *plan, CFDataRef *dataOut, NSString **errorOut) {
     if (dataOut) *dataOut = NULL;
     if (!gLocalHID.ok) {
         if (errorOut) *errorOut = @"local IOKit symbols unavailable";
         return NO;
     }
+    if (!plan || plan->count <= 0) {
+        if (errorOut) *errorOut = @"empty dispatch plan";
+        return NO;
+    }
     uint64_t ts = mach_absolute_time();
     @try {
-        CFTypeRef hand = gLocalHID.createDigitizerEvent(NULL, ts, TI_TRANSDUCER_HAND, TI_HAND_INDEX, TI_HAND_IDENTITY,
-                                                        ti_hand_event_mask(phase), 0, c->rawX, c->rawY, 0.0, 0.0, 0.0,
-                                                        (uint8_t)ti_hand_range(phase), (uint8_t)ti_hand_touch(phase), 0);
+        CFTypeRef hand = ti_local_make_parent(ts, plan);
         if (!hand) {
             if (errorOut) *errorOut = @"IOHIDEventCreateDigitizerEvent returned NULL";
             return NO;
         }
-    CFTypeRef finger = gLocalHID.createFingerEvent(NULL, ts, (uint32_t)ti_finger_index(fingerId), (uint32_t)ti_finger_identity(fingerId),
-                           ti_finger_event_mask(phase), c->rawX, c->rawY, 0.0, 0.0, 0.0,
-                                                        (uint8_t)ti_finger_range(phase), (uint8_t)ti_finger_touch(phase), 0);
-        if (!finger) {
-            CFRelease(hand);
-            if (errorOut) *errorOut = @"IOHIDEventCreateDigitizerFingerEvent returned NULL";
-            return NO;
-        }
         gLocalHID.setIntegerValue(hand, TI_FIELD_BUILTIN, 1);
         gLocalHID.setIntegerValue(hand, TI_FIELD_LEGACY_BUILTIN, 1);
-        gLocalHID.setIntegerValue(finger, TI_FIELD_BUILTIN, 1);
-        gLocalHID.setIntegerValue(finger, TI_FIELD_LEGACY_BUILTIN, 1);
-        gLocalHID.setFloatValue(finger, TI_FIELD_MAJOR_RADIUS, TI_FINGER_RADIUS);
-        gLocalHID.setFloatValue(finger, TI_FIELD_MINOR_RADIUS, TI_FINGER_RADIUS);
-        gLocalHID.appendEvent(hand, finger, 0);
+        CFTypeRef children[TI_MAX_FINGERS];
+        int childCount = 0;
+        for (int i = 0; i < plan->count; i++) {
+            CFTypeRef finger = ti_local_make_finger(ts, &plan->fingers[i]);
+            if (!finger) {
+                for (int k = 0; k < childCount; k++) CFRelease(children[k]);
+                CFRelease(hand);
+                if (errorOut) *errorOut = @"IOHIDEventCreateDigitizerFingerEvent returned NULL";
+                return NO;
+            }
+            children[childCount++] = finger;
+        }
+        for (int i = 0; i < childCount; i++) gLocalHID.appendEvent(hand, children[i], 0);
+        gLocalHID.setIntegerValue(hand, TI_FIELD_DIGITIZER_EVENT_MASK, plan->parentMask);
+        gLocalHID.setIntegerValue(hand, TI_FIELD_DIGITIZER_RANGE, plan->parentRange);
+        gLocalHID.setIntegerValue(hand, TI_FIELD_DIGITIZER_TOUCH, plan->parentTouch);
         CFDataRef data = (CFDataRef)gLocalHID.createData(NULL, hand);
+        for (int i = 0; i < childCount; i++) CFRelease(children[i]);
+        CFRelease(hand);
         if (!data || CFDataGetLength(data) <= 0) {
             if (data) CFRelease(data);
-            CFRelease(hand);
-            CFRelease(finger);
             if (errorOut) *errorOut = @"IOHIDEventCreateData returned no bytes";
             return NO;
         }
-        if (handOut) *handOut = hand;
-        if (fingerOut) *fingerOut = finger;
         if (dataOut) *dataOut = data;
-        if (okOut) *okOut = YES;
+        else CFRelease(data);
         return YES;
     } @catch (id e) {
         if (errorOut) *errorOut = [NSString stringWithFormat:@"local build exception: %@", e];
@@ -1503,7 +1641,7 @@ static BOOL ti_build_local_event(int phase, const TiConversion *c, int fingerId,
     }
 }
 
-static BOOL ti_attempt_iohid_local(int phase, const TiConversion *c, int fingerId, uint64_t senderId, NSString **errorOut) {
+static BOOL ti_attempt_iohid_local(const TiDispatchPlan *plan, uint64_t senderId, NSString **errorOut) {
     if (!gLocalHID.ok) {
         if (errorOut) *errorOut = @"local IOKit symbols unavailable (IOHIDEventCreateDigitizerEvent / FingerEvent / CreateData)";
         return NO;
@@ -1528,32 +1666,28 @@ static BOOL ti_attempt_iohid_local(int phase, const TiConversion *c, int fingerI
         if (errorOut) *errorOut = @"IOHIDEventSystemClientCreate returned NULL in SpringBoard";
         return NO;
     }
-    BOOL built = NO;
-    CFTypeRef hand = NULL, finger = NULL;
     CFDataRef data = NULL;
     NSString *buildErr = nil;
-    if (!ti_build_local_event(phase, c, fingerId, &built, &hand, &finger, &data, &buildErr) || !built) {
+    if (!ti_build_local_event(plan, &data, &buildErr) || !data) {
         if (errorOut) *errorOut = buildErr ?: @"local event build failed";
         return NO;
     }
     CFIndex len = CFDataGetLength(data);
     const uint8_t *bytes = CFDataGetBytePtr(data);
     if (!bytes || len <= 0 || (uint64_t)len > (uint64_t)kTIOSMaxSerializedBytes) {
-        CFRelease(data); CFRelease(hand); CFRelease(finger);
+        CFRelease(data);
         if (errorOut) *errorOut = [NSString stringWithFormat:@"serialized event has invalid size %ld", (long)len];
         return NO;
     }
     uint64_t taddr = 0;
     void *local = rl_scratch((size_t)len, &taddr);
     if (!local || !taddr) {
-        CFRelease(data); CFRelease(hand); CFRelease(finger);
+        CFRelease(data);
         if (errorOut) *errorOut = @"rl_scratch failed for the serialized event";
         return NO;
     }
     memcpy(local, bytes, (size_t)len);
     CFRelease(data);
-    CFRelease(hand);
-    CFRelease(finger);
     BOOL callOk = NO;
     uint64_t event = ti_sb_call(fnCreateBytes, 0, taddr, (uint64_t)len, 3, &callOk);
     if (!callOk || !event) {
@@ -1575,9 +1709,33 @@ static BOOL ti_attempt_iohid_local(int phase, const TiConversion *c, int fingerI
     return YES;
 }
 
-// Build the hand+finger IOHIDEvent tree directly inside SpringBoard; returns the retained parent event
-// (caller releases it with CFRelease in SpringBoard) or 0 on failure.
-static uint64_t ti_sb_build_event(int phase, const TiConversion *c, int fingerId, uint64_t senderId, NSString **errorOut) {
+static uint64_t ti_sb_create_parent_plan(uint64_t timestamp, const TiDispatchPlan *plan, BOOL *ok) {
+    if (ok) *ok = NO;
+    uint64_t fn = ti_sb_sym("IOHIDEventCreateDigitizerEvent", TI_FW_IOKIT);
+    if (!fn) return 0;
+    uint8_t frame[TI_FRAME_SIZE + TI_STACK_SIZE];
+    ti_pack_parent_frame(frame, timestamp, TI_TRANSDUCER_HAND, plan->handIndex, plan->handIdentity,
+                         0, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 0, 0, 0);
+    return ti_call_frame(fn, frame, TI_FRAME_SIZE + TI_STACK_SIZE, ok);
+}
+
+static uint64_t ti_sb_create_finger_plan(uint64_t timestamp, const TiFingerPlan *fp, BOOL *ok) {
+    if (ok) *ok = NO;
+    uint64_t fn = ti_sb_sym("IOHIDEventCreateDigitizerFingerEvent", TI_FW_IOKIT);
+    if (!fn) return 0;
+    uint8_t frame[TI_FRAME_SIZE];
+    ti_pack_finger_frame(frame, timestamp, fp->index, fp->identity, fp->eventMask,
+                         fp->rawX, fp->rawY, 0.0, 0.0, 0.0, fp->range, fp->touch, 0);
+    return ti_call_frame(fn, frame, TI_FRAME_SIZE, ok);
+}
+
+// Build the same snapshot directly inside SpringBoard; returns the retained parent event (caller releases
+// it with CFRelease in SpringBoard) or 0 on failure.
+static uint64_t ti_sb_build_event(const TiDispatchPlan *plan, uint64_t senderId, NSString **errorOut) {
+    if (!plan || plan->count <= 0) {
+        if (errorOut) *errorOut = @"empty dispatch plan";
+        return 0;
+    }
     NSMutableArray *missing = [NSMutableArray array];
     uint64_t fnCreateParent = ti_sb_sym("IOHIDEventCreateDigitizerEvent", TI_FW_IOKIT);
     if (!fnCreateParent) [missing addObject:@"IOHIDEventCreateDigitizerEvent"];
@@ -1596,34 +1754,40 @@ static uint64_t ti_sb_build_event(int phase, const TiConversion *c, int fingerId
     uint64_t fnSetFloat = ti_sb_sym("IOHIDEventSetFloatValue", TI_FW_IOKIT);
     uint64_t ts = mach_absolute_time();
     BOOL callOk = NO;
-    uint64_t parent = ti_sb_create_parent(ts, phase, c->rawX, c->rawY, &callOk);
+    uint64_t parent = ti_sb_create_parent_plan(ts, plan, &callOk);
     if (!callOk || !parent) {
         if (errorOut) *errorOut = @"IOHIDEventCreateDigitizerEvent returned NULL in SpringBoard";
-        return 0;
-    }
-    uint64_t finger = ti_sb_create_finger(ts, fingerId, phase, c->rawX, c->rawY, &callOk);
-    if (!callOk || !finger) {
-        if (fnRelease) ti_sb_call(fnRelease, parent, 0, 0, 1, NULL);
-        if (errorOut) *errorOut = @"IOHIDEventCreateDigitizerFingerEvent returned NULL in SpringBoard";
         return 0;
     }
     if (fnSetInt) {
         ti_sb_call(fnSetInt, parent, TI_FIELD_BUILTIN, 1, 3, NULL);
         ti_sb_call(fnSetInt, parent, TI_FIELD_LEGACY_BUILTIN, 1, 3, NULL);
-        ti_sb_call(fnSetInt, finger, TI_FIELD_BUILTIN, 1, 3, NULL);
-        ti_sb_call(fnSetInt, finger, TI_FIELD_LEGACY_BUILTIN, 1, 3, NULL);
     }
-    if (fnSetFloat) {
-        ti_sb_set_float(fnSetFloat, finger, TI_FIELD_MAJOR_RADIUS, TI_FINGER_RADIUS);
-        ti_sb_set_float(fnSetFloat, finger, TI_FIELD_MINOR_RADIUS, TI_FINGER_RADIUS);
+    for (int i = 0; i < plan->count; i++) {
+        uint64_t finger = ti_sb_create_finger_plan(ts, &plan->fingers[i], &callOk);
+        if (!callOk || !finger) {
+            if (fnRelease) ti_sb_call(fnRelease, parent, 0, 0, 1, NULL);
+            if (errorOut) *errorOut = @"IOHIDEventCreateDigitizerFingerEvent returned NULL in SpringBoard";
+            return 0;
+        }
+        if (fnSetInt) ti_sb_call(fnSetInt, finger, TI_FIELD_BUILTIN, 1, 3, NULL);
+        if (fnSetFloat) {
+            ti_sb_set_float(fnSetFloat, finger, TI_FIELD_MAJOR_RADIUS, TI_FINGER_RADIUS);
+            ti_sb_set_float(fnSetFloat, finger, TI_FIELD_MINOR_RADIUS, TI_FINGER_RADIUS);
+        }
+        ti_sb_call(fnAppend, parent, finger, 1 /* copy */, 3, &callOk);
+        if (fnRelease) ti_sb_call(fnRelease, finger, 0, 0, 1, NULL);
+        if (!callOk) {
+            if (fnRelease) ti_sb_call(fnRelease, parent, 0, 0, 1, NULL);
+            if (errorOut) *errorOut = @"IOHIDEventAppendEvent call failed in SpringBoard";
+            return 0;
+        }
     }
-    ti_sb_call(fnAppend, parent, finger, 1 /* copy */, 3, &callOk);
-    if (!callOk) {
-        if (fnRelease) { ti_sb_call(fnRelease, finger, 0, 0, 1, NULL); ti_sb_call(fnRelease, parent, 0, 0, 1, NULL); }
-        if (errorOut) *errorOut = @"IOHIDEventAppendEvent call failed in SpringBoard";
-        return 0;
+    if (fnSetInt) {
+        ti_sb_call(fnSetInt, parent, TI_FIELD_DIGITIZER_EVENT_MASK, plan->parentMask, 3, NULL);
+        ti_sb_call(fnSetInt, parent, TI_FIELD_DIGITIZER_RANGE, plan->parentRange, 3, NULL);
+        ti_sb_call(fnSetInt, parent, TI_FIELD_DIGITIZER_TOUCH, plan->parentTouch, 3, NULL);
     }
-    if (fnRelease) ti_sb_call(fnRelease, finger, 0, 0, 1, NULL);
     ti_sb_call(fnSetSender, parent, senderId, 0, 2, &callOk);
     if (!callOk) {
         if (fnRelease) ti_sb_call(fnRelease, parent, 0, 0, 1, NULL);
@@ -1633,7 +1797,7 @@ static uint64_t ti_sb_build_event(int phase, const TiConversion *c, int fingerId
     return parent;
 }
 
-static BOOL ti_attempt_iohid_sb(int phase, const TiConversion *c, int fingerId, uint64_t senderId, NSString **errorOut) {
+static BOOL ti_attempt_iohid_sb(const TiDispatchPlan *plan, uint64_t senderId, NSString **errorOut) {
     BOOL clientOk = NO;
     uint64_t client = ti_sb_client(&clientOk);
     if (!clientOk || !client) {
@@ -1647,7 +1811,7 @@ static BOOL ti_attempt_iohid_sb(int phase, const TiConversion *c, int fingerId, 
     }
     uint64_t fnRelease = ti_sb_sym("CFRelease", TI_FW_DEFAULT);
     NSString *buildErr = nil;
-    uint64_t event = ti_sb_build_event(phase, c, fingerId, senderId, &buildErr);
+    uint64_t event = ti_sb_build_event(plan, senderId, &buildErr);
     if (!event) {
         if (errorOut) *errorOut = buildErr ?: @"SpringBoard event build failed";
         return NO;
@@ -1662,7 +1826,7 @@ static BOOL ti_attempt_iohid_sb(int phase, const TiConversion *c, int fingerId, 
     return YES;
 }
 
-static BOOL ti_attempt_sb_enqueue(int phase, const TiConversion *c, int fingerId, uint64_t senderId, NSString **errorOut) {
+static BOOL ti_attempt_sb_enqueue(const TiDispatchPlan *plan, uint64_t senderId, NSString **errorOut) {
     if (!ti_class_has_sel("UIApplication", "_enqueueHIDEvent:")) {
         if (errorOut) *errorOut = @"UIApplication -_enqueueHIDEvent: is not available in SpringBoard";
         return NO;
@@ -1679,7 +1843,7 @@ static BOOL ti_attempt_sb_enqueue(int phase, const TiConversion *c, int fingerId
             return NO;
         }
         NSString *buildErr = nil;
-        uint64_t event = ti_sb_build_event(phase, c, fingerId, senderId, &buildErr);
+        uint64_t event = ti_sb_build_event(plan, senderId, &buildErr);
         if (!event) {
             if (errorOut) *errorOut = buildErr ?: @"SpringBoard event build failed";
             return NO;
@@ -1697,11 +1861,11 @@ static BOOL ti_attempt_sb_enqueue(int phase, const TiConversion *c, int fingerId
     }
 }
 
-static BOOL ti_attempt_api(int api, int phase, const TiConversion *c, int fingerId, uint64_t senderId, NSString **errorOut) {
+static BOOL ti_attempt_api(int api, const TiDispatchPlan *plan, uint64_t senderId, NSString **errorOut) {
     switch (api) {
-        case TI_API_IOHID_LOCAL: return ti_attempt_iohid_local(phase, c, fingerId, senderId, errorOut);
-        case TI_API_IOHID_SB: return ti_attempt_iohid_sb(phase, c, fingerId, senderId, errorOut);
-        case TI_API_SB_ENQUEUE: return ti_attempt_sb_enqueue(phase, c, fingerId, senderId, errorOut);
+        case TI_API_IOHID_LOCAL: return ti_attempt_iohid_local(plan, senderId, errorOut);
+        case TI_API_IOHID_SB: return ti_attempt_iohid_sb(plan, senderId, errorOut);
+        case TI_API_SB_ENQUEUE: return ti_attempt_sb_enqueue(plan, senderId, errorOut);
         default: if (errorOut) *errorOut = @"unknown api"; return NO;
     }
 }
@@ -1765,6 +1929,8 @@ static NSDictionary *ti_phase_impl(int phase, double x, double y, NSString *spac
         NSString *senderSource = nil;
         uint64_t senderId = ti_effective_sender_id(&senderSource);
         NSDictionary *coords = ti_full_coords_dictionary(spaceName, x, y, &conv, senderId, senderSource);
+        TiDispatchPlan plan;
+        ti_build_dispatch_plan(phase, &conv, fingerId, &plan);
 
         int attempts[TI_API_COUNT];
         int na = 0;
@@ -1791,7 +1957,7 @@ static NSDictionary *ti_phase_impl(int phase, double x, double y, NSString *spac
             NSString *err = nil;
             BOOL ok = NO;
             @try {
-                ok = ti_attempt_api(api, phase, &conv, fingerId, senderId, &err);
+                ok = ti_attempt_api(api, &plan, senderId, &err);
             } @catch (id e) {
                 ok = NO;
                 err = [NSString stringWithFormat:@"exception: %@", e];
@@ -1823,6 +1989,7 @@ static NSDictionary *ti_phase_impl(int phase, double x, double y, NSString *spac
             gState.sends += 1;
             gState.lastX = conv.uprightX; gState.lastY = conv.uprightY;
             gState.lastRawX = conv.rawX; gState.lastRawY = conv.rawY;
+            gState.fingerRawX[fingerId] = conv.rawX; gState.fingerRawY[fingerId] = conv.rawY;
             gState.lastFinger = fingerId; gState.lastPhase = phase; gState.lastAt = now; gState.lastValid = 1;
             if (phase == TI_PHASE_DOWN || phase == TI_PHASE_MOVE || phase == TI_PHASE_UP) {
                 gState.fingerX[fingerId] = conv.uprightX; gState.fingerY[fingerId] = conv.uprightY;
@@ -1845,6 +2012,23 @@ static NSDictionary *ti_phase_impl(int phase, double x, double y, NSString *spac
             }
             sends = gState.sends; failures = gState.failures; taps = gState.taps;
             downs = gState.downs; moves = gState.moves; ups = gState.ups; cancels = gState.cancels;
+            memset(&gDispatchDiag, 0, sizeof gDispatchDiag);
+            gDispatchDiag.valid = 1; gDispatchDiag.targetFinger = fingerId; gDispatchDiag.phase = phase;
+            gDispatchDiag.childCount = plan.count; gDispatchDiag.activeAfter = plan.activeAfter;
+            gDispatchDiag.handIndex = plan.handIndex; gDispatchDiag.handIdentity = plan.handIdentity;
+            gDispatchDiag.parentMask = plan.parentMask;
+            gDispatchDiag.parentRange = plan.parentRange; gDispatchDiag.parentTouch = plan.parentTouch;
+            gDispatchDiag.at = now;
+            for (int ci = 0; ci < plan.count && ci < TI_MAX_FINGERS; ci++) {
+                gDispatchDiag.childId[ci] = plan.fingers[ci].fingerId;
+                gDispatchDiag.childIndex[ci] = plan.fingers[ci].index;
+                gDispatchDiag.childIdentity[ci] = plan.fingers[ci].identity;
+                gDispatchDiag.childMask[ci] = plan.fingers[ci].eventMask;
+                gDispatchDiag.childRange[ci] = plan.fingers[ci].range;
+                gDispatchDiag.childTouch[ci] = plan.fingers[ci].touch;
+                gDispatchDiag.childRawX[ci] = plan.fingers[ci].rawX;
+                gDispatchDiag.childRawY[ci] = plan.fingers[ci].rawY;
+            }
             pthread_mutex_unlock(&gLock);
             gLastError = nil;
         } else {
@@ -1871,9 +2055,10 @@ static NSDictionary *ti_phase_impl(int phase, double x, double y, NSString *spac
             rl_log(@"[touchinject] %s failed at (%.1f,%.1f) space=%@ rot=%d raw=(%.4f,%.4f): %@",
                   ti_phase_name(phase), x, y, spaceName, rot, conv.rawX, conv.rawY, errorText);
         } else {
-            rl_log(@"[touchinject] %s sent api=%s finger=%d space=%@ raw=(%.4f,%.4f) natural=(%.1f,%.1f) upright=(%.1f,%.1f) rot=%d sender=0x%llx",
+            rl_log(@"[touchinject] %s sent api=%s finger=%d space=%@ raw=(%.4f,%.4f) natural=(%.1f,%.1f) upright=(%.1f,%.1f) rot=%d sender=0x%llx hand=%u/0x%x children=%d activeAfter=%d",
                   ti_phase_name(phase), ti_api_name(usedApi), fingerId, spaceName, conv.rawX, conv.rawY,
-                  conv.naturalX, conv.naturalY, conv.uprightX, conv.uprightY, rot, (unsigned long long)senderId);
+                  conv.naturalX, conv.naturalY, conv.uprightX, conv.uprightY, rot, (unsigned long long)senderId,
+                  plan.handIndex, plan.handIdentity, plan.count, plan.activeAfter);
         }
         gLastAction = @(ti_phase_name(phase));
         if (usedApi >= 0) gLastCoords = coords;
@@ -1887,6 +2072,21 @@ static NSDictionary *ti_phase_impl(int phase, double x, double y, NSString *spac
         out[@"fingerId"] = @(fingerId);
         out[@"fingerIndex"] = @(ti_finger_index(fingerId));
         out[@"identity"] = @(ti_finger_identity(fingerId));
+        out[@"handIndex"] = @(plan.handIndex);
+        out[@"handIdentity"] = @(plan.handIdentity);
+        out[@"childrenCount"] = @(plan.count);
+        out[@"activeAfter"] = @(plan.activeAfter ? YES : NO);
+        NSMutableArray *planChildren = [NSMutableArray array];
+        for (int ci = 0; ci < plan.count; ci++) {
+            [planChildren addObject:@{@"id": @(plan.fingers[ci].fingerId),
+                                      @"index": @(plan.fingers[ci].index),
+                                      @"identity": @(plan.fingers[ci].identity),
+                                      @"eventMask": @(plan.fingers[ci].eventMask),
+                                      @"range": @(plan.fingers[ci].range),
+                                      @"touch": @(plan.fingers[ci].touch),
+                                      @"isTarget": @(plan.fingers[ci].isTarget ? YES : NO)}];
+        }
+        out[@"children"] = planChildren;
         out[@"sent"] = @(usedApi >= 0 ? 1 : 0);
         out[@"attempted"] = @(attempted ? YES : NO);
         out[@"attempts"] = attemptLogs;
@@ -2272,6 +2472,11 @@ static NSDictionary *ti_physical_snapshot_dict(void) {
         @"lastEventAt": @(mon.lastEventAt), @"lastType": @(mon.lastType),
         @"lastIndex": @(mon.lastIndex), @"lastIdentity": @(mon.lastIdentity),
         @"lastRange": @(mon.lastRange), @"lastTouch": @(mon.lastTouch), @"lastMask": @(mon.lastMask),
+        @"lastParentType": @(mon.lastParentType), @"lastParentIndex": @(mon.lastParentIndex),
+        @"lastParentIdentity": @(mon.lastParentIdentity), @"lastParentMask": @(mon.lastParentMask),
+        @"lastParentRange": @(mon.lastParentRange), @"lastParentTouch": @(mon.lastParentTouch),
+        @"lastParentChildren": @(mon.lastParentChildren), @"lastParentAt": @(mon.lastParentAt),
+        @"lastSenderID": [NSString stringWithFormat:@"0x%llx", (unsigned long long)mon.lastSenderID],
         @"errors": @(mon.failed ? 1 : 0),
         @"symbols": @{@"clientCreate": @(gLocalHID.monitorClientCreate != NULL),
                       @"registerCallback": @(gLocalHID.monitorRegisterCallback != NULL),
@@ -2313,8 +2518,19 @@ static NSDictionary *ti_physical_snapshot_dict(void) {
         @"lastType": @(poll.lastType), @"lastChildren": @(poll.lastChildren),
         @"lastIndex": @(poll.lastIndex), @"lastIdentity": @(poll.lastIdentity),
         @"lastRange": @(poll.lastRange), @"lastTouch": @(poll.lastTouch), @"lastMask": @(poll.lastMask),
+        @"lastParentType": @(poll.lastParentType), @"lastParentIndex": @(poll.lastParentIndex),
+        @"lastParentIdentity": @(poll.lastParentIdentity), @"lastParentMask": @(poll.lastParentMask),
+        @"lastParentRange": @(poll.lastParentRange), @"lastParentTouch": @(poll.lastParentTouch),
+        @"lastParentChildren": @(poll.lastParentChildren), @"lastParentAt": @(poll.lastParentAt),
+        @"lastSenderID": [NSString stringWithFormat:@"0x%llx", (unsigned long long)poll.lastSenderID],
         @"error": ([NSString stringWithUTF8String:poll.error] ?: @""),
     };
+    NSMutableArray *conformIDs = [NSMutableArray array];
+    for (int ci = 0; ci < poll.conformCount && ci < 8; ci++) {
+        [conformIDs addObject:[NSString stringWithFormat:@"0x%llx", (unsigned long long)poll.conformIDs[ci]]];
+    }
+    servicePoll = [servicePoll mutableCopy];
+    ((NSMutableDictionary *)servicePoll)[@"conformServiceIds"] = conformIDs;
     NSDictionary *tracker = @{
         @"count": @(track.count), @"adds": @(track.adds), @"removes": @(track.removes),
         @"updates": @(track.updates), @"ignoredSynthetic": @(track.ignoredSynthetic),
@@ -2468,6 +2684,27 @@ __attribute__((used)) NSDictionary *touchinject_status(void) {
                                    @"reserved": @(id == TI_FINGER_ID_TAPSPAM || id == TI_FINGER_ID_AUTOAIM || id == TI_FINGER_ID_EXTRA ? YES : NO)}];
         }
         out[@"fingerMap"] = fingerMap;
+        TiDispatchDiag dd;
+        pthread_mutex_lock(&gLock);
+        dd = gDispatchDiag;
+        pthread_mutex_unlock(&gLock);
+        NSMutableArray *dispatchChildren = [NSMutableArray array];
+        for (int ci = 0; ci < dd.childCount && ci < TI_MAX_FINGERS; ci++) {
+            [dispatchChildren addObject:@{@"id": @(dd.childId[ci]), @"index": @(dd.childIndex[ci]),
+                                          @"identity": @(dd.childIdentity[ci]), @"eventMask": @(dd.childMask[ci]),
+                                          @"range": @(dd.childRange[ci]), @"touch": @(dd.childTouch[ci]),
+                                          @"rawX": @(dd.childRawX[ci]), @"rawY": @(dd.childRawY[ci])}];
+        }
+        out[@"dispatch"] = @{
+            @"handIndex": @(gSyntheticHandIndex), @"handIdentity": @(gSyntheticHandIdentity),
+            @"includeActive": @(gSyntheticIncludeActive ? YES : NO),
+            @"last": @{@"valid": @(dd.valid ? YES : NO), @"targetFinger": @(dd.targetFinger),
+                       @"phase": @(dd.phase), @"handIndex": @(dd.handIndex), @"handIdentity": @(dd.handIdentity),
+                       @"parentMask": @(dd.parentMask), @"parentRange": @(dd.parentRange),
+                       @"parentTouch": @(dd.parentTouch), @"childCount": @(dd.childCount),
+                       @"activeAfter": @(dd.activeAfter ? YES : NO), @"at": @(dd.at),
+                       @"children": dispatchChildren},
+        };
         out[@"maxDownMs"] = @(maxDownMs);
         out[@"residualDown"] = @(residualCount > 0 ? YES : NO);
         out[@"residualCount"] = @(residualCount);
@@ -2476,7 +2713,9 @@ __attribute__((used)) NSDictionary *touchinject_status(void) {
         out[@"testView"] = ti_test_info();
         out[@"config"] = @{@"senderIdOverride": [NSString stringWithFormat:@"0x%llx", (unsigned long long)gSenderIdOverride],
                            @"defaultDurationMs": @(TI_DEFAULT_DURATION_MS), @"maxFingers": @(TI_MAX_FINGERS),
-                           @"tapspamFingerId": @(TI_FINGER_ID_TAPSPAM), @"autoAimFingerId": @(TI_FINGER_ID_AUTOAIM)};
+                           @"tapspamFingerId": @(TI_FINGER_ID_TAPSPAM), @"autoAimFingerId": @(TI_FINGER_ID_AUTOAIM),
+                           @"handIndex": @(gSyntheticHandIndex), @"handIdentity": @(gSyntheticHandIdentity),
+                           @"includeActive": @(gSyntheticIncludeActive ? YES : NO)};
         if (!gInstalled) {
             out[@"lastError"] = @"TouchInject tweak is not loaded (enable its switch in Tweaks and Inject)";
             out[@"error"] = out[@"lastError"];
@@ -2796,10 +3035,39 @@ __attribute__((used)) NSDictionary *touchinject_config(NSDictionary *options) {
                 out[@"error"] = @"senderId must be a number or 0x... string";
                 return out;
             }
-            gSenderIdOverride = parsed;
-            rl_log(@"[touchinject] config: senderIdOverride=0x%llx (0 = auto)", (unsigned long long)gSenderIdOverride);
+        gSenderIdOverride = parsed;
+        rl_log(@"[touchinject] config: senderIdOverride=0x%llx (0 = auto)", (unsigned long long)gSenderIdOverride);
+    }
+    if ([options isKindOfClass:NSDictionary.class] && options[@"handIndex"] != nil) {
+        id v = options[@"handIndex"];
+        long long parsed = [v isKindOfClass:NSNumber.class] ? [v longLongValue] : 0;
+        if ([v isKindOfClass:NSString.class]) parsed = strtoll([(NSString *)v UTF8String], NULL, 0);
+        if (parsed < 0) parsed = 0;
+        if (parsed > 0xFFFF) parsed = 0xFFFF;
+        gSyntheticHandIndex = (uint32_t)parsed;
+        rl_log(@"[touchinject] config: handIndex=%u", gSyntheticHandIndex);
+    }
+    if ([options isKindOfClass:NSDictionary.class] && options[@"handIdentity"] != nil) {
+        id v = options[@"handIdentity"];
+        unsigned long long parsed = [v isKindOfClass:NSNumber.class] ? [v unsignedLongLongValue] : 0;
+        if ([v isKindOfClass:NSString.class]) parsed = strtoull([(NSString *)v UTF8String], NULL, 0);
+        if (parsed > 0xFFFFFFFFULL) parsed = 0xFFFFFFFFULL;
+        gSyntheticHandIdentity = (uint32_t)parsed;
+        rl_log(@"[touchinject] config: handIdentity=0x%x", gSyntheticHandIdentity);
+    }
+    if ([options isKindOfClass:NSDictionary.class] &&
+        (options[@"includeActive"] != nil || options[@"handIncludeActive"] != nil)) {
+        id v = options[@"includeActive"] != nil ? options[@"includeActive"] : options[@"handIncludeActive"];
+        BOOL on = NO;
+        if ([v isKindOfClass:NSNumber.class]) on = [v boolValue];
+        else if ([v isKindOfClass:NSString.class]) {
+            NSString *t = [(NSString *)v lowercaseString];
+            on = ([t isEqualToString:@"1"] || [t isEqualToString:@"yes"] || [t isEqualToString:@"true"] || [t isEqualToString:@"on"]);
         }
-        return touchinject_status();
+        gSyntheticIncludeActive = on ? 1 : 0;
+        rl_log(@"[touchinject] config: includeActive=%d", gSyntheticIncludeActive);
+    }
+    return touchinject_status();
     } @catch (id e) {
         NSDictionary *st = touchinject_status();
         NSMutableDictionary *out = [st mutableCopy];
@@ -3090,6 +3358,10 @@ static void ti_reset_runtime(void) {
     gLastError = nil; gLastAction = nil; gLastCoords = nil; gLastGoodApi = TI_API_AUTO;
     gInitCleanup = nil;
     gSenderIdOverride = 0;
+    gSyntheticHandIndex = 99;
+    gSyntheticHandIdentity = 0x100;
+    gSyntheticIncludeActive = 1;
+    memset(&gDispatchDiag, 0, sizeof gDispatchDiag);
     for (int i = 0; i < TI_API_COUNT; i++) { gApiSends[i] = 0; gApiFails[i] = 0; gApiLastAt[i] = 0; }
     gOrientNotifStarted = NO; gHaveRotation = NO; gLastOrientPoll = 0; gDetectedRotation = 0; gRotationSource = @"none";
     gDetectRawDevice = gDetectRawUI = gDetectRawScene = gDetectRawActive = gDetectRawFBS = 0;

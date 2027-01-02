@@ -446,6 +446,13 @@
 
 ## 9. ビルド・CI・成果物
 
+### 9.2 最新（失敗時診断強化 / 物理検知修正 / AutoAim v1.1.21 合流, 2027-01-01）
+
+- **CI**: run `53184037879`（https://github.com/shafuneko/jinsb/actions/runs/53184037879, commit `e542703`）**success**。native 物理検知修正 `e967d9a` + TapSpam 失敗時診断（`lastSession`/`recentSessions`/`touchPhases`、詳細 `session end`/`spam stopped` ログ）+ AutoAim v1.1.21 合流。
+- **Release**: `mcp-overlay-latest` 更新。**IPA 4,527,478 bytes / SHA256 `4b87d0e9d508ad7246338a3147b19bb01289dc344868fe3b652e10d50f5464d2`**、generated-tweaks 728,031 bytes。
+- **host tests**: CI **827 PASS / 0 FAIL**（TapSpam C コア 88、failure diagnostics static check 含む）。TapSpam 生成 assembly **1,055,932 bytes**、TouchInject 生成 assembly **1,314,741 bytes** 同期。
+- **実機検証（Breaker）**: TapSpam の「成功する時としない時がある」については、失敗直後に `tapspam status` の `lastStopReason`, `lastSession`（`reason`, `strategyAtStop`, `windowRelocatedAtStop`, `windowNonInteractiveAtStop`, `windowHiddenAtStop`, `touchCancelled`, `downDelta/upDelta`, `pendingDown`, `durationMs`, `lastError`）, `recentSessions`, `touchPhases`, `passThroughDetail` と `[tapspam] session end`/`spam stopped` ログを取得して共有する（§2.10）。物理タッチ検知が実機で有効になったかは `touch.physicalStatus()` の `physicalActive`/`physicalDetect.servicePoll` で確認する。
+
 ### 9.1 最新（input fixes / layer3 / AutoAim v1.1.19 合流, 2027-01-01）
 
 - **CI**: GitHub Actions run `53179250057`（https://github.com/shafuneko/jinsb/actions/runs/53179250057, `mcp-overlay-build`, branch `esp`, commit `cb31ee6`）— Generate / Host tests / Build app / Package / Publish release すべて **success**。
