@@ -1242,3 +1242,36 @@ v1.1.18 実機でロック・追従自体は動作したが、ドラッグ開始
 - 実機確認: 新 IPA/JS でデッドゾーン 3 秒以上でも down が作り直されないこと（`continuousMs/downCount/upCount`）、
   ターゲット切替/ADS/射撃感度キー切替で down が増えないこと、no-target grace 500ms の保持→再開→超過解放、
   recenterCount/releaseCount/downDiag、8px/1.5° 上限と人間優先、物理+合成同時操作（HID multi-touch 修正）。
+
+## 17. v1.1.23 解放の安全性（up/cancel の id6 限定・cancel-all 廃止）
+
+オーナー仮説: 「up が物理タッチの方に干渉してたとかない？」。v1.1.22 の `autoAimReleaseTouch` は up 失敗時に
+`touch.cancel({id:6})` → さらに失敗すると `touch.cancel({})`（全 finger cancel）を呼ぶフォールバックを持っていた。
+
+- **cancel-all フォールバックを削除**: `touch.cancel({})` / `{all:true}` は native Script.m では
+  `touchinject_cancel_all` に落ちる（`if (!all && hasFinger) touchinject_phase("cancel", ..., finger, ...) else touchinject_cancel_all`）。
+  物理/他合成 finger を巻き込む危険があるため AutoAim からは呼ばない。
+  - `autoAimReleaseTouch(reason)`: `touch.up(autoAim.curX, autoAim.curY, {id:6})` → 失敗時のみ
+    `touch.cancel({id:6})` を 1 回。両方失敗なら `touchDown=false`・`ups/releaseCount++`・`lastError` 記録・
+    `nextTouchTryAt = now + 300ms` クールダウン。finger 解放は native Script/TouchInject の所有者解放・cleanup に委ねる。
+  - `autoAimTouchCall(method,args)` にガード追加: method が cancel の場合、`args[0].id === autoAim.fingerId (6)` かつ
+    `all !== true` 以外は `{ok:false,error:'AutoAim cancel is restricted to its reserved finger id (cancel-all disabled)'}`
+    を返し、native を呼ばない。`cancelAllCount` は常に 0。
+  - recenter の up も同じ `{id:6}` + 現在座標で行い、`lastUpAt/lastUpOk` を記録（失敗時は release 経路で id6 cancel）。
+- **status 追加**: `lastUpAt`, `lastCancelAt`, `lastUpOk`, `lastCancelOk`, `lastUpId:6`, `lastCancelId:6`,
+  `cancelAllCount`（常に 0）、既存 `lastReleaseReason`, `failures`, `lastError`。
+- **native bridge 引数監査**: Script.m の JS wrapper は `t.up=function(x,y,o){return u(x,y,o||{});};`
+  `t.cancel=function(o){return c(o||{});};` で opts を保持。native `script_touch_opts` は `opts.id`（無ければ
+  `finger`/`fingerId`）を読み `touchinject_phase(@"up"|@"cancel", ..., finger, ...)` に渡す。id 範囲 0..7 チェックは
+  `finger < 0 || finger > 7`、AutoAim は 6 固定。host tests で Script.m の該当コードと wrapper を静的検証。
+- **継続ドラッグとの関係**: v1.1.22 の 1 タッチ保持（max-hold/deadzone-idle release 廃止、ターゲット切替/ADS/
+  感度キー切替/grace で down 保持）により、物理射撃/移動中に AutoAim の up が発生する頻度自体を最小化済み。
+  v1.1.23 は発生時の up/cancel が id6 のみで他 finger を絶対に消さないことを保証する。
+- **テスト**: UI pause による通常解放で up が id6 + 現在位置・safe rect 内・cancel なし・physicalActive 維持・
+  `lastUpAt/lastUpOk` 更新、up 失敗→cancel `{id:6}` 成功（lastCancelAt/lastCancelOk、physicalActive 維持、mockdown解放）、
+  up+cancel 失敗→cancel-all なし・touchDown false・lastError に touch.up/touch.cancel・300ms クールダウンで即再 down なし・
+  cancelAllCount 0、全 up/cancel ログが id6 のみ、Script.m/JS ソース静的検証、NOTE 更新。local **843 PASS**。
+  既存の連続ドラッグ/8px・1.5°上限/人間優先/物理非停止/リード/UI/可視/死亡/ダウン/残留 0 を維持。
+- **実機手順（AUTOAIM.md §12 1c）**: 物理射撃/移動押下中に UI/OFF/grace 超過で安全解放させ、`lastUpAt`・
+  `lastReleaseReason`・`cancelAllCount:0`・`lastUpId:6`、`touch.status().downFingers` から id6 のみ消え物理操作が継続、
+  他 finger が消えないことを確認。CI/Release は最終 push 後に追記。

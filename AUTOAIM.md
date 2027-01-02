@@ -1,6 +1,6 @@
-# AutoAim（KnivesESP v1.1.22）— 実測値・設計・設定・実機検証手順
+# AutoAim（KnivesESP v1.1.23）— 実測値・設計・設定・実機検証手順
 
-対象: KnivesESP 1.1.22（JS 更新、esp-repo / default_source / MCP `script_load` で反映可能。native 変更なし）。
+対象: KnivesESP 1.1.23（JS 更新、esp-repo / default_source / MCP `script_load` で反映可能。native 変更なし）。
 native `touch` JS API（v1.1.18 IPA から）と `touch.physicalActive()` / `touch.physicalStatus()`（cuttlefish input fixes の IPA から）を利用する。
 射撃は自動化しない（エイムのみ）。実機 MCP は本実装では操作していない。
 
@@ -22,6 +22,11 @@ native `touch` JS API（v1.1.18 IPA から）と `touch.physicalActive()` / `tou
 >   `autoAimNoTargetGraceMs`（既定 **500ms**）は down を保持し、再び有効候補が入れば同じ touch で追従を再開する。
 >   `autoAimMaxDragPt` 既定を 80→**120pt** に広げ、中央安全域内で最大限使って recenter 頻度を下げる。
 >   recenter は境界超過時のみ通常の up→base down のまま（シームレス 2 本指 handoff は実機検証が必要なため未採用）。
+> - **v1.1.23 解放の安全性**: AutoAim の up/cancel は**予約 finger id6 限定**。up 失敗時の `touch.cancel({})`
+>   （全 finger cancel-all）フォールバックを**廃止**し、`touch.cancel({id:6})` のみ 1 回リトライする。
+>   それも失敗した場合はローカルで `touchDown:false`・300ms クールダウン・`failures/lastError` 記録とし、
+>   残った合成 finger の解放は native cleanup に委ねる（物理/他 finger を巻き込まない）。status に
+>   `lastUpAt/lastCancelAt/lastReleaseReason/cancelAllCount`（常に 0）を追加。
 
 ## 1. 実機で確認済みの前提
 
@@ -225,6 +230,19 @@ native `touch` JS API（v1.1.18 IPA から）と `touch.physicalActive()` / `tou
   `drag-limit`（recenter）/ `no-target`（grace 超過）/ `move-failed` / `no-progress` / `config` / `demo` 等。
   `max-hold` / `deadzone-idle` / `manual-cycle` / `manual-clear` による定期・切替 release は行わない
   （`manual_clear` は 500ms のターゲット抑制中も down を保持し、同じ touch で再開する）。
+- **id6 限定の解放手順（v1.1.23）**: `autoAimReleaseTouch(reason)` は現在位置 `(autoAim.curX, autoAim.curY)` と
+  `{id:6}` で `touch.up` を呼ぶ（`lastUpAt`/`lastUpOk` 記録）。up が失敗した場合のみ `touch.cancel({id:6})` を
+  1 回呼ぶ（`lastCancelAt`/`lastCancelOk` 記録）。**`touch.cancel({})` / `{all:true}` は絶対に呼ばない**
+  （`autoAimTouchCall` が cancel の id を fingerId 6 に強制し、id 未指定/all はエラーで拒否する）。
+  両方失敗したら `touchDown:false`・`ups/releaseCount` 更新・`lastError` に `touch.up: ... / touch.cancel: ...` を記録し、
+  次回 down を 300ms 遅らせ（クールダウン）、残骸の解放は native Script/TouchInject の所有者解放・cleanup に任せる。
+  `cancelAllCount` は常に 0。recenter の up も同じ `{id:6}` + 現在座標で行い、失敗時は id6 限定の release 経路へ入る。
+- **up/cancel の引数と native 転送**: Script.m の JS wrapper は `touch.up(x,y,opts)` / `touch.cancel(opts)` の opts を
+  保持し、native `script_touch_opts` が `opts.id`（無ければ `finger`/`fingerId`）を読み `touchinject_phase("up"|"cancel",
+  ..., finger, ...)` へ渡す。`touch.cancel({id:6})` は finger 6 のみを cancel し、id 未指定の `cancel` だけが
+  `touchinject_cancel_all` に落ちる（AutoAim は id 未指定 cancel を呼ばない）。up の座標は upright logical points。
+  host tests で up の `id===6`・座標有限・safe rect 内、cancel が必ず `{id:6}`（空 opts/all なし）、
+  up 失敗→cancel id6 成功、up+cancel 失敗→cancel-all なし・ローカル解放・クールダウン・再 down 抑止を検証する。
 
 ## 8. 感度・ゲイン式
 
@@ -245,6 +263,10 @@ g_yaw = signX*g_yaw_mag, g_pitch = signY*g_pitch_mag   # signX=-1, signY=-1
   `espStatus().autoAim.touchFingerId` / `fingerId` を表示。物理指と合成指は ID で分離される（cuttlefish が HID マルチタッチを
   修正・検証中）。物理指押下中も AutoAim は id6 の合成ドラッグを継続する。
 - `touch.physicalActive()` / `touch.physicalStatus()` / `touch.status()` の physical フィールドを status 診断に使う。
+- **up/cancel の id と cancel-all の区別**: `touch.cancel(opts)` は `opts.id` が 0..7 ならその finger だけを
+  `touchinject_phase("cancel", ..., finger, ...)` で解放し、`opts.id` 未指定または `{all:true}` の時だけ
+  `touchinject_cancel_all` を呼ぶ。AutoAim は `{id:6}` 付きのみを呼び、`autoAimTouchCall` のガードで
+  cancel-all を構造的に禁止している（`cancelAllCount:0`）。up も `{id:6}` + 現在座標を渡す。
 
 ## 10. prefs（Tweaks UI / package.json）
 
@@ -286,6 +308,7 @@ NOTE【エイムアシスト】更新（「1tickあたりの最大移動量。�
 `adsSettling`, `adsSettleRemainingMs`, `fovChangeCount`, `adsSince`, `adsSightSource`, `adsSight`,
 `stickyPx`, `stickyHeld`, `switchReason`, `targetSwitchCount`, `manualCycleCount`, `manualClearCount`, `manualExcludeId`, `manualExcludeRemainingMs`, `manualClearRemainingMs`,
 `touchFingerId`, `fingerId`, `touchDown`, `moves`, `downs`, `ups`, `failures`, `lastReleaseReason`,
+`lastUpAt`, `lastCancelAt`, `lastUpOk`, `lastCancelOk`, `lastUpId`, `lastCancelId`, `cancelAllCount`（常に 0）,
 `continuousMs`, `lastContinuousMs`, `downCount`, `recenterCount`, `releaseCount`, `noTargetGraceMs`, `noTargetGraceActive`, `noTargetGraceRemainingMs`,
 `dragBase`, `dragPos`, `dragOffset`, `dragPointBase`, `dragPoint`, `maxDragPt`, `recenters`, `lastRecenterAt`, `safeRect`, `dragLimit`,
 `downDiag {at,x,y,baseX,baseY,firstMoveAt,movePx,expectedDeg,measuredDeg,anomaly,reason}`,
@@ -300,7 +323,7 @@ NOTE【エイムアシスト】更新（「1tickあたりの最大移動量。�
 
 ## 12. 実機検証手順（Breaker / オーナー）
 
-前提: v1.1.22 JS を `script_load` または Sources / esp-repo で更新（native は v1.1.18+ の touch bridge、physical 診断は
+前提: v1.1.23 JS を `script_load` または Sources / esp-repo で更新（native は v1.1.18+ の touch bridge、physical 診断は
 cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、MCP は実機担当者のみ。実機 MCP はワーカーからは触らない。
 
 1. `espStatus().config` の既定: `autoAimMaxStepPx=8`（範囲4–80）、`autoAimMaxAngularStepDeg=1.5`、`autoAimStickyPx=0`、
@@ -321,6 +344,17 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
    - `autoAimMaxDragPt=120` で通常追従中は recenter が頻発しないこと。`recenterCount/recenters`、`releaseCount`、
      `lastReleaseReason:"drag-limit"`、`continuousMs`、`downDiag` を確認。`autoAimMaxDragPt=20` 等に下げると
      recenter が発生し、その時だけ down が作り直される（安全域/±maxDragPt を出ない）。
+1c. **id6 限定解放 / cancel-all 不使用（v1.1.23）**:
+   - AutoAim 追従中に物理射撃ボタン/移動パッドを押したまま、UI pause・AutoAim OFF・no-target grace 超過などで
+     安全解放させる。`espStatus().autoAim` で `lastUpAt` 更新、`lastReleaseReason`（`ui_open`/`disabled`/`no-target` 等）、
+     `cancelAllCount:0` を確認。up 成功率が高ければ `lastCancelAt` は 0 のまま（up 失敗時のみ id6 cancel が走り
+     `lastCancelOk:true`）。`lastUpId/lastCancelId` は常に 6。
+   - `touch.status().downFingers` から id6 だけが消え、物理 finger / 他合成 finger は残って物理射撃・移動・視点が継続する
+     こと（`physicalActive`/`physicalFingerIds` が解放前後で維持）。cancel-all イベントが発生しないこと
+     （必要なら log.level debug で `touchinject` ログ、`touch.status().counts`、`cancelAllCount` を確認）。
+   - host tests で up 失敗→`cancel({id:6})` 成功、up+cancel 失敗→cancel-all なし・ローカル `touchDown:false`・300ms
+     クールダウン（即再 down しない）・`touch.backoff`、up 座標が現在位置かつ safe rect 内・id6、全 up/cancel ログが
+     id6 のみであることを検証済み。実機で up 失敗を意図的に起こす必要はない（native cleanup は Script/TouchInject が担当）。
 2. **エイム操作中も止めない（最重要）**:
    - AutoAim ON でボットを追従させたまま、物理指で射撃ボタン長押し → AutoAim は `touchDown` を維持し `pausedReason` が
      `physical_touch` / `physical_cooldown` / `user_override` にならず、ターゲット/円/追従が継続すること。
@@ -358,7 +392,7 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
 
 ## 13. ホストテスト・変更ファイル・CI
 
-- host tests（v1.1.22 実装時 local **833 PASS**、上流合流後 CI **838 PASS**）: PD 収束シミュレーション（1tick 遅延・response 1.0/0.7）、角度上限/デッドゾーン/符号反転、
+- host tests（v1.1.23 実装時 local **843 PASS**。前版 v1.1.22 は local 833 PASS / CI 838 PASS）: PD 収束シミュレーション（1tick 遅延・response 1.0/0.7）、角度上限/デッドゾーン/符号反転、
   **絶対上限テスト**（大誤差 40° + 積分 + zeroBoost=2 でも hypot ≤ 8px・角度 ≤ 1.5°）、リード式（停止0・等速 v*d/vB・
   距離/弾速/上限/重力/テレポート/速度 clamp/二重加算なし/武器フック）、sticky 0 即切替・sticky>0 境界・
   死亡/ダウン/不可視/円外/manual 理由、安全ドラッグ base 中央/旧既定のX/Y個別移行+setPref保存/クランプ/recenter、
@@ -371,7 +405,11 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
   down 保持→同じ touch 再開、超過で up→再 down、`lastReleaseReason:"no-target"`）、recenter カウンタ
   （`recenterCount/releaseCount/lastContinuousMs`）、既定 `autoAimMaxDragPt=120`/`autoAimNoTargetGraceMs=500` と
   dragLimit が中央安全域を最大利用、NOTE に連続ドラッグ/grace/120pt を明記。
-- 変更: `source/tweaks/KnivesESP/tweak.js`, `package.json`（1.1.22・prefs 56）, `jinsb/default_source.json`, `esp-repo`,
+  **v1.1.23 追加**: AutoAim の cancel-all フォールバック禁止（id6 cancel ガード）、up成功時 id6+現在座標・cancelなし・
+  physicalActive 維持、up失敗→cancel `{id:6}` 成功・`lastCancelAt/lastCancelOk`・cancel-allなし、up+cancel失敗→
+  ローカル解放・300msクールダウンで即再downなし・`lastError` 記録・cancel-allなし、全 up/cancel ログが id6 のみ・
+  `cancelAllCount:0`、Script.m の up/cancel opts.id 転送と wrapper 保持の静的テスト、NOTE の id6限定/cancel-all禁止。
+- 変更: `source/tweaks/KnivesESP/tweak.js`, `package.json`（1.1.23・prefs 56）, `jinsb/default_source.json`, `esp-repo`,
   `tools/test_knivesesp.js`, `tools/test_knivesesp_mem.js`, `AUTOAIM.md`, `AUTOAIM_RESEARCH.md`, `.github/workflows/mcp-overlay.yml`。
   native 変更なし（v1.1.18+ の touch JS API、cuttlefish input fixes の physical API を利用）。
 - **CI**: GitHub Actions run `53184037879`（https://github.com/shafuneko/jinsb/actions/runs/53184037879, `mcp-overlay-build`, commit `e542703` = AutoAim v1.1.21 `50a58af` + origin/esp `cf4d6db`〔BULLETSPEED investigation / native physical touch detection fix `e967d9a` 含む〕）**success**。Generate / Host tests / Build / Package / Publish release すべて成功。
@@ -379,6 +417,7 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
   （push イベントの workflow run が表示されなかったため、同じ commit に対して workflow_dispatch で実行した。）
 - **host tests**: **838 PASS / 0 FAIL**（`ALL KNIVESESP HOST TESTS PASSED`。v1.1.22 の連続保持/ターゲット切替/ADS/感度キー/grace/recenter テスト、v1.1.21 の絶対上限・人間優先・物理非停止、既存 AutoAim/TouchInject/TapSpam/ESP/Bulletspeed helper テストを含む）。
 - **Release**: `mcp-overlay-latest` 更新（2027-01-02T06:15:28Z）。IPA **4,538,111 bytes** / SHA256 **`8475bd85b236b316a92ff51e514f4b4e1f4a72c6b20a8bd9e8b1fc269b054fdc`**、generated-tweaks **740,687 bytes**。native には `08d4ced`（物理+合成 HID マルチタッチ修正: 合成 hand collection 99/0x100・active-finger snapshot・dispatch diagnostics）、`9841ab5`（物理イベント senderID/service 診断）、`ef01237`（BulletSpeed v2 helper）を同梱。
+- **CI / Release（v1.1.23）**: 最終 push 後追記。
 - **host tests**: **827 PASS / 0 FAIL**（`ALL KNIVESESP HOST TESTS PASSED`。v1.1.21 の絶対上限・人間 march・物理診断・既定 OFF override テスト、既存 AutoAim/TouchInject/TapSpam/ESP テストを含む）。
 - **Release**: `mcp-overlay-latest` 更新（2027-01-01T19:00:15Z）。IPA **4,527,478 bytes** / SHA256 **`4b87d0e9d508ad7246338a3147b19bb01289dc344868fe3b652e10d50f5464d2`**、generated-tweaks **728,031 bytes**。native には e967d9a（iPhone17/iOS27.2.1 向け物理タッチ検知修正: local IOHID monitor SetMatching/CreateSimpleClient + SpringBoard `IOHIDServiceClientCopyEvent` polling fallback + diagnostics）と cf4d6db（BULLETSPEED 調査ツール/弾速テーブル、JS 未接続）を含む。
   前版 v1.1.20: CI run 53182200600, host 819 PASS, IPA 4,511,588 bytes, SHA256 `51d8d3abc7f7995184eb272fce1ab3a788e1118183230fe730fab73e53403f74`。
@@ -401,6 +440,11 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
 - **シームレス recenter**: 2 本指 handoff（新 finger down→旧 finger up）は未実装。理由は §2 の通り、HID 2 本指の
   カメラ合成挙動と安定性が実機未検証のため。通常 up→base down の recenter のみを境界超過時に実行し、既定
   `autoAimMaxDragPt=120` と中央安全域で頻度を最小化した。
+- **解放の id6 限定 / 物理非干渉**: v1.1.23 で AutoAim の up は `{id:6}` + 現在座標、up 失敗時は `{id:6}` cancel のみ
+  1 回。cancel-all（`touch.cancel({})`）はコード上もガードで禁止し `cancelAllCount` は常に 0。up/cancel が両方失敗した
+  場合はローカル解放＋300ms クールダウンで、残留 finger は native Script/TouchInject の所有者/cleanup が解放する。
+  実機では安全解放後も物理射撃/移動/視点が継続し、`touch.status().downFingers` に id6 が残らず、他 finger が
+  キャンセルされないことを確認する。AutoAim の up が物理指に干渉する仮説への直接対策。
 - **UI 状態**: 単一の確定フィールドなし。フック + 候補属性のみ。実機で `uiKnown/uiFields` を確認し、確定フィールドが
   見つかれば `autoAimUiProbe` へ追加する。
 - **武器弾速**: JS への取り込みは未実装（フック `autoAimWeaponBulletSpeedProvider` + pref フォールバック 800m/s）。

@@ -268,8 +268,8 @@ function runTouchInjectTests(check, root) {
         !/touchinject_cancel_all/.test(scriptM) &&
         /@"scope": @"owned"/.test(scriptM) && /touchinject_phase\(@"cancel", NAN, NAN, n\.intValue, nil, nil\)/.test(scriptM) &&
         !/autoAimTouchCall\('cancel', \[\]\)/.test(knivesJS) &&
-        /Never fall back to an all-finger cancel/.test(knivesJS) &&
-        /autoAimTouchCall\('cancel', \[\{ id: autoAim\.fingerId \}\]\)/.test(knivesJS));
+        /AutoAim cancel is restricted to its reserved finger id \(cancel-all disabled\)/.test(knivesJS) &&
+        /autoAimTouchCall\('cancel', \[\{ id: fid \}\]\)/.test(knivesJS));
     check('TouchInject tweak: 本命 IOHID API — IOHIDEventSystemClientCreate/DispatchEvent + DigitizerEvent/FingerEvent + fields + senderID',
         /ti_attempt_iohid_local/.test(tweak) && /ti_attempt_iohid_sb/.test(tweak) &&
         /IOHIDEventSystemClientCreate/.test(tweak) && /IOHIDEventSystemClientDispatchEvent/.test(tweak) &&
