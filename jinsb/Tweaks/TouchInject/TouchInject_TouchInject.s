@@ -91,17 +91,17 @@ Lfunc_begin1:
 	.cfi_lsda 16, Lexception1
 ; %bb.0:
 	pacibsp
-	sub	sp, sp, #432
-	stp	d13, d12, [sp, #288]            ; 16-byte Folded Spill
-	stp	d11, d10, [sp, #304]            ; 16-byte Folded Spill
-	stp	d9, d8, [sp, #320]              ; 16-byte Folded Spill
-	stp	x28, x27, [sp, #336]            ; 16-byte Folded Spill
-	stp	x26, x25, [sp, #352]            ; 16-byte Folded Spill
-	stp	x24, x23, [sp, #368]            ; 16-byte Folded Spill
-	stp	x22, x21, [sp, #384]            ; 16-byte Folded Spill
-	stp	x20, x19, [sp, #400]            ; 16-byte Folded Spill
-	stp	x29, x30, [sp, #416]            ; 16-byte Folded Spill
-	add	x29, sp, #416
+	sub	sp, sp, #448
+	stp	d13, d12, [sp, #304]            ; 16-byte Folded Spill
+	stp	d11, d10, [sp, #320]            ; 16-byte Folded Spill
+	stp	d9, d8, [sp, #336]              ; 16-byte Folded Spill
+	stp	x28, x27, [sp, #352]            ; 16-byte Folded Spill
+	stp	x26, x25, [sp, #368]            ; 16-byte Folded Spill
+	stp	x24, x23, [sp, #384]            ; 16-byte Folded Spill
+	stp	x22, x21, [sp, #400]            ; 16-byte Folded Spill
+	stp	x20, x19, [sp, #416]            ; 16-byte Folded Spill
+	stp	x29, x30, [sp, #432]            ; 16-byte Folded Spill
+	add	x29, sp, #432
 	.cfi_def_cfa w29, 16
 	.cfi_offset w30, -8
 	.cfi_offset w29, -16
@@ -147,9 +147,9 @@ Lloh6:
 	ldr	d13, [x8, #784]
 	ldr	d12, [x8, #792]
 	ldr	w9, [x8, #16]
-	stp	w9, w10, [sp, #40]              ; 8-byte Folded Spill
+	stp	w9, w10, [sp, #56]              ; 8-byte Folded Spill
 	ldp	w9, w21, [x8, #40]
-	str	w9, [sp, #36]                   ; 4-byte Folded Spill
+	str	w9, [sp, #52]                   ; 4-byte Folded Spill
 Lloh7:
 	adrp	x0, _gLock@PAGE
 Lloh8:
@@ -194,8 +194,8 @@ Ltmp10:
 	tbz	w0, #0, LBB1_57
 LBB1_8:
 	movi.2d	v0, #0000000000000000
-	stp	q0, q0, [sp, #112]
-	stp	q0, q0, [sp, #80]
+	stp	q0, q0, [sp, #128]
+	stp	q0, q0, [sp, #96]
 	mov	x0, x19
 	bl	_objc_retain
 Lloh13:
@@ -203,10 +203,10 @@ Lloh13:
 Lloh14:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.517@PAGEOFF]
 Ltmp12:
-	add	x2, sp, #80
-	add	x3, sp, #144
+	add	x2, sp, #96
+	add	x3, sp, #160
 	mov	x0, x19
-	str	x1, [sp, #24]                   ; 8-byte Folded Spill
+	str	x1, [sp, #40]                   ; 8-byte Folded Spill
 	mov	w4, #16                         ; =0x10
 	bl	_objc_msgSend
 Ltmp13:
@@ -214,7 +214,7 @@ Ltmp13:
 	mov	x24, x0
 	cbz	x0, LBB1_38
 ; %bb.10:
-	ldr	x8, [sp, #96]
+	ldr	x8, [sp, #112]
 	ldr	x21, [x8]
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.831@PAGE
 	adrp	x9, _OBJC_SELECTOR_REFERENCES_.833@PAGE
@@ -227,7 +227,7 @@ LBB1_11:                                ; =>This Loop Header: Depth=1
 	ldr	x26, [x9, _OBJC_SELECTOR_REFERENCES_.833@PAGEOFF]
 LBB1_12:                                ;   Parent Loop BB1_11 Depth=1
                                         ; =>  This Inner Loop Header: Depth=2
-	ldr	x8, [sp, #96]
+	ldr	x8, [sp, #112]
 	ldr	x8, [x8]
 	cmp	x8, x21
 	b.eq	LBB1_14
@@ -237,7 +237,7 @@ Ltmp15:
 	bl	_objc_enumerationMutation
 Ltmp16:
 LBB1_14:                                ;   in Loop: Header=BB1_12 Depth=2
-	ldr	x8, [sp, #88]
+	ldr	x8, [sp, #104]
 	add	x8, x8, x23, lsl #3
 	ldr	x27, [x8]
 	mov	x0, x27
@@ -321,10 +321,10 @@ LBB1_27:                                ;   in Loop: Header=BB1_12 Depth=2
 	b	LBB1_22
 LBB1_29:                                ;   in Loop: Header=BB1_11 Depth=1
 Ltmp51:
-	add	x2, sp, #80
-	add	x3, sp, #144
+	add	x2, sp, #96
+	add	x3, sp, #160
 	mov	x0, x19
-	ldr	x1, [sp, #24]                   ; 8-byte Folded Reload
+	ldr	x1, [sp, #40]                   ; 8-byte Folded Reload
 	mov	w4, #16                         ; =0x10
 	bl	_objc_msgSend
 Ltmp52:
@@ -340,7 +340,7 @@ Ltmp54:
 Ltmp55:
 	b	LBB1_57
 LBB1_32:
-	ldr	w8, [sp, #44]                   ; 4-byte Folded Reload
+	ldr	w8, [sp, #60]                   ; 4-byte Folded Reload
 	cmp	w8, #0
 	cset	w21, eq
 Ltmp24:
@@ -356,15 +356,15 @@ Ltmp27:
 	cmp	w21, #0
 	movi.2d	v0, #0000000000000000
 	fcsel	d12, d0, d12, ne
-	stp	xzr, xzr, [sp, #64]
+	stp	xzr, xzr, [sp, #80]
 	fcsel	d13, d0, d13, ne
-	stp	xzr, xzr, [sp, #48]
+	stp	xzr, xzr, [sp, #64]
 Ltmp28:
-	add	x2, sp, #72
-	add	x3, sp, #64
-	add	x4, sp, #56
-	add	x5, sp, #48
-	ldp	w0, w1, [sp, #36]               ; 8-byte Folded Reload
+	add	x2, sp, #88
+	add	x3, sp, #80
+	add	x4, sp, #72
+	add	x5, sp, #64
+	ldp	w0, w1, [sp, #52]               ; 8-byte Folded Reload
 	mov.16b	v0, v8
 	mov.16b	v1, v9
 	mov.16b	v2, v13
@@ -384,7 +384,7 @@ Ltmp31:
 ; %bb.36:
 	cbz	w0, LBB1_39
 ; %bb.37:
-	mov	x21, #0                         ; =0x0
+	mov	x22, #0                         ; =0x0
 	b	LBB1_47
 LBB1_38:
 Ltmp56:
@@ -433,13 +433,13 @@ LBB1_45:
 LBB1_46:
 	stp	d10, d11, [x8, #40]
 	stp	d0, d1, [x8, #88]
-	ldp	d1, d0, [sp, #64]
+	ldp	d1, d0, [sp, #80]
 	stp	d0, d1, [x8, #56]
-	ldp	d1, d0, [sp, #48]
+	ldp	d1, d0, [sp, #64]
 	stp	d0, d1, [x8, #72]
 	mov	w9, #1                          ; =0x1
 	stp	w20, w9, [x8, #104]
-	ldr	x21, [x8]
+	ldr	x22, [x8]
 Ltmp32:
 Lloh19:
 	adrp	x0, _gLock@PAGE
@@ -453,7 +453,7 @@ LBB1_47:
 ; %bb.48:
 	tbnz	w20, #0, LBB1_57
 LBB1_49:
-	ldp	d9, d8, [sp, #48]
+	ldp	d9, d8, [sp, #64]
 Ltmp34:
 Lloh21:
 	adrp	x0, _gLock@PAGE
@@ -467,8 +467,8 @@ Ltmp35:
 Lloh23:
 	adrp	x8, _gTestLabel@PAGE
 Lloh24:
-	ldr	x20, [x8, _gTestLabel@PAGEOFF]
-	mov	x0, x20
+	ldr	x21, [x8, _gTestLabel@PAGEOFF]
+	mov	x0, x21
 	bl	_objc_retain
 Ltmp36:
 Lloh25:
@@ -478,46 +478,51 @@ Lloh26:
 	bl	_pthread_mutex_unlock
 Ltmp37:
 ; %bb.52:
-	cbz	x20, LBB1_57
+	cbz	x21, LBB1_57
 ; %bb.53:
 Lloh27:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
 Lloh28:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Lloh29:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
+	adrp	x8, l_switch.table.ti_test_touch@PAGE
 Lloh30:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
-Ltmp38:
-	stp	d8, d9, [sp, #8]
-	str	x21, [sp]
+	add	x8, x8, l_switch.table.ti_test_touch@PAGEOFF
+	ldr	x8, [x8, w20, uxtw #3]
 Lloh31:
-	adrp	x2, l__unnamed_cfstring_.836@PAGE
+	adrp	x9, _OBJC_SELECTOR_REFERENCES_.197@PAGE
 Lloh32:
+	ldr	x1, [x9, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
+Ltmp38:
+	stp	d8, d9, [sp, #16]
+	stp	x22, x8, [sp]
+Lloh33:
+	adrp	x2, l__unnamed_cfstring_.836@PAGE
+Lloh34:
 	add	x2, x2, l__unnamed_cfstring_.836@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 Ltmp39:
 ; %bb.54:
-	mov	x21, x0
-Lloh33:
+	mov	x20, x0
+Lloh35:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.838@PAGE
-Lloh34:
+Lloh36:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.838@PAGEOFF]
 Ltmp40:
-	mov	x0, x20
-	mov	x2, x21
+	mov	x0, x21
+	mov	x2, x20
 	bl	_objc_msgSend
 Ltmp41:
 ; %bb.55:
 Ltmp43:
-	mov	x0, x21
+	mov	x0, x20
 	bl	_objc_release
 Ltmp44:
 LBB1_56:
 Ltmp45:
-	mov	x0, x20
+	mov	x0, x21
 	bl	_objc_release
 Ltmp46:
 LBB1_57:
@@ -527,25 +532,25 @@ Ltmp58:
 Ltmp59:
 ; %bb.58:
 	ldur	x8, [x29, #-144]
-Lloh35:
-	adrp	x9, ___stack_chk_guard@GOTPAGE
-Lloh36:
-	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
 Lloh37:
+	adrp	x9, ___stack_chk_guard@GOTPAGE
+Lloh38:
+	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
+Lloh39:
 	ldr	x9, [x9]
 	cmp	x9, x8
 	b.ne	LBB1_60
 ; %bb.59:
-	ldp	x29, x30, [sp, #416]            ; 16-byte Folded Reload
-	ldp	x20, x19, [sp, #400]            ; 16-byte Folded Reload
-	ldp	x22, x21, [sp, #384]            ; 16-byte Folded Reload
-	ldp	x24, x23, [sp, #368]            ; 16-byte Folded Reload
-	ldp	x26, x25, [sp, #352]            ; 16-byte Folded Reload
-	ldp	x28, x27, [sp, #336]            ; 16-byte Folded Reload
-	ldp	d9, d8, [sp, #320]              ; 16-byte Folded Reload
-	ldp	d11, d10, [sp, #304]            ; 16-byte Folded Reload
-	ldp	d13, d12, [sp, #288]            ; 16-byte Folded Reload
-	add	sp, sp, #432
+	ldp	x29, x30, [sp, #432]            ; 16-byte Folded Reload
+	ldp	x20, x19, [sp, #416]            ; 16-byte Folded Reload
+	ldp	x22, x21, [sp, #400]            ; 16-byte Folded Reload
+	ldp	x24, x23, [sp, #384]            ; 16-byte Folded Reload
+	ldp	x26, x25, [sp, #368]            ; 16-byte Folded Reload
+	ldp	x28, x27, [sp, #352]            ; 16-byte Folded Reload
+	ldp	d9, d8, [sp, #336]              ; 16-byte Folded Reload
+	ldp	d11, d10, [sp, #320]            ; 16-byte Folded Reload
+	ldp	d13, d12, [sp, #304]            ; 16-byte Folded Reload
+	add	sp, sp, #448
 	retab
 LBB1_60:
 	bl	___stack_chk_fail
@@ -592,12 +597,13 @@ LBB1_70:
 	.loh AdrpAdd	Lloh21, Lloh22
 	.loh AdrpAdd	Lloh25, Lloh26
 	.loh AdrpLdr	Lloh23, Lloh24
-	.loh AdrpAdd	Lloh31, Lloh32
-	.loh AdrpLdr	Lloh29, Lloh30
+	.loh AdrpAdd	Lloh33, Lloh34
+	.loh AdrpLdr	Lloh31, Lloh32
+	.loh AdrpAdd	Lloh29, Lloh30
 	.loh AdrpAdrp	Lloh27, Lloh29
 	.loh AdrpLdr	Lloh27, Lloh28
-	.loh AdrpLdr	Lloh33, Lloh34
-	.loh AdrpLdrGotLdr	Lloh35, Lloh36, Lloh37
+	.loh AdrpLdr	Lloh35, Lloh36
+	.loh AdrpLdrGotLdr	Lloh37, Lloh38, Lloh39
 Lfunc_end1:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -958,9 +964,9 @@ _touchinject_physical_active:           ; @touchinject_physical_active
 	.cfi_offset w29, -16
 	bl	_ti_phys_monitor_start
 	bl	_ti_phys_poll_pulse
-Lloh38:
+Lloh40:
 	adrp	x8, _gPhysActive@PAGE
-Lloh39:
+Lloh41:
 	add	x8, x8, _gPhysActive@PAGEOFF
 	ldar	w8, [x8]
 	cmp	w8, #0
@@ -971,7 +977,7 @@ Lloh39:
 LBB5_2:
 	mov	w0, #0                          ; =0x0
 	ret
-	.loh AdrpAdd	Lloh38, Lloh39
+	.loh AdrpAdd	Lloh40, Lloh41
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function ti_phys_monitor_start
@@ -994,16 +1000,16 @@ Lfunc_begin5:
 	.cfi_offset w20, -32
 	.cfi_offset w21, -40
 	.cfi_offset w22, -48
-Lloh40:
-	adrp	x8, ___stack_chk_guard@GOTPAGE
-Lloh41:
-	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
 Lloh42:
+	adrp	x8, ___stack_chk_guard@GOTPAGE
+Lloh43:
+	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
+Lloh44:
 	ldr	x8, [x8]
 	stur	x8, [x29, #-40]
-Lloh43:
+Lloh45:
 	adrp	x0, _gLock@PAGE
-Lloh44:
+Lloh46:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 	adrp	x8, _gPhysMon@PAGE
@@ -1012,24 +1018,24 @@ Lloh44:
 ; %bb.1:
 	mov	w9, #1                          ; =0x1
 	str	w9, [x8, _gPhysMon@PAGEOFF]
-Lloh45:
+Lloh47:
 	adrp	x0, _gLock@PAGE
-Lloh46:
+Lloh48:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 	bl	_ti_load_local_hid
-Lloh47:
+Lloh49:
 	adrp	x19, _gLocalHID@PAGE+272
-Lloh48:
+Lloh50:
 	add	x19, x19, _gLocalHID@PAGEOFF+272
 	ldp	x8, x9, [x19]
 	adrp	x20, _gPhysMon@PAGE+8
 	orr	x8, x8, x9
 	cbz	x8, LBB6_13
 ; %bb.2:
-Lloh49:
+Lloh51:
 	adrp	x8, _gLocalHID@PAGE+288
-Lloh50:
+Lloh52:
 	add	x8, x8, _gLocalHID@PAGEOFF+288
 	ldr	x9, [x8, #24]
 	ldp	x11, x10, [x8]
@@ -1043,28 +1049,28 @@ Lloh50:
 	ldr	x8, [x8, #32]
 	cbz	x8, LBB6_13
 ; %bb.5:
-Lloh51:
+Lloh53:
 	adrp	x8, _gLocalHID@PAGE+328
-Lloh52:
+Lloh54:
 	ldr	x21, [x8, _gLocalHID@PAGEOFF+328]
 	cmp	x21, #0
 	cset	w22, ne
-Lloh53:
+Lloh55:
 	adrp	x0, _gLock@PAGE
-Lloh54:
+Lloh56:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 	str	w22, [x20, _gPhysMon@PAGEOFF+8]
 	cbz	x21, LBB6_14
 ; %bb.6:
-Lloh55:
+Lloh57:
 	adrp	x20, _gPhysMon@PAGE+4
-Lloh56:
+Lloh58:
 	add	x20, x20, _gPhysMon@PAGEOFF+4
 	mov	w8, #1                          ; =0x1
-Lloh57:
+Lloh59:
 	adrp	x19, _gLocalHID@PAGE+12
-Lloh58:
+Lloh60:
 	add	x19, x19, _gLocalHID@PAGEOFF+12
 	str	w8, [x20]
 	sub	x21, x19, #12
@@ -1072,9 +1078,9 @@ Lloh58:
 	cmp	x8, #0
 	cset	w8, ne
 	str	w8, [x20, #16]
-Lloh59:
+Lloh61:
 	adrp	x0, _gLock@PAGE
-Lloh60:
+Lloh62:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 	ldp	x8, x9, [x21, #272]
@@ -1096,10 +1102,10 @@ Lloh60:
 	stp	x12, x13, [sp, #32]
 	stp	x10, x11, [sp, #16]
 	stp	x8, x9, [sp]
-Lloh61:
-	adrp	x0, l__unnamed_cfstring_.842@PAGE
-Lloh62:
-	add	x0, x0, l__unnamed_cfstring_.842@PAGEOFF
+Lloh63:
+	adrp	x0, l__unnamed_cfstring_.854@PAGE
+Lloh64:
+	add	x0, x0, l__unnamed_cfstring_.854@PAGEOFF
 	bl	_rl_log
 Ltmp70:
 	add	x0, sp, #72
@@ -1132,9 +1138,9 @@ Ltmp77:
 	cbz	w19, LBB6_16
 ; %bb.11:
 Ltmp78:
-Lloh63:
+Lloh65:
 	adrp	x0, _gLock@PAGE
-Lloh64:
+Lloh66:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp79:
@@ -1143,32 +1149,32 @@ Ltmp79:
 	mov	w8, #1                          ; =0x1
 	str	w8, [x20, #12]
 	str	x19, [sp]
-Lloh65:
-	adrp	x2, l_.str.843@PAGE
-Lloh66:
-	add	x2, x2, l_.str.843@PAGEOFF
+Lloh67:
+	adrp	x2, l_.str.855@PAGE
+Lloh68:
+	add	x2, x2, l_.str.855@PAGEOFF
 	add	x0, x20, #68
 	mov	w1, #192                        ; =0xc0
 	bl	_snprintf
 Ltmp80:
-Lloh67:
+Lloh69:
 	adrp	x0, _gLock@PAGE
-Lloh68:
+Lloh70:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp81:
 	b	LBB6_16
 LBB6_13:
-Lloh69:
+Lloh71:
 	adrp	x0, _gLock@PAGE
-Lloh70:
+Lloh72:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 	str	wzr, [x20, _gPhysMon@PAGEOFF+8]
 LBB6_14:
-Lloh71:
+Lloh73:
 	adrp	x0, _gPhysMon@PAGE+16
-Lloh72:
+Lloh74:
 	add	x0, x0, _gPhysMon@PAGEOFF+16
 	mov	w8, #1                          ; =0x1
 	str	w8, [x0], #56
@@ -1192,18 +1198,18 @@ Lloh72:
 	cset	w14, ne
 	stp	x13, x14, [sp, #40]
 	stp	x11, x12, [sp, #24]
-Lloh73:
-	adrp	x2, l_.str.839@PAGE
-Lloh74:
-	add	x2, x2, l_.str.839@PAGEOFF
+Lloh75:
+	adrp	x2, l_.str.851@PAGE
+Lloh76:
+	add	x2, x2, l_.str.851@PAGEOFF
 	stp	x9, x10, [sp, #8]
 	str	x8, [sp]
 	mov	w1, #192                        ; =0xc0
 	bl	_snprintf
 LBB6_15:
-Lloh75:
+Lloh77:
 	adrp	x0, _gLock@PAGE
-Lloh76:
+Lloh78:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 LBB6_16:
@@ -1212,9 +1218,9 @@ LBB6_16:
 	cbnz	w8, LBB6_46
 ; %bb.17:
 Ltmp82:
-Lloh77:
+Lloh79:
 	adrp	x0, _gLock@PAGE
-Lloh78:
+Lloh80:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp83:
@@ -1222,9 +1228,9 @@ Ltmp83:
 	mov	w8, #1                          ; =0x1
 	str	w8, [x19, _gPhysMon@PAGEOFF+408]
 Ltmp84:
-Lloh79:
+Lloh81:
 	adrp	x0, _gLock@PAGE
-Lloh80:
+Lloh82:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp85:
@@ -1234,45 +1240,45 @@ Ltmp85:
 	cmp	w8, #1
 	b.ne	LBB6_42
 ; %bb.20:
-Lloh81:
-	adrp	x8, _g_rl_ready@GOTPAGE
-Lloh82:
-	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
 Lloh83:
-	ldr	w8, [x8]
+	adrp	x8, _g_rl_ready@GOTPAGE
 Lloh84:
-	adrp	x9, _g_inj_ready@GOTPAGE
+	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
 Lloh85:
-	ldr	x9, [x9, _g_inj_ready@GOTPAGEOFF]
+	ldr	w8, [x8]
 Lloh86:
+	adrp	x9, _g_inj_ready@GOTPAGE
+Lloh87:
+	ldr	x9, [x9, _g_inj_ready@GOTPAGEOFF]
+Lloh88:
 	ldr	w9, [x9]
 	cmp	w8, #0
 	ccmp	w9, #0, #4, ne
 	b.eq	LBB6_42
 ; %bb.21:
 Ltmp86:
-Lloh87:
-	adrp	x0, l__unnamed_cfstring_.889@PAGE
-Lloh88:
-	add	x0, x0, l__unnamed_cfstring_.889@PAGEOFF
+Lloh89:
+	adrp	x0, l__unnamed_cfstring_.901@PAGE
+Lloh90:
+	add	x0, x0, l__unnamed_cfstring_.901@PAGEOFF
 	bl	_rl_NSClassFromString
 Ltmp87:
 ; %bb.22:
 Ltmp89:
 	mov	x21, x0
-Lloh89:
-	adrp	x0, l_.str.890@PAGE
-Lloh90:
-	add	x0, x0, l_.str.890@PAGEOFF
+Lloh91:
+	adrp	x0, l_.str.902@PAGE
+Lloh92:
+	add	x0, x0, l_.str.902@PAGEOFF
 	bl	_rl_class
 Ltmp90:
 ; %bb.23:
 Ltmp92:
 	mov	x19, x0
-Lloh91:
-	adrp	x0, l_.str.891@PAGE
-Lloh92:
-	add	x0, x0, l_.str.891@PAGEOFF
+Lloh93:
+	adrp	x0, l_.str.903@PAGE
+Lloh94:
+	add	x0, x0, l_.str.903@PAGEOFF
 	bl	_rl_sel
 Ltmp93:
 ; %bb.24:
@@ -1291,10 +1297,10 @@ Ltmp95:
 ; %bb.29:
 Ltmp96:
 	stp	x19, x20, [sp]
-Lloh93:
-	adrp	x0, l_.str.894@PAGE
-Lloh94:
-	add	x0, x0, l_.str.894@PAGEOFF
+Lloh95:
+	adrp	x0, l_.str.906@PAGE
+Lloh96:
+	add	x0, x0, l_.str.906@PAGEOFF
 	mov	w1, #2                          ; =0x2
 	bl	_rl_c
 Ltmp97:
@@ -1303,10 +1309,10 @@ Ltmp97:
 ; %bb.31:
 Ltmp99:
 	str	x0, [sp]
-Lloh95:
-	adrp	x0, l_.str.895@PAGE
-Lloh96:
-	add	x0, x0, l_.str.895@PAGEOFF
+Lloh97:
+	adrp	x0, l_.str.907@PAGE
+Lloh98:
+	add	x0, x0, l_.str.907@PAGEOFF
 	mov	w1, #1                          ; =0x1
 	bl	_rl_c
 Ltmp100:
@@ -1316,10 +1322,10 @@ Ltmp100:
 ; %bb.33:
 	str	xzr, [sp, #72]
 Ltmp102:
-Lloh97:
-	adrp	x0, l_.str.891@PAGE
-Lloh98:
-	add	x0, x0, l_.str.891@PAGEOFF
+Lloh99:
+	adrp	x0, l_.str.903@PAGE
+Lloh100:
+	add	x0, x0, l_.str.903@PAGEOFF
 	bl	_sel_registerName
 	mov	x1, x0
 Ltmp103:
@@ -1341,10 +1347,10 @@ Ltmp105:
 	str	x8, [x21, _gEnqOrigFn@PAGEOFF]
 Ltmp107:
 	stp	x19, x20, [sp]
-Lloh99:
-	adrp	x0, l_.str.894@PAGE
-Lloh100:
-	add	x0, x0, l_.str.894@PAGEOFF
+Lloh101:
+	adrp	x0, l_.str.906@PAGE
+Lloh102:
+	add	x0, x0, l_.str.906@PAGEOFF
 	mov	w1, #2                          ; =0x2
 	bl	_rl_c
 Ltmp108:
@@ -1353,10 +1359,10 @@ Ltmp108:
 ; %bb.38:
 Ltmp110:
 	str	x0, [sp]
-Lloh101:
-	adrp	x0, l_.str.895@PAGE
-Lloh102:
-	add	x0, x0, l_.str.895@PAGEOFF
+Lloh103:
+	adrp	x0, l_.str.907@PAGE
+Lloh104:
+	add	x0, x0, l_.str.907@PAGEOFF
 	mov	w1, #1                          ; =0x1
 	bl	_rl_c
 Ltmp111:
@@ -1366,9 +1372,9 @@ Ltmp111:
 	cmp	x0, x22
 	b.eq	LBB6_49
 ; %bb.41:
-Lloh103:
+Lloh105:
 	adrp	x8, _gPhysMon@PAGE+400
-Lloh104:
+Lloh106:
 	add	x8, x8, _gPhysMon@PAGEOFF+400
 	stp	x19, x20, [x8, #16]
 	stp	x22, x0, [x8, #32]
@@ -1376,45 +1382,45 @@ Lloh104:
 	str	d0, [x8]
 	b	LBB6_46
 LBB6_42:
-Lloh105:
-	adrp	x0, _gPhysMon@PAGE+500
-Lloh106:
-	add	x0, x0, _gPhysMon@PAGEOFF+500
 Lloh107:
-	adrp	x1, l_.str.886@PAGE
+	adrp	x0, _gPhysMon@PAGE+500
 Lloh108:
-	add	x1, x1, l_.str.886@PAGEOFF
+	add	x0, x0, _gPhysMon@PAGEOFF+500
+Lloh109:
+	adrp	x1, l_.str.898@PAGE
+Lloh110:
+	add	x1, x1, l_.str.898@PAGEOFF
 	b	LBB6_45
 LBB6_43:
-Lloh109:
-	adrp	x0, _gPhysMon@PAGE+500
-Lloh110:
-	add	x0, x0, _gPhysMon@PAGEOFF+500
 Lloh111:
-	adrp	x1, l_.str.892@PAGE
+	adrp	x0, _gPhysMon@PAGE+500
 Lloh112:
-	add	x1, x1, l_.str.892@PAGEOFF
+	add	x0, x0, _gPhysMon@PAGEOFF+500
+Lloh113:
+	adrp	x1, l_.str.904@PAGE
+Lloh114:
+	add	x1, x1, l_.str.904@PAGEOFF
 	b	LBB6_45
 LBB6_44:
-Lloh113:
-	adrp	x0, _gPhysMon@PAGE+500
-Lloh114:
-	add	x0, x0, _gPhysMon@PAGEOFF+500
 Lloh115:
-	adrp	x1, l_.str.896@PAGE
+	adrp	x0, _gPhysMon@PAGE+500
 Lloh116:
-	add	x1, x1, l_.str.896@PAGEOFF
+	add	x0, x0, _gPhysMon@PAGEOFF+500
+Lloh117:
+	adrp	x1, l_.str.908@PAGE
+Lloh118:
+	add	x1, x1, l_.str.908@PAGEOFF
 LBB6_45:
 	mov	w2, #160                        ; =0xa0
 	mov	w3, #160                        ; =0xa0
 	bl	___strlcpy_chk
 LBB6_46:
 	ldur	x8, [x29, #-40]
-Lloh117:
-	adrp	x9, ___stack_chk_guard@GOTPAGE
-Lloh118:
-	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
 Lloh119:
+	adrp	x9, ___stack_chk_guard@GOTPAGE
+Lloh120:
+	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
+Lloh121:
 	ldr	x9, [x9]
 	cmp	x9, x8
 	b.ne	LBB6_51
@@ -1425,53 +1431,53 @@ Lloh119:
 	add	sp, sp, #192
 	retab
 LBB6_48:
-Lloh120:
+Lloh122:
 	adrp	x8, _gEnqFnGetType@PAGE
-Lloh121:
+Lloh123:
 	ldr	x8, [x8, _gEnqFnGetType@PAGEOFF]
 	cmp	x8, #0
 	cset	w8, ne
-Lloh122:
+Lloh124:
 	adrp	x9, _gEnqFnCreateData@PAGE
-Lloh123:
+Lloh125:
 	ldr	x9, [x9, _gEnqFnCreateData@PAGEOFF]
 	cmp	x9, #0
 	cset	w9, ne
-Lloh124:
+Lloh126:
 	adrp	x10, _gEnqFnDataLen@PAGE
-Lloh125:
+Lloh127:
 	ldr	x10, [x10, _gEnqFnDataLen@PAGEOFF]
 	cmp	x10, #0
 	cset	w10, ne
-Lloh126:
+Lloh128:
 	adrp	x11, _gEnqFnDataPtr@PAGE
-Lloh127:
+Lloh129:
 	ldr	x11, [x11, _gEnqFnDataPtr@PAGEOFF]
 	cmp	x11, #0
 	cset	w11, ne
-Lloh128:
+Lloh130:
 	adrp	x12, _gEnqFnMemcpy@PAGE
-Lloh129:
+Lloh131:
 	ldr	x12, [x12, _gEnqFnMemcpy@PAGEOFF]
 	cmp	x12, #0
 	cset	w12, ne
-Lloh130:
+Lloh132:
 	adrp	x13, _gEnqFnRelease@PAGE
-Lloh131:
+Lloh133:
 	ldr	x13, [x13, _gEnqFnRelease@PAGEOFF]
 	cmp	x13, #0
 	cset	w13, ne
 Ltmp113:
 	stp	x12, x13, [sp, #32]
 	stp	x10, x11, [sp, #16]
-Lloh132:
-	adrp	x0, _gPhysMon@PAGE+500
-Lloh133:
-	add	x0, x0, _gPhysMon@PAGEOFF+500
 Lloh134:
-	adrp	x4, l_.str.893@PAGE
+	adrp	x0, _gPhysMon@PAGE+500
 Lloh135:
-	add	x4, x4, l_.str.893@PAGEOFF
+	add	x0, x0, _gPhysMon@PAGEOFF+500
+Lloh136:
+	adrp	x4, l_.str.905@PAGE
+Lloh137:
+	add	x4, x4, l_.str.905@PAGEOFF
 	stp	x8, x9, [sp]
 	mov	w1, #160                        ; =0xa0
 	mov	w2, #0                          ; =0x0
@@ -1480,28 +1486,28 @@ Lloh135:
 Ltmp114:
 	b	LBB6_46
 LBB6_49:
-Lloh136:
-	adrp	x0, _gPhysMon@PAGE+500
-Lloh137:
-	add	x0, x0, _gPhysMon@PAGEOFF+500
 Lloh138:
-	adrp	x1, l_.str.898@PAGE
+	adrp	x0, _gPhysMon@PAGE+500
 Lloh139:
-	add	x1, x1, l_.str.898@PAGEOFF
+	add	x0, x0, _gPhysMon@PAGEOFF+500
+Lloh140:
+	adrp	x1, l_.str.910@PAGE
+Lloh141:
+	add	x1, x1, l_.str.910@PAGEOFF
 	mov	w2, #160                        ; =0xa0
 	mov	w3, #160                        ; =0xa0
 	bl	___strlcpy_chk
 	str	xzr, [x21, _gEnqOrigFn@PAGEOFF]
 	b	LBB6_46
 LBB6_50:
-Lloh140:
-	adrp	x0, _gPhysMon@PAGE+500
-Lloh141:
-	add	x0, x0, _gPhysMon@PAGEOFF+500
 Lloh142:
-	adrp	x1, l_.str.897@PAGE
+	adrp	x0, _gPhysMon@PAGE+500
 Lloh143:
-	add	x1, x1, l_.str.897@PAGEOFF
+	add	x0, x0, _gPhysMon@PAGEOFF+500
+Lloh144:
+	adrp	x1, l_.str.909@PAGE
+Lloh145:
+	add	x1, x1, l_.str.909@PAGEOFF
 	b	LBB6_45
 LBB6_51:
 	bl	___stack_chk_fail
@@ -1537,20 +1543,20 @@ LBB6_60:
 	bl	_objc_begin_catch
 	mov	x19, x0
 	bl	_objc_retain
-Lloh144:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh145:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Lloh146:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
 Lloh147:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
+Lloh148:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
+Lloh149:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp116:
 	str	x19, [sp]
-Lloh148:
-	adrp	x2, l__unnamed_cfstring_.901@PAGE
-Lloh149:
-	add	x2, x2, l__unnamed_cfstring_.901@PAGEOFF
+Lloh150:
+	adrp	x2, l__unnamed_cfstring_.913@PAGE
+Lloh151:
+	add	x2, x2, l__unnamed_cfstring_.913@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
@@ -1561,9 +1567,9 @@ Ltmp118:
 	bl	_objc_retainAutorelease
 Ltmp119:
 ; %bb.63:
-Lloh150:
+Lloh152:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.449@PAGE
-Lloh151:
+Lloh153:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.449@PAGEOFF]
 Ltmp120:
 	mov	x0, x20
@@ -1571,9 +1577,9 @@ Ltmp120:
 	mov	x1, x0
 Ltmp121:
 ; %bb.64:
-Lloh152:
+Lloh154:
 	adrp	x0, _gPhysMon@PAGE+500
-Lloh153:
+Lloh155:
 	add	x0, x0, _gPhysMon@PAGEOFF+500
 	mov	w2, #160                        ; =0xa0
 	mov	w3, #160                        ; =0xa0
@@ -1583,11 +1589,11 @@ Ltmp123:
 	bl	_objc_release
 Ltmp124:
 ; %bb.65:
-Lloh154:
-	adrp	x8, _gPhysMon@PAGE+400
-Lloh155:
-	add	x8, x8, _gPhysMon@PAGEOFF+400
 Lloh156:
+	adrp	x8, _gPhysMon@PAGE+400
+Lloh157:
+	add	x8, x8, _gPhysMon@PAGEOFF+400
+Lloh158:
 	str	xzr, [x8]
 Ltmp125:
 	mov	x0, x19
@@ -1607,29 +1613,28 @@ Ltmp127:
 LBB6_69:
 	mov	x0, x19
 	bl	__Unwind_Resume
-	.loh AdrpAdd	Lloh43, Lloh44
-	.loh AdrpLdrGotLdr	Lloh40, Lloh41, Lloh42
-	.loh AdrpAdd	Lloh47, Lloh48
 	.loh AdrpAdd	Lloh45, Lloh46
+	.loh AdrpLdrGotLdr	Lloh42, Lloh43, Lloh44
 	.loh AdrpAdd	Lloh49, Lloh50
-	.loh AdrpAdd	Lloh53, Lloh54
-	.loh AdrpLdr	Lloh51, Lloh52
+	.loh AdrpAdd	Lloh47, Lloh48
+	.loh AdrpAdd	Lloh51, Lloh52
+	.loh AdrpAdd	Lloh55, Lloh56
+	.loh AdrpLdr	Lloh53, Lloh54
+	.loh AdrpAdd	Lloh63, Lloh64
 	.loh AdrpAdd	Lloh61, Lloh62
 	.loh AdrpAdd	Lloh59, Lloh60
 	.loh AdrpAdd	Lloh57, Lloh58
-	.loh AdrpAdd	Lloh55, Lloh56
-	.loh AdrpAdd	Lloh63, Lloh64
-	.loh AdrpAdd	Lloh67, Lloh68
 	.loh AdrpAdd	Lloh65, Lloh66
 	.loh AdrpAdd	Lloh69, Lloh70
-	.loh AdrpAdd	Lloh73, Lloh74
+	.loh AdrpAdd	Lloh67, Lloh68
 	.loh AdrpAdd	Lloh71, Lloh72
 	.loh AdrpAdd	Lloh75, Lloh76
+	.loh AdrpAdd	Lloh73, Lloh74
 	.loh AdrpAdd	Lloh77, Lloh78
 	.loh AdrpAdd	Lloh79, Lloh80
-	.loh AdrpLdrGotLdr	Lloh84, Lloh85, Lloh86
-	.loh AdrpLdrGotLdr	Lloh81, Lloh82, Lloh83
-	.loh AdrpAdd	Lloh87, Lloh88
+	.loh AdrpAdd	Lloh81, Lloh82
+	.loh AdrpLdrGotLdr	Lloh86, Lloh87, Lloh88
+	.loh AdrpLdrGotLdr	Lloh83, Lloh84, Lloh85
 	.loh AdrpAdd	Lloh89, Lloh90
 	.loh AdrpAdd	Lloh91, Lloh92
 	.loh AdrpAdd	Lloh93, Lloh94
@@ -1638,32 +1643,33 @@ LBB6_69:
 	.loh AdrpAdd	Lloh99, Lloh100
 	.loh AdrpAdd	Lloh101, Lloh102
 	.loh AdrpAdd	Lloh103, Lloh104
-	.loh AdrpAdd	Lloh107, Lloh108
 	.loh AdrpAdd	Lloh105, Lloh106
-	.loh AdrpAdd	Lloh111, Lloh112
 	.loh AdrpAdd	Lloh109, Lloh110
-	.loh AdrpAdd	Lloh115, Lloh116
+	.loh AdrpAdd	Lloh107, Lloh108
 	.loh AdrpAdd	Lloh113, Lloh114
-	.loh AdrpLdrGotLdr	Lloh117, Lloh118, Lloh119
+	.loh AdrpAdd	Lloh111, Lloh112
+	.loh AdrpAdd	Lloh117, Lloh118
+	.loh AdrpAdd	Lloh115, Lloh116
+	.loh AdrpLdrGotLdr	Lloh119, Lloh120, Lloh121
+	.loh AdrpAdd	Lloh136, Lloh137
 	.loh AdrpAdd	Lloh134, Lloh135
-	.loh AdrpAdd	Lloh132, Lloh133
+	.loh AdrpLdr	Lloh132, Lloh133
 	.loh AdrpLdr	Lloh130, Lloh131
 	.loh AdrpLdr	Lloh128, Lloh129
 	.loh AdrpLdr	Lloh126, Lloh127
 	.loh AdrpLdr	Lloh124, Lloh125
 	.loh AdrpLdr	Lloh122, Lloh123
-	.loh AdrpLdr	Lloh120, Lloh121
-	.loh AdrpAdd	Lloh138, Lloh139
-	.loh AdrpAdd	Lloh136, Lloh137
-	.loh AdrpAdd	Lloh142, Lloh143
 	.loh AdrpAdd	Lloh140, Lloh141
-	.loh AdrpAdd	Lloh148, Lloh149
+	.loh AdrpAdd	Lloh138, Lloh139
+	.loh AdrpAdd	Lloh144, Lloh145
+	.loh AdrpAdd	Lloh142, Lloh143
+	.loh AdrpAdd	Lloh150, Lloh151
+	.loh AdrpLdr	Lloh148, Lloh149
+	.loh AdrpAdrp	Lloh146, Lloh148
 	.loh AdrpLdr	Lloh146, Lloh147
-	.loh AdrpAdrp	Lloh144, Lloh146
-	.loh AdrpLdr	Lloh144, Lloh145
-	.loh AdrpLdr	Lloh150, Lloh151
-	.loh AdrpAdd	Lloh152, Lloh153
-	.loh AdrpAddStr	Lloh154, Lloh155, Lloh156
+	.loh AdrpLdr	Lloh152, Lloh153
+	.loh AdrpAdd	Lloh154, Lloh155
+	.loh AdrpAddStr	Lloh156, Lloh157, Lloh158
 Lfunc_end5:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -1807,23 +1813,23 @@ Lfunc_begin6:
 	.cfi_offset w28, -96
 	.cfi_offset b8, -104
 	.cfi_offset b9, -112
-Lloh157:
-	adrp	x8, ___stack_chk_guard@GOTPAGE
-Lloh158:
-	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
 Lloh159:
+	adrp	x8, ___stack_chk_guard@GOTPAGE
+Lloh160:
+	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
+Lloh161:
 	ldr	x8, [x8]
 	stur	x8, [x29, #-112]
 	adrp	x20, _gInstalled@PAGE
 	ldrb	w8, [x20, _gInstalled@PAGEOFF]
-Lloh160:
+Lloh162:
 	adrp	x21, _g_rl_ready@GOTPAGE
-Lloh161:
+Lloh163:
 	ldr	x21, [x21, _g_rl_ready@GOTPAGEOFF]
 	ldr	w9, [x21]
-Lloh162:
+Lloh164:
 	adrp	x22, _g_inj_ready@GOTPAGE
-Lloh163:
+Lloh165:
 	ldr	x22, [x22, _g_inj_ready@GOTPAGEOFF]
 	ldr	w10, [x22]
 	cmp	w8, #1
@@ -1831,15 +1837,15 @@ Lloh163:
 	ccmp	w10, #0, #4, ne
 	b.eq	LBB7_80
 ; %bb.1:
-Lloh164:
+Lloh166:
 	adrp	x19, _gLock@PAGE
-Lloh165:
+Lloh167:
 	add	x19, x19, _gLock@PAGEOFF
 	mov	x0, x19
 	bl	_pthread_mutex_lock
-Lloh166:
+Lloh168:
 	adrp	x8, _gPhysMon@PAGE+48
-Lloh167:
+Lloh169:
 	ldr	d8, [x8, _gPhysMon@PAGEOFF+48]
 	mov	x0, x19
 	bl	_pthread_mutex_unlock
@@ -1860,16 +1866,16 @@ LBB7_3:
 	ccmp	w10, #0, #4, ne
 	b.eq	LBB7_80
 ; %bb.4:
-Lloh168:
+Lloh170:
 	adrp	x19, _gPhysPoll@PAGE
-Lloh169:
+Lloh171:
 	add	x19, x19, _gPhysPoll@PAGEOFF
 	ldr	x8, [x19, #24]
-Lloh170:
-	adrp	x9, _g_inj_sbpid@GOTPAGE
-Lloh171:
-	ldr	x9, [x9, _g_inj_sbpid@GOTPAGEOFF]
 Lloh172:
+	adrp	x9, _g_inj_sbpid@GOTPAGE
+Lloh173:
+	ldr	x9, [x9, _g_inj_sbpid@GOTPAGEOFF]
+Lloh174:
 	ldr	x20, [x9]
 	ldr	w9, [x19]
 	cmp	x8, x20
@@ -1891,49 +1897,49 @@ Lloh172:
 	adrp	x19, _gEnqFnMemcpy@PAGE
 	cbz	w0, LBB7_35
 ; %bb.6:
-Lloh173:
-	adrp	x0, l_.str.923@PAGE
-Lloh174:
-	add	x0, x0, l_.str.923@PAGEOFF
+Lloh175:
+	adrp	x0, l_.str.935@PAGE
+Lloh176:
+	add	x0, x0, l_.str.935@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
-Lloh175:
+Lloh177:
 	adrp	x21, _gPhysPoll@PAGE+488
-Lloh176:
+Lloh178:
 	add	x21, x21, _gPhysPoll@PAGEOFF+488
 	str	x0, [x21]
-Lloh177:
-	adrp	x0, l_.str.924@PAGE
-Lloh178:
-	add	x0, x0, l_.str.924@PAGEOFF
+Lloh179:
+	adrp	x0, l_.str.936@PAGE
+Lloh180:
+	add	x0, x0, l_.str.936@PAGEOFF
 	mov	w1, #1                          ; =0x1
 	bl	_ti_sb_sym
 	str	x0, [x21, #8]
-Lloh179:
-	adrp	x0, l_.str.925@PAGE
-Lloh180:
-	add	x0, x0, l_.str.925@PAGEOFF
+Lloh181:
+	adrp	x0, l_.str.937@PAGE
+Lloh182:
+	add	x0, x0, l_.str.937@PAGEOFF
 	mov	w1, #1                          ; =0x1
 	bl	_ti_sb_sym
 	str	x0, [x21, #16]
-Lloh181:
-	adrp	x0, l_.str.926@PAGE
-Lloh182:
-	add	x0, x0, l_.str.926@PAGEOFF
+Lloh183:
+	adrp	x0, l_.str.938@PAGE
+Lloh184:
+	add	x0, x0, l_.str.938@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
 	str	x0, [x21, #24]
-Lloh183:
-	adrp	x0, l_.str.927@PAGE
-Lloh184:
-	add	x0, x0, l_.str.927@PAGEOFF
+Lloh185:
+	adrp	x0, l_.str.939@PAGE
+Lloh186:
+	add	x0, x0, l_.str.939@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
 	str	x0, [x21, #32]
-Lloh185:
-	adrp	x0, l_.str.928@PAGE
-Lloh186:
-	add	x0, x0, l_.str.928@PAGEOFF
+Lloh187:
+	adrp	x0, l_.str.940@PAGE
+Lloh188:
+	add	x0, x0, l_.str.940@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
 	ldr	x8, [x24, _gEnqFnGetType@PAGEOFF]
@@ -1944,15 +1950,15 @@ Lloh186:
 	ldr	x8, [x20, _gEnqFnDataPtr@PAGEOFF]
 	ldr	x9, [x19, _gEnqFnMemcpy@PAGEOFF]
 	stp	x8, x9, [x21, #72]
-Lloh187:
+Lloh189:
 	adrp	x8, _gEnqFnRelease@PAGE
-Lloh188:
+Lloh190:
 	ldr	x8, [x8, _gEnqFnRelease@PAGEOFF]
 	str	x8, [x21, #88]
-Lloh189:
-	adrp	x0, l_.str.929@PAGE
-Lloh190:
-	add	x0, x0, l_.str.929@PAGEOFF
+Lloh191:
+	adrp	x0, l_.str.941@PAGE
+Lloh192:
+	add	x0, x0, l_.str.941@PAGEOFF
 	mov	w1, #1                          ; =0x1
 	bl	_ti_sb_sym
 	str	x0, [x21, #96]
@@ -1969,17 +1975,17 @@ Lloh190:
 ; %bb.10:
 	cbz	x12, LBB7_36
 ; %bb.11:
-Lloh191:
-	adrp	x0, l_.str.853@PAGE
-Lloh192:
-	add	x0, x0, l_.str.853@PAGEOFF
+Lloh193:
+	adrp	x0, l_.str.865@PAGE
+Lloh194:
+	add	x0, x0, l_.str.865@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
 	mov	x19, x0
-Lloh193:
-	adrp	x0, l_.str.857@PAGE
-Lloh194:
-	add	x0, x0, l_.str.857@PAGEOFF
+Lloh195:
+	adrp	x0, l_.str.869@PAGE
+Lloh196:
+	add	x0, x0, l_.str.869@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
 	cbz	x19, LBB7_38
@@ -2008,13 +2014,13 @@ Ltmp129:
 	str	w9, [x8, _gPhysPoll@PAGEOFF+16]
 	cbz	x20, LBB7_43
 ; %bb.16:
-Lloh195:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGE
-Lloh196:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGEOFF]
 Lloh197:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.80@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGE
 Lloh198:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGEOFF]
+Lloh199:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.80@PAGE
+Lloh200:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.80@PAGEOFF]
 Ltmp130:
 	bl	_objc_msgSend
@@ -2024,20 +2030,20 @@ Ltmp131:
 ; %bb.17:
 Ltmp133:
 	mov	x21, x0
-Lloh199:
-	adrp	x0, l__unnamed_cfstring_.871@PAGE
-Lloh200:
-	add	x0, x0, l__unnamed_cfstring_.871@PAGEOFF
+Lloh201:
+	adrp	x0, l__unnamed_cfstring_.883@PAGE
+Lloh202:
+	add	x0, x0, l__unnamed_cfstring_.883@PAGEOFF
 	mov	x1, x21
 	bl	_rl_export
 Ltmp134:
 ; %bb.18:
 Ltmp136:
 	mov	x23, x0
-Lloh201:
-	adrp	x0, l__unnamed_nsconstantintegernumber_.938@PAGE
-Lloh202:
-	add	x0, x0, l__unnamed_nsconstantintegernumber_.938@PAGEOFF
+Lloh203:
+	adrp	x0, l__unnamed_nsconstantintegernumber_.950@PAGE
+Lloh204:
+	add	x0, x0, l__unnamed_nsconstantintegernumber_.950@PAGEOFF
 	mov	x1, x21
 	bl	_rl_export
 Ltmp137:
@@ -2049,19 +2055,19 @@ Ltmp137:
 	cbz	x0, LBB7_24
 ; %bb.21:
 Ltmp139:
-Lloh203:
-	adrp	x0, l_.str.939@PAGE
-Lloh204:
-	add	x0, x0, l_.str.939@PAGEOFF
+Lloh205:
+	adrp	x0, l_.str.951@PAGE
+Lloh206:
+	add	x0, x0, l_.str.951@PAGEOFF
 	bl	_rl_class
 Ltmp140:
 ; %bb.22:
 Ltmp141:
 	stp	x24, x23, [sp]
-Lloh205:
-	adrp	x1, l_.str.940@PAGE
-Lloh206:
-	add	x1, x1, l_.str.940@PAGEOFF
+Lloh207:
+	adrp	x1, l_.str.952@PAGE
+Lloh208:
+	add	x1, x1, l_.str.952@PAGEOFF
 	mov	w2, #2                          ; =0x2
 	bl	_rl_m
 Ltmp142:
@@ -2076,10 +2082,10 @@ Ltmp144:
 	cbz	x22, LBB7_42
 ; %bb.26:
 Ltmp146:
-Lloh207:
-	adrp	x0, l_.str.929@PAGE
-Lloh208:
-	add	x0, x0, l_.str.929@PAGEOFF
+Lloh209:
+	adrp	x0, l_.str.941@PAGE
+Lloh210:
+	add	x0, x0, l_.str.941@PAGEOFF
 	mov	w1, #1                          ; =0x1
 	bl	_ti_sb_sym
 Ltmp147:
@@ -2143,23 +2149,23 @@ LBB7_35:
 	ldr	x12, [x19, _gEnqFnMemcpy@PAGEOFF]
 	cmp	x12, #0
 	cset	w12, ne
-Lloh209:
+Lloh211:
 	adrp	x13, _gEnqFnRelease@PAGE
-Lloh210:
+Lloh212:
 	ldr	x13, [x13, _gEnqFnRelease@PAGEOFF]
 	cmp	x13, #0
 	cset	w13, ne
 	stp	x12, x13, [sp, #32]
 	stp	x10, x11, [sp, #16]
-Lloh211:
+Lloh213:
 	adrp	x0, _gPhysPoll@PAGE+296
-Lloh212:
+Lloh214:
 	add	x0, x0, _gPhysPoll@PAGEOFF+296
 	stp	x8, x9, [sp]
-Lloh213:
-	adrp	x2, l_.str.922@PAGE
-Lloh214:
-	add	x2, x2, l_.str.922@PAGEOFF
+Lloh215:
+	adrp	x2, l_.str.934@PAGE
+Lloh216:
+	add	x2, x2, l_.str.934@PAGEOFF
 	b	LBB7_37
 LBB7_36:
 	cmp	x12, #0
@@ -2172,9 +2178,9 @@ LBB7_36:
 	cset	w9, ne
 	cmp	x8, #0
 	cset	w8, ne
-Lloh215:
+Lloh217:
 	adrp	x0, _gPhysPoll@PAGE+296
-Lloh216:
+Lloh218:
 	add	x0, x0, _gPhysPoll@PAGEOFF+296
 	ldr	x13, [x0, #224]
 	cmp	x13, #0
@@ -2182,10 +2188,10 @@ Lloh216:
 	stp	x10, x11, [sp, #16]
 	stp	x8, x9, [sp]
 	stp	x13, x12, [sp, #32]
-Lloh217:
-	adrp	x2, l_.str.930@PAGE
-Lloh218:
-	add	x2, x2, l_.str.930@PAGEOFF
+Lloh219:
+	adrp	x2, l_.str.942@PAGE
+Lloh220:
+	add	x2, x2, l_.str.942@PAGEOFF
 LBB7_37:
 	mov	w1, #192                        ; =0xc0
 	bl	_snprintf
@@ -2203,14 +2209,14 @@ Ltmp159:
 	mov	x19, x0
 	cbnz	x0, LBB7_43
 LBB7_41:
-Lloh219:
-	adrp	x0, _gPhysPoll@PAGE+296
-Lloh220:
-	add	x0, x0, _gPhysPoll@PAGEOFF+296
 Lloh221:
-	adrp	x1, l_.str.931@PAGE
+	adrp	x0, _gPhysPoll@PAGE+296
 Lloh222:
-	add	x1, x1, l_.str.931@PAGEOFF
+	add	x0, x0, _gPhysPoll@PAGEOFF+296
+Lloh223:
+	adrp	x1, l_.str.943@PAGE
+Lloh224:
+	add	x1, x1, l_.str.943@PAGEOFF
 	b	LBB7_64
 LBB7_42:
 Ltmp156:
@@ -2218,9 +2224,9 @@ Ltmp156:
 	bl	_objc_release
 Ltmp157:
 LBB7_43:
-Lloh223:
+Lloh225:
 	adrp	x8, _gPhysPoll@PAGE+32
-Lloh224:
+Lloh226:
 	add	x8, x8, _gPhysPoll@PAGEOFF+32
 	str	x19, [x8]
 	strb	wzr, [sp, #48]
@@ -2241,9 +2247,9 @@ Ltmp161:
 	mov	x21, x0
 	cbz	x0, LBB7_63
 ; %bb.46:
-Lloh225:
+Lloh227:
 	adrp	x8, _gPhysPoll@PAGE+48
-Lloh226:
+Lloh228:
 	add	x8, x8, _gPhysPoll@PAGEOFF+48
 	str	x21, [x8]
 	ldr	x0, [x8, #448]
@@ -2317,18 +2323,18 @@ Ltmp171:
 ; %bb.56:                               ;   in Loop: Header=BB7_50 Depth=1
 	cbz	x0, LBB7_59
 ; %bb.57:                               ;   in Loop: Header=BB7_50 Depth=1
-Lloh227:
+Lloh229:
 	adrp	x8, _gPhysPoll@PAGE+224
-Lloh228:
+Lloh230:
 	ldr	w8, [x8, _gPhysPoll@PAGEOFF+224]
 	cmp	w8, #7
 	b.gt	LBB7_59
 ; %bb.58:                               ;   in Loop: Header=BB7_50 Depth=1
 	sxtw	x8, w8
 	add	w9, w8, #1
-Lloh229:
+Lloh231:
 	adrp	x10, _gPhysPoll@PAGE+224
-Lloh230:
+Lloh232:
 	add	x10, x10, _gPhysPoll@PAGEOFF+224
 	str	w9, [x10], #8
 	str	x0, [x10, x8, lsl #3]
@@ -2349,22 +2355,22 @@ LBB7_61:                                ;   in Loop: Header=BB7_50 Depth=1
 	cbz	x24, LBB7_89
 	b	LBB7_91
 LBB7_63:
-Lloh231:
-	adrp	x0, _gPhysPoll@PAGE+296
-Lloh232:
-	add	x0, x0, _gPhysPoll@PAGEOFF+296
 Lloh233:
-	adrp	x1, l_.str.932@PAGE
+	adrp	x0, _gPhysPoll@PAGE+296
 Lloh234:
-	add	x1, x1, l_.str.932@PAGEOFF
+	add	x0, x0, _gPhysPoll@PAGEOFF+296
+Lloh235:
+	adrp	x1, l_.str.944@PAGE
+Lloh236:
+	add	x1, x1, l_.str.944@PAGEOFF
 LBB7_64:
 	mov	w2, #192                        ; =0xc0
 	mov	w3, #192                        ; =0xc0
 	bl	___strlcpy_chk
 LBB7_65:
-Lloh235:
+Lloh237:
 	adrp	x8, _gPhysPoll@PAGE+8
-Lloh236:
+Lloh238:
 	ldr	w8, [x8, _gPhysPoll@PAGEOFF+8]
 	cbz	w8, LBB7_80
 ; %bb.66:
@@ -2378,18 +2384,18 @@ Ltmp175:
 	b.le	LBB7_69
 ; %bb.68:
 	fsub	d1, d0, d1
-Lloh237:
+Lloh239:
 	adrp	x9, lCPI7_0@PAGE
-Lloh238:
+Lloh240:
 	ldr	d2, [x9, lCPI7_0@PAGEOFF]
 	fcmp	d1, d2
 	b.mi	LBB7_80
 LBB7_69:
 	str	d0, [x8, _gPhysPoll@PAGEOFF+136]
 Ltmp176:
-Lloh239:
+Lloh241:
 	adrp	x0, _gLock@PAGE
-Lloh240:
+Lloh242:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp177:
@@ -2399,26 +2405,26 @@ Ltmp177:
 	add	x9, x9, #1
 	str	x9, [x8, _gPhysPoll@PAGEOFF+64]
 Ltmp178:
-Lloh241:
+Lloh243:
 	adrp	x0, _gLock@PAGE
-Lloh242:
+Lloh244:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp179:
 ; %bb.71:
-Lloh243:
+Lloh245:
 	adrp	x8, _gPhysPoll@PAGE+40
-Lloh244:
+Lloh246:
 	add	x8, x8, _gPhysPoll@PAGEOFF+40
 	ldr	x0, [x8, #488]
 	cbz	x0, LBB7_78
 ; %bb.72:
 	ldr	x19, [x8]
-Lloh245:
-	adrp	x8, _g_pump_sign@GOTPAGE
-Lloh246:
-	ldr	x8, [x8, _g_pump_sign@GOTPAGEOFF]
 Lloh247:
+	adrp	x8, _g_pump_sign@GOTPAGE
+Lloh248:
+	ldr	x8, [x8, _g_pump_sign@GOTPAGEOFF]
+Lloh249:
 	ldr	x8, [x8]
 	cbz	x8, LBB7_74
 ; %bb.73:
@@ -2469,41 +2475,41 @@ Ltmp183:
 	cbz	w0, LBB7_82
 LBB7_78:
 Ltmp194:
-Lloh248:
+Lloh250:
 	adrp	x0, _gLock@PAGE
-Lloh249:
+Lloh251:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp195:
 ; %bb.79:
-Lloh250:
+Lloh252:
 	adrp	x0, _gPhysPoll@PAGE+120
-Lloh251:
+Lloh253:
 	add	x0, x0, _gPhysPoll@PAGEOFF+120
 	ldr	x8, [x0]
 	add	x8, x8, #1
 	str	x8, [x0], #176
-Lloh252:
-	adrp	x1, l_.str.921@PAGE
-Lloh253:
-	add	x1, x1, l_.str.921@PAGEOFF
+Lloh254:
+	adrp	x1, l_.str.933@PAGE
+Lloh255:
+	add	x1, x1, l_.str.933@PAGEOFF
 	mov	w2, #192                        ; =0xc0
 	mov	w3, #192                        ; =0xc0
 	bl	___strlcpy_chk
 Ltmp196:
-Lloh254:
+Lloh256:
 	adrp	x0, _gLock@PAGE
-Lloh255:
+Lloh257:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp197:
 LBB7_80:
 	ldur	x8, [x29, #-112]
-Lloh256:
-	adrp	x9, ___stack_chk_guard@GOTPAGE
-Lloh257:
-	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
 Lloh258:
+	adrp	x9, ___stack_chk_guard@GOTPAGE
+Lloh259:
+	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
+Lloh260:
 	ldr	x9, [x9]
 	cmp	x9, x8
 	b.ne	LBB7_92
@@ -2527,9 +2533,9 @@ Ltmp185:
 	bl	_ti_phys_parse_remote_event
 Ltmp186:
 LBB7_84:
-Lloh259:
+Lloh261:
 	adrp	x8, _gEnqFnRelease@PAGE
-Lloh260:
+Lloh262:
 	ldr	x0, [x8, _gEnqFnRelease@PAGEOFF]
 	cbz	x0, LBB7_80
 ; %bb.85:
@@ -2544,9 +2550,9 @@ Ltmp189:
 	b	LBB7_80
 LBB7_86:
 Ltmp190:
-Lloh261:
+Lloh263:
 	adrp	x0, _gLock@PAGE
-Lloh262:
+Lloh264:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp191:
@@ -2556,9 +2562,9 @@ Ltmp191:
 	add	x9, x9, #1
 	str	x9, [x8, _gPhysPoll@PAGEOFF+80]
 Ltmp192:
-Lloh263:
+Lloh265:
 	adrp	x0, _gLock@PAGE
-Lloh264:
+Lloh266:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp193:
@@ -2568,24 +2574,24 @@ LBB7_88:
 	str	xzr, [x8, _gPhysPoll@PAGEOFF+40]
 LBB7_89:
                                         ; kill: def $w19 killed $w19 killed $x19 def $x19
-Lloh265:
+Lloh267:
 	adrp	x0, _gPhysPoll@PAGE+296
-Lloh266:
+Lloh268:
 	add	x0, x0, _gPhysPoll@PAGEOFF+296
 	stp	x19, x20, [sp]
-Lloh267:
-	adrp	x2, l_.str.933@PAGE
-Lloh268:
-	add	x2, x2, l_.str.933@PAGEOFF
+Lloh269:
+	adrp	x2, l_.str.945@PAGE
+Lloh270:
+	add	x2, x2, l_.str.945@PAGEOFF
 	b	LBB7_37
 LBB7_90:
 	adrp	x8, _gPhysPoll@PAGE+40
 	str	x23, [x8, _gPhysPoll@PAGEOFF+40]
 	mov	x24, x23
 LBB7_91:
-Lloh269:
+Lloh271:
 	adrp	x8, _gPhysPoll@PAGE+4
-Lloh270:
+Lloh272:
 	add	x8, x8, _gPhysPoll@PAGEOFF+4
 	movi.2s	v0, #1
 	str	d0, [x8], #-4
@@ -2600,10 +2606,10 @@ Ltmp172:
 	stp	x19, x24, [sp]
 	stp	x9, x8, [sp, #24]
 	str	x20, [sp, #16]
-Lloh271:
-	adrp	x0, l__unnamed_cfstring_.936@PAGE
-Lloh272:
-	add	x0, x0, l__unnamed_cfstring_.936@PAGEOFF
+Lloh273:
+	adrp	x0, l__unnamed_cfstring_.948@PAGE
+Lloh274:
+	add	x0, x0, l__unnamed_cfstring_.948@PAGEOFF
 	bl	_rl_log
 Ltmp173:
 	b	LBB7_65
@@ -2653,63 +2659,63 @@ LBB7_105:
 Ltmp198:
 LBB7_106:
 	bl	__Unwind_Resume
+	.loh AdrpLdrGot	Lloh164, Lloh165
 	.loh AdrpLdrGot	Lloh162, Lloh163
-	.loh AdrpLdrGot	Lloh160, Lloh161
-	.loh AdrpLdrGotLdr	Lloh157, Lloh158, Lloh159
-	.loh AdrpLdr	Lloh166, Lloh167
-	.loh AdrpAdd	Lloh164, Lloh165
-	.loh AdrpLdrGotLdr	Lloh170, Lloh171, Lloh172
-	.loh AdrpAdd	Lloh168, Lloh169
-	.loh AdrpAdd	Lloh189, Lloh190
-	.loh AdrpLdr	Lloh187, Lloh188
+	.loh AdrpLdrGotLdr	Lloh159, Lloh160, Lloh161
+	.loh AdrpLdr	Lloh168, Lloh169
+	.loh AdrpAdd	Lloh166, Lloh167
+	.loh AdrpLdrGotLdr	Lloh172, Lloh173, Lloh174
+	.loh AdrpAdd	Lloh170, Lloh171
+	.loh AdrpAdd	Lloh191, Lloh192
+	.loh AdrpLdr	Lloh189, Lloh190
+	.loh AdrpAdd	Lloh187, Lloh188
 	.loh AdrpAdd	Lloh185, Lloh186
 	.loh AdrpAdd	Lloh183, Lloh184
 	.loh AdrpAdd	Lloh181, Lloh182
 	.loh AdrpAdd	Lloh179, Lloh180
 	.loh AdrpAdd	Lloh177, Lloh178
 	.loh AdrpAdd	Lloh175, Lloh176
-	.loh AdrpAdd	Lloh173, Lloh174
+	.loh AdrpAdd	Lloh195, Lloh196
 	.loh AdrpAdd	Lloh193, Lloh194
-	.loh AdrpAdd	Lloh191, Lloh192
+	.loh AdrpLdr	Lloh199, Lloh200
+	.loh AdrpAdrp	Lloh197, Lloh199
 	.loh AdrpLdr	Lloh197, Lloh198
-	.loh AdrpAdrp	Lloh195, Lloh197
-	.loh AdrpLdr	Lloh195, Lloh196
-	.loh AdrpAdd	Lloh199, Lloh200
 	.loh AdrpAdd	Lloh201, Lloh202
 	.loh AdrpAdd	Lloh203, Lloh204
 	.loh AdrpAdd	Lloh205, Lloh206
 	.loh AdrpAdd	Lloh207, Lloh208
-	.loh AdrpAdd	Lloh213, Lloh214
-	.loh AdrpAdd	Lloh211, Lloh212
-	.loh AdrpLdr	Lloh209, Lloh210
-	.loh AdrpAdd	Lloh217, Lloh218
+	.loh AdrpAdd	Lloh209, Lloh210
 	.loh AdrpAdd	Lloh215, Lloh216
-	.loh AdrpAdd	Lloh221, Lloh222
+	.loh AdrpAdd	Lloh213, Lloh214
+	.loh AdrpLdr	Lloh211, Lloh212
 	.loh AdrpAdd	Lloh219, Lloh220
+	.loh AdrpAdd	Lloh217, Lloh218
 	.loh AdrpAdd	Lloh223, Lloh224
+	.loh AdrpAdd	Lloh221, Lloh222
 	.loh AdrpAdd	Lloh225, Lloh226
-	.loh AdrpLdr	Lloh227, Lloh228
-	.loh AdrpAdd	Lloh229, Lloh230
-	.loh AdrpAdd	Lloh233, Lloh234
+	.loh AdrpAdd	Lloh227, Lloh228
+	.loh AdrpLdr	Lloh229, Lloh230
 	.loh AdrpAdd	Lloh231, Lloh232
-	.loh AdrpLdr	Lloh235, Lloh236
+	.loh AdrpAdd	Lloh235, Lloh236
+	.loh AdrpAdd	Lloh233, Lloh234
 	.loh AdrpLdr	Lloh237, Lloh238
-	.loh AdrpAdd	Lloh239, Lloh240
+	.loh AdrpLdr	Lloh239, Lloh240
 	.loh AdrpAdd	Lloh241, Lloh242
 	.loh AdrpAdd	Lloh243, Lloh244
-	.loh AdrpLdrGotLdr	Lloh245, Lloh246, Lloh247
-	.loh AdrpAdd	Lloh248, Lloh249
+	.loh AdrpAdd	Lloh245, Lloh246
+	.loh AdrpLdrGotLdr	Lloh247, Lloh248, Lloh249
+	.loh AdrpAdd	Lloh250, Lloh251
+	.loh AdrpAdd	Lloh256, Lloh257
 	.loh AdrpAdd	Lloh254, Lloh255
 	.loh AdrpAdd	Lloh252, Lloh253
-	.loh AdrpAdd	Lloh250, Lloh251
-	.loh AdrpLdrGotLdr	Lloh256, Lloh257, Lloh258
-	.loh AdrpLdr	Lloh259, Lloh260
-	.loh AdrpAdd	Lloh261, Lloh262
+	.loh AdrpLdrGotLdr	Lloh258, Lloh259, Lloh260
+	.loh AdrpLdr	Lloh261, Lloh262
 	.loh AdrpAdd	Lloh263, Lloh264
-	.loh AdrpAdd	Lloh267, Lloh268
 	.loh AdrpAdd	Lloh265, Lloh266
-	.loh AdrpAdd	Lloh271, Lloh272
 	.loh AdrpAdd	Lloh269, Lloh270
+	.loh AdrpAdd	Lloh267, Lloh268
+	.loh AdrpAdd	Lloh273, Lloh274
+	.loh AdrpAdd	Lloh271, Lloh272
 Lfunc_end6:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -2823,58 +2829,58 @@ LBB8_2:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x19, x0
-Lloh273:
+Lloh275:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_@PAGE
-Lloh274:
+Lloh276:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_@PAGEOFF]
 	bl	_objc_msgSend
 	mov	x20, x0
 	mov	x0, x19
 	bl	_objc_release
-Lloh275:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.14@PAGE
-Lloh276:
-	ldr	x19, [x8, _OBJC_SELECTOR_REFERENCES_.14@PAGEOFF]
 Lloh277:
-	adrp	x2, ___kCFBooleanTrue@GOTPAGE
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.14@PAGE
 Lloh278:
-	ldr	x2, [x2, ___kCFBooleanTrue@GOTPAGEOFF]
+	ldr	x19, [x8, _OBJC_SELECTOR_REFERENCES_.14@PAGEOFF]
 Lloh279:
-	adrp	x3, l__unnamed_cfstring_.12@PAGE
+	adrp	x2, ___kCFBooleanTrue@GOTPAGE
 Lloh280:
+	ldr	x2, [x2, ___kCFBooleanTrue@GOTPAGEOFF]
+Lloh281:
+	adrp	x3, l__unnamed_cfstring_.12@PAGE
+Lloh282:
 	add	x3, x3, l__unnamed_cfstring_.12@PAGEOFF
 	mov	x0, x20
 	mov	x1, x19
 	bl	_objc_msgSend
-Lloh281:
-	adrp	x2, l__unnamed_cfstring_@PAGE
-Lloh282:
-	add	x2, x2, l__unnamed_cfstring_@PAGEOFF
 Lloh283:
-	adrp	x3, l__unnamed_cfstring_.17@PAGE
+	adrp	x2, l__unnamed_cfstring_@PAGE
 Lloh284:
+	add	x2, x2, l__unnamed_cfstring_@PAGEOFF
+Lloh285:
+	adrp	x3, l__unnamed_cfstring_.17@PAGE
+Lloh286:
 	add	x3, x3, l__unnamed_cfstring_.17@PAGEOFF
 	mov	x0, x20
 	mov	x1, x19
 	bl	_objc_msgSend
-Lloh285:
-	adrp	x2, l__unnamed_cfstring_.20@PAGE
-Lloh286:
-	add	x2, x2, l__unnamed_cfstring_.20@PAGEOFF
 Lloh287:
-	adrp	x3, l__unnamed_cfstring_.23@PAGE
+	adrp	x2, l__unnamed_cfstring_.20@PAGE
 Lloh288:
+	add	x2, x2, l__unnamed_cfstring_.20@PAGEOFF
+Lloh289:
+	adrp	x3, l__unnamed_cfstring_.23@PAGE
+Lloh290:
 	add	x3, x3, l__unnamed_cfstring_.23@PAGEOFF
 	mov	x0, x20
 	mov	x1, x19
 	bl	_objc_msgSend
-Lloh289:
-	adrp	x2, l__unnamed_nsdictionary_@PAGE
-Lloh290:
-	add	x2, x2, l__unnamed_nsdictionary_@PAGEOFF
 Lloh291:
-	adrp	x3, l__unnamed_cfstring_.46@PAGE
+	adrp	x2, l__unnamed_nsdictionary_@PAGE
 Lloh292:
+	add	x2, x2, l__unnamed_nsdictionary_@PAGEOFF
+Lloh293:
+	adrp	x3, l__unnamed_cfstring_.46@PAGE
+Lloh294:
 	add	x3, x3, l__unnamed_cfstring_.46@PAGEOFF
 	mov	x0, x20
 	mov	x1, x19
@@ -2888,16 +2894,16 @@ Lloh292:
 	brk	#0xc471
 Ltmp3664:
 	b	_objc_autoreleaseReturnValue
+	.loh AdrpAdd	Lloh293, Lloh294
 	.loh AdrpAdd	Lloh291, Lloh292
 	.loh AdrpAdd	Lloh289, Lloh290
 	.loh AdrpAdd	Lloh287, Lloh288
 	.loh AdrpAdd	Lloh285, Lloh286
 	.loh AdrpAdd	Lloh283, Lloh284
 	.loh AdrpAdd	Lloh281, Lloh282
-	.loh AdrpAdd	Lloh279, Lloh280
-	.loh AdrpLdrGot	Lloh277, Lloh278
+	.loh AdrpLdrGot	Lloh279, Lloh280
+	.loh AdrpLdr	Lloh277, Lloh278
 	.loh AdrpLdr	Lloh275, Lloh276
-	.loh AdrpLdr	Lloh273, Lloh274
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function ti_physical_snapshot_dict
@@ -2914,9 +2920,9 @@ _ti_physical_snapshot_dict:             ; @ti_physical_snapshot_dict
 	stp	x29, x30, [sp, #96]             ; 16-byte Folded Spill
 	add	x29, sp, #96
 	mov	w9, #4192                       ; =0x1060
-Lloh293:
+Lloh295:
 	adrp	x17, l___chkstk_darwin$auth_ptr$ia$0$addr@PAGE
-Lloh294:
+Lloh296:
 	add	x17, x17, l___chkstk_darwin$auth_ptr$ia$0$addr@PAGEOFF
 	ldr	x16, [x17]
 	blraa	x16, x17
@@ -2937,22 +2943,22 @@ Lloh294:
 	.cfi_offset w28, -96
 	.cfi_offset b8, -104
 	.cfi_offset b9, -112
-Lloh295:
-	adrp	x8, ___stack_chk_guard@GOTPAGE
-Lloh296:
-	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
 Lloh297:
+	adrp	x8, ___stack_chk_guard@GOTPAGE
+Lloh298:
+	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
+Lloh299:
 	ldr	x8, [x8]
 	stur	x8, [x29, #-112]
-Lloh298:
+Lloh300:
 	adrp	x19, _gLock@PAGE
-Lloh299:
+Lloh301:
 	add	x19, x19, _gLock@PAGEOFF
 	mov	x0, x19
 	bl	_pthread_mutex_lock
-Lloh300:
+Lloh302:
 	adrp	x8, _gPhysTrack@PAGE
-Lloh301:
+Lloh303:
 	add	x8, x8, _gPhysTrack@PAGEOFF
 	ldp	q0, q1, [x8, #128]
 	stp	q0, q1, [sp, #576]
@@ -2966,16 +2972,16 @@ Lloh301:
 	stp	q0, q1, [sp, #448]
 	ldp	q1, q0, [x8, #32]
 	stp	q1, q0, [sp, #480]
-Lloh302:
+Lloh304:
 	adrp	x1, _gPhysMon@PAGE
-Lloh303:
+Lloh305:
 	add	x1, x1, _gPhysMon@PAGEOFF
 	add	x0, sp, #3512
 	mov	w2, #664                        ; =0x298
 	bl	_memcpy
-Lloh304:
+Lloh306:
 	adrp	x1, _gPhysPoll@PAGE
-Lloh305:
+Lloh307:
 	add	x1, x1, _gPhysPoll@PAGEOFF
 	add	x0, sp, #2920
 	mov	w2, #592                        ; =0x250
@@ -2990,9 +2996,9 @@ Lloh305:
 	bl	_pthread_mutex_unlock
 	adrp	x21, _OBJC_CLASSLIST_REFERENCES_$_@PAGE
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_@PAGEOFF]
-Lloh306:
+Lloh308:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.80@PAGE
-Lloh307:
+Lloh309:
 	ldr	x19, [x8, _OBJC_SELECTOR_REFERENCES_.80@PAGEOFF]
 	mov	x1, x19
 	bl	_objc_msgSend
@@ -3012,17 +3018,17 @@ Lloh307:
 	str	x23, [sp, #440]                 ; 8-byte Folded Spill
 	b.lt	LBB9_3
 ; %bb.1:
-Lloh308:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.337@PAGE
-Lloh309:
-	ldr	x19, [x8, _OBJC_SELECTOR_REFERENCES_.337@PAGEOFF]
 Lloh310:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.102@PAGE
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.337@PAGE
 Lloh311:
-	ldr	x20, [x8, _OBJC_SELECTOR_REFERENCES_.102@PAGEOFF]
+	ldr	x19, [x8, _OBJC_SELECTOR_REFERENCES_.337@PAGEOFF]
 Lloh312:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.102@PAGE
 Lloh313:
+	ldr	x20, [x8, _OBJC_SELECTOR_REFERENCES_.102@PAGEOFF]
+Lloh314:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
+Lloh315:
 	ldr	x21, [x8, _OBJC_SELECTOR_REFERENCES_.100@PAGEOFF]
 	ldr	w8, [sp, #428]                  ; 4-byte Folded Reload
 	mov	w27, w8
@@ -3042,9 +3048,9 @@ LBB9_2:                                 ; =>This Inner Loop Header: Depth=1
 	bl	_objc_msgSend
 	mov	x0, x22
 	bl	_objc_release
-Lloh314:
+Lloh316:
 	adrp	x8, l__unnamed_cfstring_.335@PAGE
-Lloh315:
+Lloh317:
 	add	x8, x8, l__unnamed_cfstring_.335@PAGEOFF
 	str	x8, [sp, #2760]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -3055,9 +3061,9 @@ Lloh315:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x22, x0
 	str	x0, [sp, #2776]
-Lloh316:
+Lloh318:
 	adrp	x8, l__unnamed_cfstring_.323@PAGE
-Lloh317:
+Lloh319:
 	add	x8, x8, l__unnamed_cfstring_.323@PAGEOFF
 	str	x8, [sp, #2768]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -3068,9 +3074,9 @@ Lloh317:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x23, x0
 	str	x0, [sp, #2784]
-Lloh318:
+Lloh320:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh319:
+Lloh321:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 	add	x2, sp, #2776
 	add	x3, sp, #2760
@@ -3111,20 +3117,20 @@ LBB9_6:
 	cmp	x8, #0
 	b.le	LBB9_8
 LBB9_7:
-Lloh320:
-	adrp	x8, l__unnamed_cfstring_.946@PAGE
-Lloh321:
-	add	x8, x8, l__unnamed_cfstring_.946@PAGEOFF
+Lloh322:
+	adrp	x8, l__unnamed_cfstring_.958@PAGE
+Lloh323:
+	add	x8, x8, l__unnamed_cfstring_.958@PAGEOFF
 	b	LBB9_10
 LBB9_8:
 	ldr	x8, [sp, #3784]
 	cmp	x8, #0
 	b.le	LBB9_28
 LBB9_9:
-Lloh322:
-	adrp	x8, l__unnamed_cfstring_.943@PAGE
-Lloh323:
-	add	x8, x8, l__unnamed_cfstring_.943@PAGEOFF
+Lloh324:
+	adrp	x8, l__unnamed_cfstring_.955@PAGE
+Lloh325:
+	add	x8, x8, l__unnamed_cfstring_.955@PAGEOFF
 LBB9_10:
 	str	x8, [sp, #352]                  ; 8-byte Folded Spill
 	ldr	d0, [sp, #3832]
@@ -3134,28 +3140,28 @@ LBB9_10:
 	ldr	d1, [sp, #3064]
 	fcmp	d1, d0
 	fcsel	d8, d1, d0, gt
-Lloh324:
+Lloh326:
 	adrp	x8, l__unnamed_cfstring_.461@PAGE
-Lloh325:
+Lloh327:
 	add	x8, x8, l__unnamed_cfstring_.461@PAGEOFF
 	str	x8, [sp, #2152]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w8, [sp, #3512]
 	cmp	w8, #0
 	cset	w2, ne
-Lloh326:
+Lloh328:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.86@PAGE
-Lloh327:
+Lloh329:
 	ldr	x22, [x8, _OBJC_SELECTOR_REFERENCES_.86@PAGEOFF]
 	mov	x1, x22
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #376]                  ; 8-byte Folded Spill
-Lloh328:
-	adrp	x8, l__unnamed_cfstring_.952@PAGE
-Lloh329:
-	add	x8, x8, l__unnamed_cfstring_.952@PAGEOFF
+Lloh330:
+	adrp	x8, l__unnamed_cfstring_.964@PAGE
+Lloh331:
+	add	x8, x8, l__unnamed_cfstring_.964@PAGEOFF
 	str	x0, [sp, #2456]
 	str	x8, [sp, #2160]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -3167,9 +3173,9 @@ Lloh329:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #336]                  ; 8-byte Folded Spill
-Lloh330:
+Lloh332:
 	adrp	x8, l__unnamed_cfstring_.55@PAGE
-Lloh331:
+Lloh333:
 	add	x8, x8, l__unnamed_cfstring_.55@PAGEOFF
 	str	x0, [sp, #2464]
 	str	x8, [sp, #2168]
@@ -3182,10 +3188,10 @@ Lloh331:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #328]                  ; 8-byte Folded Spill
-Lloh332:
-	adrp	x8, l__unnamed_cfstring_.955@PAGE
-Lloh333:
-	add	x8, x8, l__unnamed_cfstring_.955@PAGEOFF
+Lloh334:
+	adrp	x8, l__unnamed_cfstring_.967@PAGE
+Lloh335:
+	add	x8, x8, l__unnamed_cfstring_.967@PAGEOFF
 	str	x0, [sp, #2472]
 	str	x8, [sp, #2176]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -3197,10 +3203,10 @@ Lloh333:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #320]                  ; 8-byte Folded Spill
-Lloh334:
-	adrp	x8, l__unnamed_cfstring_.958@PAGE
-Lloh335:
-	add	x8, x8, l__unnamed_cfstring_.958@PAGEOFF
+Lloh336:
+	adrp	x8, l__unnamed_cfstring_.970@PAGE
+Lloh337:
+	add	x8, x8, l__unnamed_cfstring_.970@PAGEOFF
 	str	x0, [sp, #2480]
 	str	x8, [sp, #2184]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -3212,18 +3218,18 @@ Lloh335:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #312]                  ; 8-byte Folded Spill
-Lloh336:
-	adrp	x8, l__unnamed_cfstring_.961@PAGE
-Lloh337:
-	add	x8, x8, l__unnamed_cfstring_.961@PAGEOFF
+Lloh338:
+	adrp	x8, l__unnamed_cfstring_.973@PAGE
+Lloh339:
+	add	x8, x8, l__unnamed_cfstring_.973@PAGEOFF
 	str	x0, [sp, #2488]
 	str	x8, [sp, #2192]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #3568]
-Lloh338:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.915@PAGE
-Lloh339:
-	ldr	x19, [x8, _OBJC_SELECTOR_REFERENCES_.915@PAGEOFF]
+Lloh340:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.927@PAGE
+Lloh341:
+	ldr	x19, [x8, _OBJC_SELECTOR_REFERENCES_.927@PAGEOFF]
 	mov	x1, x19
 	str	x19, [sp, #392]                 ; 8-byte Folded Spill
 	bl	_objc_msgSend
@@ -3231,10 +3237,10 @@ Lloh339:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #304]                  ; 8-byte Folded Spill
 	str	x0, [sp, #2496]
-Lloh340:
-	adrp	x8, l__unnamed_cfstring_.964@PAGE
-Lloh341:
-	add	x8, x8, l__unnamed_cfstring_.964@PAGEOFF
+Lloh342:
+	adrp	x8, l__unnamed_cfstring_.976@PAGE
+Lloh343:
+	add	x8, x8, l__unnamed_cfstring_.976@PAGEOFF
 	str	x8, [sp, #2200]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #3576]
@@ -3244,10 +3250,10 @@ Lloh341:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #296]                  ; 8-byte Folded Spill
 	str	x0, [sp, #2504]
-Lloh342:
-	adrp	x8, l__unnamed_cfstring_.967@PAGE
-Lloh343:
-	add	x8, x8, l__unnamed_cfstring_.967@PAGEOFF
+Lloh344:
+	adrp	x8, l__unnamed_cfstring_.979@PAGE
+Lloh345:
+	add	x8, x8, l__unnamed_cfstring_.979@PAGEOFF
 	str	x8, [sp, #2208]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3536]
@@ -3256,10 +3262,10 @@ Lloh343:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #288]                  ; 8-byte Folded Spill
-Lloh344:
-	adrp	x8, l__unnamed_cfstring_.970@PAGE
-Lloh345:
-	add	x8, x8, l__unnamed_cfstring_.970@PAGEOFF
+Lloh346:
+	adrp	x8, l__unnamed_cfstring_.982@PAGE
+Lloh347:
+	add	x8, x8, l__unnamed_cfstring_.982@PAGEOFF
 	str	x0, [sp, #2512]
 	str	x8, [sp, #2216]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -3271,17 +3277,17 @@ Lloh345:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #280]                  ; 8-byte Folded Spill
-Lloh346:
-	adrp	x8, l__unnamed_cfstring_.973@PAGE
-Lloh347:
-	add	x8, x8, l__unnamed_cfstring_.973@PAGEOFF
+Lloh348:
+	adrp	x8, l__unnamed_cfstring_.985@PAGE
+Lloh349:
+	add	x8, x8, l__unnamed_cfstring_.985@PAGEOFF
 	str	x0, [sp, #2520]
 	str	x8, [sp, #2224]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #3544]
-Lloh348:
+Lloh350:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.129@PAGE
-Lloh349:
+Lloh351:
 	ldr	x20, [x8, _OBJC_SELECTOR_REFERENCES_.129@PAGEOFF]
 	mov	x1, x20
 	bl	_objc_msgSend
@@ -3289,10 +3295,10 @@ Lloh349:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #272]                  ; 8-byte Folded Spill
 	str	x0, [sp, #2528]
-Lloh350:
-	adrp	x8, l__unnamed_cfstring_.976@PAGE
-Lloh351:
-	add	x8, x8, l__unnamed_cfstring_.976@PAGEOFF
+Lloh352:
+	adrp	x8, l__unnamed_cfstring_.988@PAGE
+Lloh353:
+	add	x8, x8, l__unnamed_cfstring_.988@PAGEOFF
 	str	x8, [sp, #2232]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #3552]
@@ -3302,17 +3308,17 @@ Lloh351:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #264]                  ; 8-byte Folded Spill
-Lloh352:
-	adrp	x8, l__unnamed_cfstring_.979@PAGE
-Lloh353:
-	add	x8, x8, l__unnamed_cfstring_.979@PAGEOFF
+Lloh354:
+	adrp	x8, l__unnamed_cfstring_.991@PAGE
+Lloh355:
+	add	x8, x8, l__unnamed_cfstring_.991@PAGEOFF
 	str	x0, [sp, #2536]
 	str	x8, [sp, #2240]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d0, [sp, #3560]
-Lloh354:
+Lloh356:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.94@PAGE
-Lloh355:
+Lloh357:
 	ldr	x19, [x8, _OBJC_SELECTOR_REFERENCES_.94@PAGEOFF]
 	mov	x1, x19
 	bl	_objc_msgSend
@@ -3320,10 +3326,10 @@ Lloh355:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #256]                  ; 8-byte Folded Spill
 	str	x0, [sp, #2544]
-Lloh356:
-	adrp	x8, l__unnamed_cfstring_.982@PAGE
-Lloh357:
-	add	x8, x8, l__unnamed_cfstring_.982@PAGEOFF
+Lloh358:
+	adrp	x8, l__unnamed_cfstring_.994@PAGE
+Lloh359:
+	add	x8, x8, l__unnamed_cfstring_.994@PAGEOFF
 	str	x8, [sp, #2248]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #3776]
@@ -3333,10 +3339,10 @@ Lloh357:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #248]                  ; 8-byte Folded Spill
 	str	x0, [sp, #2552]
-Lloh358:
-	adrp	x8, l__unnamed_cfstring_.985@PAGE
-Lloh359:
-	add	x8, x8, l__unnamed_cfstring_.985@PAGEOFF
+Lloh360:
+	adrp	x8, l__unnamed_cfstring_.997@PAGE
+Lloh361:
+	add	x8, x8, l__unnamed_cfstring_.997@PAGEOFF
 	str	x8, [sp, #2256]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #3784]
@@ -3346,10 +3352,10 @@ Lloh359:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #240]                  ; 8-byte Folded Spill
 	str	x0, [sp, #2560]
-Lloh360:
-	adrp	x8, l__unnamed_cfstring_.988@PAGE
-Lloh361:
-	add	x8, x8, l__unnamed_cfstring_.988@PAGEOFF
+Lloh362:
+	adrp	x8, l__unnamed_cfstring_.1000@PAGE
+Lloh363:
+	add	x8, x8, l__unnamed_cfstring_.1000@PAGEOFF
 	str	x8, [sp, #2264]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #3792]
@@ -3359,10 +3365,10 @@ Lloh361:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #232]                  ; 8-byte Folded Spill
 	str	x0, [sp, #2568]
-Lloh362:
-	adrp	x8, l__unnamed_cfstring_.991@PAGE
-Lloh363:
-	add	x8, x8, l__unnamed_cfstring_.991@PAGEOFF
+Lloh364:
+	adrp	x8, l__unnamed_cfstring_.1003@PAGE
+Lloh365:
+	add	x8, x8, l__unnamed_cfstring_.1003@PAGEOFF
 	str	x8, [sp, #2272]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #3800]
@@ -3372,10 +3378,10 @@ Lloh363:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #224]                  ; 8-byte Folded Spill
 	str	x0, [sp, #2576]
-Lloh364:
-	adrp	x8, l__unnamed_cfstring_.994@PAGE
-Lloh365:
-	add	x8, x8, l__unnamed_cfstring_.994@PAGEOFF
+Lloh366:
+	adrp	x8, l__unnamed_cfstring_.1006@PAGE
+Lloh367:
+	add	x8, x8, l__unnamed_cfstring_.1006@PAGEOFF
 	str	x8, [sp, #2280]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #3808]
@@ -3385,10 +3391,10 @@ Lloh365:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #216]                  ; 8-byte Folded Spill
 	str	x0, [sp, #2584]
-Lloh366:
-	adrp	x8, l__unnamed_cfstring_.997@PAGE
-Lloh367:
-	add	x8, x8, l__unnamed_cfstring_.997@PAGEOFF
+Lloh368:
+	adrp	x8, l__unnamed_cfstring_.1009@PAGE
+Lloh369:
+	add	x8, x8, l__unnamed_cfstring_.1009@PAGEOFF
 	str	x8, [sp, #2288]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #3816]
@@ -3398,10 +3404,10 @@ Lloh367:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #208]                  ; 8-byte Folded Spill
 	str	x0, [sp, #2592]
-Lloh368:
-	adrp	x8, l__unnamed_cfstring_.1000@PAGE
-Lloh369:
-	add	x8, x8, l__unnamed_cfstring_.1000@PAGEOFF
+Lloh370:
+	adrp	x8, l__unnamed_cfstring_.1012@PAGE
+Lloh371:
+	add	x8, x8, l__unnamed_cfstring_.1012@PAGEOFF
 	str	x8, [sp, #2296]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #3824]
@@ -3411,10 +3417,10 @@ Lloh369:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #200]                  ; 8-byte Folded Spill
 	str	x0, [sp, #2600]
-Lloh370:
-	adrp	x8, l__unnamed_cfstring_.1003@PAGE
-Lloh371:
-	add	x8, x8, l__unnamed_cfstring_.1003@PAGEOFF
+Lloh372:
+	adrp	x8, l__unnamed_cfstring_.1015@PAGE
+Lloh373:
+	add	x8, x8, l__unnamed_cfstring_.1015@PAGEOFF
 	str	x8, [sp, #2304]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d0, [sp, #3832]
@@ -3425,10 +3431,10 @@ Lloh371:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #192]                  ; 8-byte Folded Spill
 	str	x0, [sp, #2608]
-Lloh372:
-	adrp	x8, l__unnamed_cfstring_.1006@PAGE
-Lloh373:
-	add	x8, x8, l__unnamed_cfstring_.1006@PAGEOFF
+Lloh374:
+	adrp	x8, l__unnamed_cfstring_.1018@PAGE
+Lloh375:
+	add	x8, x8, l__unnamed_cfstring_.1018@PAGEOFF
 	str	x8, [sp, #2312]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3840]
@@ -3438,10 +3444,10 @@ Lloh373:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #184]                  ; 8-byte Folded Spill
 	str	x0, [sp, #2616]
-Lloh374:
-	adrp	x8, l__unnamed_cfstring_.1009@PAGE
-Lloh375:
-	add	x8, x8, l__unnamed_cfstring_.1009@PAGEOFF
+Lloh376:
+	adrp	x8, l__unnamed_cfstring_.1021@PAGE
+Lloh377:
+	add	x8, x8, l__unnamed_cfstring_.1021@PAGEOFF
 	str	x8, [sp, #2320]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3844]
@@ -3451,10 +3457,10 @@ Lloh375:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #176]                  ; 8-byte Folded Spill
 	str	x0, [sp, #2624]
-Lloh376:
-	adrp	x8, l__unnamed_cfstring_.1012@PAGE
-Lloh377:
-	add	x8, x8, l__unnamed_cfstring_.1012@PAGEOFF
+Lloh378:
+	adrp	x8, l__unnamed_cfstring_.1024@PAGE
+Lloh379:
+	add	x8, x8, l__unnamed_cfstring_.1024@PAGEOFF
 	str	x8, [sp, #2328]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3848]
@@ -3464,10 +3470,10 @@ Lloh377:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #168]                  ; 8-byte Folded Spill
 	str	x0, [sp, #2632]
-Lloh378:
-	adrp	x8, l__unnamed_cfstring_.1015@PAGE
-Lloh379:
-	add	x8, x8, l__unnamed_cfstring_.1015@PAGEOFF
+Lloh380:
+	adrp	x8, l__unnamed_cfstring_.1027@PAGE
+Lloh381:
+	add	x8, x8, l__unnamed_cfstring_.1027@PAGEOFF
 	str	x8, [sp, #2336]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3852]
@@ -3477,10 +3483,10 @@ Lloh379:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #160]                  ; 8-byte Folded Spill
 	str	x0, [sp, #2640]
-Lloh380:
-	adrp	x8, l__unnamed_cfstring_.1018@PAGE
-Lloh381:
-	add	x8, x8, l__unnamed_cfstring_.1018@PAGEOFF
+Lloh382:
+	adrp	x8, l__unnamed_cfstring_.1030@PAGE
+Lloh383:
+	add	x8, x8, l__unnamed_cfstring_.1030@PAGEOFF
 	str	x8, [sp, #2344]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3856]
@@ -3490,10 +3496,10 @@ Lloh381:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #152]                  ; 8-byte Folded Spill
 	str	x0, [sp, #2648]
-Lloh382:
-	adrp	x8, l__unnamed_cfstring_.1021@PAGE
-Lloh383:
-	add	x8, x8, l__unnamed_cfstring_.1021@PAGEOFF
+Lloh384:
+	adrp	x8, l__unnamed_cfstring_.1033@PAGE
+Lloh385:
+	add	x8, x8, l__unnamed_cfstring_.1033@PAGEOFF
 	str	x8, [sp, #2352]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3860]
@@ -3503,10 +3509,10 @@ Lloh383:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #144]                  ; 8-byte Folded Spill
 	str	x0, [sp, #2656]
-Lloh384:
-	adrp	x8, l__unnamed_cfstring_.1024@PAGE
-Lloh385:
-	add	x8, x8, l__unnamed_cfstring_.1024@PAGEOFF
+Lloh386:
+	adrp	x8, l__unnamed_cfstring_.1036@PAGE
+Lloh387:
+	add	x8, x8, l__unnamed_cfstring_.1036@PAGEOFF
 	str	x8, [sp, #2360]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3864]
@@ -3516,10 +3522,10 @@ Lloh385:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #136]                  ; 8-byte Folded Spill
 	str	x0, [sp, #2664]
-Lloh386:
-	adrp	x8, l__unnamed_cfstring_.1027@PAGE
-Lloh387:
-	add	x8, x8, l__unnamed_cfstring_.1027@PAGEOFF
+Lloh388:
+	adrp	x8, l__unnamed_cfstring_.1039@PAGE
+Lloh389:
+	add	x8, x8, l__unnamed_cfstring_.1039@PAGEOFF
 	str	x8, [sp, #2368]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3868]
@@ -3529,10 +3535,10 @@ Lloh387:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #128]                  ; 8-byte Folded Spill
 	str	x0, [sp, #2672]
-Lloh388:
-	adrp	x8, l__unnamed_cfstring_.1030@PAGE
-Lloh389:
-	add	x8, x8, l__unnamed_cfstring_.1030@PAGEOFF
+Lloh390:
+	adrp	x8, l__unnamed_cfstring_.1042@PAGE
+Lloh391:
+	add	x8, x8, l__unnamed_cfstring_.1042@PAGEOFF
 	str	x8, [sp, #2376]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3872]
@@ -3542,10 +3548,10 @@ Lloh389:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #120]                  ; 8-byte Folded Spill
 	str	x0, [sp, #2680]
-Lloh390:
-	adrp	x8, l__unnamed_cfstring_.1033@PAGE
-Lloh391:
-	add	x8, x8, l__unnamed_cfstring_.1033@PAGEOFF
+Lloh392:
+	adrp	x8, l__unnamed_cfstring_.1045@PAGE
+Lloh393:
+	add	x8, x8, l__unnamed_cfstring_.1045@PAGEOFF
 	str	x8, [sp, #2384]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3876]
@@ -3555,10 +3561,10 @@ Lloh391:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #112]                  ; 8-byte Folded Spill
 	str	x0, [sp, #2688]
-Lloh392:
-	adrp	x8, l__unnamed_cfstring_.1036@PAGE
-Lloh393:
-	add	x8, x8, l__unnamed_cfstring_.1036@PAGEOFF
+Lloh394:
+	adrp	x8, l__unnamed_cfstring_.1048@PAGE
+Lloh395:
+	add	x8, x8, l__unnamed_cfstring_.1048@PAGEOFF
 	str	x8, [sp, #2392]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3880]
@@ -3568,10 +3574,10 @@ Lloh393:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #104]                  ; 8-byte Folded Spill
 	str	x0, [sp, #2696]
-Lloh394:
-	adrp	x8, l__unnamed_cfstring_.1039@PAGE
-Lloh395:
-	add	x8, x8, l__unnamed_cfstring_.1039@PAGEOFF
+Lloh396:
+	adrp	x8, l__unnamed_cfstring_.1051@PAGE
+Lloh397:
+	add	x8, x8, l__unnamed_cfstring_.1051@PAGEOFF
 	str	x8, [sp, #2400]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3884]
@@ -3581,10 +3587,10 @@ Lloh395:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #96]                   ; 8-byte Folded Spill
 	str	x0, [sp, #2704]
-Lloh396:
-	adrp	x8, l__unnamed_cfstring_.1042@PAGE
-Lloh397:
-	add	x8, x8, l__unnamed_cfstring_.1042@PAGEOFF
+Lloh398:
+	adrp	x8, l__unnamed_cfstring_.1054@PAGE
+Lloh399:
+	add	x8, x8, l__unnamed_cfstring_.1054@PAGEOFF
 	str	x8, [sp, #2408]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3888]
@@ -3594,10 +3600,10 @@ Lloh397:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #88]                   ; 8-byte Folded Spill
 	str	x0, [sp, #2712]
-Lloh398:
-	adrp	x8, l__unnamed_cfstring_.1045@PAGE
-Lloh399:
-	add	x8, x8, l__unnamed_cfstring_.1045@PAGEOFF
+Lloh400:
+	adrp	x8, l__unnamed_cfstring_.1057@PAGE
+Lloh401:
+	add	x8, x8, l__unnamed_cfstring_.1057@PAGEOFF
 	str	x8, [sp, #2416]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d0, [sp, #3896]
@@ -3607,33 +3613,33 @@ Lloh399:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #80]                   ; 8-byte Folded Spill
 	str	x0, [sp, #2720]
-Lloh400:
-	adrp	x8, l__unnamed_cfstring_.1048@PAGE
-Lloh401:
-	add	x8, x8, l__unnamed_cfstring_.1048@PAGEOFF
-	str	x8, [sp, #2424]
 Lloh402:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
+	adrp	x8, l__unnamed_cfstring_.1060@PAGE
 Lloh403:
+	add	x8, x8, l__unnamed_cfstring_.1060@PAGEOFF
+	str	x8, [sp, #2424]
+Lloh404:
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
+Lloh405:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 	ldr	x8, [sp, #3904]
-Lloh404:
+Lloh406:
 	adrp	x9, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh405:
+Lloh407:
 	ldr	x1, [x9, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 	str	x1, [sp, #344]                  ; 8-byte Folded Spill
 	str	x8, [sp]
-Lloh406:
+Lloh408:
 	adrp	x2, l__unnamed_cfstring_.195@PAGE
-Lloh407:
+Lloh409:
 	add	x2, x2, l__unnamed_cfstring_.195@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #72]                   ; 8-byte Folded Spill
-Lloh408:
+Lloh410:
 	adrp	x8, l__unnamed_cfstring_.597@PAGE
-Lloh409:
+Lloh411:
 	add	x8, x8, l__unnamed_cfstring_.597@PAGEOFF
 	str	x0, [sp, #2728]
 	str	x8, [sp, #2432]
@@ -3646,21 +3652,21 @@ Lloh409:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #64]                   ; 8-byte Folded Spill
-Lloh410:
-	adrp	x8, l__unnamed_cfstring_.1051@PAGE
-Lloh411:
-	add	x8, x8, l__unnamed_cfstring_.1051@PAGEOFF
+Lloh412:
+	adrp	x8, l__unnamed_cfstring_.1063@PAGE
+Lloh413:
+	add	x8, x8, l__unnamed_cfstring_.1063@PAGEOFF
 	str	x0, [sp, #2736]
 	str	x8, [sp, #2440]
-Lloh412:
-	adrp	x8, l__unnamed_cfstring_.1054@PAGE
-Lloh413:
-	add	x8, x8, l__unnamed_cfstring_.1054@PAGEOFF
+Lloh414:
+	adrp	x8, l__unnamed_cfstring_.1066@PAGE
+Lloh415:
+	add	x8, x8, l__unnamed_cfstring_.1066@PAGEOFF
 	str	x8, [sp, #1976]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh414:
+Lloh416:
 	adrp	x23, _gLocalHID@PAGE+12
-Lloh415:
+Lloh417:
 	add	x23, x23, _gLocalHID@PAGEOFF+12
 	mov	x21, x24
 	sub	x24, x23, #12
@@ -3672,10 +3678,10 @@ Lloh415:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #56]                   ; 8-byte Folded Spill
-Lloh416:
-	adrp	x8, l__unnamed_cfstring_.1057@PAGE
-Lloh417:
-	add	x8, x8, l__unnamed_cfstring_.1057@PAGEOFF
+Lloh418:
+	adrp	x8, l__unnamed_cfstring_.1069@PAGE
+Lloh419:
+	add	x8, x8, l__unnamed_cfstring_.1069@PAGEOFF
 	str	x0, [sp, #2064]
 	str	x8, [sp, #1984]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -3687,10 +3693,10 @@ Lloh417:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #48]                   ; 8-byte Folded Spill
-Lloh418:
-	adrp	x8, l__unnamed_cfstring_.1060@PAGE
-Lloh419:
-	add	x8, x8, l__unnamed_cfstring_.1060@PAGEOFF
+Lloh420:
+	adrp	x8, l__unnamed_cfstring_.1072@PAGE
+Lloh421:
+	add	x8, x8, l__unnamed_cfstring_.1072@PAGEOFF
 	str	x0, [sp, #2072]
 	str	x8, [sp, #1992]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -3702,10 +3708,10 @@ Lloh419:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #40]                   ; 8-byte Folded Spill
-Lloh420:
-	adrp	x8, l__unnamed_cfstring_.1063@PAGE
-Lloh421:
-	add	x8, x8, l__unnamed_cfstring_.1063@PAGEOFF
+Lloh422:
+	adrp	x8, l__unnamed_cfstring_.1075@PAGE
+Lloh423:
+	add	x8, x8, l__unnamed_cfstring_.1075@PAGEOFF
 	str	x0, [sp, #2080]
 	str	x8, [sp, #2000]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -3717,10 +3723,10 @@ Lloh421:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #32]                   ; 8-byte Folded Spill
-Lloh422:
-	adrp	x8, l__unnamed_cfstring_.1066@PAGE
-Lloh423:
-	add	x8, x8, l__unnamed_cfstring_.1066@PAGEOFF
+Lloh424:
+	adrp	x8, l__unnamed_cfstring_.1078@PAGE
+Lloh425:
+	add	x8, x8, l__unnamed_cfstring_.1078@PAGEOFF
 	str	x0, [sp, #2088]
 	str	x8, [sp, #2008]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -3732,10 +3738,10 @@ Lloh423:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #24]                   ; 8-byte Folded Spill
-Lloh424:
-	adrp	x8, l__unnamed_cfstring_.1069@PAGE
-Lloh425:
-	add	x8, x8, l__unnamed_cfstring_.1069@PAGEOFF
+Lloh426:
+	adrp	x8, l__unnamed_cfstring_.1081@PAGE
+Lloh427:
+	add	x8, x8, l__unnamed_cfstring_.1081@PAGEOFF
 	str	x0, [sp, #2096]
 	str	x8, [sp, #2016]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -3747,10 +3753,10 @@ Lloh425:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #16]                   ; 8-byte Folded Spill
-Lloh426:
-	adrp	x8, l__unnamed_cfstring_.1072@PAGE
-Lloh427:
-	add	x8, x8, l__unnamed_cfstring_.1072@PAGEOFF
+Lloh428:
+	adrp	x8, l__unnamed_cfstring_.1084@PAGE
+Lloh429:
+	add	x8, x8, l__unnamed_cfstring_.1084@PAGEOFF
 	str	x0, [sp, #2104]
 	str	x8, [sp, #2024]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -3762,10 +3768,10 @@ Lloh427:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #8]                    ; 8-byte Folded Spill
-Lloh428:
-	adrp	x8, l__unnamed_cfstring_.1075@PAGE
-Lloh429:
-	add	x8, x8, l__unnamed_cfstring_.1075@PAGEOFF
+Lloh430:
+	adrp	x8, l__unnamed_cfstring_.1087@PAGE
+Lloh431:
+	add	x8, x8, l__unnamed_cfstring_.1087@PAGEOFF
 	str	x0, [sp, #2112]
 	str	x8, [sp, #2032]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -3777,10 +3783,10 @@ Lloh429:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x19, x0
-Lloh430:
-	adrp	x8, l__unnamed_cfstring_.1078@PAGE
-Lloh431:
-	add	x8, x8, l__unnamed_cfstring_.1078@PAGEOFF
+Lloh432:
+	adrp	x8, l__unnamed_cfstring_.1090@PAGE
+Lloh433:
+	add	x8, x8, l__unnamed_cfstring_.1090@PAGEOFF
 	str	x0, [sp, #2120]
 	str	x8, [sp, #2040]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -3792,10 +3798,10 @@ Lloh431:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x20, x0
-Lloh432:
-	adrp	x8, l__unnamed_cfstring_.1081@PAGE
-Lloh433:
-	add	x8, x8, l__unnamed_cfstring_.1081@PAGEOFF
+Lloh434:
+	adrp	x8, l__unnamed_cfstring_.1093@PAGE
+Lloh435:
+	add	x8, x8, l__unnamed_cfstring_.1093@PAGEOFF
 	str	x0, [sp, #2128]
 	str	x8, [sp, #2048]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -3807,10 +3813,10 @@ Lloh433:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x24, x0
-Lloh434:
-	adrp	x8, l__unnamed_cfstring_.1084@PAGE
-Lloh435:
-	add	x8, x8, l__unnamed_cfstring_.1084@PAGEOFF
+Lloh436:
+	adrp	x8, l__unnamed_cfstring_.1096@PAGE
+Lloh437:
+	add	x8, x8, l__unnamed_cfstring_.1096@PAGEOFF
 	str	x0, [sp, #2136]
 	str	x8, [sp, #2056]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -3825,9 +3831,9 @@ Lloh435:
 	str	x0, [sp, #2144]
 	adrp	x26, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
 	ldr	x0, [x26, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
-Lloh436:
+Lloh438:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
-Lloh437:
+Lloh439:
 	ldr	x27, [x8, _OBJC_SELECTOR_REFERENCES_.100@PAGEOFF]
 	add	x2, sp, #2064
 	add	x3, sp, #1976
@@ -3838,20 +3844,20 @@ Lloh437:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x25, x0
-Lloh438:
+Lloh440:
 	adrp	x8, l__unnamed_cfstring_.49@PAGE
-Lloh439:
+Lloh441:
 	add	x8, x8, l__unnamed_cfstring_.49@PAGEOFF
 	str	x0, [sp, #2744]
 	str	x8, [sp, #2448]
-Lloh440:
+Lloh442:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh441:
+Lloh443:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 	add	x9, sp, #3512
-Lloh442:
+Lloh444:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.122@PAGE
-Lloh443:
+Lloh445:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.122@PAGEOFF]
 	str	x1, [sp, #408]                  ; 8-byte Folded Spill
 	add	x2, x9, #72
@@ -3859,9 +3865,9 @@ Lloh443:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x23, x0
-Lloh444:
+Lloh446:
 	adrp	x8, l__unnamed_cfstring_.180@PAGE
-Lloh445:
+Lloh447:
 	add	x8, x8, l__unnamed_cfstring_.180@PAGEOFF
 	cmp	x0, #0
 	csel	x8, x8, x0, eq
@@ -3973,9 +3979,9 @@ Lloh445:
 	bl	_objc_release
 	ldr	x0, [sp, #376]                  ; 8-byte Folded Reload
 	bl	_objc_release
-Lloh446:
+Lloh448:
 	adrp	x8, l__unnamed_cfstring_.461@PAGE
-Lloh447:
+Lloh449:
 	add	x8, x8, l__unnamed_cfstring_.461@PAGEOFF
 	str	x8, [sp, #1816]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -3987,9 +3993,9 @@ Lloh447:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #336]                  ; 8-byte Folded Spill
-Lloh448:
+Lloh450:
 	adrp	x8, l__unnamed_cfstring_.162@PAGE
-Lloh449:
+Lloh451:
 	add	x8, x8, l__unnamed_cfstring_.162@PAGEOFF
 	str	x0, [sp, #1896]
 	str	x8, [sp, #1824]
@@ -4002,10 +4008,10 @@ Lloh449:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #328]                  ; 8-byte Folded Spill
-Lloh450:
-	adrp	x8, l__unnamed_cfstring_.1087@PAGE
-Lloh451:
-	add	x8, x8, l__unnamed_cfstring_.1087@PAGEOFF
+Lloh452:
+	adrp	x8, l__unnamed_cfstring_.1099@PAGE
+Lloh453:
+	add	x8, x8, l__unnamed_cfstring_.1099@PAGEOFF
 	str	x0, [sp, #1904]
 	str	x8, [sp, #1832]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -4018,10 +4024,10 @@ Lloh451:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #320]                  ; 8-byte Folded Spill
 	str	x0, [sp, #1912]
-Lloh452:
-	adrp	x8, l__unnamed_cfstring_.982@PAGE
-Lloh453:
-	add	x8, x8, l__unnamed_cfstring_.982@PAGEOFF
+Lloh454:
+	adrp	x8, l__unnamed_cfstring_.994@PAGE
+Lloh455:
+	add	x8, x8, l__unnamed_cfstring_.994@PAGEOFF
 	str	x8, [sp, #1840]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #3968]
@@ -4032,10 +4038,10 @@ Lloh453:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x25, x0
 	str	x0, [sp, #1920]
-Lloh454:
-	adrp	x8, l__unnamed_cfstring_.985@PAGE
-Lloh455:
-	add	x8, x8, l__unnamed_cfstring_.985@PAGEOFF
+Lloh456:
+	adrp	x8, l__unnamed_cfstring_.997@PAGE
+Lloh457:
+	add	x8, x8, l__unnamed_cfstring_.997@PAGEOFF
 	str	x8, [sp, #1848]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #3976]
@@ -4045,10 +4051,10 @@ Lloh455:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x20, x0
 	str	x0, [sp, #1928]
-Lloh456:
-	adrp	x8, l__unnamed_cfstring_.988@PAGE
-Lloh457:
-	add	x8, x8, l__unnamed_cfstring_.988@PAGEOFF
+Lloh458:
+	adrp	x8, l__unnamed_cfstring_.1000@PAGE
+Lloh459:
+	add	x8, x8, l__unnamed_cfstring_.1000@PAGEOFF
 	str	x8, [sp, #1856]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #3984]
@@ -4058,10 +4064,10 @@ Lloh457:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x27, x0
 	str	x0, [sp, #1936]
-Lloh458:
-	adrp	x8, l__unnamed_cfstring_.991@PAGE
-Lloh459:
-	add	x8, x8, l__unnamed_cfstring_.991@PAGEOFF
+Lloh460:
+	adrp	x8, l__unnamed_cfstring_.1003@PAGE
+Lloh461:
+	add	x8, x8, l__unnamed_cfstring_.1003@PAGEOFF
 	str	x8, [sp, #1864]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #3992]
@@ -4071,10 +4077,10 @@ Lloh459:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x28, x0
 	str	x0, [sp, #1944]
-Lloh460:
-	adrp	x8, l__unnamed_cfstring_.1003@PAGE
-Lloh461:
-	add	x8, x8, l__unnamed_cfstring_.1003@PAGEOFF
+Lloh462:
+	adrp	x8, l__unnamed_cfstring_.1015@PAGE
+Lloh463:
+	add	x8, x8, l__unnamed_cfstring_.1015@PAGEOFF
 	str	x8, [sp, #1872]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d0, [sp, #4000]
@@ -4084,10 +4090,10 @@ Lloh461:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x23, x0
 	str	x0, [sp, #1952]
-Lloh462:
-	adrp	x8, l__unnamed_cfstring_.1090@PAGE
-Lloh463:
-	add	x8, x8, l__unnamed_cfstring_.1090@PAGEOFF
+Lloh464:
+	adrp	x8, l__unnamed_cfstring_.1102@PAGE
+Lloh465:
+	add	x8, x8, l__unnamed_cfstring_.1102@PAGEOFF
 	str	x8, [sp, #1880]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #4008]
@@ -4097,14 +4103,14 @@ Lloh463:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x19, x0
 	str	x0, [sp, #1960]
-Lloh464:
+Lloh466:
 	adrp	x8, l__unnamed_cfstring_.49@PAGE
-Lloh465:
+Lloh467:
 	add	x8, x8, l__unnamed_cfstring_.49@PAGEOFF
 	str	x8, [sp, #1888]
-Lloh466:
+Lloh468:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh467:
+Lloh469:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 	add	x8, sp, #3512
 	add	x2, x8, #500
@@ -4114,15 +4120,15 @@ Lloh467:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x24, x0
 	cmp	x0, #0
-Lloh468:
+Lloh470:
 	adrp	x8, l__unnamed_cfstring_.180@PAGE
-Lloh469:
+Lloh471:
 	add	x8, x8, l__unnamed_cfstring_.180@PAGEOFF
 	csel	x8, x8, x0, eq
 	str	x8, [sp, #1968]
-Lloh470:
+Lloh472:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh471:
+Lloh473:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 	add	x2, sp, #1896
 	add	x3, sp, #1816
@@ -4152,9 +4158,9 @@ Lloh471:
 	bl	_objc_release
 	ldr	x0, [sp, #336]                  ; 8-byte Folded Reload
 	bl	_objc_release
-Lloh472:
+Lloh474:
 	adrp	x8, l__unnamed_cfstring_.461@PAGE
-Lloh473:
+Lloh475:
 	add	x8, x8, l__unnamed_cfstring_.461@PAGEOFF
 	str	x8, [sp, #1208]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -4167,9 +4173,9 @@ Lloh473:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #336]                  ; 8-byte Folded Spill
 	str	x0, [sp, #1512]
-Lloh474:
+Lloh476:
 	adrp	x8, l__unnamed_cfstring_.55@PAGE
-Lloh475:
+Lloh477:
 	add	x8, x8, l__unnamed_cfstring_.55@PAGEOFF
 	str	x8, [sp, #1216]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -4181,10 +4187,10 @@ Lloh475:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #328]                  ; 8-byte Folded Spill
-Lloh476:
-	adrp	x8, l__unnamed_cfstring_.1093@PAGE
-Lloh477:
-	add	x8, x8, l__unnamed_cfstring_.1093@PAGEOFF
+Lloh478:
+	adrp	x8, l__unnamed_cfstring_.1105@PAGE
+Lloh479:
+	add	x8, x8, l__unnamed_cfstring_.1105@PAGEOFF
 	str	x0, [sp, #1520]
 	str	x8, [sp, #1224]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -4197,10 +4203,10 @@ Lloh477:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #320]                  ; 8-byte Folded Spill
 	str	x0, [sp, #1528]
-Lloh478:
-	adrp	x8, l__unnamed_cfstring_.970@PAGE
-Lloh479:
-	add	x8, x8, l__unnamed_cfstring_.970@PAGEOFF
+Lloh480:
+	adrp	x8, l__unnamed_cfstring_.982@PAGE
+Lloh481:
+	add	x8, x8, l__unnamed_cfstring_.982@PAGEOFF
 	str	x8, [sp, #1232]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w8, [sp, #2932]
@@ -4211,10 +4217,10 @@ Lloh479:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #312]                  ; 8-byte Folded Spill
-Lloh480:
-	adrp	x8, l__unnamed_cfstring_.1096@PAGE
-Lloh481:
-	add	x8, x8, l__unnamed_cfstring_.1096@PAGEOFF
+Lloh482:
+	adrp	x8, l__unnamed_cfstring_.1108@PAGE
+Lloh483:
+	add	x8, x8, l__unnamed_cfstring_.1108@PAGEOFF
 	str	x0, [sp, #1536]
 	str	x8, [sp, #1240]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -4227,10 +4233,10 @@ Lloh481:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #304]                  ; 8-byte Folded Spill
 	str	x0, [sp, #1544]
-Lloh482:
-	adrp	x8, l__unnamed_cfstring_.961@PAGE
-Lloh483:
-	add	x8, x8, l__unnamed_cfstring_.961@PAGEOFF
+Lloh484:
+	adrp	x8, l__unnamed_cfstring_.973@PAGE
+Lloh485:
+	add	x8, x8, l__unnamed_cfstring_.973@PAGEOFF
 	str	x8, [sp, #1248]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #2952]
@@ -4241,10 +4247,10 @@ Lloh483:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #296]                  ; 8-byte Folded Spill
 	str	x0, [sp, #1552]
-Lloh484:
-	adrp	x8, l__unnamed_cfstring_.1099@PAGE
-Lloh485:
-	add	x8, x8, l__unnamed_cfstring_.1099@PAGEOFF
+Lloh486:
+	adrp	x8, l__unnamed_cfstring_.1111@PAGE
+Lloh487:
+	add	x8, x8, l__unnamed_cfstring_.1111@PAGEOFF
 	str	x8, [sp, #1256]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #2960]
@@ -4254,10 +4260,10 @@ Lloh485:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #288]                  ; 8-byte Folded Spill
 	str	x0, [sp, #1560]
-Lloh486:
-	adrp	x8, l__unnamed_cfstring_.1102@PAGE
-Lloh487:
-	add	x8, x8, l__unnamed_cfstring_.1102@PAGEOFF
+Lloh488:
+	adrp	x8, l__unnamed_cfstring_.1114@PAGE
+Lloh489:
+	add	x8, x8, l__unnamed_cfstring_.1114@PAGEOFF
 	str	x8, [sp, #1264]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #2976]
@@ -4266,10 +4272,10 @@ Lloh487:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #280]                  ; 8-byte Folded Spill
-Lloh488:
-	adrp	x8, l__unnamed_cfstring_.1105@PAGE
-Lloh489:
-	add	x8, x8, l__unnamed_cfstring_.1105@PAGEOFF
+Lloh490:
+	adrp	x8, l__unnamed_cfstring_.1117@PAGE
+Lloh491:
+	add	x8, x8, l__unnamed_cfstring_.1117@PAGEOFF
 	str	x0, [sp, #1568]
 	str	x8, [sp, #1272]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -4282,14 +4288,14 @@ Lloh489:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #272]                  ; 8-byte Folded Spill
 	str	x0, [sp, #1576]
-Lloh490:
-	adrp	x8, l__unnamed_cfstring_.1108@PAGE
-Lloh491:
-	add	x8, x8, l__unnamed_cfstring_.1108@PAGEOFF
 Lloh492:
-	adrp	x9, l__unnamed_cfstring_.1051@PAGE
+	adrp	x8, l__unnamed_cfstring_.1120@PAGE
 Lloh493:
-	add	x9, x9, l__unnamed_cfstring_.1051@PAGEOFF
+	add	x8, x8, l__unnamed_cfstring_.1120@PAGEOFF
+Lloh494:
+	adrp	x9, l__unnamed_cfstring_.1063@PAGE
+Lloh495:
+	add	x9, x9, l__unnamed_cfstring_.1063@PAGEOFF
 	str	x9, [sp, #1280]
 	str	x8, [sp, #1064]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -4301,10 +4307,10 @@ Lloh493:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #264]                  ; 8-byte Folded Spill
-Lloh494:
-	adrp	x8, l__unnamed_cfstring_.1111@PAGE
-Lloh495:
-	add	x8, x8, l__unnamed_cfstring_.1111@PAGEOFF
+Lloh496:
+	adrp	x8, l__unnamed_cfstring_.1123@PAGE
+Lloh497:
+	add	x8, x8, l__unnamed_cfstring_.1123@PAGEOFF
 	str	x0, [sp, #1136]
 	str	x8, [sp, #1072]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -4316,10 +4322,10 @@ Lloh495:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #256]                  ; 8-byte Folded Spill
-Lloh496:
-	adrp	x8, l__unnamed_cfstring_.1114@PAGE
-Lloh497:
-	add	x8, x8, l__unnamed_cfstring_.1114@PAGEOFF
+Lloh498:
+	adrp	x8, l__unnamed_cfstring_.1126@PAGE
+Lloh499:
+	add	x8, x8, l__unnamed_cfstring_.1126@PAGEOFF
 	str	x0, [sp, #1144]
 	str	x8, [sp, #1080]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -4331,10 +4337,10 @@ Lloh497:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #248]                  ; 8-byte Folded Spill
-Lloh498:
-	adrp	x8, l__unnamed_cfstring_.1117@PAGE
-Lloh499:
-	add	x8, x8, l__unnamed_cfstring_.1117@PAGEOFF
+Lloh500:
+	adrp	x8, l__unnamed_cfstring_.1129@PAGE
+Lloh501:
+	add	x8, x8, l__unnamed_cfstring_.1129@PAGEOFF
 	str	x0, [sp, #1152]
 	str	x8, [sp, #1088]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -4346,10 +4352,10 @@ Lloh499:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #240]                  ; 8-byte Folded Spill
-Lloh500:
-	adrp	x8, l__unnamed_cfstring_.1120@PAGE
-Lloh501:
-	add	x8, x8, l__unnamed_cfstring_.1120@PAGEOFF
+Lloh502:
+	adrp	x8, l__unnamed_cfstring_.1132@PAGE
+Lloh503:
+	add	x8, x8, l__unnamed_cfstring_.1132@PAGEOFF
 	str	x0, [sp, #1160]
 	str	x8, [sp, #1096]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -4361,10 +4367,10 @@ Lloh501:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #232]                  ; 8-byte Folded Spill
-Lloh502:
-	adrp	x8, l__unnamed_cfstring_.1123@PAGE
-Lloh503:
-	add	x8, x8, l__unnamed_cfstring_.1123@PAGEOFF
+Lloh504:
+	adrp	x8, l__unnamed_cfstring_.1135@PAGE
+Lloh505:
+	add	x8, x8, l__unnamed_cfstring_.1135@PAGEOFF
 	str	x0, [sp, #1168]
 	str	x8, [sp, #1104]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -4377,10 +4383,10 @@ Lloh503:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #224]                  ; 8-byte Folded Spill
 	str	x0, [sp, #1176]
-Lloh504:
-	adrp	x8, l__unnamed_cfstring_.1075@PAGE
-Lloh505:
-	add	x8, x8, l__unnamed_cfstring_.1075@PAGEOFF
+Lloh506:
+	adrp	x8, l__unnamed_cfstring_.1087@PAGE
+Lloh507:
+	add	x8, x8, l__unnamed_cfstring_.1087@PAGEOFF
 	str	x8, [sp, #1112]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x8, [sp, #3456]
@@ -4391,10 +4397,10 @@ Lloh505:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #216]                  ; 8-byte Folded Spill
-Lloh506:
-	adrp	x8, l__unnamed_cfstring_.1126@PAGE
-Lloh507:
-	add	x8, x8, l__unnamed_cfstring_.1126@PAGEOFF
+Lloh508:
+	adrp	x8, l__unnamed_cfstring_.1138@PAGE
+Lloh509:
+	add	x8, x8, l__unnamed_cfstring_.1138@PAGEOFF
 	str	x0, [sp, #1184]
 	str	x8, [sp, #1120]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -4406,10 +4412,10 @@ Lloh507:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #208]                  ; 8-byte Folded Spill
-Lloh508:
-	adrp	x8, l__unnamed_cfstring_.1129@PAGE
-Lloh509:
-	add	x8, x8, l__unnamed_cfstring_.1129@PAGEOFF
+Lloh510:
+	adrp	x8, l__unnamed_cfstring_.1141@PAGE
+Lloh511:
+	add	x8, x8, l__unnamed_cfstring_.1141@PAGEOFF
 	str	x0, [sp, #1192]
 	str	x8, [sp, #1128]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -4422,9 +4428,9 @@ Lloh509:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #200]                  ; 8-byte Folded Spill
 	str	x0, [sp, #1200]
-Lloh510:
+Lloh512:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh511:
+Lloh513:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 	add	x2, sp, #1136
 	add	x3, sp, #1064
@@ -4435,10 +4441,10 @@ Lloh511:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #192]                  ; 8-byte Folded Spill
 	str	x0, [sp, #1584]
-Lloh512:
-	adrp	x8, l__unnamed_cfstring_.1132@PAGE
-Lloh513:
-	add	x8, x8, l__unnamed_cfstring_.1132@PAGEOFF
+Lloh514:
+	adrp	x8, l__unnamed_cfstring_.1144@PAGE
+Lloh515:
+	add	x8, x8, l__unnamed_cfstring_.1144@PAGEOFF
 	str	x8, [sp, #1288]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #2984]
@@ -4448,10 +4454,10 @@ Lloh513:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #184]                  ; 8-byte Folded Spill
 	str	x0, [sp, #1592]
-Lloh514:
-	adrp	x8, l__unnamed_cfstring_.982@PAGE
-Lloh515:
-	add	x8, x8, l__unnamed_cfstring_.982@PAGEOFF
+Lloh516:
+	adrp	x8, l__unnamed_cfstring_.994@PAGE
+Lloh517:
+	add	x8, x8, l__unnamed_cfstring_.994@PAGEOFF
 	str	x8, [sp, #1296]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #2992]
@@ -4461,10 +4467,10 @@ Lloh515:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #176]                  ; 8-byte Folded Spill
 	str	x0, [sp, #1600]
-Lloh516:
-	adrp	x8, l__unnamed_cfstring_.1135@PAGE
-Lloh517:
-	add	x8, x8, l__unnamed_cfstring_.1135@PAGEOFF
+Lloh518:
+	adrp	x8, l__unnamed_cfstring_.1147@PAGE
+Lloh519:
+	add	x8, x8, l__unnamed_cfstring_.1147@PAGEOFF
 	str	x8, [sp, #1304]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #3000]
@@ -4474,10 +4480,10 @@ Lloh517:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #168]                  ; 8-byte Folded Spill
 	str	x0, [sp, #1608]
-Lloh518:
-	adrp	x8, l__unnamed_cfstring_.1138@PAGE
-Lloh519:
-	add	x8, x8, l__unnamed_cfstring_.1138@PAGEOFF
+Lloh520:
+	adrp	x8, l__unnamed_cfstring_.1150@PAGE
+Lloh521:
+	add	x8, x8, l__unnamed_cfstring_.1150@PAGEOFF
 	str	x8, [sp, #1312]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #3008]
@@ -4487,10 +4493,10 @@ Lloh519:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #160]                  ; 8-byte Folded Spill
 	str	x0, [sp, #1616]
-Lloh520:
-	adrp	x8, l__unnamed_cfstring_.985@PAGE
-Lloh521:
-	add	x8, x8, l__unnamed_cfstring_.985@PAGEOFF
+Lloh522:
+	adrp	x8, l__unnamed_cfstring_.997@PAGE
+Lloh523:
+	add	x8, x8, l__unnamed_cfstring_.997@PAGEOFF
 	str	x8, [sp, #1320]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #3016]
@@ -4500,10 +4506,10 @@ Lloh521:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #152]                  ; 8-byte Folded Spill
 	str	x0, [sp, #1624]
-Lloh522:
-	adrp	x8, l__unnamed_cfstring_.988@PAGE
-Lloh523:
-	add	x8, x8, l__unnamed_cfstring_.988@PAGEOFF
+Lloh524:
+	adrp	x8, l__unnamed_cfstring_.1000@PAGE
+Lloh525:
+	add	x8, x8, l__unnamed_cfstring_.1000@PAGEOFF
 	str	x8, [sp, #1328]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #3024]
@@ -4513,10 +4519,10 @@ Lloh523:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #144]                  ; 8-byte Folded Spill
 	str	x0, [sp, #1632]
-Lloh524:
-	adrp	x8, l__unnamed_cfstring_.1141@PAGE
-Lloh525:
-	add	x8, x8, l__unnamed_cfstring_.1141@PAGEOFF
+Lloh526:
+	adrp	x8, l__unnamed_cfstring_.1153@PAGE
+Lloh527:
+	add	x8, x8, l__unnamed_cfstring_.1153@PAGEOFF
 	str	x8, [sp, #1336]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #3048]
@@ -4526,10 +4532,10 @@ Lloh525:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #136]                  ; 8-byte Folded Spill
 	str	x0, [sp, #1640]
-Lloh526:
-	adrp	x8, l__unnamed_cfstring_.991@PAGE
-Lloh527:
-	add	x8, x8, l__unnamed_cfstring_.991@PAGEOFF
+Lloh528:
+	adrp	x8, l__unnamed_cfstring_.1003@PAGE
+Lloh529:
+	add	x8, x8, l__unnamed_cfstring_.1003@PAGEOFF
 	str	x8, [sp, #1344]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #3032]
@@ -4539,9 +4545,9 @@ Lloh527:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #128]                  ; 8-byte Folded Spill
 	str	x0, [sp, #1648]
-Lloh528:
+Lloh530:
 	adrp	x8, l__unnamed_cfstring_.597@PAGE
-Lloh529:
+Lloh531:
 	add	x8, x8, l__unnamed_cfstring_.597@PAGEOFF
 	str	x8, [sp, #1352]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -4552,10 +4558,10 @@ Lloh529:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #120]                  ; 8-byte Folded Spill
 	str	x0, [sp, #1656]
-Lloh530:
-	adrp	x8, l__unnamed_cfstring_.1144@PAGE
-Lloh531:
-	add	x8, x8, l__unnamed_cfstring_.1144@PAGEOFF
+Lloh532:
+	adrp	x8, l__unnamed_cfstring_.1156@PAGE
+Lloh533:
+	add	x8, x8, l__unnamed_cfstring_.1156@PAGEOFF
 	str	x8, [sp, #1360]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d0, [sp, #3056]
@@ -4566,10 +4572,10 @@ Lloh531:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #112]                  ; 8-byte Folded Spill
 	str	x0, [sp, #1664]
-Lloh532:
-	adrp	x8, l__unnamed_cfstring_.1003@PAGE
-Lloh533:
-	add	x8, x8, l__unnamed_cfstring_.1003@PAGEOFF
+Lloh534:
+	adrp	x8, l__unnamed_cfstring_.1015@PAGE
+Lloh535:
+	add	x8, x8, l__unnamed_cfstring_.1015@PAGEOFF
 	str	x8, [sp, #1368]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d0, [sp, #3064]
@@ -4579,10 +4585,10 @@ Lloh533:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #104]                  ; 8-byte Folded Spill
 	str	x0, [sp, #1672]
-Lloh534:
-	adrp	x8, l__unnamed_cfstring_.1006@PAGE
-Lloh535:
-	add	x8, x8, l__unnamed_cfstring_.1006@PAGEOFF
+Lloh536:
+	adrp	x8, l__unnamed_cfstring_.1018@PAGE
+Lloh537:
+	add	x8, x8, l__unnamed_cfstring_.1018@PAGEOFF
 	str	x8, [sp, #1376]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3072]
@@ -4592,10 +4598,10 @@ Lloh535:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #96]                   ; 8-byte Folded Spill
 	str	x0, [sp, #1680]
-Lloh536:
-	adrp	x8, l__unnamed_cfstring_.1147@PAGE
-Lloh537:
-	add	x8, x8, l__unnamed_cfstring_.1147@PAGEOFF
+Lloh538:
+	adrp	x8, l__unnamed_cfstring_.1159@PAGE
+Lloh539:
+	add	x8, x8, l__unnamed_cfstring_.1159@PAGEOFF
 	str	x8, [sp, #1384]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3076]
@@ -4605,10 +4611,10 @@ Lloh537:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #80]                   ; 8-byte Folded Spill
 	str	x0, [sp, #1688]
-Lloh538:
-	adrp	x8, l__unnamed_cfstring_.1009@PAGE
-Lloh539:
-	add	x8, x8, l__unnamed_cfstring_.1009@PAGEOFF
+Lloh540:
+	adrp	x8, l__unnamed_cfstring_.1021@PAGE
+Lloh541:
+	add	x8, x8, l__unnamed_cfstring_.1021@PAGEOFF
 	str	x8, [sp, #1392]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3080]
@@ -4618,10 +4624,10 @@ Lloh539:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #72]                   ; 8-byte Folded Spill
 	str	x0, [sp, #1696]
-Lloh540:
-	adrp	x8, l__unnamed_cfstring_.1012@PAGE
-Lloh541:
-	add	x8, x8, l__unnamed_cfstring_.1012@PAGEOFF
+Lloh542:
+	adrp	x8, l__unnamed_cfstring_.1024@PAGE
+Lloh543:
+	add	x8, x8, l__unnamed_cfstring_.1024@PAGEOFF
 	str	x8, [sp, #1400]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3084]
@@ -4631,10 +4637,10 @@ Lloh541:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #64]                   ; 8-byte Folded Spill
 	str	x0, [sp, #1704]
-Lloh542:
-	adrp	x8, l__unnamed_cfstring_.1015@PAGE
-Lloh543:
-	add	x8, x8, l__unnamed_cfstring_.1015@PAGEOFF
+Lloh544:
+	adrp	x8, l__unnamed_cfstring_.1027@PAGE
+Lloh545:
+	add	x8, x8, l__unnamed_cfstring_.1027@PAGEOFF
 	str	x8, [sp, #1408]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3088]
@@ -4644,10 +4650,10 @@ Lloh543:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #56]                   ; 8-byte Folded Spill
 	str	x0, [sp, #1712]
-Lloh544:
-	adrp	x8, l__unnamed_cfstring_.1018@PAGE
-Lloh545:
-	add	x8, x8, l__unnamed_cfstring_.1018@PAGEOFF
+Lloh546:
+	adrp	x8, l__unnamed_cfstring_.1030@PAGE
+Lloh547:
+	add	x8, x8, l__unnamed_cfstring_.1030@PAGEOFF
 	str	x8, [sp, #1416]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3092]
@@ -4657,10 +4663,10 @@ Lloh545:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #48]                   ; 8-byte Folded Spill
 	str	x0, [sp, #1720]
-Lloh546:
-	adrp	x8, l__unnamed_cfstring_.1021@PAGE
-Lloh547:
-	add	x8, x8, l__unnamed_cfstring_.1021@PAGEOFF
+Lloh548:
+	adrp	x8, l__unnamed_cfstring_.1033@PAGE
+Lloh549:
+	add	x8, x8, l__unnamed_cfstring_.1033@PAGEOFF
 	str	x8, [sp, #1424]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3096]
@@ -4670,10 +4676,10 @@ Lloh547:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #40]                   ; 8-byte Folded Spill
 	str	x0, [sp, #1728]
-Lloh548:
-	adrp	x8, l__unnamed_cfstring_.1024@PAGE
-Lloh549:
-	add	x8, x8, l__unnamed_cfstring_.1024@PAGEOFF
+Lloh550:
+	adrp	x8, l__unnamed_cfstring_.1036@PAGE
+Lloh551:
+	add	x8, x8, l__unnamed_cfstring_.1036@PAGEOFF
 	str	x8, [sp, #1432]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3100]
@@ -4683,10 +4689,10 @@ Lloh549:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #32]                   ; 8-byte Folded Spill
 	str	x0, [sp, #1736]
-Lloh550:
-	adrp	x8, l__unnamed_cfstring_.1027@PAGE
-Lloh551:
-	add	x8, x8, l__unnamed_cfstring_.1027@PAGEOFF
+Lloh552:
+	adrp	x8, l__unnamed_cfstring_.1039@PAGE
+Lloh553:
+	add	x8, x8, l__unnamed_cfstring_.1039@PAGEOFF
 	str	x8, [sp, #1440]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3104]
@@ -4696,10 +4702,10 @@ Lloh551:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #24]                   ; 8-byte Folded Spill
 	str	x0, [sp, #1744]
-Lloh552:
-	adrp	x8, l__unnamed_cfstring_.1030@PAGE
-Lloh553:
-	add	x8, x8, l__unnamed_cfstring_.1030@PAGEOFF
+Lloh554:
+	adrp	x8, l__unnamed_cfstring_.1042@PAGE
+Lloh555:
+	add	x8, x8, l__unnamed_cfstring_.1042@PAGEOFF
 	str	x8, [sp, #1448]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3108]
@@ -4709,10 +4715,10 @@ Lloh553:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #16]                   ; 8-byte Folded Spill
 	str	x0, [sp, #1752]
-Lloh554:
-	adrp	x8, l__unnamed_cfstring_.1033@PAGE
-Lloh555:
-	add	x8, x8, l__unnamed_cfstring_.1033@PAGEOFF
+Lloh556:
+	adrp	x8, l__unnamed_cfstring_.1045@PAGE
+Lloh557:
+	add	x8, x8, l__unnamed_cfstring_.1045@PAGEOFF
 	str	x8, [sp, #1456]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3112]
@@ -4722,10 +4728,10 @@ Lloh555:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x28, x0
 	str	x0, [sp, #1760]
-Lloh556:
-	adrp	x8, l__unnamed_cfstring_.1036@PAGE
-Lloh557:
-	add	x8, x8, l__unnamed_cfstring_.1036@PAGEOFF
+Lloh558:
+	adrp	x8, l__unnamed_cfstring_.1048@PAGE
+Lloh559:
+	add	x8, x8, l__unnamed_cfstring_.1048@PAGEOFF
 	str	x8, [sp, #1464]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3116]
@@ -4735,10 +4741,10 @@ Lloh557:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x27, x0
 	str	x0, [sp, #1768]
-Lloh558:
-	adrp	x8, l__unnamed_cfstring_.1039@PAGE
-Lloh559:
-	add	x8, x8, l__unnamed_cfstring_.1039@PAGEOFF
+Lloh560:
+	adrp	x8, l__unnamed_cfstring_.1051@PAGE
+Lloh561:
+	add	x8, x8, l__unnamed_cfstring_.1051@PAGEOFF
 	str	x8, [sp, #1472]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3120]
@@ -4748,10 +4754,10 @@ Lloh559:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x25, x0
 	str	x0, [sp, #1776]
-Lloh560:
-	adrp	x8, l__unnamed_cfstring_.1042@PAGE
-Lloh561:
-	add	x8, x8, l__unnamed_cfstring_.1042@PAGEOFF
+Lloh562:
+	adrp	x8, l__unnamed_cfstring_.1054@PAGE
+Lloh563:
+	add	x8, x8, l__unnamed_cfstring_.1054@PAGEOFF
 	str	x8, [sp, #1480]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #3124]
@@ -4761,10 +4767,10 @@ Lloh561:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x20, x0
 	str	x0, [sp, #1784]
-Lloh562:
-	adrp	x8, l__unnamed_cfstring_.1045@PAGE
-Lloh563:
-	add	x8, x8, l__unnamed_cfstring_.1045@PAGEOFF
+Lloh564:
+	adrp	x8, l__unnamed_cfstring_.1057@PAGE
+Lloh565:
+	add	x8, x8, l__unnamed_cfstring_.1057@PAGEOFF
 	str	x8, [sp, #1488]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d0, [sp, #3128]
@@ -4774,10 +4780,10 @@ Lloh563:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x23, x0
 	str	x0, [sp, #1792]
-Lloh564:
-	adrp	x8, l__unnamed_cfstring_.1048@PAGE
-Lloh565:
-	add	x8, x8, l__unnamed_cfstring_.1048@PAGEOFF
+Lloh566:
+	adrp	x8, l__unnamed_cfstring_.1060@PAGE
+Lloh567:
+	add	x8, x8, l__unnamed_cfstring_.1060@PAGEOFF
 	str	x8, [sp, #1496]
 	adrp	x21, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
@@ -4785,18 +4791,18 @@ Lloh565:
 	str	x8, [sp]
 	ldr	x26, [sp, #344]                 ; 8-byte Folded Reload
 	mov	x1, x26
-Lloh566:
+Lloh568:
 	adrp	x2, l__unnamed_cfstring_.195@PAGE
-Lloh567:
+Lloh569:
 	add	x2, x2, l__unnamed_cfstring_.195@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x24, x0
 	str	x0, [sp, #1800]
-Lloh568:
+Lloh570:
 	adrp	x8, l__unnamed_cfstring_.49@PAGE
-Lloh569:
+Lloh571:
 	add	x8, x8, l__unnamed_cfstring_.49@PAGEOFF
 	str	x8, [sp, #1504]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
@@ -4808,15 +4814,15 @@ Lloh569:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x19, x0
 	cmp	x0, #0
-Lloh570:
+Lloh572:
 	adrp	x8, l__unnamed_cfstring_.180@PAGE
-Lloh571:
+Lloh573:
 	add	x8, x8, l__unnamed_cfstring_.180@PAGEOFF
 	csel	x8, x8, x0, eq
 	str	x8, [sp, #1808]
-Lloh572:
+Lloh574:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh573:
+Lloh575:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 	add	x2, sp, #1512
 	add	x3, sp, #1208
@@ -4921,9 +4927,9 @@ Lloh573:
 	bl	_objc_release
 	ldr	x0, [sp, #336]                  ; 8-byte Folded Reload
 	bl	_objc_release
-Lloh574:
+Lloh576:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGE
-Lloh575:
+Lloh577:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGEOFF]
 	ldr	x1, [sp, #368]                  ; 8-byte Folded Reload
 	bl	_objc_msgSend
@@ -4937,13 +4943,13 @@ Lloh575:
 	mov	x24, #0                         ; =0x0
 	add	x8, sp, #2920
 	add	x25, x8, #232
-Lloh576:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.102@PAGE
-Lloh577:
-	ldr	x19, [x8, _OBJC_SELECTOR_REFERENCES_.102@PAGEOFF]
 Lloh578:
-	adrp	x20, l__unnamed_cfstring_.195@PAGE
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.102@PAGE
 Lloh579:
+	ldr	x19, [x8, _OBJC_SELECTOR_REFERENCES_.102@PAGEOFF]
+Lloh580:
+	adrp	x20, l__unnamed_cfstring_.195@PAGE
+Lloh581:
 	add	x20, x20, l__unnamed_cfstring_.195@PAGEOFF
 LBB9_12:                                ; =>This Inner Loop Header: Depth=1
 	ldr	x0, [x27, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
@@ -4973,9 +4979,9 @@ LBB9_13:
 	cmp	w8, #0
 	cset	w8, gt
 	str	w8, [sp, #344]                  ; 4-byte Folded Spill
-Lloh580:
+Lloh582:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_@PAGE
-Lloh581:
+Lloh583:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_@PAGEOFF]
 	ldr	x19, [sp, #88]                  ; 8-byte Folded Reload
 	mov	x0, x19
@@ -4984,21 +4990,21 @@ Lloh581:
 	str	x0, [sp, #368]                  ; 8-byte Folded Spill
 	mov	x0, x19
 	bl	_objc_release
-Lloh582:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.14@PAGE
-Lloh583:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.14@PAGEOFF]
 Lloh584:
-	adrp	x3, l__unnamed_cfstring_.1150@PAGE
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.14@PAGE
 Lloh585:
-	add	x3, x3, l__unnamed_cfstring_.1150@PAGEOFF
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.14@PAGEOFF]
+Lloh586:
+	adrp	x3, l__unnamed_cfstring_.1162@PAGE
+Lloh587:
+	add	x3, x3, l__unnamed_cfstring_.1162@PAGEOFF
 	mov	x0, x20
 	mov	x2, x21
 	bl	_objc_msgSend
-Lloh586:
-	adrp	x8, l__unnamed_cfstring_.1153@PAGE
-Lloh587:
-	add	x8, x8, l__unnamed_cfstring_.1153@PAGEOFF
+Lloh588:
+	adrp	x8, l__unnamed_cfstring_.1165@PAGE
+Lloh589:
+	add	x8, x8, l__unnamed_cfstring_.1165@PAGEOFF
 	str	x8, [sp, #952]
 	adrp	x19, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
 	ldr	x0, [x19, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -5009,10 +5015,10 @@ Lloh587:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #336]                  ; 8-byte Folded Spill
 	str	x0, [sp, #1008]
-Lloh588:
-	adrp	x8, l__unnamed_cfstring_.994@PAGE
-Lloh589:
-	add	x8, x8, l__unnamed_cfstring_.994@PAGEOFF
+Lloh590:
+	adrp	x8, l__unnamed_cfstring_.1006@PAGE
+Lloh591:
+	add	x8, x8, l__unnamed_cfstring_.1006@PAGEOFF
 	str	x8, [sp, #960]
 	ldr	x0, [x19, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #584]
@@ -5023,10 +5029,10 @@ Lloh589:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #328]                  ; 8-byte Folded Spill
 	str	x0, [sp, #1016]
-Lloh590:
-	adrp	x8, l__unnamed_cfstring_.997@PAGE
-Lloh591:
-	add	x8, x8, l__unnamed_cfstring_.997@PAGEOFF
+Lloh592:
+	adrp	x8, l__unnamed_cfstring_.1009@PAGE
+Lloh593:
+	add	x8, x8, l__unnamed_cfstring_.1009@PAGEOFF
 	str	x8, [sp, #968]
 	ldr	x0, [x19, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #592]
@@ -5036,10 +5042,10 @@ Lloh591:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #320]                  ; 8-byte Folded Spill
 	str	x0, [sp, #1024]
-Lloh592:
-	adrp	x8, l__unnamed_cfstring_.1000@PAGE
-Lloh593:
-	add	x8, x8, l__unnamed_cfstring_.1000@PAGEOFF
+Lloh594:
+	adrp	x8, l__unnamed_cfstring_.1012@PAGE
+Lloh595:
+	add	x8, x8, l__unnamed_cfstring_.1012@PAGEOFF
 	str	x8, [sp, #976]
 	ldr	x0, [x19, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #600]
@@ -5049,10 +5055,10 @@ Lloh593:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x20, x0
 	str	x0, [sp, #1032]
-Lloh594:
-	adrp	x8, l__unnamed_cfstring_.1156@PAGE
-Lloh595:
-	add	x8, x8, l__unnamed_cfstring_.1156@PAGEOFF
+Lloh596:
+	adrp	x8, l__unnamed_cfstring_.1168@PAGE
+Lloh597:
+	add	x8, x8, l__unnamed_cfstring_.1168@PAGEOFF
 	str	x8, [sp, #984]
 	ldr	x0, [x19, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #608]
@@ -5062,10 +5068,10 @@ Lloh595:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x24, x0
 	str	x0, [sp, #1040]
-Lloh596:
-	adrp	x8, l__unnamed_cfstring_.1159@PAGE
-Lloh597:
-	add	x8, x8, l__unnamed_cfstring_.1159@PAGEOFF
+Lloh598:
+	adrp	x8, l__unnamed_cfstring_.1171@PAGE
+Lloh599:
+	add	x8, x8, l__unnamed_cfstring_.1171@PAGEOFF
 	str	x8, [sp, #992]
 	ldr	x0, [x19, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #616]
@@ -5074,16 +5080,16 @@ Lloh597:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x27, x0
-Lloh598:
-	adrp	x8, l__unnamed_cfstring_.1162@PAGE
-Lloh599:
-	add	x8, x8, l__unnamed_cfstring_.1162@PAGEOFF
+Lloh600:
+	adrp	x8, l__unnamed_cfstring_.1174@PAGE
+Lloh601:
+	add	x8, x8, l__unnamed_cfstring_.1174@PAGEOFF
 	str	x0, [sp, #1048]
 	str	x8, [sp, #1000]
 	ldr	x0, [x19, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh600:
+Lloh602:
 	adrp	x8, _gPhysSeq@PAGE
-Lloh601:
+Lloh603:
 	add	x8, x8, _gPhysSeq@PAGEOFF
 	ldar	x2, [x8]
 	ldr	x1, [sp, #392]                  ; 8-byte Folded Reload
@@ -5117,22 +5123,22 @@ Lloh601:
 	bl	_objc_release
 	ldr	x0, [sp, #336]                  ; 8-byte Folded Reload
 	bl	_objc_release
-Lloh602:
-	adrp	x8, l__unnamed_cfstring_.237@PAGE
-Lloh603:
-	add	x8, x8, l__unnamed_cfstring_.237@PAGEOFF
 Lloh604:
-	adrp	x9, l__unnamed_cfstring_.89@PAGE
+	adrp	x8, l__unnamed_cfstring_.237@PAGE
 Lloh605:
+	add	x8, x8, l__unnamed_cfstring_.237@PAGEOFF
+Lloh606:
+	adrp	x9, l__unnamed_cfstring_.89@PAGE
+Lloh607:
 	add	x9, x9, l__unnamed_cfstring_.89@PAGEOFF
 	ldr	x10, [sp, #352]                 ; 8-byte Folded Reload
 	str	x10, [sp, #872]
 	str	x8, [sp, #792]
 	str	x9, [sp, #800]
 	ldr	x0, [x19, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh606:
+Lloh608:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.159@PAGE
-Lloh607:
+Lloh609:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.159@PAGEOFF]
 	str	x1, [sp, #352]                  ; 8-byte Folded Spill
 	ldr	w2, [sp, #344]                  ; 4-byte Folded Reload
@@ -5141,10 +5147,10 @@ Lloh607:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #344]                  ; 8-byte Folded Spill
 	str	x0, [sp, #880]
-Lloh608:
-	adrp	x8, l__unnamed_cfstring_.1165@PAGE
-Lloh609:
-	add	x8, x8, l__unnamed_cfstring_.1165@PAGEOFF
+Lloh610:
+	adrp	x8, l__unnamed_cfstring_.1177@PAGE
+Lloh611:
+	add	x8, x8, l__unnamed_cfstring_.1177@PAGEOFF
 	str	x8, [sp, #808]
 	ldr	x0, [x19, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	mov	x1, x22
@@ -5152,39 +5158,39 @@ Lloh609:
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
-Lloh610:
-	adrp	x8, l__unnamed_cfstring_.1168@PAGE
-Lloh611:
-	add	x8, x8, l__unnamed_cfstring_.1168@PAGEOFF
 Lloh612:
-	adrp	x24, l__unnamed_cfstring_.1171@PAGE
+	adrp	x8, l__unnamed_cfstring_.1180@PAGE
 Lloh613:
-	add	x24, x24, l__unnamed_cfstring_.1171@PAGEOFF
+	add	x8, x8, l__unnamed_cfstring_.1180@PAGEOFF
+Lloh614:
+	adrp	x24, l__unnamed_cfstring_.1183@PAGE
+Lloh615:
+	add	x24, x24, l__unnamed_cfstring_.1183@PAGEOFF
 	str	x0, [sp, #336]                  ; 8-byte Folded Spill
 	str	x0, [sp, #888]
 	ldr	x9, [sp, #384]                  ; 8-byte Folded Reload
 	str	x9, [sp, #896]
 	str	x8, [sp, #816]
 	str	x24, [sp, #824]
-Lloh614:
-	adrp	x20, l__unnamed_cfstring_.1174@PAGE
-Lloh615:
-	add	x20, x20, l__unnamed_cfstring_.1174@PAGEOFF
+Lloh616:
+	adrp	x20, l__unnamed_cfstring_.1186@PAGE
+Lloh617:
+	add	x20, x20, l__unnamed_cfstring_.1186@PAGEOFF
 	ldp	x10, x9, [sp, #368]             ; 16-byte Folded Reload
 	str	x10, [sp, #904]
 	str	x9, [sp, #912]
-Lloh616:
-	adrp	x9, l__unnamed_cfstring_.1177@PAGE
-Lloh617:
-	add	x9, x9, l__unnamed_cfstring_.1177@PAGEOFF
+Lloh618:
+	adrp	x9, l__unnamed_cfstring_.1189@PAGE
+Lloh619:
+	add	x9, x9, l__unnamed_cfstring_.1189@PAGEOFF
 	str	x20, [sp, #832]
 	str	x9, [sp, #840]
 	str	x25, [sp, #392]                 ; 8-byte Folded Spill
 	str	x25, [sp, #920]
-Lloh618:
-	adrp	x9, l__unnamed_cfstring_.1180@PAGE
-Lloh619:
-	add	x9, x9, l__unnamed_cfstring_.1180@PAGEOFF
+Lloh620:
+	adrp	x9, l__unnamed_cfstring_.1192@PAGE
+Lloh621:
+	add	x9, x9, l__unnamed_cfstring_.1192@PAGEOFF
 	str	x9, [sp, #848]
 	str	x8, [sp, #712]
 	ldr	x0, [x19, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -5195,10 +5201,10 @@ Lloh619:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #328]                  ; 8-byte Folded Spill
 	str	x0, [sp, #752]
-Lloh620:
-	adrp	x8, l__unnamed_cfstring_.1183@PAGE
-Lloh621:
-	add	x8, x8, l__unnamed_cfstring_.1183@PAGEOFF
+Lloh622:
+	adrp	x8, l__unnamed_cfstring_.1195@PAGE
+Lloh623:
+	add	x8, x8, l__unnamed_cfstring_.1195@PAGEOFF
 	str	x8, [sp, #720]
 	ldr	x0, [x19, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #3552]
@@ -5217,10 +5223,10 @@ Lloh621:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #312]                  ; 8-byte Folded Spill
 	str	x0, [sp, #768]
-Lloh622:
-	adrp	x8, l__unnamed_cfstring_.1186@PAGE
-Lloh623:
-	add	x8, x8, l__unnamed_cfstring_.1186@PAGEOFF
+Lloh624:
+	adrp	x8, l__unnamed_cfstring_.1198@PAGE
+Lloh625:
+	add	x8, x8, l__unnamed_cfstring_.1198@PAGEOFF
 	str	x8, [sp, #736]
 	ldr	x0, [x19, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x2, [sp, #3048]
@@ -5249,10 +5255,10 @@ Lloh623:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x24, x0
 	str	x0, [sp, #928]
-Lloh624:
-	adrp	x8, l__unnamed_cfstring_.1189@PAGE
-Lloh625:
-	add	x8, x8, l__unnamed_cfstring_.1189@PAGEOFF
+Lloh626:
+	adrp	x8, l__unnamed_cfstring_.1201@PAGE
+Lloh627:
+	add	x8, x8, l__unnamed_cfstring_.1201@PAGEOFF
 	str	x8, [sp, #856]
 	ldr	x0, [x19, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x1, [sp, #416]                  ; 8-byte Folded Reload
@@ -5262,17 +5268,17 @@ Lloh625:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x27, x0
 	str	x0, [sp, #936]
-Lloh626:
+Lloh628:
 	adrp	x8, l__unnamed_cfstring_.49@PAGE
-Lloh627:
+Lloh629:
 	add	x8, x8, l__unnamed_cfstring_.49@PAGEOFF
 	str	x8, [sp, #864]
 	ldrb	w20, [sp, #3584]
 	cbz	w20, LBB9_15
 ; %bb.14:
-Lloh628:
+Lloh630:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh629:
+Lloh631:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 	add	x8, sp, #3512
 	add	x2, x8, #72
@@ -5288,9 +5294,9 @@ LBB9_15:
 	ldrb	w8, [sp, #3216]
 	cbz	w8, LBB9_17
 ; %bb.16:
-Lloh630:
+Lloh632:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh631:
+Lloh633:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 	add	x8, sp, #2920
 	add	x2, x8, #296
@@ -5306,9 +5312,9 @@ LBB9_17:
 	ldrb	w8, [sp, #4012]
 	cbz	w8, LBB9_30
 ; %bb.18:
-Lloh632:
+Lloh634:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh633:
+Lloh635:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 	add	x8, sp, #3512
 	add	x2, x8, #500
@@ -5321,9 +5327,9 @@ Lloh633:
 	mov	w23, #1                         ; =0x1
 LBB9_19:
 	cmp	x25, #0
-Lloh634:
+Lloh636:
 	adrp	x8, l__unnamed_cfstring_.180@PAGE
-Lloh635:
+Lloh637:
 	add	x8, x8, l__unnamed_cfstring_.180@PAGEOFF
 	csel	x8, x8, x25, eq
 LBB9_20:
@@ -5374,9 +5380,9 @@ LBB9_26:
 	bl	_objc_release
 	ldr	x0, [sp, #344]                  ; 8-byte Folded Reload
 	bl	_objc_release
-Lloh636:
+Lloh638:
 	adrp	x8, l__unnamed_cfstring_.301@PAGE
-Lloh637:
+Lloh639:
 	add	x8, x8, l__unnamed_cfstring_.301@PAGEOFF
 	str	x8, [sp, #632]
 	ldr	x0, [x19, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -5387,9 +5393,9 @@ Lloh637:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x20, x0
 	str	x0, [sp, #672]
-Lloh638:
+Lloh640:
 	adrp	x8, l__unnamed_cfstring_.304@PAGE
-Lloh639:
+Lloh641:
 	add	x8, x8, l__unnamed_cfstring_.304@PAGEOFF
 	str	x8, [sp, #640]
 	ldr	x0, [x19, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -5399,29 +5405,29 @@ Lloh639:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x22, x0
-Lloh640:
+Lloh642:
 	adrp	x8, l__unnamed_cfstring_.307@PAGE
-Lloh641:
+Lloh643:
 	add	x8, x8, l__unnamed_cfstring_.307@PAGEOFF
 	str	x0, [sp, #680]
 	str	x23, [sp, #688]
-Lloh642:
+Lloh644:
 	adrp	x9, l__unnamed_cfstring_.310@PAGE
-Lloh643:
+Lloh645:
 	add	x9, x9, l__unnamed_cfstring_.310@PAGEOFF
 	str	x8, [sp, #648]
 	str	x9, [sp, #656]
-Lloh644:
+Lloh646:
 	adrp	x8, l__unnamed_cfstring_.313@PAGE
-Lloh645:
+Lloh647:
 	add	x8, x8, l__unnamed_cfstring_.313@PAGEOFF
 	str	x8, [sp, #664]
 	ldr	x24, [sp, #360]                 ; 8-byte Folded Reload
 	str	x24, [sp, #696]
 	str	x28, [sp, #704]
-Lloh646:
+Lloh648:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh647:
+Lloh649:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 	add	x2, sp, #672
 	add	x3, sp, #632
@@ -5452,11 +5458,11 @@ Lloh647:
 	mov	x0, x23
 	bl	_objc_release
 	ldur	x8, [x29, #-112]
-Lloh648:
-	adrp	x9, ___stack_chk_guard@GOTPAGE
-Lloh649:
-	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
 Lloh650:
+	adrp	x9, ___stack_chk_guard@GOTPAGE
+Lloh651:
+	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
+Lloh652:
 	ldr	x9, [x9]
 	cmp	x9, x8
 	b.ne	LBB9_31
@@ -5483,46 +5489,47 @@ LBB9_28:
 	b.gt	LBB9_7
 ; %bb.29:
 	ldr	x8, [sp, #3976]
-Lloh651:
-	adrp	x9, l__unnamed_cfstring_.8@PAGE
-Lloh652:
-	add	x9, x9, l__unnamed_cfstring_.8@PAGEOFF
 Lloh653:
-	adrp	x10, l__unnamed_cfstring_.949@PAGE
+	adrp	x9, l__unnamed_cfstring_.8@PAGE
 Lloh654:
-	add	x10, x10, l__unnamed_cfstring_.949@PAGEOFF
+	add	x9, x9, l__unnamed_cfstring_.8@PAGEOFF
+Lloh655:
+	adrp	x10, l__unnamed_cfstring_.961@PAGE
+Lloh656:
+	add	x10, x10, l__unnamed_cfstring_.961@PAGEOFF
 	cmp	x8, #0
 	csel	x8, x10, x9, gt
 	b	LBB9_10
 LBB9_30:
 	mov	w26, #0                         ; =0x0
 	mov	w23, #0                         ; =0x0
-Lloh655:
+Lloh657:
 	adrp	x8, l__unnamed_cfstring_.180@PAGE
-Lloh656:
+Lloh658:
 	add	x8, x8, l__unnamed_cfstring_.180@PAGEOFF
                                         ; implicit-def: $x25
 	b	LBB9_20
 LBB9_31:
 	bl	___stack_chk_fail
-	.loh AdrpLdr	Lloh306, Lloh307
+	.loh AdrpLdr	Lloh308, Lloh309
+	.loh AdrpAdd	Lloh306, Lloh307
 	.loh AdrpAdd	Lloh304, Lloh305
 	.loh AdrpAdd	Lloh302, Lloh303
 	.loh AdrpAdd	Lloh300, Lloh301
-	.loh AdrpAdd	Lloh298, Lloh299
-	.loh AdrpLdrGotLdr	Lloh295, Lloh296, Lloh297
+	.loh AdrpLdrGotLdr	Lloh297, Lloh298, Lloh299
+	.loh AdrpLdr	Lloh314, Lloh315
+	.loh AdrpAdrp	Lloh312, Lloh314
 	.loh AdrpLdr	Lloh312, Lloh313
 	.loh AdrpAdrp	Lloh310, Lloh312
 	.loh AdrpLdr	Lloh310, Lloh311
-	.loh AdrpAdrp	Lloh308, Lloh310
-	.loh AdrpLdr	Lloh308, Lloh309
-	.loh AdrpLdr	Lloh318, Lloh319
+	.loh AdrpLdr	Lloh320, Lloh321
+	.loh AdrpAdd	Lloh318, Lloh319
 	.loh AdrpAdd	Lloh316, Lloh317
-	.loh AdrpAdd	Lloh314, Lloh315
-	.loh AdrpAdd	Lloh320, Lloh321
 	.loh AdrpAdd	Lloh322, Lloh323
+	.loh AdrpAdd	Lloh324, Lloh325
+	.loh AdrpLdr	Lloh576, Lloh577
 	.loh AdrpLdr	Lloh574, Lloh575
-	.loh AdrpLdr	Lloh572, Lloh573
+	.loh AdrpAdd	Lloh572, Lloh573
 	.loh AdrpAdd	Lloh570, Lloh571
 	.loh AdrpAdd	Lloh568, Lloh569
 	.loh AdrpAdd	Lloh566, Lloh567
@@ -5552,8 +5559,8 @@ LBB9_31:
 	.loh AdrpAdd	Lloh518, Lloh519
 	.loh AdrpAdd	Lloh516, Lloh517
 	.loh AdrpAdd	Lloh514, Lloh515
-	.loh AdrpAdd	Lloh512, Lloh513
-	.loh AdrpLdr	Lloh510, Lloh511
+	.loh AdrpLdr	Lloh512, Lloh513
+	.loh AdrpAdd	Lloh510, Lloh511
 	.loh AdrpAdd	Lloh508, Lloh509
 	.loh AdrpAdd	Lloh506, Lloh507
 	.loh AdrpAdd	Lloh504, Lloh505
@@ -5572,10 +5579,10 @@ LBB9_31:
 	.loh AdrpAdd	Lloh478, Lloh479
 	.loh AdrpAdd	Lloh476, Lloh477
 	.loh AdrpAdd	Lloh474, Lloh475
-	.loh AdrpAdd	Lloh472, Lloh473
-	.loh AdrpLdr	Lloh470, Lloh471
-	.loh AdrpAdd	Lloh468, Lloh469
-	.loh AdrpLdr	Lloh466, Lloh467
+	.loh AdrpLdr	Lloh472, Lloh473
+	.loh AdrpAdd	Lloh470, Lloh471
+	.loh AdrpLdr	Lloh468, Lloh469
+	.loh AdrpAdd	Lloh466, Lloh467
 	.loh AdrpAdd	Lloh464, Lloh465
 	.loh AdrpAdd	Lloh462, Lloh463
 	.loh AdrpAdd	Lloh460, Lloh461
@@ -5586,12 +5593,12 @@ LBB9_31:
 	.loh AdrpAdd	Lloh450, Lloh451
 	.loh AdrpAdd	Lloh448, Lloh449
 	.loh AdrpAdd	Lloh446, Lloh447
-	.loh AdrpAdd	Lloh444, Lloh445
+	.loh AdrpLdr	Lloh444, Lloh445
+	.loh AdrpAdrp	Lloh442, Lloh444
 	.loh AdrpLdr	Lloh442, Lloh443
-	.loh AdrpAdrp	Lloh440, Lloh442
-	.loh AdrpLdr	Lloh440, Lloh441
-	.loh AdrpAdd	Lloh438, Lloh439
-	.loh AdrpLdr	Lloh436, Lloh437
+	.loh AdrpAdd	Lloh440, Lloh441
+	.loh AdrpLdr	Lloh438, Lloh439
+	.loh AdrpAdd	Lloh436, Lloh437
 	.loh AdrpAdd	Lloh434, Lloh435
 	.loh AdrpAdd	Lloh432, Lloh433
 	.loh AdrpAdd	Lloh430, Lloh431
@@ -5606,9 +5613,9 @@ LBB9_31:
 	.loh AdrpAdd	Lloh412, Lloh413
 	.loh AdrpAdd	Lloh410, Lloh411
 	.loh AdrpAdd	Lloh408, Lloh409
-	.loh AdrpAdd	Lloh406, Lloh407
+	.loh AdrpLdr	Lloh406, Lloh407
 	.loh AdrpLdr	Lloh404, Lloh405
-	.loh AdrpLdr	Lloh402, Lloh403
+	.loh AdrpAdd	Lloh402, Lloh403
 	.loh AdrpAdd	Lloh400, Lloh401
 	.loh AdrpAdd	Lloh398, Lloh399
 	.loh AdrpAdd	Lloh396, Lloh397
@@ -5631,25 +5638,25 @@ LBB9_31:
 	.loh AdrpAdd	Lloh362, Lloh363
 	.loh AdrpAdd	Lloh360, Lloh361
 	.loh AdrpAdd	Lloh358, Lloh359
-	.loh AdrpAdd	Lloh356, Lloh357
-	.loh AdrpLdr	Lloh354, Lloh355
+	.loh AdrpLdr	Lloh356, Lloh357
+	.loh AdrpAdd	Lloh354, Lloh355
 	.loh AdrpAdd	Lloh352, Lloh353
-	.loh AdrpAdd	Lloh350, Lloh351
-	.loh AdrpLdr	Lloh348, Lloh349
+	.loh AdrpLdr	Lloh350, Lloh351
+	.loh AdrpAdd	Lloh348, Lloh349
 	.loh AdrpAdd	Lloh346, Lloh347
 	.loh AdrpAdd	Lloh344, Lloh345
 	.loh AdrpAdd	Lloh342, Lloh343
-	.loh AdrpAdd	Lloh340, Lloh341
-	.loh AdrpLdr	Lloh338, Lloh339
+	.loh AdrpLdr	Lloh340, Lloh341
+	.loh AdrpAdd	Lloh338, Lloh339
 	.loh AdrpAdd	Lloh336, Lloh337
 	.loh AdrpAdd	Lloh334, Lloh335
 	.loh AdrpAdd	Lloh332, Lloh333
 	.loh AdrpAdd	Lloh330, Lloh331
-	.loh AdrpAdd	Lloh328, Lloh329
-	.loh AdrpLdr	Lloh326, Lloh327
-	.loh AdrpAdd	Lloh324, Lloh325
-	.loh AdrpAdd	Lloh578, Lloh579
-	.loh AdrpLdr	Lloh576, Lloh577
+	.loh AdrpLdr	Lloh328, Lloh329
+	.loh AdrpAdd	Lloh326, Lloh327
+	.loh AdrpAdd	Lloh580, Lloh581
+	.loh AdrpLdr	Lloh578, Lloh579
+	.loh AdrpAdd	Lloh628, Lloh629
 	.loh AdrpAdd	Lloh626, Lloh627
 	.loh AdrpAdd	Lloh624, Lloh625
 	.loh AdrpAdd	Lloh622, Lloh623
@@ -5659,8 +5666,8 @@ LBB9_31:
 	.loh AdrpAdd	Lloh614, Lloh615
 	.loh AdrpAdd	Lloh612, Lloh613
 	.loh AdrpAdd	Lloh610, Lloh611
-	.loh AdrpAdd	Lloh608, Lloh609
-	.loh AdrpLdr	Lloh606, Lloh607
+	.loh AdrpLdr	Lloh608, Lloh609
+	.loh AdrpAdd	Lloh606, Lloh607
 	.loh AdrpAdd	Lloh604, Lloh605
 	.loh AdrpAdd	Lloh602, Lloh603
 	.loh AdrpAdd	Lloh600, Lloh601
@@ -5671,24 +5678,23 @@ LBB9_31:
 	.loh AdrpAdd	Lloh590, Lloh591
 	.loh AdrpAdd	Lloh588, Lloh589
 	.loh AdrpAdd	Lloh586, Lloh587
-	.loh AdrpAdd	Lloh584, Lloh585
+	.loh AdrpLdr	Lloh584, Lloh585
 	.loh AdrpLdr	Lloh582, Lloh583
-	.loh AdrpLdr	Lloh580, Lloh581
-	.loh AdrpLdr	Lloh628, Lloh629
 	.loh AdrpLdr	Lloh630, Lloh631
 	.loh AdrpLdr	Lloh632, Lloh633
-	.loh AdrpAdd	Lloh634, Lloh635
-	.loh AdrpLdrGotLdr	Lloh648, Lloh649, Lloh650
-	.loh AdrpLdr	Lloh646, Lloh647
+	.loh AdrpLdr	Lloh634, Lloh635
+	.loh AdrpAdd	Lloh636, Lloh637
+	.loh AdrpLdrGotLdr	Lloh650, Lloh651, Lloh652
+	.loh AdrpLdr	Lloh648, Lloh649
+	.loh AdrpAdd	Lloh646, Lloh647
 	.loh AdrpAdd	Lloh644, Lloh645
 	.loh AdrpAdd	Lloh642, Lloh643
 	.loh AdrpAdd	Lloh640, Lloh641
 	.loh AdrpAdd	Lloh638, Lloh639
-	.loh AdrpAdd	Lloh636, Lloh637
-	.loh AdrpAdd	Lloh653, Lloh654
-	.loh AdrpAdd	Lloh651, Lloh652
 	.loh AdrpAdd	Lloh655, Lloh656
-	.loh AdrpAdd	Lloh293, Lloh294
+	.loh AdrpAdd	Lloh653, Lloh654
+	.loh AdrpAdd	Lloh657, Lloh658
+	.loh AdrpAdd	Lloh295, Lloh296
 	.cfi_endproc
                                         ; -- End function
 	.section	__TEXT,__literal8,8byte_literals
@@ -5740,11 +5746,11 @@ Lfunc_begin7:
 	.cfi_offset b13, -144
 	.cfi_offset b14, -152
 	.cfi_offset b15, -160
-Lloh657:
-	adrp	x8, ___stack_chk_guard@GOTPAGE
-Lloh658:
-	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
 Lloh659:
+	adrp	x8, ___stack_chk_guard@GOTPAGE
+Lloh660:
+	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
+Lloh661:
 	ldr	x8, [x8]
 	stur	x8, [x29, #-160]
 Ltmp199:
@@ -5753,17 +5759,17 @@ Ltmp200:
 ; %bb.1:
 	adrp	x8, _gInstalled@PAGE
 	ldrb	w8, [x8, _gInstalled@PAGEOFF]
-Lloh660:
-	adrp	x9, _g_rl_ready@GOTPAGE
-Lloh661:
-	ldr	x9, [x9, _g_rl_ready@GOTPAGEOFF]
 Lloh662:
-	ldr	w9, [x9]
+	adrp	x9, _g_rl_ready@GOTPAGE
 Lloh663:
-	adrp	x10, _g_inj_ready@GOTPAGE
+	ldr	x9, [x9, _g_rl_ready@GOTPAGEOFF]
 Lloh664:
-	ldr	x10, [x10, _g_inj_ready@GOTPAGEOFF]
+	ldr	w9, [x9]
 Lloh665:
+	adrp	x10, _g_inj_ready@GOTPAGE
+Lloh666:
+	ldr	x10, [x10, _g_inj_ready@GOTPAGEOFF]
+Lloh667:
 	ldr	w10, [x10]
 	cmp	w8, #1
 	ccmp	w9, #0, #4, eq
@@ -5774,9 +5780,9 @@ Ltmp201:
 	bl	_ti_refresh_geometry
 Ltmp202:
 ; %bb.3:
-Lloh666:
+Lloh668:
 	adrp	x8, _gTestWin@PAGE
-Lloh667:
+Lloh669:
 	ldr	x8, [x8, _gTestWin@PAGEOFF]
 	cbz	x8, LBB10_5
 ; %bb.4:
@@ -5797,25 +5803,25 @@ Ltmp207:
 	bl	_ti_phys_poll_pulse
 Ltmp208:
 LBB10_8:
-Lloh668:
-	adrp	x8, _g_rl_ready@GOTPAGE
-Lloh669:
-	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
 Lloh670:
-	ldr	w8, [x8]
+	adrp	x8, _g_rl_ready@GOTPAGE
 Lloh671:
-	adrp	x9, _g_inj_ready@GOTPAGE
+	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
 Lloh672:
-	ldr	x9, [x9, _g_inj_ready@GOTPAGEOFF]
+	ldr	w8, [x8]
 Lloh673:
+	adrp	x9, _g_inj_ready@GOTPAGE
+Lloh674:
+	ldr	x9, [x9, _g_inj_ready@GOTPAGEOFF]
+Lloh675:
 	ldr	w9, [x9]
 	cmp	w8, #0
 	ccmp	w9, #0, #4, ne
 	b.ne	LBB10_10
 ; %bb.9:
-Lloh674:
+Lloh676:
 	adrp	x8, l__unnamed_nsdictionary_.75@PAGE
-Lloh675:
+Lloh677:
 	add	x8, x8, l__unnamed_nsdictionary_.75@PAGEOFF
 	str	x8, [sp, #72]                   ; 8-byte Folded Spill
 	b	LBB10_11
@@ -5828,17 +5834,17 @@ Ltmp210:
 	str	x0, [sp, #72]                   ; 8-byte Folded Spill
 Ltmp211:
 LBB10_11:
-Lloh676:
-	adrp	x8, _g_rl_ready@GOTPAGE
-Lloh677:
-	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
 Lloh678:
-	ldr	w8, [x8]
+	adrp	x8, _g_rl_ready@GOTPAGE
 Lloh679:
-	adrp	x9, _g_inj_ready@GOTPAGE
+	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
 Lloh680:
-	ldr	x9, [x9, _g_inj_ready@GOTPAGEOFF]
+	ldr	w8, [x8]
 Lloh681:
+	adrp	x9, _g_inj_ready@GOTPAGE
+Lloh682:
+	ldr	x9, [x9, _g_inj_ready@GOTPAGEOFF]
+Lloh683:
 	ldr	w9, [x9]
 	cmp	w8, #0
 	ccmp	w9, #0, #4, ne
@@ -5859,9 +5865,9 @@ Ltmp214:
 	str	x0, [sp, #64]                   ; 8-byte Folded Spill
 	bl	_objc_retain
 LBB10_15:
-Lloh682:
+Lloh684:
 	adrp	x8, _gSenderIdOverride@PAGE
-Lloh683:
+Lloh685:
 	ldr	x19, [x8, _gSenderIdOverride@PAGEOFF]
 	cbz	x19, LBB10_18
 ; %bb.16:
@@ -5870,18 +5876,18 @@ Ltmp216:
 	bl	_objc_release
 Ltmp217:
 ; %bb.17:
-Lloh684:
+Lloh686:
 	adrp	x8, l__unnamed_cfstring_.78@PAGE
-Lloh685:
+Lloh687:
 	add	x8, x8, l__unnamed_cfstring_.78@PAGEOFF
 	str	x8, [sp, #64]                   ; 8-byte Folded Spill
 	str	x19, [sp, #48]                  ; 8-byte Folded Spill
 LBB10_18:
 	adrp	x20, _OBJC_CLASSLIST_REFERENCES_$_@PAGE
 	ldr	x0, [x20, _OBJC_CLASSLIST_REFERENCES_$_@PAGEOFF]
-Lloh686:
+Lloh688:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.80@PAGE
-Lloh687:
+Lloh689:
 	ldr	x19, [x8, _OBJC_SELECTOR_REFERENCES_.80@PAGEOFF]
 Ltmp218:
 	mov	x1, x19
@@ -5907,18 +5913,18 @@ Ltmp225:
 ; %bb.21:
 Ltmp227:
 	mov.16b	v11, v0
-Lloh688:
+Lloh690:
 	adrp	x0, _gLock@PAGE
-Lloh689:
+Lloh691:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp228:
 ; %bb.22:
 	str	xzr, [sp, #200]                 ; 8-byte Folded Spill
 	str	wzr, [sp, #140]                 ; 4-byte Folded Spill
-Lloh690:
+Lloh692:
 	adrp	x8, _gState@PAGE
-Lloh691:
+Lloh693:
 	add	x8, x8, _gState@PAGEOFF
 	ldp	x10, x11, [x8, #48]
 	str	x10, [sp, #104]                 ; 8-byte Folded Spill
@@ -5928,17 +5934,17 @@ Lloh691:
 	ldp	x10, x9, [x8, #80]
 	str	x10, [sp, #8]                   ; 8-byte Folded Spill
 	str	x9, [sp, #88]                   ; 8-byte Folded Spill
-Lloh692:
-	adrp	x13, _OBJC_SELECTOR_REFERENCES_.86@PAGE
-Lloh693:
-	adrp	x11, _OBJC_SELECTOR_REFERENCES_.94@PAGE
 Lloh694:
+	adrp	x13, _OBJC_SELECTOR_REFERENCES_.86@PAGE
+Lloh695:
+	adrp	x11, _OBJC_SELECTOR_REFERENCES_.94@PAGE
+Lloh696:
 	adrp	x12, _OBJC_SELECTOR_REFERENCES_.100@PAGE
 	add	x21, x8, #488
 	ldr	x9, [x8, #96]
 	str	x9, [sp, #80]                   ; 8-byte Folded Spill
 	add	x19, x8, #360
-Lloh695:
+Lloh697:
 	adrp	x10, _OBJC_SELECTOR_REFERENCES_.102@PAGE
 	movi.2d	v15, #0000000000000000
 	ldp	d10, d0, [x8]
@@ -5946,24 +5952,24 @@ Lloh695:
 	ldp	w9, w8, [x8, #16]
 	str	w9, [sp, #152]                  ; 4-byte Folded Spill
 	str	w8, [sp, #40]                   ; 4-byte Folded Spill
-Lloh696:
+Lloh698:
 	ldr	x8, [x13, _OBJC_SELECTOR_REFERENCES_.86@PAGEOFF]
 	str	x8, [sp, #192]                  ; 8-byte Folded Spill
-Lloh697:
+Lloh699:
 	ldr	x8, [x11, _OBJC_SELECTOR_REFERENCES_.94@PAGEOFF]
 	str	x8, [sp, #208]                  ; 8-byte Folded Spill
-Lloh698:
-	adrp	x8, lCPI10_0@PAGE
-Lloh699:
-	adrp	x9, lCPI10_1@PAGE
 Lloh700:
-	ldr	x11, [x12, _OBJC_SELECTOR_REFERENCES_.100@PAGEOFF]
+	adrp	x8, lCPI10_0@PAGE
 Lloh701:
+	adrp	x9, lCPI10_1@PAGE
+Lloh702:
+	ldr	x11, [x12, _OBJC_SELECTOR_REFERENCES_.100@PAGEOFF]
+Lloh703:
 	ldr	x10, [x10, _OBJC_SELECTOR_REFERENCES_.102@PAGEOFF]
 	stp	x10, x11, [sp, #176]            ; 16-byte Folded Spill
-Lloh702:
+Lloh704:
 	ldr	d9, [x8, lCPI10_0@PAGEOFF]
-Lloh703:
+Lloh705:
 	ldr	d12, [x9, lCPI10_1@PAGEOFF]
 	movi.2d	v8, #0000000000000000
 LBB10_23:                               ; =>This Inner Loop Header: Depth=1
@@ -5973,14 +5979,14 @@ LBB10_23:                               ; =>This Inner Loop Header: Depth=1
 	ldur	w8, [x21, #-64]
 	cbz	w8, LBB10_55
 LBB10_25:                               ;   in Loop: Header=BB10_23 Depth=1
-Lloh704:
+Lloh706:
 	adrp	x8, l__unnamed_cfstring_.83@PAGE
-Lloh705:
+Lloh707:
 	add	x8, x8, l__unnamed_cfstring_.83@PAGEOFF
 	stur	x8, [x29, #-224]
-Lloh706:
+Lloh708:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh707:
+Lloh709:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp229:
 	ldp	x1, x2, [sp, #192]              ; 16-byte Folded Reload
@@ -5992,14 +5998,14 @@ Ltmp230:
 ; %bb.26:                               ;   in Loop: Header=BB10_23 Depth=1
 	mov	x25, x0
 	stur	x0, [x29, #-192]
-Lloh708:
+Lloh710:
 	adrp	x8, l__unnamed_cfstring_.89@PAGE
-Lloh709:
+Lloh711:
 	add	x8, x8, l__unnamed_cfstring_.89@PAGEOFF
 	stur	x8, [x29, #-216]
-Lloh710:
+Lloh712:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh711:
+Lloh713:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldur	w8, [x21, #-32]
 	cmp	w8, #0
@@ -6013,14 +6019,14 @@ Ltmp232:
 ; %bb.27:                               ;   in Loop: Header=BB10_23 Depth=1
 	mov	x26, x0
 	stur	x0, [x29, #-184]
-Lloh712:
+Lloh714:
 	adrp	x8, l__unnamed_cfstring_.92@PAGE
-Lloh713:
+Lloh715:
 	add	x8, x8, l__unnamed_cfstring_.92@PAGEOFF
 	stur	x8, [x29, #-208]
-Lloh714:
+Lloh716:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh715:
+Lloh717:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldur	d0, [x19, #-256]
 Ltmp233:
@@ -6032,14 +6038,14 @@ Ltmp234:
 ; %bb.28:                               ;   in Loop: Header=BB10_23 Depth=1
 	mov	x23, x0
 	stur	x0, [x29, #-176]
-Lloh716:
+Lloh718:
 	adrp	x8, l__unnamed_cfstring_.97@PAGE
-Lloh717:
+Lloh719:
 	add	x8, x8, l__unnamed_cfstring_.97@PAGEOFF
 	stur	x8, [x29, #-200]
-Lloh718:
+Lloh720:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh719:
+Lloh721:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldur	d0, [x19, #-192]
 Ltmp235:
@@ -6051,9 +6057,9 @@ Ltmp236:
 ; %bb.29:                               ;   in Loop: Header=BB10_23 Depth=1
 	mov	x22, x0
 	stur	x0, [x29, #-168]
-Lloh720:
+Lloh722:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh721:
+Lloh723:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp237:
 	sub	x2, x29, #192
@@ -6122,9 +6128,9 @@ Ltmp253:
 	ldr	w8, [sp, #140]                  ; 4-byte Folded Reload
 	cinc	w8, w8, ne
 	str	w8, [sp, #140]                  ; 4-byte Folded Spill
-Lloh722:
+Lloh724:
 	adrp	x8, l__unnamed_cfstring_.83@PAGE
-Lloh723:
+Lloh725:
 	add	x8, x8, l__unnamed_cfstring_.83@PAGEOFF
 	str	x8, [sp, #1712]
 	ldr	x0, [x20, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -6138,19 +6144,19 @@ Ltmp255:
 ; %bb.39:                               ;   in Loop: Header=BB10_23 Depth=1
 	mov	x25, x0
 	str	x0, [sp, #1776]
-Lloh724:
+Lloh726:
 	adrp	x8, ___kCFBooleanTrue@GOTPAGE
-Lloh725:
+Lloh727:
 	ldr	x8, [x8, ___kCFBooleanTrue@GOTPAGEOFF]
 	str	x8, [sp, #1784]
-Lloh726:
+Lloh728:
 	adrp	x8, l__unnamed_cfstring_.89@PAGE
-Lloh727:
+Lloh729:
 	add	x8, x8, l__unnamed_cfstring_.89@PAGEOFF
 	str	x8, [sp, #1720]
-Lloh728:
+Lloh730:
 	adrp	x8, l__unnamed_cfstring_.105@PAGE
-Lloh729:
+Lloh731:
 	add	x8, x8, l__unnamed_cfstring_.105@PAGEOFF
 	str	x8, [sp, #1728]
 	ldr	x0, [x20, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -6164,9 +6170,9 @@ Ltmp257:
 ; %bb.40:                               ;   in Loop: Header=BB10_23 Depth=1
 	mov	x26, x0
 	str	x0, [sp, #1792]
-Lloh730:
+Lloh732:
 	adrp	x8, l__unnamed_cfstring_.108@PAGE
-Lloh731:
+Lloh733:
 	add	x8, x8, l__unnamed_cfstring_.108@PAGEOFF
 	str	x8, [sp, #1736]
 	ldr	x0, [x20, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -6180,9 +6186,9 @@ Ltmp259:
 ; %bb.41:                               ;   in Loop: Header=BB10_23 Depth=1
 	mov	x27, x0
 	str	x0, [sp, #1800]
-Lloh732:
+Lloh734:
 	adrp	x8, l__unnamed_cfstring_.111@PAGE
-Lloh733:
+Lloh735:
 	add	x8, x8, l__unnamed_cfstring_.111@PAGEOFF
 	str	x8, [sp, #1744]
 	ldr	x0, [x20, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -6196,9 +6202,9 @@ Ltmp261:
 ; %bb.42:                               ;   in Loop: Header=BB10_23 Depth=1
 	mov	x28, x0
 	str	x0, [sp, #1808]
-Lloh734:
+Lloh736:
 	adrp	x8, l__unnamed_cfstring_.114@PAGE
-Lloh735:
+Lloh737:
 	add	x8, x8, l__unnamed_cfstring_.114@PAGEOFF
 	str	x8, [sp, #1752]
 	ldr	x0, [x20, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -6212,9 +6218,9 @@ Ltmp263:
 ; %bb.43:                               ;   in Loop: Header=BB10_23 Depth=1
 	mov	x23, x0
 	str	x0, [sp, #1816]
-Lloh736:
+Lloh738:
 	adrp	x8, l__unnamed_cfstring_.92@PAGE
-Lloh737:
+Lloh739:
 	add	x8, x8, l__unnamed_cfstring_.92@PAGEOFF
 	str	x8, [sp, #1760]
 	ldr	x0, [x20, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -6228,9 +6234,9 @@ Ltmp265:
 ; %bb.44:                               ;   in Loop: Header=BB10_23 Depth=1
 	mov	x22, x0
 	str	x0, [sp, #1824]
-Lloh738:
+Lloh740:
 	adrp	x8, l__unnamed_cfstring_.97@PAGE
-Lloh739:
+Lloh741:
 	add	x8, x8, l__unnamed_cfstring_.97@PAGEOFF
 	str	x8, [sp, #1768]
 	ldr	x0, [x20, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -6244,9 +6250,9 @@ Ltmp267:
 ; %bb.45:                               ;   in Loop: Header=BB10_23 Depth=1
 	mov	x24, x0
 	str	x0, [sp, #1832]
-Lloh740:
+Lloh742:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh741:
+Lloh743:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp268:
 	add	x2, sp, #1776
@@ -6315,9 +6321,9 @@ LBB10_55:                               ;   in Loop: Header=BB10_23 Depth=1
 	b.ne	LBB10_23
 ; %bb.56:
 Ltmp289:
-Lloh742:
+Lloh744:
 	adrp	x0, _gLock@PAGE
-Lloh743:
+Lloh745:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp290:
@@ -6333,13 +6339,13 @@ Ltmp292:
 	bl	_ti_logical_size
 Ltmp293:
 ; %bb.58:
-Lloh744:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGE
-Lloh745:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGEOFF]
 Lloh746:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.117@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGE
 Lloh747:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGEOFF]
+Lloh748:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.117@PAGE
+Lloh749:
 	ldr	x28, [x8, _OBJC_SELECTOR_REFERENCES_.117@PAGEOFF]
 Ltmp295:
 	mov	x1, x28
@@ -6350,64 +6356,64 @@ Ltmp295:
 Ltmp296:
 ; %bb.59:
 	mov	x24, #0                         ; =0x0
-Lloh748:
+Lloh750:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.119@PAGE
-Lloh749:
+Lloh751:
 	ldr	x8, [x8, _OBJC_SELECTOR_REFERENCES_.119@PAGEOFF]
 	str	x8, [sp, #144]                  ; 8-byte Folded Spill
-Lloh750:
-	adrp	x9, _OBJC_SELECTOR_REFERENCES_.122@PAGE
-Lloh751:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.124@PAGE
 Lloh752:
-	ldr	x21, [x9, _OBJC_SELECTOR_REFERENCES_.122@PAGEOFF]
+	adrp	x9, _OBJC_SELECTOR_REFERENCES_.122@PAGE
 Lloh753:
-	ldr	x9, [x8, _OBJC_SELECTOR_REFERENCES_.124@PAGEOFF]
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.124@PAGE
 Lloh754:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.86@PAGE
+	ldr	x21, [x9, _OBJC_SELECTOR_REFERENCES_.122@PAGEOFF]
 Lloh755:
-	ldr	x10, [x8, _OBJC_SELECTOR_REFERENCES_.86@PAGEOFF]
+	ldr	x9, [x8, _OBJC_SELECTOR_REFERENCES_.124@PAGEOFF]
 Lloh756:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.129@PAGE
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.86@PAGE
 Lloh757:
+	ldr	x10, [x8, _OBJC_SELECTOR_REFERENCES_.86@PAGEOFF]
+Lloh758:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.129@PAGE
+Lloh759:
 	ldr	x8, [x8, _OBJC_SELECTOR_REFERENCES_.129@PAGEOFF]
 	stp	x9, x8, [sp, #168]              ; 16-byte Folded Spill
-Lloh758:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.94@PAGE
-Lloh759:
-	ldr	x9, [x8, _OBJC_SELECTOR_REFERENCES_.94@PAGEOFF]
 Lloh760:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.94@PAGE
 Lloh761:
+	ldr	x9, [x8, _OBJC_SELECTOR_REFERENCES_.94@PAGEOFF]
+Lloh762:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
+Lloh763:
 	ldr	x8, [x8, _OBJC_SELECTOR_REFERENCES_.100@PAGEOFF]
 	stp	x8, x10, [sp, #200]             ; 16-byte Folded Spill
-Lloh762:
+Lloh764:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.14@PAGE
-Lloh763:
+Lloh765:
 	ldr	x8, [x8, _OBJC_SELECTOR_REFERENCES_.14@PAGEOFF]
 	stp	x9, x8, [sp, #184]              ; 16-byte Folded Spill
 LBB10_60:                               ; =>This Inner Loop Header: Depth=1
-Lloh764:
+Lloh766:
 	adrp	x8, _gApiAvailable@PAGE
-Lloh765:
+Lloh767:
 	add	x8, x8, _gApiAvailable@PAGEOFF
 	add	x8, x8, x24
 	ldrb	w26, [x8]
-Lloh766:
-	adrp	x8, _g_rl_ready@GOTPAGE
-Lloh767:
-	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
 Lloh768:
-	ldr	w8, [x8]
+	adrp	x8, _g_rl_ready@GOTPAGE
 Lloh769:
-	adrp	x9, _g_inj_ready@GOTPAGE
+	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
 Lloh770:
-	ldr	x9, [x9, _g_inj_ready@GOTPAGEOFF]
+	ldr	w8, [x8]
 Lloh771:
-	ldr	w9, [x9]
+	adrp	x9, _g_inj_ready@GOTPAGE
 Lloh772:
-	adrp	x10, _gProbeResult@PAGE
+	ldr	x9, [x9, _g_inj_ready@GOTPAGEOFF]
 Lloh773:
+	ldr	w9, [x9]
+Lloh774:
+	adrp	x10, _gProbeResult@PAGE
+Lloh775:
 	ldr	x0, [x10, _gProbeResult@PAGEOFF]
 	cmp	w8, #0
 	ccmp	w9, #0, #4, ne
@@ -6416,9 +6422,9 @@ Lloh773:
 ; %bb.61:                               ;   in Loop: Header=BB10_60 Depth=1
 Ltmp297:
 	ldr	x1, [sp, #144]                  ; 8-byte Folded Reload
-Lloh774:
+Lloh776:
 	adrp	x2, l__unnamed_cfstring_.55@PAGE
-Lloh775:
+Lloh777:
 	add	x2, x2, l__unnamed_cfstring_.55@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -6426,9 +6432,9 @@ Lloh775:
 Ltmp298:
 ; %bb.62:                               ;   in Loop: Header=BB10_60 Depth=1
 	mov	x20, x0
-Lloh776:
+Lloh778:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh777:
+Lloh779:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp299:
 	bl	_objc_opt_class
@@ -6442,9 +6448,9 @@ Ltmp302:
 ; %bb.64:                               ;   in Loop: Header=BB10_60 Depth=1
 	tbz	w0, #0, LBB10_77
 ; %bb.65:                               ;   in Loop: Header=BB10_60 Depth=1
-Lloh778:
+Lloh780:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh779:
+Lloh781:
 	ldr	x19, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Ltmp303:
 	mov	x0, x24
@@ -6483,9 +6489,9 @@ Ltmp312:
 ; %bb.70:                               ;   in Loop: Header=BB10_60 Depth=1
 	tbnz	w22, #0, LBB10_77
 ; %bb.71:                               ;   in Loop: Header=BB10_60 Depth=1
-Lloh780:
+Lloh782:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh781:
+Lloh783:
 	ldr	x19, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Ltmp313:
 	mov	x0, x24
@@ -6533,14 +6539,14 @@ Ltmp326:
 	bl	_objc_release
 Ltmp327:
 LBB10_78:                               ;   in Loop: Header=BB10_60 Depth=1
-Lloh782:
+Lloh784:
 	adrp	x8, l__unnamed_cfstring_.55@PAGE
-Lloh783:
+Lloh785:
 	add	x8, x8, l__unnamed_cfstring_.55@PAGEOFF
 	str	x8, [sp, #1632]
-Lloh784:
+Lloh786:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh785:
+Lloh787:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp328:
 	ldr	x1, [sp, #208]                  ; 8-byte Folded Reload
@@ -6552,18 +6558,18 @@ Ltmp329:
 ; %bb.79:                               ;   in Loop: Header=BB10_60 Depth=1
 	mov	x20, x0
 	str	x0, [sp, #1672]
-Lloh786:
+Lloh788:
 	adrp	x8, l__unnamed_cfstring_.127@PAGE
-Lloh787:
+Lloh789:
 	add	x8, x8, l__unnamed_cfstring_.127@PAGEOFF
 	str	x8, [sp, #1640]
-Lloh788:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh789:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Lloh790:
-	adrp	x8, _gApiSends@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
 Lloh791:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
+Lloh792:
+	adrp	x8, _gApiSends@PAGE
+Lloh793:
 	add	x8, x8, _gApiSends@PAGEOFF
 	add	x8, x8, x24, lsl #3
 	ldr	x2, [x8]
@@ -6576,14 +6582,14 @@ Ltmp331:
 ; %bb.80:                               ;   in Loop: Header=BB10_60 Depth=1
 	mov	x26, x0
 	str	x0, [sp, #1680]
-Lloh792:
+Lloh794:
 	adrp	x8, l__unnamed_cfstring_.132@PAGE
-Lloh793:
+Lloh795:
 	add	x8, x8, l__unnamed_cfstring_.132@PAGEOFF
 	str	x8, [sp, #1648]
-Lloh794:
+Lloh796:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh795:
+Lloh797:
 	ldr	x19, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp332:
 	mov	x0, x24
@@ -6602,18 +6608,18 @@ Ltmp335:
 ; %bb.82:                               ;   in Loop: Header=BB10_60 Depth=1
 	mov	x19, x0
 	str	x0, [sp, #1688]
-Lloh796:
+Lloh798:
 	adrp	x8, l__unnamed_cfstring_.135@PAGE
-Lloh797:
+Lloh799:
 	add	x8, x8, l__unnamed_cfstring_.135@PAGEOFF
 	str	x8, [sp, #1656]
-Lloh798:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh799:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Lloh800:
-	adrp	x8, _gApiFails@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
 Lloh801:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
+Lloh802:
+	adrp	x8, _gApiFails@PAGE
+Lloh803:
 	add	x8, x8, _gApiFails@PAGEOFF
 	add	x8, x8, x24, lsl #3
 	ldr	x2, [x8]
@@ -6626,18 +6632,18 @@ Ltmp337:
 ; %bb.83:                               ;   in Loop: Header=BB10_60 Depth=1
 	mov	x27, x0
 	str	x0, [sp, #1696]
-Lloh802:
+Lloh804:
 	adrp	x8, l__unnamed_cfstring_.138@PAGE
-Lloh803:
+Lloh805:
 	add	x8, x8, l__unnamed_cfstring_.138@PAGEOFF
 	str	x8, [sp, #1664]
-Lloh804:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh805:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Lloh806:
-	adrp	x8, _gApiLastAt@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
 Lloh807:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
+Lloh808:
+	adrp	x8, _gApiLastAt@PAGE
+Lloh809:
 	add	x8, x8, _gApiLastAt@PAGEOFF
 	add	x8, x8, x24, lsl #3
 	ldr	d0, [x8]
@@ -6650,9 +6656,9 @@ Ltmp339:
 ; %bb.84:                               ;   in Loop: Header=BB10_60 Depth=1
 	mov	x23, x0
 	str	x0, [sp, #1704]
-Lloh808:
+Lloh810:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh809:
+Lloh811:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp340:
 	add	x2, sp, #1672
@@ -6665,9 +6671,9 @@ Ltmp340:
 Ltmp341:
 ; %bb.85:                               ;   in Loop: Header=BB10_60 Depth=1
 	mov	x22, x0
-Lloh810:
+Lloh812:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh811:
+Lloh813:
 	ldr	x25, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Ltmp342:
 	mov	x0, x24
@@ -6732,22 +6738,22 @@ Ltmp362:
 	b.ne	LBB10_60
 ; %bb.96:
 Ltmp363:
-Lloh812:
-	adrp	x2, l__unnamed_nsdictionary_.148@PAGE
-Lloh813:
-	add	x2, x2, l__unnamed_nsdictionary_.148@PAGEOFF
 Lloh814:
-	adrp	x3, l__unnamed_cfstring_.151@PAGE
+	adrp	x2, l__unnamed_nsdictionary_.148@PAGE
 Lloh815:
+	add	x2, x2, l__unnamed_nsdictionary_.148@PAGEOFF
+Lloh816:
+	adrp	x3, l__unnamed_cfstring_.151@PAGE
+Lloh817:
 	add	x3, x3, l__unnamed_cfstring_.151@PAGEOFF
 	ldr	x0, [sp, #128]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
 	bl	_objc_msgSend
 Ltmp364:
 ; %bb.97:
-Lloh816:
+Lloh818:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGE
-Lloh817:
+Lloh819:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGEOFF]
 Ltmp366:
 	mov	x1, x28
@@ -6758,13 +6764,13 @@ Ltmp366:
 Ltmp367:
 ; %bb.98:
 Ltmp368:
-Lloh818:
-	adrp	x2, ___kCFBooleanTrue@GOTPAGE
-Lloh819:
-	ldr	x2, [x2, ___kCFBooleanTrue@GOTPAGEOFF]
 Lloh820:
-	adrp	x3, l__unnamed_cfstring_.12@PAGE
+	adrp	x2, ___kCFBooleanTrue@GOTPAGE
 Lloh821:
+	ldr	x2, [x2, ___kCFBooleanTrue@GOTPAGEOFF]
+Lloh822:
+	adrp	x3, l__unnamed_cfstring_.12@PAGE
+Lloh823:
 	add	x3, x3, l__unnamed_cfstring_.12@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -6772,13 +6778,13 @@ Lloh821:
 Ltmp369:
 ; %bb.99:
 Ltmp370:
-Lloh822:
-	adrp	x2, l__unnamed_cfstring_@PAGE
-Lloh823:
-	add	x2, x2, l__unnamed_cfstring_@PAGEOFF
 Lloh824:
-	adrp	x3, l__unnamed_cfstring_.17@PAGE
+	adrp	x2, l__unnamed_cfstring_@PAGE
 Lloh825:
+	add	x2, x2, l__unnamed_cfstring_@PAGEOFF
+Lloh826:
+	adrp	x3, l__unnamed_cfstring_.17@PAGE
+Lloh827:
 	add	x3, x3, l__unnamed_cfstring_.17@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -6786,29 +6792,29 @@ Lloh825:
 Ltmp371:
 ; %bb.100:
 Ltmp372:
-Lloh826:
-	adrp	x2, l__unnamed_cfstring_.154@PAGE
-Lloh827:
-	add	x2, x2, l__unnamed_cfstring_.154@PAGEOFF
 Lloh828:
-	adrp	x3, l__unnamed_cfstring_.157@PAGE
+	adrp	x2, l__unnamed_cfstring_.154@PAGE
 Lloh829:
+	add	x2, x2, l__unnamed_cfstring_.154@PAGEOFF
+Lloh830:
+	adrp	x3, l__unnamed_cfstring_.157@PAGE
+Lloh831:
 	add	x3, x3, l__unnamed_cfstring_.157@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
 	bl	_objc_msgSend
 Ltmp373:
 ; %bb.101:
-Lloh830:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh831:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Lloh832:
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
+Lloh833:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
+Lloh834:
 	adrp	x8, _gInstalled@PAGE
 	ldrb	w2, [x8, _gInstalled@PAGEOFF]
-Lloh833:
+Lloh835:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.159@PAGE
-Lloh834:
+Lloh836:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.159@PAGEOFF]
 Ltmp374:
 	bl	_objc_msgSend
@@ -6818,9 +6824,9 @@ Ltmp375:
 ; %bb.102:
 Ltmp376:
 	mov	x19, x0
-Lloh835:
+Lloh837:
 	adrp	x3, l__unnamed_cfstring_.162@PAGE
-Lloh836:
+Lloh838:
 	add	x3, x3, l__unnamed_cfstring_.162@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -6833,22 +6839,22 @@ Ltmp378:
 	bl	_objc_release
 Ltmp379:
 ; %bb.104:
-Lloh837:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh838:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Lloh839:
-	adrp	x8, _g_rl_ready@GOTPAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
 Lloh840:
-	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Lloh841:
+	adrp	x8, _g_rl_ready@GOTPAGE
+Lloh842:
+	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
+Lloh843:
 	ldr	w8, [x8]
 	cmp	w8, #0
-Lloh842:
-	adrp	x8, _g_inj_ready@GOTPAGE
-Lloh843:
-	ldr	x8, [x8, _g_inj_ready@GOTPAGEOFF]
 Lloh844:
+	adrp	x8, _g_inj_ready@GOTPAGE
+Lloh845:
+	ldr	x8, [x8, _g_inj_ready@GOTPAGEOFF]
+Lloh846:
 	ldr	w8, [x8]
 	ccmp	w8, #0, #4, ne
 	cset	w2, ne
@@ -6861,9 +6867,9 @@ Ltmp381:
 ; %bb.105:
 Ltmp382:
 	mov	x19, x0
-Lloh845:
+Lloh847:
 	adrp	x3, l__unnamed_cfstring_.165@PAGE
-Lloh846:
+Lloh848:
 	add	x3, x3, l__unnamed_cfstring_.165@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -6877,13 +6883,13 @@ Ltmp384:
 Ltmp385:
 ; %bb.107:
 Ltmp386:
-Lloh847:
-	adrp	x2, l__unnamed_cfstring_.20@PAGE
-Lloh848:
-	add	x2, x2, l__unnamed_cfstring_.20@PAGEOFF
 Lloh849:
-	adrp	x3, l__unnamed_cfstring_.23@PAGE
+	adrp	x2, l__unnamed_cfstring_.20@PAGE
 Lloh850:
+	add	x2, x2, l__unnamed_cfstring_.20@PAGEOFF
+Lloh851:
+	adrp	x3, l__unnamed_cfstring_.23@PAGE
+Lloh852:
 	add	x3, x3, l__unnamed_cfstring_.23@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -6891,13 +6897,13 @@ Lloh850:
 Ltmp387:
 ; %bb.108:
 Ltmp388:
-Lloh851:
-	adrp	x2, l__unnamed_cfstring_.168@PAGE
-Lloh852:
-	add	x2, x2, l__unnamed_cfstring_.168@PAGEOFF
 Lloh853:
-	adrp	x3, l__unnamed_cfstring_.171@PAGE
+	adrp	x2, l__unnamed_cfstring_.168@PAGE
 Lloh854:
+	add	x2, x2, l__unnamed_cfstring_.168@PAGEOFF
+Lloh855:
+	adrp	x3, l__unnamed_cfstring_.171@PAGE
+Lloh856:
 	add	x3, x3, l__unnamed_cfstring_.171@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -6905,13 +6911,13 @@ Lloh854:
 Ltmp389:
 ; %bb.109:
 Ltmp390:
-Lloh855:
-	adrp	x2, l__unnamed_cfstring_.132@PAGE
-Lloh856:
-	add	x2, x2, l__unnamed_cfstring_.132@PAGEOFF
 Lloh857:
-	adrp	x3, l__unnamed_cfstring_.174@PAGE
+	adrp	x2, l__unnamed_cfstring_.132@PAGE
 Lloh858:
+	add	x2, x2, l__unnamed_cfstring_.132@PAGEOFF
+Lloh859:
+	adrp	x3, l__unnamed_cfstring_.174@PAGE
+Lloh860:
 	add	x3, x3, l__unnamed_cfstring_.174@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -6922,9 +6928,9 @@ Ltmp391:
 	ldr	w19, [x22, _gLastGoodApi@PAGEOFF]
 	tbnz	w19, #31, LBB10_114
 ; %bb.111:
-Lloh859:
+Lloh861:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh860:
+Lloh862:
 	ldr	x20, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Ltmp392:
 	mov	x0, x19
@@ -6943,15 +6949,15 @@ Ltmp395:
 	mov	x20, x0
 	b	LBB10_115
 LBB10_114:
-Lloh861:
+Lloh863:
 	adrp	x20, l__unnamed_cfstring_.132@PAGE
-Lloh862:
+Lloh864:
 	add	x20, x20, l__unnamed_cfstring_.132@PAGEOFF
 LBB10_115:
 Ltmp396:
-Lloh863:
+Lloh865:
 	adrp	x3, l__unnamed_cfstring_.177@PAGE
-Lloh864:
+Lloh866:
 	add	x3, x3, l__unnamed_cfstring_.177@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -6967,15 +6973,15 @@ Ltmp398:
 Ltmp399:
 LBB10_118:
 	ldr	w19, [x22, _gLastGoodApi@PAGEOFF]
-Lloh865:
+Lloh867:
 	adrp	x22, l__unnamed_cfstring_.180@PAGE
-Lloh866:
+Lloh868:
 	add	x22, x22, l__unnamed_cfstring_.180@PAGEOFF
 	tbnz	w19, #31, LBB10_122
 ; %bb.119:
-Lloh867:
+Lloh869:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh868:
+Lloh870:
 	ldr	x20, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Ltmp400:
 	mov	x0, x19
@@ -6997,9 +7003,9 @@ LBB10_122:
 	mov	x20, x22
 LBB10_123:
 Ltmp404:
-Lloh869:
+Lloh871:
 	adrp	x3, l__unnamed_cfstring_.183@PAGE
-Lloh870:
+Lloh872:
 	add	x3, x3, l__unnamed_cfstring_.183@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -7014,20 +7020,20 @@ Ltmp406:
 	bl	_objc_release
 Ltmp407:
 LBB10_126:
-Lloh871:
-	adrp	x8, _gLastCoords@PAGE
-Lloh872:
-	ldr	x8, [x8, _gLastCoords@PAGEOFF]
 Lloh873:
-	adrp	x9, ___NSDictionary0__struct@GOTPAGE
+	adrp	x8, _gLastCoords@PAGE
 Lloh874:
+	ldr	x8, [x8, _gLastCoords@PAGEOFF]
+Lloh875:
+	adrp	x9, ___NSDictionary0__struct@GOTPAGE
+Lloh876:
 	ldr	x9, [x9, ___NSDictionary0__struct@GOTPAGEOFF]
 	cmp	x8, #0
 	csel	x2, x9, x8, eq
 Ltmp408:
-Lloh875:
+Lloh877:
 	adrp	x3, l__unnamed_cfstring_.186@PAGE
-Lloh876:
+Lloh878:
 	add	x3, x3, l__unnamed_cfstring_.186@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -7039,9 +7045,9 @@ Ltmp409:
 	cmp	x8, #0
 	csel	x2, x22, x8, eq
 Ltmp410:
-Lloh877:
+Lloh879:
 	adrp	x3, l__unnamed_cfstring_.49@PAGE
-Lloh878:
+Lloh880:
 	add	x3, x3, l__unnamed_cfstring_.49@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -7052,45 +7058,45 @@ Ltmp411:
 	cmp	x8, #0
 	csel	x2, x22, x8, eq
 Ltmp412:
-Lloh879:
+Lloh881:
 	adrp	x3, l__unnamed_cfstring_.189@PAGE
-Lloh880:
+Lloh882:
 	add	x3, x3, l__unnamed_cfstring_.189@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
 	bl	_objc_msgSend
 Ltmp413:
 ; %bb.129:
-Lloh881:
+Lloh883:
 	adrp	x8, _gLastAction@PAGE
-Lloh882:
+Lloh884:
 	ldr	x8, [x8, _gLastAction@PAGEOFF]
 	cmp	x8, #0
 	csel	x2, x22, x8, eq
 Ltmp414:
-Lloh883:
+Lloh885:
 	adrp	x3, l__unnamed_cfstring_.192@PAGE
-Lloh884:
+Lloh886:
 	add	x3, x3, l__unnamed_cfstring_.192@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
 	bl	_objc_msgSend
 Ltmp415:
 ; %bb.130:
-Lloh885:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh886:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Lloh887:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
 Lloh888:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
+Lloh889:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
+Lloh890:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp416:
 	ldr	x8, [sp, #48]                   ; 8-byte Folded Reload
 	str	x8, [sp]
-Lloh889:
+Lloh891:
 	adrp	x2, l__unnamed_cfstring_.195@PAGE
-Lloh890:
+Lloh892:
 	add	x2, x2, l__unnamed_cfstring_.195@PAGEOFF
 	str	x1, [sp, #48]                   ; 8-byte Folded Spill
 	bl	_objc_msgSend
@@ -7100,9 +7106,9 @@ Ltmp417:
 ; %bb.131:
 Ltmp418:
 	mov	x19, x0
-Lloh891:
+Lloh893:
 	adrp	x3, l__unnamed_cfstring_.200@PAGE
-Lloh892:
+Lloh894:
 	add	x3, x3, l__unnamed_cfstring_.200@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -7119,28 +7125,28 @@ Ltmp421:
 	cmp	x8, #0
 	csel	x2, x22, x8, eq
 Ltmp422:
-Lloh893:
+Lloh895:
 	adrp	x3, l__unnamed_cfstring_.203@PAGE
-Lloh894:
+Lloh896:
 	add	x3, x3, l__unnamed_cfstring_.203@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
 	bl	_objc_msgSend
 Ltmp423:
 ; %bb.134:
-Lloh895:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh896:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Lloh897:
-	adrp	x8, _gSenderIdOverride@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
 Lloh898:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
+Lloh899:
+	adrp	x8, _gSenderIdOverride@PAGE
+Lloh900:
 	ldr	x8, [x8, _gSenderIdOverride@PAGEOFF]
 Ltmp424:
 	str	x8, [sp]
-Lloh899:
+Lloh901:
 	adrp	x2, l__unnamed_cfstring_.195@PAGE
-Lloh900:
+Lloh902:
 	add	x2, x2, l__unnamed_cfstring_.195@PAGEOFF
 	ldr	x1, [sp, #48]                   ; 8-byte Folded Reload
 	bl	_objc_msgSend
@@ -7150,9 +7156,9 @@ Ltmp425:
 ; %bb.135:
 Ltmp426:
 	mov	x19, x0
-Lloh901:
+Lloh903:
 	adrp	x3, l__unnamed_cfstring_.206@PAGE
-Lloh902:
+Lloh904:
 	add	x3, x3, l__unnamed_cfstring_.206@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -7166,9 +7172,9 @@ Ltmp428:
 Ltmp429:
 ; %bb.137:
 Ltmp430:
-Lloh903:
+Lloh905:
 	adrp	x3, l__unnamed_cfstring_.209@PAGE
-Lloh904:
+Lloh906:
 	add	x3, x3, l__unnamed_cfstring_.209@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -7177,9 +7183,9 @@ Lloh904:
 Ltmp431:
 ; %bb.138:
 Ltmp432:
-Lloh905:
+Lloh907:
 	adrp	x2, l__unnamed_cfstring_.58@PAGE
-Lloh906:
+Lloh908:
 	add	x2, x2, l__unnamed_cfstring_.58@PAGEOFF
 	ldr	x0, [sp, #72]                   ; 8-byte Folded Reload
 	ldr	x1, [sp, #144]                  ; 8-byte Folded Reload
@@ -7189,17 +7195,17 @@ Lloh906:
 Ltmp433:
 ; %bb.139:
 	mov	x19, x0
-Lloh907:
+Lloh909:
 	adrp	x8, ___NSArray0__struct@GOTPAGE
-Lloh908:
+Lloh910:
 	ldr	x8, [x8, ___NSArray0__struct@GOTPAGEOFF]
 	cmp	x0, #0
 	mov	x28, x8
 	csel	x2, x8, x0, eq
 Ltmp434:
-Lloh909:
+Lloh911:
 	adrp	x3, l__unnamed_cfstring_.58@PAGE
-Lloh910:
+Lloh912:
 	add	x3, x3, l__unnamed_cfstring_.58@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -7212,9 +7218,9 @@ Ltmp436:
 Ltmp437:
 ; %bb.141:
 Ltmp438:
-Lloh911:
+Lloh913:
 	adrp	x2, l__unnamed_cfstring_.64@PAGE
-Lloh912:
+Lloh914:
 	add	x2, x2, l__unnamed_cfstring_.64@PAGEOFF
 	ldr	x0, [sp, #72]                   ; 8-byte Folded Reload
 	ldr	x1, [sp, #144]                  ; 8-byte Folded Reload
@@ -7224,16 +7230,16 @@ Lloh912:
 Ltmp439:
 ; %bb.142:
 	mov	x19, x0
-Lloh913:
+Lloh915:
 	adrp	x8, l__unnamed_nsarray_.212@PAGE
-Lloh914:
+Lloh916:
 	add	x8, x8, l__unnamed_nsarray_.212@PAGEOFF
 	cmp	x0, #0
 	csel	x2, x8, x0, eq
 Ltmp440:
-Lloh915:
+Lloh917:
 	adrp	x3, l__unnamed_cfstring_.64@PAGE
-Lloh916:
+Lloh918:
 	add	x3, x3, l__unnamed_cfstring_.64@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -7246,13 +7252,13 @@ Ltmp442:
 Ltmp443:
 ; %bb.144:
 Ltmp444:
-Lloh917:
-	adrp	x2, l__unnamed_nsarray_.215@PAGE
-Lloh918:
-	add	x2, x2, l__unnamed_nsarray_.215@PAGEOFF
 Lloh919:
-	adrp	x3, l__unnamed_cfstring_.218@PAGE
+	adrp	x2, l__unnamed_nsarray_.215@PAGE
 Lloh920:
+	add	x2, x2, l__unnamed_nsarray_.215@PAGEOFF
+Lloh921:
+	adrp	x3, l__unnamed_cfstring_.218@PAGE
+Lloh922:
 	add	x3, x3, l__unnamed_cfstring_.218@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -7260,9 +7266,9 @@ Lloh920:
 Ltmp445:
 ; %bb.145:
 Ltmp446:
-Lloh921:
+Lloh923:
 	adrp	x2, l__unnamed_cfstring_.61@PAGE
-Lloh922:
+Lloh924:
 	add	x2, x2, l__unnamed_cfstring_.61@PAGEOFF
 	ldr	x0, [sp, #72]                   ; 8-byte Folded Reload
 	ldr	x1, [sp, #144]                  ; 8-byte Folded Reload
@@ -7275,9 +7281,9 @@ Ltmp447:
 	cmp	x0, #0
 	csel	x2, x28, x0, eq
 Ltmp448:
-Lloh923:
+Lloh925:
 	adrp	x3, l__unnamed_cfstring_.61@PAGE
-Lloh924:
+Lloh926:
 	add	x3, x3, l__unnamed_cfstring_.61@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -7290,13 +7296,13 @@ Ltmp450:
 Ltmp451:
 ; %bb.148:
 Ltmp452:
-Lloh925:
-	adrp	x2, l__unnamed_nsdictionary_.225@PAGE
-Lloh926:
-	add	x2, x2, l__unnamed_nsdictionary_.225@PAGEOFF
 Lloh927:
-	adrp	x3, l__unnamed_cfstring_.228@PAGE
+	adrp	x2, l__unnamed_nsdictionary_.225@PAGE
 Lloh928:
+	add	x2, x2, l__unnamed_nsdictionary_.225@PAGEOFF
+Lloh929:
+	adrp	x3, l__unnamed_cfstring_.228@PAGE
+Lloh930:
 	add	x3, x3, l__unnamed_cfstring_.228@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -7304,9 +7310,9 @@ Lloh928:
 Ltmp453:
 ; %bb.149:
 Ltmp454:
-Lloh929:
+Lloh931:
 	adrp	x3, l__unnamed_cfstring_.231@PAGE
-Lloh930:
+Lloh932:
 	add	x3, x3, l__unnamed_cfstring_.231@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -7314,14 +7320,14 @@ Lloh930:
 	bl	_objc_msgSend
 Ltmp455:
 ; %bb.150:
-Lloh931:
+Lloh933:
 	adrp	x8, l__unnamed_cfstring_.234@PAGE
-Lloh932:
+Lloh934:
 	add	x8, x8, l__unnamed_cfstring_.234@PAGEOFF
 	str	x8, [sp, #1440]
-Lloh933:
+Lloh935:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh934:
+Lloh936:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp456:
 	ldr	x1, [sp, #208]                  ; 8-byte Folded Reload
@@ -7332,32 +7338,32 @@ Ltmp456:
 	str	x0, [sp, #168]                  ; 8-byte Folded Spill
 Ltmp457:
 ; %bb.151:
-Lloh935:
-	adrp	x8, l__unnamed_cfstring_.237@PAGE
-Lloh936:
-	add	x8, x8, l__unnamed_cfstring_.237@PAGEOFF
 Lloh937:
-	adrp	x9, _gRotationSource@PAGE
+	adrp	x8, l__unnamed_cfstring_.237@PAGE
 Lloh938:
-	ldr	x9, [x9, _gRotationSource@PAGEOFF]
+	add	x8, x8, l__unnamed_cfstring_.237@PAGEOFF
 Lloh939:
-	adrp	x10, l__unnamed_cfstring_.8@PAGE
+	adrp	x9, _gRotationSource@PAGE
 Lloh940:
+	ldr	x9, [x9, _gRotationSource@PAGEOFF]
+Lloh941:
+	adrp	x10, l__unnamed_cfstring_.8@PAGE
+Lloh942:
 	add	x10, x10, l__unnamed_cfstring_.8@PAGEOFF
 	cmp	x9, #0
 	csel	x9, x10, x9, eq
 	ldr	x10, [sp, #168]                 ; 8-byte Folded Reload
 	str	x10, [sp, #1536]
 	str	x9, [sp, #1544]
-Lloh941:
+Lloh943:
 	adrp	x9, l__unnamed_cfstring_.240@PAGE
-Lloh942:
+Lloh944:
 	add	x9, x9, l__unnamed_cfstring_.240@PAGEOFF
 	str	x8, [sp, #1448]
 	str	x9, [sp, #1456]
-Lloh943:
+Lloh945:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh944:
+Lloh946:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp458:
 	ldr	x1, [sp, #184]                  ; 8-byte Folded Reload
@@ -7370,14 +7376,14 @@ Ltmp459:
 ; %bb.152:
 	ldr	x8, [sp, #152]                  ; 8-byte Folded Reload
 	str	x8, [sp, #1552]
-Lloh945:
+Lloh947:
 	adrp	x8, l__unnamed_cfstring_.243@PAGE
-Lloh946:
+Lloh948:
 	add	x8, x8, l__unnamed_cfstring_.243@PAGEOFF
 	str	x8, [sp, #1464]
-Lloh947:
+Lloh949:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh948:
+Lloh950:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp460:
 	ldr	x1, [sp, #184]                  ; 8-byte Folded Reload
@@ -7390,14 +7396,14 @@ Ltmp461:
 ; %bb.153:
 	ldr	x8, [sp, #120]                  ; 8-byte Folded Reload
 	str	x8, [sp, #1560]
-Lloh949:
+Lloh951:
 	adrp	x8, l__unnamed_cfstring_.246@PAGE
-Lloh950:
+Lloh952:
 	add	x8, x8, l__unnamed_cfstring_.246@PAGEOFF
 	str	x8, [sp, #1472]
-Lloh951:
+Lloh953:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh952:
+Lloh954:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d0, [sp, #592]
 Ltmp462:
@@ -7409,14 +7415,14 @@ Ltmp463:
 ; %bb.154:
 	mov	x21, x0
 	str	x0, [sp, #1568]
-Lloh953:
+Lloh955:
 	adrp	x8, l__unnamed_cfstring_.249@PAGE
-Lloh954:
+Lloh956:
 	add	x8, x8, l__unnamed_cfstring_.249@PAGEOFF
 	str	x8, [sp, #1480]
-Lloh955:
+Lloh957:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh956:
+Lloh958:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d0, [sp, #584]
 Ltmp464:
@@ -7428,14 +7434,14 @@ Ltmp465:
 ; %bb.155:
 	mov	x20, x0
 	str	x0, [sp, #1576]
-Lloh957:
+Lloh959:
 	adrp	x8, l__unnamed_cfstring_.252@PAGE
-Lloh958:
+Lloh960:
 	add	x8, x8, l__unnamed_cfstring_.252@PAGEOFF
 	str	x8, [sp, #1488]
-Lloh959:
+Lloh961:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh960:
+Lloh962:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w8, [sp, #40]                   ; 4-byte Folded Reload
 	cmp	w8, #0
@@ -7449,18 +7455,18 @@ Ltmp467:
 ; %bb.156:
 	mov	x24, x0
 	str	x0, [sp, #1584]
-Lloh961:
+Lloh963:
 	adrp	x8, l__unnamed_cfstring_.255@PAGE
-Lloh962:
+Lloh964:
 	add	x8, x8, l__unnamed_cfstring_.255@PAGEOFF
 	str	x8, [sp, #1496]
-Lloh963:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh964:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Lloh965:
-	adrp	x8, _gDetectRawDevice@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
 Lloh966:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
+Lloh967:
+	adrp	x8, _gDetectRawDevice@PAGE
+Lloh968:
 	ldr	w2, [x8, _gDetectRawDevice@PAGEOFF]
 Ltmp468:
 	ldr	x1, [sp, #208]                  ; 8-byte Folded Reload
@@ -7471,18 +7477,18 @@ Ltmp469:
 ; %bb.157:
 	mov	x26, x0
 	str	x0, [sp, #1592]
-Lloh967:
+Lloh969:
 	adrp	x8, l__unnamed_cfstring_.258@PAGE
-Lloh968:
+Lloh970:
 	add	x8, x8, l__unnamed_cfstring_.258@PAGEOFF
 	str	x8, [sp, #1504]
-Lloh969:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh970:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Lloh971:
-	adrp	x8, _gDetectRawUI@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
 Lloh972:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
+Lloh973:
+	adrp	x8, _gDetectRawUI@PAGE
+Lloh974:
 	ldr	w2, [x8, _gDetectRawUI@PAGEOFF]
 Ltmp470:
 	ldr	x1, [sp, #208]                  ; 8-byte Folded Reload
@@ -7493,18 +7499,18 @@ Ltmp471:
 ; %bb.158:
 	mov	x19, x0
 	str	x0, [sp, #1600]
-Lloh973:
+Lloh975:
 	adrp	x8, l__unnamed_cfstring_.261@PAGE
-Lloh974:
+Lloh976:
 	add	x8, x8, l__unnamed_cfstring_.261@PAGEOFF
 	str	x8, [sp, #1512]
-Lloh975:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh976:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Lloh977:
-	adrp	x8, _gDetectRawScene@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
 Lloh978:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
+Lloh979:
+	adrp	x8, _gDetectRawScene@PAGE
+Lloh980:
 	ldr	w2, [x8, _gDetectRawScene@PAGEOFF]
 Ltmp472:
 	ldr	x1, [sp, #208]                  ; 8-byte Folded Reload
@@ -7515,18 +7521,18 @@ Ltmp473:
 ; %bb.159:
 	mov	x27, x0
 	str	x0, [sp, #1608]
-Lloh979:
+Lloh981:
 	adrp	x8, l__unnamed_cfstring_.89@PAGE
-Lloh980:
+Lloh982:
 	add	x8, x8, l__unnamed_cfstring_.89@PAGEOFF
 	str	x8, [sp, #1520]
-Lloh981:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh982:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Lloh983:
-	adrp	x8, _gDetectRawActive@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
 Lloh984:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
+Lloh985:
+	adrp	x8, _gDetectRawActive@PAGE
+Lloh986:
 	ldr	w2, [x8, _gDetectRawActive@PAGEOFF]
 Ltmp474:
 	ldr	x1, [sp, #208]                  ; 8-byte Folded Reload
@@ -7537,18 +7543,18 @@ Ltmp475:
 ; %bb.160:
 	mov	x23, x0
 	str	x0, [sp, #1616]
-Lloh985:
+Lloh987:
 	adrp	x8, l__unnamed_cfstring_.264@PAGE
-Lloh986:
+Lloh988:
 	add	x8, x8, l__unnamed_cfstring_.264@PAGEOFF
 	str	x8, [sp, #1528]
-Lloh987:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh988:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Lloh989:
-	adrp	x8, _gDetectRawFBS@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
 Lloh990:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
+Lloh991:
+	adrp	x8, _gDetectRawFBS@PAGE
+Lloh992:
 	ldr	w2, [x8, _gDetectRawFBS@PAGEOFF]
 Ltmp476:
 	ldr	x1, [sp, #208]                  ; 8-byte Folded Reload
@@ -7559,9 +7565,9 @@ Ltmp477:
 ; %bb.161:
 	mov	x22, x0
 	str	x0, [sp, #1624]
-Lloh991:
+Lloh993:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh992:
+Lloh994:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp478:
 	add	x2, sp, #1536
@@ -7575,9 +7581,9 @@ Ltmp479:
 ; %bb.162:
 Ltmp480:
 	mov	x25, x0
-Lloh993:
+Lloh995:
 	adrp	x3, l__unnamed_cfstring_.267@PAGE
-Lloh994:
+Lloh996:
 	add	x3, x3, l__unnamed_cfstring_.267@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -7645,14 +7651,14 @@ Ltmp504:
 	bl	_objc_release
 Ltmp505:
 ; %bb.175:
-Lloh995:
+Lloh997:
 	adrp	x8, l__unnamed_cfstring_.270@PAGE
-Lloh996:
+Lloh998:
 	add	x8, x8, l__unnamed_cfstring_.270@PAGEOFF
 	str	x8, [sp, #1328]
-Lloh997:
+Lloh999:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh998:
+Lloh1000:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp506:
 	ldr	x1, [sp, #176]                  ; 8-byte Folded Reload
@@ -7664,14 +7670,14 @@ Ltmp507:
 ; %bb.176:
 	mov	x20, x0
 	str	x0, [sp, #1384]
-Lloh999:
+Lloh1001:
 	adrp	x8, l__unnamed_cfstring_.273@PAGE
-Lloh1000:
+Lloh1002:
 	add	x8, x8, l__unnamed_cfstring_.273@PAGEOFF
 	str	x8, [sp, #1336]
-Lloh1001:
+Lloh1003:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1002:
+Lloh1004:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp508:
 	ldr	x1, [sp, #176]                  ; 8-byte Folded Reload
@@ -7683,14 +7689,14 @@ Ltmp509:
 ; %bb.177:
 	mov	x21, x0
 	str	x0, [sp, #1392]
-Lloh1003:
+Lloh1005:
 	adrp	x8, l__unnamed_cfstring_.276@PAGE
-Lloh1004:
+Lloh1006:
 	add	x8, x8, l__unnamed_cfstring_.276@PAGEOFF
 	str	x8, [sp, #1344]
-Lloh1005:
+Lloh1007:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1006:
+Lloh1008:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp510:
 	ldr	x1, [sp, #176]                  ; 8-byte Folded Reload
@@ -7702,14 +7708,14 @@ Ltmp511:
 ; %bb.178:
 	mov	x24, x0
 	str	x0, [sp, #1400]
-Lloh1007:
+Lloh1009:
 	adrp	x8, l__unnamed_cfstring_.279@PAGE
-Lloh1008:
+Lloh1010:
 	add	x8, x8, l__unnamed_cfstring_.279@PAGEOFF
 	str	x8, [sp, #1352]
-Lloh1009:
+Lloh1011:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1010:
+Lloh1012:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp512:
 	ldr	x1, [sp, #176]                  ; 8-byte Folded Reload
@@ -7721,14 +7727,14 @@ Ltmp513:
 ; %bb.179:
 	mov	x19, x0
 	str	x0, [sp, #1408]
-Lloh1011:
+Lloh1013:
 	adrp	x8, l__unnamed_cfstring_.282@PAGE
-Lloh1012:
+Lloh1014:
 	add	x8, x8, l__unnamed_cfstring_.282@PAGEOFF
 	str	x8, [sp, #1360]
-Lloh1013:
+Lloh1015:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1014:
+Lloh1016:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp514:
 	ldr	x1, [sp, #176]                  ; 8-byte Folded Reload
@@ -7740,14 +7746,14 @@ Ltmp515:
 ; %bb.180:
 	mov	x25, x0
 	str	x0, [sp, #1416]
-Lloh1015:
+Lloh1017:
 	adrp	x8, l__unnamed_cfstring_.127@PAGE
-Lloh1016:
+Lloh1018:
 	add	x8, x8, l__unnamed_cfstring_.127@PAGEOFF
 	str	x8, [sp, #1368]
-Lloh1017:
+Lloh1019:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1018:
+Lloh1020:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp516:
 	ldr	x1, [sp, #176]                  ; 8-byte Folded Reload
@@ -7759,14 +7765,14 @@ Ltmp517:
 ; %bb.181:
 	mov	x23, x0
 	str	x0, [sp, #1424]
-Lloh1019:
+Lloh1021:
 	adrp	x8, l__unnamed_cfstring_.135@PAGE
-Lloh1020:
+Lloh1022:
 	add	x8, x8, l__unnamed_cfstring_.135@PAGEOFF
 	str	x8, [sp, #1376]
-Lloh1021:
+Lloh1023:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1022:
+Lloh1024:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp518:
 	ldr	x1, [sp, #176]                  ; 8-byte Folded Reload
@@ -7778,9 +7784,9 @@ Ltmp519:
 ; %bb.182:
 	mov	x22, x0
 	str	x0, [sp, #1432]
-Lloh1023:
+Lloh1025:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh1024:
+Lloh1026:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp520:
 	add	x2, sp, #1384
@@ -7794,9 +7800,9 @@ Ltmp521:
 ; %bb.183:
 Ltmp522:
 	mov	x26, x0
-Lloh1025:
+Lloh1027:
 	adrp	x3, l__unnamed_cfstring_.285@PAGE
-Lloh1026:
+Lloh1028:
 	add	x3, x3, l__unnamed_cfstring_.285@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -7844,9 +7850,9 @@ Ltmp538:
 	bl	_objc_release
 Ltmp539:
 ; %bb.192:
-Lloh1027:
+Lloh1029:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1028:
+Lloh1030:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp540:
 	ldr	x1, [sp, #176]                  ; 8-byte Folded Reload
@@ -7858,9 +7864,9 @@ Ltmp541:
 ; %bb.193:
 Ltmp542:
 	mov	x19, x0
-Lloh1029:
+Lloh1031:
 	adrp	x3, l__unnamed_cfstring_.270@PAGE
-Lloh1030:
+Lloh1032:
 	add	x3, x3, l__unnamed_cfstring_.270@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -7873,9 +7879,9 @@ Ltmp544:
 	bl	_objc_release
 Ltmp545:
 ; %bb.195:
-Lloh1031:
+Lloh1033:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1032:
+Lloh1034:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp546:
 	ldr	x1, [sp, #176]                  ; 8-byte Folded Reload
@@ -7887,9 +7893,9 @@ Ltmp547:
 ; %bb.196:
 Ltmp548:
 	mov	x19, x0
-Lloh1033:
+Lloh1035:
 	adrp	x3, l__unnamed_cfstring_.127@PAGE
-Lloh1034:
+Lloh1036:
 	add	x3, x3, l__unnamed_cfstring_.127@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -7902,9 +7908,9 @@ Ltmp550:
 	bl	_objc_release
 Ltmp551:
 ; %bb.198:
-Lloh1035:
+Lloh1037:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1036:
+Lloh1038:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp552:
 	ldr	x1, [sp, #176]                  ; 8-byte Folded Reload
@@ -7916,9 +7922,9 @@ Ltmp553:
 ; %bb.199:
 Ltmp554:
 	mov	x19, x0
-Lloh1037:
+Lloh1039:
 	adrp	x3, l__unnamed_cfstring_.135@PAGE
-Lloh1038:
+Lloh1040:
 	add	x3, x3, l__unnamed_cfstring_.135@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -7932,9 +7938,9 @@ Ltmp556:
 Ltmp557:
 ; %bb.201:
 Ltmp558:
-Lloh1039:
+Lloh1041:
 	adrp	x3, l__unnamed_cfstring_.288@PAGE
-Lloh1040:
+Lloh1042:
 	add	x3, x3, l__unnamed_cfstring_.288@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -7943,9 +7949,9 @@ Lloh1040:
 Ltmp559:
 ; %bb.202:
 Ltmp560:
-Lloh1041:
+Lloh1043:
 	adrp	x3, l__unnamed_cfstring_.291@PAGE
-Lloh1042:
+Lloh1044:
 	add	x3, x3, l__unnamed_cfstring_.291@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -7953,13 +7959,13 @@ Lloh1042:
 	bl	_objc_msgSend
 Ltmp561:
 ; %bb.203:
-Lloh1043:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1044:
-	ldr	x19, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Lloh1045:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.293@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
 Lloh1046:
+	ldr	x19, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
+Lloh1047:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.293@PAGE
+Lloh1048:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.293@PAGEOFF]
 Ltmp562:
 	ldr	x0, [sp, #96]                   ; 8-byte Folded Reload
@@ -7967,9 +7973,9 @@ Ltmp562:
 Ltmp563:
 ; %bb.204:
 	mov	x2, x0
-Lloh1047:
+Lloh1049:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.295@PAGE
-Lloh1048:
+Lloh1050:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.295@PAGEOFF]
 Ltmp564:
 	mov	x0, x19
@@ -7980,9 +7986,9 @@ Ltmp565:
 ; %bb.205:
 Ltmp566:
 	mov	x19, x0
-Lloh1049:
+Lloh1051:
 	adrp	x3, l__unnamed_cfstring_.298@PAGE
-Lloh1050:
+Lloh1052:
 	add	x3, x3, l__unnamed_cfstring_.298@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -8003,9 +8009,9 @@ Ltmp571:
 Ltmp572:
 ; %bb.208:
 Ltmp573:
-Lloh1051:
+Lloh1053:
 	adrp	x2, l__unnamed_cfstring_.301@PAGE
-Lloh1052:
+Lloh1054:
 	add	x2, x2, l__unnamed_cfstring_.301@PAGEOFF
 	ldr	x0, [sp, #80]                   ; 8-byte Folded Reload
 	ldr	x1, [sp, #144]                  ; 8-byte Folded Reload
@@ -8015,16 +8021,16 @@ Lloh1052:
 Ltmp574:
 ; %bb.209:
 	mov	x19, x0
-Lloh1053:
+Lloh1055:
 	adrp	x8, ___kCFBooleanFalse@GOTPAGE
-Lloh1054:
+Lloh1056:
 	ldr	x8, [x8, ___kCFBooleanFalse@GOTPAGEOFF]
 	cmp	x0, #0
 	csel	x2, x8, x0, eq
 Ltmp575:
-Lloh1055:
+Lloh1057:
 	adrp	x3, l__unnamed_cfstring_.301@PAGE
-Lloh1056:
+Lloh1058:
 	add	x3, x3, l__unnamed_cfstring_.301@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -8037,9 +8043,9 @@ Ltmp577:
 Ltmp578:
 ; %bb.211:
 Ltmp579:
-Lloh1057:
+Lloh1059:
 	adrp	x2, l__unnamed_cfstring_.304@PAGE
-Lloh1058:
+Lloh1060:
 	add	x2, x2, l__unnamed_cfstring_.304@PAGEOFF
 	ldr	x0, [sp, #80]                   ; 8-byte Folded Reload
 	ldr	x1, [sp, #144]                  ; 8-byte Folded Reload
@@ -8049,16 +8055,16 @@ Lloh1058:
 Ltmp580:
 ; %bb.212:
 	mov	x19, x0
-Lloh1059:
+Lloh1061:
 	adrp	x8, l__unnamed_nsconstantintegernumber_@PAGE
-Lloh1060:
+Lloh1062:
 	add	x8, x8, l__unnamed_nsconstantintegernumber_@PAGEOFF
 	cmp	x0, #0
 	csel	x2, x8, x0, eq
 Ltmp581:
-Lloh1061:
+Lloh1063:
 	adrp	x3, l__unnamed_cfstring_.304@PAGE
-Lloh1062:
+Lloh1064:
 	add	x3, x3, l__unnamed_cfstring_.304@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -8071,9 +8077,9 @@ Ltmp583:
 Ltmp584:
 ; %bb.214:
 Ltmp585:
-Lloh1063:
+Lloh1065:
 	adrp	x2, l__unnamed_cfstring_.307@PAGE
-Lloh1064:
+Lloh1066:
 	add	x2, x2, l__unnamed_cfstring_.307@PAGEOFF
 	ldr	x0, [sp, #80]                   ; 8-byte Folded Reload
 	ldr	x1, [sp, #144]                  ; 8-byte Folded Reload
@@ -8086,9 +8092,9 @@ Ltmp586:
 	cmp	x0, #0
 	csel	x2, x28, x0, eq
 Ltmp587:
-Lloh1065:
+Lloh1067:
 	adrp	x3, l__unnamed_cfstring_.307@PAGE
-Lloh1066:
+Lloh1068:
 	add	x3, x3, l__unnamed_cfstring_.307@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -8101,9 +8107,9 @@ Ltmp589:
 Ltmp590:
 ; %bb.217:
 Ltmp591:
-Lloh1067:
+Lloh1069:
 	adrp	x2, l__unnamed_cfstring_.310@PAGE
-Lloh1068:
+Lloh1070:
 	add	x2, x2, l__unnamed_cfstring_.310@PAGEOFF
 	ldr	x0, [sp, #80]                   ; 8-byte Folded Reload
 	ldr	x1, [sp, #144]                  ; 8-byte Folded Reload
@@ -8116,9 +8122,9 @@ Ltmp592:
 	cmp	x0, #0
 	csel	x2, x28, x0, eq
 Ltmp593:
-Lloh1069:
+Lloh1071:
 	adrp	x3, l__unnamed_cfstring_.310@PAGE
-Lloh1070:
+Lloh1072:
 	add	x3, x3, l__unnamed_cfstring_.310@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -8131,9 +8137,9 @@ Ltmp595:
 Ltmp596:
 ; %bb.220:
 Ltmp597:
-Lloh1071:
+Lloh1073:
 	adrp	x2, l__unnamed_cfstring_.313@PAGE
-Lloh1072:
+Lloh1074:
 	add	x2, x2, l__unnamed_cfstring_.313@PAGEOFF
 	ldr	x0, [sp, #80]                   ; 8-byte Folded Reload
 	ldr	x1, [sp, #144]                  ; 8-byte Folded Reload
@@ -8144,15 +8150,15 @@ Ltmp598:
 ; %bb.221:
 	mov	x19, x0
 	cmp	x0, #0
-Lloh1073:
+Lloh1075:
 	adrp	x8, ___NSDictionary0__struct@GOTPAGE
-Lloh1074:
+Lloh1076:
 	ldr	x8, [x8, ___NSDictionary0__struct@GOTPAGEOFF]
 	csel	x2, x8, x0, eq
 Ltmp599:
-Lloh1075:
+Lloh1077:
 	adrp	x3, l__unnamed_cfstring_.313@PAGE
-Lloh1076:
+Lloh1078:
 	add	x3, x3, l__unnamed_cfstring_.313@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -8165,22 +8171,22 @@ Ltmp601:
 Ltmp602:
 ; %bb.223:
 Ltmp603:
-Lloh1077:
-	adrp	x2, l__unnamed_nsdictionary_.317@PAGE
-Lloh1078:
-	add	x2, x2, l__unnamed_nsdictionary_.317@PAGEOFF
 Lloh1079:
-	adrp	x3, l__unnamed_cfstring_.46@PAGE
+	adrp	x2, l__unnamed_nsdictionary_.317@PAGE
 Lloh1080:
+	add	x2, x2, l__unnamed_nsdictionary_.317@PAGEOFF
+Lloh1081:
+	adrp	x3, l__unnamed_cfstring_.46@PAGE
+Lloh1082:
 	add	x3, x3, l__unnamed_cfstring_.46@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
 	bl	_objc_msgSend
 Ltmp604:
 ; %bb.224:
-Lloh1081:
+Lloh1083:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGE
-Lloh1082:
+Lloh1084:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGEOFF]
 Ltmp606:
 	ldr	x1, [sp, #56]                   ; 8-byte Folded Reload
@@ -8191,27 +8197,27 @@ Ltmp606:
 Ltmp607:
 ; %bb.225:
 	mov	w19, #0                         ; =0x0
-Lloh1083:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.122@PAGE
-Lloh1084:
-	ldr	x20, [x8, _OBJC_SELECTOR_REFERENCES_.122@PAGEOFF]
 Lloh1085:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.102@PAGE
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.122@PAGE
 Lloh1086:
-	ldr	x21, [x8, _OBJC_SELECTOR_REFERENCES_.102@PAGEOFF]
+	ldr	x20, [x8, _OBJC_SELECTOR_REFERENCES_.122@PAGEOFF]
 Lloh1087:
-	adrp	x27, l__unnamed_cfstring_.329@PAGE
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.102@PAGE
 Lloh1088:
+	ldr	x21, [x8, _OBJC_SELECTOR_REFERENCES_.102@PAGEOFF]
+Lloh1089:
+	adrp	x27, l__unnamed_cfstring_.329@PAGE
+Lloh1090:
 	add	x27, x27, l__unnamed_cfstring_.329@PAGEOFF
 LBB10_226:                              ; =>This Inner Loop Header: Depth=1
-Lloh1089:
+Lloh1091:
 	adrp	x8, l__unnamed_cfstring_.83@PAGE
-Lloh1090:
+Lloh1092:
 	add	x8, x8, l__unnamed_cfstring_.83@PAGEOFF
 	str	x8, [sp, #1248]
-Lloh1091:
+Lloh1093:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1092:
+Lloh1094:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp608:
 	ldr	x1, [sp, #208]                  ; 8-byte Folded Reload
@@ -8223,14 +8229,14 @@ Ltmp609:
 ; %bb.227:                              ;   in Loop: Header=BB10_226 Depth=1
 	mov	x24, x0
 	str	x0, [sp, #1288]
-Lloh1093:
+Lloh1095:
 	adrp	x8, l__unnamed_cfstring_.320@PAGE
-Lloh1094:
+Lloh1096:
 	add	x8, x8, l__unnamed_cfstring_.320@PAGEOFF
 	str	x8, [sp, #1256]
-Lloh1095:
+Lloh1097:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1096:
+Lloh1098:
 	ldr	x22, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp610:
 	mov	x0, x19
@@ -8248,14 +8254,14 @@ Ltmp613:
 ; %bb.229:                              ;   in Loop: Header=BB10_226 Depth=1
 	mov	x22, x0
 	str	x0, [sp, #1296]
-Lloh1097:
+Lloh1099:
 	adrp	x8, l__unnamed_cfstring_.323@PAGE
-Lloh1098:
+Lloh1100:
 	add	x8, x8, l__unnamed_cfstring_.323@PAGEOFF
 	str	x8, [sp, #1264]
-Lloh1099:
+Lloh1101:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1100:
+Lloh1102:
 	ldr	x23, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp614:
 	mov	x0, x19
@@ -8273,14 +8279,14 @@ Ltmp617:
 ; %bb.231:                              ;   in Loop: Header=BB10_226 Depth=1
 	mov	x25, x0
 	str	x0, [sp, #1304]
-Lloh1101:
+Lloh1103:
 	adrp	x8, l__unnamed_cfstring_.326@PAGE
-Lloh1102:
+Lloh1104:
 	add	x8, x8, l__unnamed_cfstring_.326@PAGEOFF
 	str	x8, [sp, #1272]
-Lloh1103:
+Lloh1105:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh1104:
+Lloh1106:
 	ldr	x23, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Ltmp618:
 	mov	x0, x19
@@ -8299,9 +8305,9 @@ Ltmp621:
 	mov	x23, x0
 	str	x0, [sp, #1312]
 	str	x27, [sp, #1280]
-Lloh1105:
+Lloh1107:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1106:
+Lloh1108:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	sub	w28, w19, #5
 	cmp	w28, #3
@@ -8315,9 +8321,9 @@ Ltmp623:
 ; %bb.234:                              ;   in Loop: Header=BB10_226 Depth=1
 	mov	x19, x0
 	str	x0, [sp, #1320]
-Lloh1107:
+Lloh1109:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh1108:
+Lloh1110:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp624:
 	add	x2, sp, #1288
@@ -8372,9 +8378,9 @@ Ltmp640:
 	b.ne	LBB10_226
 ; %bb.243:
 Ltmp641:
-Lloh1109:
+Lloh1111:
 	adrp	x3, l__unnamed_cfstring_.332@PAGE
-Lloh1110:
+Lloh1112:
 	add	x3, x3, l__unnamed_cfstring_.332@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -8383,31 +8389,31 @@ Lloh1110:
 Ltmp642:
 ; %bb.244:
 Ltmp644:
-Lloh1111:
+Lloh1113:
 	adrp	x0, _gLock@PAGE
-Lloh1112:
+Lloh1114:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp645:
 ; %bb.245:
-Lloh1113:
+Lloh1115:
 	adrp	x1, _gDispatchDiag@PAGE
-Lloh1114:
+Lloh1116:
 	add	x1, x1, _gDispatchDiag@PAGEOFF
 	add	x0, sp, #216
 	mov	w2, #368                        ; =0x170
 	bl	_memcpy
 Ltmp646:
-Lloh1115:
+Lloh1117:
 	adrp	x0, _gLock@PAGE
-Lloh1116:
+Lloh1118:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp647:
 ; %bb.246:
-Lloh1117:
+Lloh1119:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGE
-Lloh1118:
+Lloh1120:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGEOFF]
 Ltmp649:
 	ldr	x1, [sp, #56]                   ; 8-byte Folded Reload
@@ -8418,9 +8424,9 @@ Ltmp649:
 Ltmp650:
 ; %bb.247:
 	ldr	w9, [sp, #228]
-Lloh1119:
+Lloh1121:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.337@PAGE
-Lloh1120:
+Lloh1122:
 	ldr	x8, [x8, _OBJC_SELECTOR_REFERENCES_.337@PAGEOFF]
 	str	x8, [sp, #176]                  ; 8-byte Folded Spill
 	str	w9, [sp, #16]                   ; 4-byte Folded Spill
@@ -8435,15 +8441,15 @@ Lloh1120:
 	add	x8, sp, #216
 	add	x28, x8, #112
 	add	x20, x8, #304
-Lloh1121:
+Lloh1123:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.102@PAGE
-Lloh1122:
+Lloh1124:
 	ldr	x8, [x8, _OBJC_SELECTOR_REFERENCES_.102@PAGEOFF]
 	str	x8, [sp, #88]                   ; 8-byte Folded Spill
 LBB10_249:                              ; =>This Inner Loop Header: Depth=1
-Lloh1123:
+Lloh1125:
 	adrp	x8, l__unnamed_cfstring_.83@PAGE
-Lloh1124:
+Lloh1126:
 	add	x8, x8, l__unnamed_cfstring_.83@PAGEOFF
 	str	x8, [sp, #1120]
 	adrp	x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
@@ -8459,9 +8465,9 @@ Ltmp652:
 ; %bb.250:                              ;   in Loop: Header=BB10_249 Depth=1
 	ldp	x8, x1, [sp, #168]              ; 16-byte Folded Reload
 	str	x8, [sp, #1184]
-Lloh1125:
+Lloh1127:
 	adrp	x8, l__unnamed_cfstring_.335@PAGE
-Lloh1126:
+Lloh1128:
 	add	x8, x8, l__unnamed_cfstring_.335@PAGEOFF
 	str	x8, [sp, #1128]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -8474,9 +8480,9 @@ Ltmp654:
 ; %bb.251:                              ;   in Loop: Header=BB10_249 Depth=1
 	mov	x21, x0
 	str	x0, [sp, #1192]
-Lloh1127:
+Lloh1129:
 	adrp	x8, l__unnamed_cfstring_.323@PAGE
-Lloh1128:
+Lloh1130:
 	add	x8, x8, l__unnamed_cfstring_.323@PAGEOFF
 	str	x8, [sp, #1136]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -8490,9 +8496,9 @@ Ltmp656:
 ; %bb.252:                              ;   in Loop: Header=BB10_249 Depth=1
 	mov	x26, x0
 	str	x0, [sp, #1200]
-Lloh1129:
+Lloh1131:
 	adrp	x8, l__unnamed_cfstring_.340@PAGE
-Lloh1130:
+Lloh1132:
 	add	x8, x8, l__unnamed_cfstring_.340@PAGEOFF
 	str	x8, [sp, #1144]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -8506,9 +8512,9 @@ Ltmp658:
 ; %bb.253:                              ;   in Loop: Header=BB10_249 Depth=1
 	mov	x22, x0
 	str	x0, [sp, #1208]
-Lloh1131:
+Lloh1133:
 	adrp	x8, l__unnamed_cfstring_.343@PAGE
-Lloh1132:
+Lloh1134:
 	add	x8, x8, l__unnamed_cfstring_.343@PAGEOFF
 	str	x8, [sp, #1152]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -8522,9 +8528,9 @@ Ltmp660:
 ; %bb.254:                              ;   in Loop: Header=BB10_249 Depth=1
 	mov	x19, x0
 	str	x0, [sp, #1216]
-Lloh1133:
+Lloh1135:
 	adrp	x8, l__unnamed_cfstring_.346@PAGE
-Lloh1134:
+Lloh1136:
 	add	x8, x8, l__unnamed_cfstring_.346@PAGEOFF
 	str	x8, [sp, #1160]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -8538,9 +8544,9 @@ Ltmp662:
 ; %bb.255:                              ;   in Loop: Header=BB10_249 Depth=1
 	mov	x27, x0
 	str	x0, [sp, #1224]
-Lloh1135:
+Lloh1137:
 	adrp	x8, l__unnamed_cfstring_.349@PAGE
-Lloh1136:
+Lloh1138:
 	add	x8, x8, l__unnamed_cfstring_.349@PAGEOFF
 	str	x8, [sp, #1168]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -8554,9 +8560,9 @@ Ltmp664:
 ; %bb.256:                              ;   in Loop: Header=BB10_249 Depth=1
 	mov	x23, x0
 	str	x0, [sp, #1232]
-Lloh1137:
+Lloh1139:
 	adrp	x8, l__unnamed_cfstring_.352@PAGE
-Lloh1138:
+Lloh1140:
 	add	x8, x8, l__unnamed_cfstring_.352@PAGEOFF
 	str	x8, [sp, #1176]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -8570,9 +8576,9 @@ Ltmp666:
 ; %bb.257:                              ;   in Loop: Header=BB10_249 Depth=1
 	mov	x24, x0
 	str	x0, [sp, #1240]
-Lloh1139:
+Lloh1141:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh1140:
+Lloh1142:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp667:
 	add	x2, sp, #1184
@@ -8643,18 +8649,18 @@ Ltmp689:
 	str	x8, [sp, #152]                  ; 8-byte Folded Spill
 	b.ne	LBB10_249
 LBB10_269:
-Lloh1141:
+Lloh1143:
 	adrp	x28, l__unnamed_cfstring_.355@PAGE
-Lloh1142:
+Lloh1144:
 	add	x28, x28, l__unnamed_cfstring_.355@PAGEOFF
 	str	x28, [sp, #1056]
-Lloh1143:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1144:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Lloh1145:
-	adrp	x8, _gSyntheticHandIndex@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
 Lloh1146:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
+Lloh1147:
+	adrp	x8, _gSyntheticHandIndex@PAGE
+Lloh1148:
 	ldr	w2, [x8, _gSyntheticHandIndex@PAGEOFF]
 Ltmp690:
 	ldr	x1, [sp, #176]                  ; 8-byte Folded Reload
@@ -8666,18 +8672,18 @@ Ltmp691:
 ; %bb.270:
 	ldp	x8, x1, [sp, #168]              ; 16-byte Folded Reload
 	str	x8, [sp, #1088]
-Lloh1147:
+Lloh1149:
 	adrp	x8, l__unnamed_cfstring_.358@PAGE
-Lloh1148:
+Lloh1150:
 	add	x8, x8, l__unnamed_cfstring_.358@PAGEOFF
 	str	x8, [sp, #1064]
-Lloh1149:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1150:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Lloh1151:
-	adrp	x8, _gSyntheticHandIdentity@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
 Lloh1152:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
+Lloh1153:
+	adrp	x8, _gSyntheticHandIdentity@PAGE
+Lloh1154:
 	ldr	w2, [x8, _gSyntheticHandIdentity@PAGEOFF]
 Ltmp692:
 	bl	_objc_msgSend
@@ -8688,18 +8694,18 @@ Ltmp693:
 ; %bb.271:
 	ldr	x8, [sp, #152]                  ; 8-byte Folded Reload
 	str	x8, [sp, #1096]
-Lloh1153:
+Lloh1155:
 	adrp	x8, l__unnamed_cfstring_.361@PAGE
-Lloh1154:
+Lloh1156:
 	add	x8, x8, l__unnamed_cfstring_.361@PAGEOFF
 	str	x8, [sp, #1072]
-Lloh1155:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1156:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Lloh1157:
-	adrp	x8, _gSyntheticIncludeActive@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
 Lloh1158:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
+Lloh1159:
+	adrp	x8, _gSyntheticIncludeActive@PAGE
+Lloh1160:
 	ldr	w8, [x8, _gSyntheticIncludeActive@PAGEOFF]
 	cmp	w8, #0
 	cset	w2, ne
@@ -8713,19 +8719,19 @@ Ltmp695:
 ; %bb.272:
 	ldr	x8, [sp, #88]                   ; 8-byte Folded Reload
 	str	x8, [sp, #1104]
-Lloh1159:
-	adrp	x8, l__unnamed_cfstring_.364@PAGE
-Lloh1160:
-	add	x8, x8, l__unnamed_cfstring_.364@PAGEOFF
 Lloh1161:
-	adrp	x9, l__unnamed_cfstring_.367@PAGE
+	adrp	x8, l__unnamed_cfstring_.364@PAGE
 Lloh1162:
+	add	x8, x8, l__unnamed_cfstring_.364@PAGEOFF
+Lloh1163:
+	adrp	x9, l__unnamed_cfstring_.367@PAGE
+Lloh1164:
 	add	x9, x9, l__unnamed_cfstring_.367@PAGEOFF
 	str	x8, [sp, #1080]
 	str	x9, [sp, #864]
-Lloh1163:
+Lloh1165:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1164:
+Lloh1166:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w8, [sp, #216]
 	cmp	w8, #0
@@ -8740,14 +8746,14 @@ Ltmp697:
 ; %bb.273:
 	ldr	x8, [sp, #56]                   ; 8-byte Folded Reload
 	str	x8, [sp, #960]
-Lloh1165:
+Lloh1167:
 	adrp	x8, l__unnamed_cfstring_.370@PAGE
-Lloh1166:
+Lloh1168:
 	add	x8, x8, l__unnamed_cfstring_.370@PAGEOFF
 	str	x8, [sp, #872]
-Lloh1167:
+Lloh1169:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1168:
+Lloh1170:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #220]
 Ltmp698:
@@ -8760,14 +8766,14 @@ Ltmp699:
 ; %bb.274:
 	ldr	x8, [sp, #40]                   ; 8-byte Folded Reload
 	str	x8, [sp, #968]
-Lloh1169:
+Lloh1171:
 	adrp	x8, l__unnamed_cfstring_.373@PAGE
-Lloh1170:
+Lloh1172:
 	add	x8, x8, l__unnamed_cfstring_.373@PAGEOFF
 	str	x8, [sp, #880]
-Lloh1171:
+Lloh1173:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1172:
+Lloh1174:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #224]
 Ltmp700:
@@ -8781,9 +8787,9 @@ Ltmp701:
 	ldr	x8, [sp, #32]                   ; 8-byte Folded Reload
 	str	x8, [sp, #976]
 	str	x28, [sp, #888]
-Lloh1173:
+Lloh1175:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1174:
+Lloh1176:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #236]
 Ltmp702:
@@ -8796,14 +8802,14 @@ Ltmp703:
 ; %bb.276:
 	ldr	x8, [sp, #24]                   ; 8-byte Folded Reload
 	str	x8, [sp, #984]
-Lloh1175:
+Lloh1177:
 	adrp	x8, l__unnamed_cfstring_.358@PAGE
-Lloh1176:
+Lloh1178:
 	add	x8, x8, l__unnamed_cfstring_.358@PAGEOFF
 	str	x8, [sp, #896]
-Lloh1177:
+Lloh1179:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1178:
+Lloh1180:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #240]
 Ltmp704:
@@ -8815,14 +8821,14 @@ Ltmp705:
 ; %bb.277:
 	mov	x25, x0
 	str	x0, [sp, #992]
-Lloh1179:
+Lloh1181:
 	adrp	x8, l__unnamed_cfstring_.376@PAGE
-Lloh1180:
+Lloh1182:
 	add	x8, x8, l__unnamed_cfstring_.376@PAGEOFF
 	str	x8, [sp, #904]
-Lloh1181:
+Lloh1183:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1182:
+Lloh1184:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #244]
 Ltmp706:
@@ -8834,14 +8840,14 @@ Ltmp707:
 ; %bb.278:
 	mov	x20, x0
 	str	x0, [sp, #1000]
-Lloh1183:
+Lloh1185:
 	adrp	x8, l__unnamed_cfstring_.379@PAGE
-Lloh1184:
+Lloh1186:
 	add	x8, x8, l__unnamed_cfstring_.379@PAGEOFF
 	str	x8, [sp, #912]
-Lloh1185:
+Lloh1187:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1186:
+Lloh1188:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #248]
 Ltmp708:
@@ -8853,14 +8859,14 @@ Ltmp709:
 ; %bb.279:
 	mov	x21, x0
 	str	x0, [sp, #1008]
-Lloh1187:
+Lloh1189:
 	adrp	x8, l__unnamed_cfstring_.382@PAGE
-Lloh1188:
+Lloh1190:
 	add	x8, x8, l__unnamed_cfstring_.382@PAGEOFF
 	str	x8, [sp, #920]
-Lloh1189:
+Lloh1191:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1190:
+Lloh1192:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #252]
 Ltmp710:
@@ -8872,14 +8878,14 @@ Ltmp711:
 ; %bb.280:
 	mov	x26, x0
 	str	x0, [sp, #1016]
-Lloh1191:
+Lloh1193:
 	adrp	x8, l__unnamed_cfstring_.385@PAGE
-Lloh1192:
+Lloh1194:
 	add	x8, x8, l__unnamed_cfstring_.385@PAGEOFF
 	str	x8, [sp, #928]
-Lloh1193:
+Lloh1195:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1194:
+Lloh1196:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp712:
 	ldr	x1, [sp, #208]                  ; 8-byte Folded Reload
@@ -8890,15 +8896,15 @@ Ltmp712:
 Ltmp713:
 ; %bb.281:
 	mov	x22, x0
-Lloh1195:
+Lloh1197:
 	adrp	x8, l__unnamed_cfstring_.388@PAGE
-Lloh1196:
+Lloh1198:
 	add	x8, x8, l__unnamed_cfstring_.388@PAGEOFF
 	str	x0, [sp, #1024]
 	str	x8, [sp, #936]
-Lloh1197:
+Lloh1199:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1198:
+Lloh1200:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w8, [sp, #232]
 	cmp	w8, #0
@@ -8912,14 +8918,14 @@ Ltmp715:
 ; %bb.282:
 	mov	x19, x0
 	str	x0, [sp, #1032]
-Lloh1199:
+Lloh1201:
 	adrp	x8, l__unnamed_cfstring_.391@PAGE
-Lloh1200:
+Lloh1202:
 	add	x8, x8, l__unnamed_cfstring_.391@PAGEOFF
 	str	x8, [sp, #944]
-Lloh1201:
+Lloh1203:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1202:
+Lloh1204:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d0, [sp, #256]
 Ltmp716:
@@ -8930,17 +8936,17 @@ Ltmp716:
 Ltmp717:
 ; %bb.283:
 	mov	x23, x0
-Lloh1203:
+Lloh1205:
 	adrp	x8, l__unnamed_cfstring_.394@PAGE
-Lloh1204:
+Lloh1206:
 	add	x8, x8, l__unnamed_cfstring_.394@PAGEOFF
 	str	x8, [sp, #952]
 	str	x0, [sp, #1040]
 	ldr	x8, [sp, #104]                  ; 8-byte Folded Reload
 	str	x8, [sp, #1048]
-Lloh1205:
+Lloh1207:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh1206:
+Lloh1208:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp718:
 	add	x2, sp, #960
@@ -8954,9 +8960,9 @@ Ltmp719:
 ; %bb.284:
 	mov	x27, x0
 	str	x0, [sp, #1112]
-Lloh1207:
+Lloh1209:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh1208:
+Lloh1210:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp720:
 	add	x2, sp, #1088
@@ -8970,9 +8976,9 @@ Ltmp721:
 ; %bb.285:
 Ltmp722:
 	mov	x24, x0
-Lloh1209:
+Lloh1211:
 	adrp	x3, l__unnamed_cfstring_.397@PAGE
-Lloh1210:
+Lloh1212:
 	add	x3, x3, l__unnamed_cfstring_.397@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -9060,9 +9066,9 @@ Ltmp754:
 	bl	_objc_release
 Ltmp755:
 ; %bb.302:
-Lloh1211:
+Lloh1213:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1212:
+Lloh1214:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp756:
 	ldr	x1, [sp, #184]                  ; 8-byte Folded Reload
@@ -9074,9 +9080,9 @@ Ltmp757:
 ; %bb.303:
 Ltmp758:
 	mov	x19, x0
-Lloh1213:
+Lloh1215:
 	adrp	x3, l__unnamed_cfstring_.400@PAGE
-Lloh1214:
+Lloh1216:
 	add	x3, x3, l__unnamed_cfstring_.400@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -9089,9 +9095,9 @@ Ltmp760:
 	bl	_objc_release
 Ltmp761:
 ; %bb.305:
-Lloh1215:
+Lloh1217:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1216:
+Lloh1218:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w8, [sp, #140]                  ; 4-byte Folded Reload
 	cmp	w8, #0
@@ -9105,9 +9111,9 @@ Ltmp763:
 ; %bb.306:
 Ltmp764:
 	mov	x19, x0
-Lloh1217:
+Lloh1219:
 	adrp	x3, l__unnamed_cfstring_.403@PAGE
-Lloh1218:
+Lloh1220:
 	add	x3, x3, l__unnamed_cfstring_.403@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -9120,9 +9126,9 @@ Ltmp766:
 	bl	_objc_release
 Ltmp767:
 ; %bb.308:
-Lloh1219:
+Lloh1221:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1220:
+Lloh1222:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp768:
 	ldr	x1, [sp, #208]                  ; 8-byte Folded Reload
@@ -9134,9 +9140,9 @@ Ltmp769:
 ; %bb.309:
 Ltmp770:
 	mov	x19, x0
-Lloh1221:
+Lloh1223:
 	adrp	x3, l__unnamed_cfstring_.406@PAGE
-Lloh1222:
+Lloh1224:
 	add	x3, x3, l__unnamed_cfstring_.406@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -9150,33 +9156,33 @@ Ltmp772:
 Ltmp773:
 ; %bb.311:
 Ltmp774:
-Lloh1223:
-	adrp	x2, l__unnamed_nsconstantdoublenumber_@PAGE
-Lloh1224:
-	add	x2, x2, l__unnamed_nsconstantdoublenumber_@PAGEOFF
 Lloh1225:
-	adrp	x3, l__unnamed_cfstring_.409@PAGE
+	adrp	x2, l__unnamed_nsconstantdoublenumber_@PAGE
 Lloh1226:
+	add	x2, x2, l__unnamed_nsconstantdoublenumber_@PAGEOFF
+Lloh1227:
+	adrp	x3, l__unnamed_cfstring_.409@PAGE
+Lloh1228:
 	add	x3, x3, l__unnamed_cfstring_.409@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
 	bl	_objc_msgSend
 Ltmp775:
 ; %bb.312:
-Lloh1227:
-	adrp	x8, _gInitCleanup@PAGE
-Lloh1228:
-	ldr	x8, [x8, _gInitCleanup@PAGEOFF]
 Lloh1229:
-	adrp	x9, l__unnamed_nsdictionary_.416@PAGE
+	adrp	x8, _gInitCleanup@PAGE
 Lloh1230:
+	ldr	x8, [x8, _gInitCleanup@PAGEOFF]
+Lloh1231:
+	adrp	x9, l__unnamed_nsdictionary_.416@PAGE
+Lloh1232:
 	add	x9, x9, l__unnamed_nsdictionary_.416@PAGEOFF
 	cmp	x8, #0
 	csel	x2, x9, x8, eq
 Ltmp776:
-Lloh1231:
+Lloh1233:
 	adrp	x3, l__unnamed_cfstring_.419@PAGE
-Lloh1232:
+Lloh1234:
 	add	x3, x3, l__unnamed_cfstring_.419@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -9191,9 +9197,9 @@ Ltmp779:
 ; %bb.314:
 Ltmp780:
 	mov	x19, x0
-Lloh1233:
+Lloh1235:
 	adrp	x3, l__unnamed_cfstring_.422@PAGE
-Lloh1234:
+Lloh1236:
 	add	x3, x3, l__unnamed_cfstring_.422@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -9206,24 +9212,24 @@ Ltmp782:
 	bl	_objc_release
 Ltmp783:
 ; %bb.316:
-Lloh1235:
+Lloh1237:
 	adrp	x8, l__unnamed_cfstring_.206@PAGE
-Lloh1236:
+Lloh1238:
 	add	x8, x8, l__unnamed_cfstring_.206@PAGEOFF
 	str	x8, [sp, #736]
-Lloh1237:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh1238:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Lloh1239:
-	adrp	x8, _gSenderIdOverride@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
 Lloh1240:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
+Lloh1241:
+	adrp	x8, _gSenderIdOverride@PAGE
+Lloh1242:
 	ldr	x8, [x8, _gSenderIdOverride@PAGEOFF]
 Ltmp784:
 	str	x8, [sp]
-Lloh1241:
+Lloh1243:
 	adrp	x2, l__unnamed_cfstring_.195@PAGE
-Lloh1242:
+Lloh1244:
 	add	x2, x2, l__unnamed_cfstring_.195@PAGEOFF
 	ldr	x1, [sp, #48]                   ; 8-byte Folded Reload
 	bl	_objc_msgSend
@@ -9232,55 +9238,55 @@ Lloh1242:
 Ltmp785:
 ; %bb.317:
 	mov	x19, x0
-Lloh1243:
+Lloh1245:
 	adrp	x8, l__unnamed_nsconstantdoublenumber_.427@PAGE
-Lloh1244:
+Lloh1246:
 	add	x8, x8, l__unnamed_nsconstantdoublenumber_.427@PAGEOFF
 	str	x0, [sp, #800]
 	str	x8, [sp, #808]
-Lloh1245:
-	adrp	x8, l__unnamed_cfstring_.425@PAGE
-Lloh1246:
-	add	x8, x8, l__unnamed_cfstring_.425@PAGEOFF
 Lloh1247:
-	adrp	x9, l__unnamed_cfstring_.430@PAGE
+	adrp	x8, l__unnamed_cfstring_.425@PAGE
 Lloh1248:
+	add	x8, x8, l__unnamed_cfstring_.425@PAGEOFF
+Lloh1249:
+	adrp	x9, l__unnamed_cfstring_.430@PAGE
+Lloh1250:
 	add	x9, x9, l__unnamed_cfstring_.430@PAGEOFF
 	str	x8, [sp, #744]
 	str	x9, [sp, #752]
-Lloh1249:
-	adrp	x8, l__unnamed_nsconstantintegernumber_.432@PAGE
-Lloh1250:
-	add	x8, x8, l__unnamed_nsconstantintegernumber_.432@PAGEOFF
 Lloh1251:
-	adrp	x9, l__unnamed_cfstring_.435@PAGE
+	adrp	x8, l__unnamed_nsconstantintegernumber_.432@PAGE
 Lloh1252:
-	add	x9, x9, l__unnamed_cfstring_.435@PAGEOFF
+	add	x8, x8, l__unnamed_nsconstantintegernumber_.432@PAGEOFF
 Lloh1253:
-	adrp	x10, l__unnamed_nsconstantintegernumber_.32@PAGE
+	adrp	x9, l__unnamed_cfstring_.435@PAGE
 Lloh1254:
+	add	x9, x9, l__unnamed_cfstring_.435@PAGEOFF
+Lloh1255:
+	adrp	x10, l__unnamed_nsconstantintegernumber_.32@PAGE
+Lloh1256:
 	add	x10, x10, l__unnamed_nsconstantintegernumber_.32@PAGEOFF
 	str	x8, [sp, #816]
 	str	x10, [sp, #824]
-Lloh1255:
+Lloh1257:
 	adrp	x8, l__unnamed_cfstring_.438@PAGE
-Lloh1256:
+Lloh1258:
 	add	x8, x8, l__unnamed_cfstring_.438@PAGEOFF
 	str	x9, [sp, #760]
 	str	x8, [sp, #768]
-Lloh1257:
+Lloh1259:
 	adrp	x8, l__unnamed_nsconstantintegernumber_.37@PAGE
-Lloh1258:
+Lloh1260:
 	add	x8, x8, l__unnamed_nsconstantintegernumber_.37@PAGEOFF
 	str	x8, [sp, #832]
 	str	x28, [sp, #776]
-Lloh1259:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1260:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Lloh1261:
-	adrp	x8, _gSyntheticHandIndex@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
 Lloh1262:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
+Lloh1263:
+	adrp	x8, _gSyntheticHandIndex@PAGE
+Lloh1264:
 	ldr	w2, [x8, _gSyntheticHandIndex@PAGEOFF]
 Ltmp786:
 	ldr	x1, [sp, #176]                  ; 8-byte Folded Reload
@@ -9291,18 +9297,18 @@ Ltmp787:
 ; %bb.318:
 	mov	x20, x0
 	str	x0, [sp, #840]
-Lloh1263:
+Lloh1265:
 	adrp	x8, l__unnamed_cfstring_.358@PAGE
-Lloh1264:
+Lloh1266:
 	add	x8, x8, l__unnamed_cfstring_.358@PAGEOFF
 	str	x8, [sp, #784]
-Lloh1265:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1266:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Lloh1267:
-	adrp	x8, _gSyntheticHandIdentity@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
 Lloh1268:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
+Lloh1269:
+	adrp	x8, _gSyntheticHandIdentity@PAGE
+Lloh1270:
 	ldr	w2, [x8, _gSyntheticHandIdentity@PAGEOFF]
 Ltmp788:
 	ldr	x1, [sp, #176]                  ; 8-byte Folded Reload
@@ -9313,18 +9319,18 @@ Ltmp789:
 ; %bb.319:
 	mov	x21, x0
 	str	x0, [sp, #848]
-Lloh1269:
+Lloh1271:
 	adrp	x8, l__unnamed_cfstring_.361@PAGE
-Lloh1270:
+Lloh1272:
 	add	x8, x8, l__unnamed_cfstring_.361@PAGEOFF
 	str	x8, [sp, #792]
-Lloh1271:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1272:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Lloh1273:
-	adrp	x8, _gSyntheticIncludeActive@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
 Lloh1274:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
+Lloh1275:
+	adrp	x8, _gSyntheticIncludeActive@PAGE
+Lloh1276:
 	ldr	w8, [x8, _gSyntheticIncludeActive@PAGEOFF]
 	cmp	w8, #0
 	cset	w2, ne
@@ -9337,9 +9343,9 @@ Ltmp791:
 ; %bb.320:
 	mov	x22, x0
 	str	x0, [sp, #856]
-Lloh1275:
+Lloh1277:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh1276:
+Lloh1278:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp792:
 	add	x2, sp, #800
@@ -9353,9 +9359,9 @@ Ltmp793:
 ; %bb.321:
 Ltmp794:
 	mov	x23, x0
-Lloh1277:
+Lloh1279:
 	adrp	x3, l__unnamed_cfstring_.441@PAGE
-Lloh1278:
+Lloh1280:
 	add	x3, x3, l__unnamed_cfstring_.441@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -9393,13 +9399,13 @@ Ltmp805:
 	tbnz	w8, #0, LBB10_332
 ; %bb.328:
 Ltmp806:
-Lloh1279:
-	adrp	x2, l__unnamed_cfstring_.444@PAGE
-Lloh1280:
-	add	x2, x2, l__unnamed_cfstring_.444@PAGEOFF
 Lloh1281:
-	adrp	x3, l__unnamed_cfstring_.189@PAGE
+	adrp	x2, l__unnamed_cfstring_.444@PAGE
 Lloh1282:
+	add	x2, x2, l__unnamed_cfstring_.444@PAGEOFF
+Lloh1283:
+	adrp	x3, l__unnamed_cfstring_.189@PAGE
+Lloh1284:
 	add	x3, x3, l__unnamed_cfstring_.189@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -9407,9 +9413,9 @@ Lloh1282:
 Ltmp807:
 ; %bb.329:
 Ltmp808:
-Lloh1283:
+Lloh1285:
 	adrp	x2, l__unnamed_cfstring_.189@PAGE
-Lloh1284:
+Lloh1286:
 	add	x2, x2, l__unnamed_cfstring_.189@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #144]                  ; 8-byte Folded Reload
@@ -9420,9 +9426,9 @@ Ltmp809:
 ; %bb.330:
 Ltmp810:
 	mov	x19, x0
-Lloh1285:
+Lloh1287:
 	adrp	x3, l__unnamed_cfstring_.49@PAGE
-Lloh1286:
+Lloh1288:
 	add	x3, x3, l__unnamed_cfstring_.49@PAGEOFF
 	ldr	x0, [sp, #160]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #192]                  ; 8-byte Folded Reload
@@ -9476,11 +9482,11 @@ Ltmp842:
 Ltmp843:
 LBB10_340:
 	ldur	x8, [x29, #-160]
-Lloh1287:
-	adrp	x9, ___stack_chk_guard@GOTPAGE
-Lloh1288:
-	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
 Lloh1289:
+	adrp	x9, ___stack_chk_guard@GOTPAGE
+Lloh1290:
+	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
+Lloh1291:
 	ldr	x9, [x9]
 	cmp	x9, x8
 	b.ne	LBB10_342
@@ -9579,19 +9585,19 @@ LBB10_365:
 	bl	_objc_begin_catch
 	mov	x19, x0
 	bl	_objc_retain
-Lloh1290:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh1291:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Lloh1292:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
 Lloh1293:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
+Lloh1294:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
+Lloh1295:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp813:
 	str	x19, [sp]
-Lloh1294:
+Lloh1296:
 	adrp	x2, l__unnamed_cfstring_.447@PAGE
-Lloh1295:
+Lloh1297:
 	add	x2, x2, l__unnamed_cfstring_.447@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -9599,41 +9605,41 @@ Lloh1295:
 Ltmp814:
 ; %bb.367:
 	mov	x20, x0
-Lloh1296:
-	adrp	x8, l__unnamed_cfstring_.12@PAGE
-Lloh1297:
-	add	x8, x8, l__unnamed_cfstring_.12@PAGEOFF
 Lloh1298:
-	adrp	x9, ___kCFBooleanFalse@GOTPAGE
+	adrp	x8, l__unnamed_cfstring_.12@PAGE
 Lloh1299:
-	ldr	x9, [x9, ___kCFBooleanFalse@GOTPAGEOFF]
+	add	x8, x8, l__unnamed_cfstring_.12@PAGEOFF
 Lloh1300:
-	adrp	x10, l__unnamed_cfstring_.17@PAGE
+	adrp	x9, ___kCFBooleanFalse@GOTPAGE
 Lloh1301:
-	add	x10, x10, l__unnamed_cfstring_.17@PAGEOFF
+	ldr	x9, [x9, ___kCFBooleanFalse@GOTPAGEOFF]
 Lloh1302:
-	adrp	x11, l__unnamed_cfstring_@PAGE
+	adrp	x10, l__unnamed_cfstring_.17@PAGE
 Lloh1303:
+	add	x10, x10, l__unnamed_cfstring_.17@PAGEOFF
+Lloh1304:
+	adrp	x11, l__unnamed_cfstring_@PAGE
+Lloh1305:
 	add	x11, x11, l__unnamed_cfstring_@PAGEOFF
 	str	x8, [sp, #608]
 	str	x10, [sp, #616]
 	str	x9, [sp, #672]
 	str	x11, [sp, #680]
-Lloh1304:
+Lloh1306:
 	adrp	x8, l__unnamed_cfstring_.162@PAGE
-Lloh1305:
+Lloh1307:
 	add	x8, x8, l__unnamed_cfstring_.162@PAGEOFF
 	str	x8, [sp, #624]
-Lloh1306:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1307:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Lloh1308:
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
+Lloh1309:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
+Lloh1310:
 	adrp	x8, _gInstalled@PAGE
 	ldrb	w2, [x8, _gInstalled@PAGEOFF]
-Lloh1309:
+Lloh1311:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.159@PAGE
-Lloh1310:
+Lloh1312:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.159@PAGEOFF]
 Ltmp815:
 	bl	_objc_msgSend
@@ -9642,56 +9648,56 @@ Ltmp815:
 Ltmp816:
 ; %bb.368:
 	mov	x21, x0
-Lloh1311:
-	adrp	x8, ___NSDictionary0__struct@GOTPAGE
-Lloh1312:
-	ldr	x8, [x8, ___NSDictionary0__struct@GOTPAGEOFF]
 Lloh1313:
-	adrp	x9, l__unnamed_cfstring_.177@PAGE
+	adrp	x8, ___NSDictionary0__struct@GOTPAGE
 Lloh1314:
-	add	x9, x9, l__unnamed_cfstring_.177@PAGEOFF
+	ldr	x8, [x8, ___NSDictionary0__struct@GOTPAGEOFF]
 Lloh1315:
-	adrp	x10, l__unnamed_cfstring_.180@PAGE
+	adrp	x9, l__unnamed_cfstring_.177@PAGE
 Lloh1316:
+	add	x9, x9, l__unnamed_cfstring_.177@PAGEOFF
+Lloh1317:
+	adrp	x10, l__unnamed_cfstring_.180@PAGE
+Lloh1318:
 	add	x10, x10, l__unnamed_cfstring_.180@PAGEOFF
 	str	x0, [sp, #688]
 	str	x10, [sp, #696]
-Lloh1317:
-	adrp	x10, l__unnamed_cfstring_.186@PAGE
-Lloh1318:
-	add	x10, x10, l__unnamed_cfstring_.186@PAGEOFF
 Lloh1319:
-	adrp	x11, l__unnamed_cfstring_.49@PAGE
+	adrp	x10, l__unnamed_cfstring_.186@PAGE
 Lloh1320:
+	add	x10, x10, l__unnamed_cfstring_.186@PAGEOFF
+Lloh1321:
+	adrp	x11, l__unnamed_cfstring_.49@PAGE
+Lloh1322:
 	add	x11, x11, l__unnamed_cfstring_.49@PAGEOFF
 	str	x9, [sp, #632]
 	str	x10, [sp, #640]
 	str	x8, [sp, #704]
 	str	x20, [sp, #712]
-Lloh1321:
+Lloh1323:
 	adrp	x8, l__unnamed_cfstring_.189@PAGE
-Lloh1322:
+Lloh1324:
 	add	x8, x8, l__unnamed_cfstring_.189@PAGEOFF
 	str	x11, [sp, #648]
 	str	x8, [sp, #656]
-Lloh1323:
+Lloh1325:
 	adrp	x8, l__unnamed_cfstring_.23@PAGE
-Lloh1324:
+Lloh1326:
 	add	x8, x8, l__unnamed_cfstring_.23@PAGEOFF
 	str	x8, [sp, #664]
-Lloh1325:
+Lloh1327:
 	adrp	x8, l__unnamed_cfstring_.20@PAGE
-Lloh1326:
+Lloh1328:
 	add	x8, x8, l__unnamed_cfstring_.20@PAGEOFF
 	str	x20, [sp, #720]
 	str	x8, [sp, #728]
-Lloh1327:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh1328:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Lloh1329:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
 Lloh1330:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
+Lloh1331:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
+Lloh1332:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.100@PAGEOFF]
 Ltmp817:
 	add	x2, sp, #672
@@ -9731,253 +9737,252 @@ Ltmp844:
 LBB10_375:
 	mov	x0, x19
 	bl	__Unwind_Resume
-	.loh AdrpLdrGotLdr	Lloh657, Lloh658, Lloh659
-	.loh AdrpLdrGotLdr	Lloh663, Lloh664, Lloh665
-	.loh AdrpLdrGotLdr	Lloh660, Lloh661, Lloh662
-	.loh AdrpLdr	Lloh666, Lloh667
-	.loh AdrpLdrGotLdr	Lloh671, Lloh672, Lloh673
-	.loh AdrpLdrGotLdr	Lloh668, Lloh669, Lloh670
-	.loh AdrpAdd	Lloh674, Lloh675
-	.loh AdrpLdrGotLdr	Lloh679, Lloh680, Lloh681
-	.loh AdrpLdrGotLdr	Lloh676, Lloh677, Lloh678
-	.loh AdrpLdr	Lloh682, Lloh683
-	.loh AdrpAdd	Lloh684, Lloh685
-	.loh AdrpLdr	Lloh686, Lloh687
-	.loh AdrpAdd	Lloh688, Lloh689
-	.loh AdrpLdr	Lloh699, Lloh703
-	.loh AdrpLdr	Lloh698, Lloh702
-	.loh AdrpLdr	Lloh695, Lloh701
-	.loh AdrpLdr	Lloh694, Lloh700
-	.loh AdrpLdr	Lloh693, Lloh697
-	.loh AdrpLdr	Lloh692, Lloh696
+	.loh AdrpLdrGotLdr	Lloh659, Lloh660, Lloh661
+	.loh AdrpLdrGotLdr	Lloh665, Lloh666, Lloh667
+	.loh AdrpLdrGotLdr	Lloh662, Lloh663, Lloh664
+	.loh AdrpLdr	Lloh668, Lloh669
+	.loh AdrpLdrGotLdr	Lloh673, Lloh674, Lloh675
+	.loh AdrpLdrGotLdr	Lloh670, Lloh671, Lloh672
+	.loh AdrpAdd	Lloh676, Lloh677
+	.loh AdrpLdrGotLdr	Lloh681, Lloh682, Lloh683
+	.loh AdrpLdrGotLdr	Lloh678, Lloh679, Lloh680
+	.loh AdrpLdr	Lloh684, Lloh685
+	.loh AdrpAdd	Lloh686, Lloh687
+	.loh AdrpLdr	Lloh688, Lloh689
 	.loh AdrpAdd	Lloh690, Lloh691
-	.loh AdrpLdr	Lloh706, Lloh707
-	.loh AdrpAdd	Lloh704, Lloh705
-	.loh AdrpLdr	Lloh710, Lloh711
-	.loh AdrpAdd	Lloh708, Lloh709
-	.loh AdrpLdr	Lloh714, Lloh715
-	.loh AdrpAdd	Lloh712, Lloh713
-	.loh AdrpLdr	Lloh718, Lloh719
-	.loh AdrpAdd	Lloh716, Lloh717
+	.loh AdrpLdr	Lloh701, Lloh705
+	.loh AdrpLdr	Lloh700, Lloh704
+	.loh AdrpLdr	Lloh697, Lloh703
+	.loh AdrpLdr	Lloh696, Lloh702
+	.loh AdrpLdr	Lloh695, Lloh699
+	.loh AdrpLdr	Lloh694, Lloh698
+	.loh AdrpAdd	Lloh692, Lloh693
+	.loh AdrpLdr	Lloh708, Lloh709
+	.loh AdrpAdd	Lloh706, Lloh707
+	.loh AdrpLdr	Lloh712, Lloh713
+	.loh AdrpAdd	Lloh710, Lloh711
+	.loh AdrpLdr	Lloh716, Lloh717
+	.loh AdrpAdd	Lloh714, Lloh715
 	.loh AdrpLdr	Lloh720, Lloh721
-	.loh AdrpAdd	Lloh722, Lloh723
-	.loh AdrpAdd	Lloh728, Lloh729
-	.loh AdrpAdd	Lloh726, Lloh727
-	.loh AdrpLdrGot	Lloh724, Lloh725
+	.loh AdrpAdd	Lloh718, Lloh719
+	.loh AdrpLdr	Lloh722, Lloh723
+	.loh AdrpAdd	Lloh724, Lloh725
 	.loh AdrpAdd	Lloh730, Lloh731
+	.loh AdrpAdd	Lloh728, Lloh729
+	.loh AdrpLdrGot	Lloh726, Lloh727
 	.loh AdrpAdd	Lloh732, Lloh733
 	.loh AdrpAdd	Lloh734, Lloh735
 	.loh AdrpAdd	Lloh736, Lloh737
 	.loh AdrpAdd	Lloh738, Lloh739
-	.loh AdrpLdr	Lloh740, Lloh741
-	.loh AdrpAdd	Lloh742, Lloh743
-	.loh AdrpLdr	Lloh746, Lloh747
-	.loh AdrpAdrp	Lloh744, Lloh746
-	.loh AdrpLdr	Lloh744, Lloh745
-	.loh AdrpLdr	Lloh762, Lloh763
-	.loh AdrpLdr	Lloh760, Lloh761
-	.loh AdrpAdrp	Lloh758, Lloh760
-	.loh AdrpLdr	Lloh758, Lloh759
-	.loh AdrpLdr	Lloh756, Lloh757
-	.loh AdrpAdrp	Lloh754, Lloh756
-	.loh AdrpLdr	Lloh754, Lloh755
-	.loh AdrpAdrp	Lloh751, Lloh754
-	.loh AdrpLdr	Lloh751, Lloh753
-	.loh AdrpLdr	Lloh750, Lloh752
+	.loh AdrpAdd	Lloh740, Lloh741
+	.loh AdrpLdr	Lloh742, Lloh743
+	.loh AdrpAdd	Lloh744, Lloh745
 	.loh AdrpLdr	Lloh748, Lloh749
-	.loh AdrpLdr	Lloh772, Lloh773
-	.loh AdrpLdrGotLdr	Lloh769, Lloh770, Lloh771
-	.loh AdrpLdrGotLdr	Lloh766, Lloh767, Lloh768
-	.loh AdrpAdd	Lloh764, Lloh765
-	.loh AdrpAdd	Lloh774, Lloh775
-	.loh AdrpLdr	Lloh776, Lloh777
+	.loh AdrpAdrp	Lloh746, Lloh748
+	.loh AdrpLdr	Lloh746, Lloh747
+	.loh AdrpLdr	Lloh764, Lloh765
+	.loh AdrpLdr	Lloh762, Lloh763
+	.loh AdrpAdrp	Lloh760, Lloh762
+	.loh AdrpLdr	Lloh760, Lloh761
+	.loh AdrpLdr	Lloh758, Lloh759
+	.loh AdrpAdrp	Lloh756, Lloh758
+	.loh AdrpLdr	Lloh756, Lloh757
+	.loh AdrpAdrp	Lloh753, Lloh756
+	.loh AdrpLdr	Lloh753, Lloh755
+	.loh AdrpLdr	Lloh752, Lloh754
+	.loh AdrpLdr	Lloh750, Lloh751
+	.loh AdrpLdr	Lloh774, Lloh775
+	.loh AdrpLdrGotLdr	Lloh771, Lloh772, Lloh773
+	.loh AdrpLdrGotLdr	Lloh768, Lloh769, Lloh770
+	.loh AdrpAdd	Lloh766, Lloh767
+	.loh AdrpAdd	Lloh776, Lloh777
 	.loh AdrpLdr	Lloh778, Lloh779
 	.loh AdrpLdr	Lloh780, Lloh781
-	.loh AdrpLdr	Lloh784, Lloh785
-	.loh AdrpAdd	Lloh782, Lloh783
-	.loh AdrpAdd	Lloh790, Lloh791
-	.loh AdrpAdrp	Lloh788, Lloh790
-	.loh AdrpLdr	Lloh788, Lloh789
-	.loh AdrpAdd	Lloh786, Lloh787
-	.loh AdrpLdr	Lloh794, Lloh795
+	.loh AdrpLdr	Lloh782, Lloh783
+	.loh AdrpLdr	Lloh786, Lloh787
+	.loh AdrpAdd	Lloh784, Lloh785
 	.loh AdrpAdd	Lloh792, Lloh793
-	.loh AdrpAdd	Lloh800, Lloh801
-	.loh AdrpAdrp	Lloh798, Lloh800
-	.loh AdrpLdr	Lloh798, Lloh799
-	.loh AdrpAdd	Lloh796, Lloh797
-	.loh AdrpAdd	Lloh806, Lloh807
-	.loh AdrpAdrp	Lloh804, Lloh806
-	.loh AdrpLdr	Lloh804, Lloh805
+	.loh AdrpAdrp	Lloh790, Lloh792
+	.loh AdrpLdr	Lloh790, Lloh791
+	.loh AdrpAdd	Lloh788, Lloh789
+	.loh AdrpLdr	Lloh796, Lloh797
+	.loh AdrpAdd	Lloh794, Lloh795
 	.loh AdrpAdd	Lloh802, Lloh803
-	.loh AdrpLdr	Lloh808, Lloh809
+	.loh AdrpAdrp	Lloh800, Lloh802
+	.loh AdrpLdr	Lloh800, Lloh801
+	.loh AdrpAdd	Lloh798, Lloh799
+	.loh AdrpAdd	Lloh808, Lloh809
+	.loh AdrpAdrp	Lloh806, Lloh808
+	.loh AdrpLdr	Lloh806, Lloh807
+	.loh AdrpAdd	Lloh804, Lloh805
 	.loh AdrpLdr	Lloh810, Lloh811
+	.loh AdrpLdr	Lloh812, Lloh813
+	.loh AdrpAdd	Lloh816, Lloh817
 	.loh AdrpAdd	Lloh814, Lloh815
-	.loh AdrpAdd	Lloh812, Lloh813
-	.loh AdrpLdr	Lloh816, Lloh817
-	.loh AdrpAdd	Lloh820, Lloh821
-	.loh AdrpLdrGot	Lloh818, Lloh819
-	.loh AdrpAdd	Lloh824, Lloh825
+	.loh AdrpLdr	Lloh818, Lloh819
 	.loh AdrpAdd	Lloh822, Lloh823
-	.loh AdrpAdd	Lloh828, Lloh829
+	.loh AdrpLdrGot	Lloh820, Lloh821
 	.loh AdrpAdd	Lloh826, Lloh827
-	.loh AdrpLdr	Lloh833, Lloh834
-	.loh AdrpAdrp	Lloh832, Lloh833
-	.loh AdrpAdrp	Lloh830, Lloh832
-	.loh AdrpLdr	Lloh830, Lloh831
-	.loh AdrpAdd	Lloh835, Lloh836
-	.loh AdrpLdrGotLdr	Lloh842, Lloh843, Lloh844
-	.loh AdrpLdrGotLdr	Lloh839, Lloh840, Lloh841
-	.loh AdrpAdrp	Lloh837, Lloh839
-	.loh AdrpLdr	Lloh837, Lloh838
-	.loh AdrpAdd	Lloh845, Lloh846
-	.loh AdrpAdd	Lloh849, Lloh850
+	.loh AdrpAdd	Lloh824, Lloh825
+	.loh AdrpAdd	Lloh830, Lloh831
+	.loh AdrpAdd	Lloh828, Lloh829
+	.loh AdrpLdr	Lloh835, Lloh836
+	.loh AdrpAdrp	Lloh834, Lloh835
+	.loh AdrpAdrp	Lloh832, Lloh834
+	.loh AdrpLdr	Lloh832, Lloh833
+	.loh AdrpAdd	Lloh837, Lloh838
+	.loh AdrpLdrGotLdr	Lloh844, Lloh845, Lloh846
+	.loh AdrpLdrGotLdr	Lloh841, Lloh842, Lloh843
+	.loh AdrpAdrp	Lloh839, Lloh841
+	.loh AdrpLdr	Lloh839, Lloh840
 	.loh AdrpAdd	Lloh847, Lloh848
-	.loh AdrpAdd	Lloh853, Lloh854
 	.loh AdrpAdd	Lloh851, Lloh852
-	.loh AdrpAdd	Lloh857, Lloh858
+	.loh AdrpAdd	Lloh849, Lloh850
 	.loh AdrpAdd	Lloh855, Lloh856
-	.loh AdrpLdr	Lloh859, Lloh860
-	.loh AdrpAdd	Lloh861, Lloh862
+	.loh AdrpAdd	Lloh853, Lloh854
+	.loh AdrpAdd	Lloh859, Lloh860
+	.loh AdrpAdd	Lloh857, Lloh858
+	.loh AdrpLdr	Lloh861, Lloh862
 	.loh AdrpAdd	Lloh863, Lloh864
 	.loh AdrpAdd	Lloh865, Lloh866
-	.loh AdrpLdr	Lloh867, Lloh868
-	.loh AdrpAdd	Lloh869, Lloh870
-	.loh AdrpAdd	Lloh875, Lloh876
-	.loh AdrpLdrGot	Lloh873, Lloh874
-	.loh AdrpLdr	Lloh871, Lloh872
+	.loh AdrpAdd	Lloh867, Lloh868
+	.loh AdrpLdr	Lloh869, Lloh870
+	.loh AdrpAdd	Lloh871, Lloh872
 	.loh AdrpAdd	Lloh877, Lloh878
+	.loh AdrpLdrGot	Lloh875, Lloh876
+	.loh AdrpLdr	Lloh873, Lloh874
 	.loh AdrpAdd	Lloh879, Lloh880
-	.loh AdrpAdd	Lloh883, Lloh884
-	.loh AdrpLdr	Lloh881, Lloh882
-	.loh AdrpAdd	Lloh889, Lloh890
-	.loh AdrpLdr	Lloh887, Lloh888
-	.loh AdrpAdrp	Lloh885, Lloh887
-	.loh AdrpLdr	Lloh885, Lloh886
+	.loh AdrpAdd	Lloh881, Lloh882
+	.loh AdrpAdd	Lloh885, Lloh886
+	.loh AdrpLdr	Lloh883, Lloh884
 	.loh AdrpAdd	Lloh891, Lloh892
+	.loh AdrpLdr	Lloh889, Lloh890
+	.loh AdrpAdrp	Lloh887, Lloh889
+	.loh AdrpLdr	Lloh887, Lloh888
 	.loh AdrpAdd	Lloh893, Lloh894
-	.loh AdrpAdd	Lloh899, Lloh900
-	.loh AdrpLdr	Lloh897, Lloh898
-	.loh AdrpAdrp	Lloh895, Lloh897
-	.loh AdrpLdr	Lloh895, Lloh896
+	.loh AdrpAdd	Lloh895, Lloh896
 	.loh AdrpAdd	Lloh901, Lloh902
+	.loh AdrpLdr	Lloh899, Lloh900
+	.loh AdrpAdrp	Lloh897, Lloh899
+	.loh AdrpLdr	Lloh897, Lloh898
 	.loh AdrpAdd	Lloh903, Lloh904
 	.loh AdrpAdd	Lloh905, Lloh906
-	.loh AdrpAdd	Lloh909, Lloh910
-	.loh AdrpLdrGot	Lloh907, Lloh908
+	.loh AdrpAdd	Lloh907, Lloh908
 	.loh AdrpAdd	Lloh911, Lloh912
-	.loh AdrpAdd	Lloh915, Lloh916
+	.loh AdrpLdrGot	Lloh909, Lloh910
 	.loh AdrpAdd	Lloh913, Lloh914
-	.loh AdrpAdd	Lloh919, Lloh920
 	.loh AdrpAdd	Lloh917, Lloh918
+	.loh AdrpAdd	Lloh915, Lloh916
 	.loh AdrpAdd	Lloh921, Lloh922
+	.loh AdrpAdd	Lloh919, Lloh920
 	.loh AdrpAdd	Lloh923, Lloh924
-	.loh AdrpAdd	Lloh927, Lloh928
 	.loh AdrpAdd	Lloh925, Lloh926
 	.loh AdrpAdd	Lloh929, Lloh930
-	.loh AdrpLdr	Lloh933, Lloh934
+	.loh AdrpAdd	Lloh927, Lloh928
 	.loh AdrpAdd	Lloh931, Lloh932
-	.loh AdrpLdr	Lloh943, Lloh944
+	.loh AdrpLdr	Lloh935, Lloh936
+	.loh AdrpAdd	Lloh933, Lloh934
+	.loh AdrpLdr	Lloh945, Lloh946
+	.loh AdrpAdd	Lloh943, Lloh944
 	.loh AdrpAdd	Lloh941, Lloh942
-	.loh AdrpAdd	Lloh939, Lloh940
-	.loh AdrpLdr	Lloh937, Lloh938
-	.loh AdrpAdd	Lloh935, Lloh936
-	.loh AdrpLdr	Lloh947, Lloh948
-	.loh AdrpAdd	Lloh945, Lloh946
-	.loh AdrpLdr	Lloh951, Lloh952
-	.loh AdrpAdd	Lloh949, Lloh950
-	.loh AdrpLdr	Lloh955, Lloh956
-	.loh AdrpAdd	Lloh953, Lloh954
-	.loh AdrpLdr	Lloh959, Lloh960
-	.loh AdrpAdd	Lloh957, Lloh958
+	.loh AdrpLdr	Lloh939, Lloh940
+	.loh AdrpAdd	Lloh937, Lloh938
+	.loh AdrpLdr	Lloh949, Lloh950
+	.loh AdrpAdd	Lloh947, Lloh948
+	.loh AdrpLdr	Lloh953, Lloh954
+	.loh AdrpAdd	Lloh951, Lloh952
+	.loh AdrpLdr	Lloh957, Lloh958
+	.loh AdrpAdd	Lloh955, Lloh956
+	.loh AdrpLdr	Lloh961, Lloh962
+	.loh AdrpAdd	Lloh959, Lloh960
+	.loh AdrpLdr	Lloh967, Lloh968
+	.loh AdrpAdrp	Lloh965, Lloh967
 	.loh AdrpLdr	Lloh965, Lloh966
-	.loh AdrpAdrp	Lloh963, Lloh965
-	.loh AdrpLdr	Lloh963, Lloh964
-	.loh AdrpAdd	Lloh961, Lloh962
+	.loh AdrpAdd	Lloh963, Lloh964
+	.loh AdrpLdr	Lloh973, Lloh974
+	.loh AdrpAdrp	Lloh971, Lloh973
 	.loh AdrpLdr	Lloh971, Lloh972
-	.loh AdrpAdrp	Lloh969, Lloh971
-	.loh AdrpLdr	Lloh969, Lloh970
-	.loh AdrpAdd	Lloh967, Lloh968
+	.loh AdrpAdd	Lloh969, Lloh970
+	.loh AdrpLdr	Lloh979, Lloh980
+	.loh AdrpAdrp	Lloh977, Lloh979
 	.loh AdrpLdr	Lloh977, Lloh978
-	.loh AdrpAdrp	Lloh975, Lloh977
-	.loh AdrpLdr	Lloh975, Lloh976
-	.loh AdrpAdd	Lloh973, Lloh974
+	.loh AdrpAdd	Lloh975, Lloh976
+	.loh AdrpLdr	Lloh985, Lloh986
+	.loh AdrpAdrp	Lloh983, Lloh985
 	.loh AdrpLdr	Lloh983, Lloh984
-	.loh AdrpAdrp	Lloh981, Lloh983
-	.loh AdrpLdr	Lloh981, Lloh982
-	.loh AdrpAdd	Lloh979, Lloh980
-	.loh AdrpLdr	Lloh989, Lloh990
-	.loh AdrpAdrp	Lloh987, Lloh989
-	.loh AdrpLdr	Lloh987, Lloh988
-	.loh AdrpAdd	Lloh985, Lloh986
+	.loh AdrpAdd	Lloh981, Lloh982
 	.loh AdrpLdr	Lloh991, Lloh992
-	.loh AdrpAdd	Lloh993, Lloh994
-	.loh AdrpLdr	Lloh997, Lloh998
+	.loh AdrpAdrp	Lloh989, Lloh991
+	.loh AdrpLdr	Lloh989, Lloh990
+	.loh AdrpAdd	Lloh987, Lloh988
+	.loh AdrpLdr	Lloh993, Lloh994
 	.loh AdrpAdd	Lloh995, Lloh996
-	.loh AdrpLdr	Lloh1001, Lloh1002
-	.loh AdrpAdd	Lloh999, Lloh1000
-	.loh AdrpLdr	Lloh1005, Lloh1006
-	.loh AdrpAdd	Lloh1003, Lloh1004
-	.loh AdrpLdr	Lloh1009, Lloh1010
-	.loh AdrpAdd	Lloh1007, Lloh1008
-	.loh AdrpLdr	Lloh1013, Lloh1014
-	.loh AdrpAdd	Lloh1011, Lloh1012
-	.loh AdrpLdr	Lloh1017, Lloh1018
-	.loh AdrpAdd	Lloh1015, Lloh1016
-	.loh AdrpLdr	Lloh1021, Lloh1022
-	.loh AdrpAdd	Lloh1019, Lloh1020
+	.loh AdrpLdr	Lloh999, Lloh1000
+	.loh AdrpAdd	Lloh997, Lloh998
+	.loh AdrpLdr	Lloh1003, Lloh1004
+	.loh AdrpAdd	Lloh1001, Lloh1002
+	.loh AdrpLdr	Lloh1007, Lloh1008
+	.loh AdrpAdd	Lloh1005, Lloh1006
+	.loh AdrpLdr	Lloh1011, Lloh1012
+	.loh AdrpAdd	Lloh1009, Lloh1010
+	.loh AdrpLdr	Lloh1015, Lloh1016
+	.loh AdrpAdd	Lloh1013, Lloh1014
+	.loh AdrpLdr	Lloh1019, Lloh1020
+	.loh AdrpAdd	Lloh1017, Lloh1018
 	.loh AdrpLdr	Lloh1023, Lloh1024
-	.loh AdrpAdd	Lloh1025, Lloh1026
-	.loh AdrpLdr	Lloh1027, Lloh1028
-	.loh AdrpAdd	Lloh1029, Lloh1030
-	.loh AdrpLdr	Lloh1031, Lloh1032
-	.loh AdrpAdd	Lloh1033, Lloh1034
-	.loh AdrpLdr	Lloh1035, Lloh1036
-	.loh AdrpAdd	Lloh1037, Lloh1038
+	.loh AdrpAdd	Lloh1021, Lloh1022
+	.loh AdrpLdr	Lloh1025, Lloh1026
+	.loh AdrpAdd	Lloh1027, Lloh1028
+	.loh AdrpLdr	Lloh1029, Lloh1030
+	.loh AdrpAdd	Lloh1031, Lloh1032
+	.loh AdrpLdr	Lloh1033, Lloh1034
+	.loh AdrpAdd	Lloh1035, Lloh1036
+	.loh AdrpLdr	Lloh1037, Lloh1038
 	.loh AdrpAdd	Lloh1039, Lloh1040
 	.loh AdrpAdd	Lloh1041, Lloh1042
-	.loh AdrpLdr	Lloh1045, Lloh1046
-	.loh AdrpAdrp	Lloh1043, Lloh1045
-	.loh AdrpLdr	Lloh1043, Lloh1044
+	.loh AdrpAdd	Lloh1043, Lloh1044
 	.loh AdrpLdr	Lloh1047, Lloh1048
-	.loh AdrpAdd	Lloh1049, Lloh1050
+	.loh AdrpAdrp	Lloh1045, Lloh1047
+	.loh AdrpLdr	Lloh1045, Lloh1046
+	.loh AdrpLdr	Lloh1049, Lloh1050
 	.loh AdrpAdd	Lloh1051, Lloh1052
-	.loh AdrpAdd	Lloh1055, Lloh1056
-	.loh AdrpLdrGot	Lloh1053, Lloh1054
+	.loh AdrpAdd	Lloh1053, Lloh1054
 	.loh AdrpAdd	Lloh1057, Lloh1058
-	.loh AdrpAdd	Lloh1061, Lloh1062
+	.loh AdrpLdrGot	Lloh1055, Lloh1056
 	.loh AdrpAdd	Lloh1059, Lloh1060
 	.loh AdrpAdd	Lloh1063, Lloh1064
+	.loh AdrpAdd	Lloh1061, Lloh1062
 	.loh AdrpAdd	Lloh1065, Lloh1066
 	.loh AdrpAdd	Lloh1067, Lloh1068
 	.loh AdrpAdd	Lloh1069, Lloh1070
 	.loh AdrpAdd	Lloh1071, Lloh1072
-	.loh AdrpAdd	Lloh1075, Lloh1076
-	.loh AdrpLdrGot	Lloh1073, Lloh1074
-	.loh AdrpAdd	Lloh1079, Lloh1080
+	.loh AdrpAdd	Lloh1073, Lloh1074
 	.loh AdrpAdd	Lloh1077, Lloh1078
-	.loh AdrpLdr	Lloh1081, Lloh1082
-	.loh AdrpAdd	Lloh1087, Lloh1088
-	.loh AdrpLdr	Lloh1085, Lloh1086
-	.loh AdrpAdrp	Lloh1083, Lloh1085
+	.loh AdrpLdrGot	Lloh1075, Lloh1076
+	.loh AdrpAdd	Lloh1081, Lloh1082
+	.loh AdrpAdd	Lloh1079, Lloh1080
 	.loh AdrpLdr	Lloh1083, Lloh1084
-	.loh AdrpLdr	Lloh1091, Lloh1092
 	.loh AdrpAdd	Lloh1089, Lloh1090
-	.loh AdrpLdr	Lloh1095, Lloh1096
-	.loh AdrpAdd	Lloh1093, Lloh1094
-	.loh AdrpLdr	Lloh1099, Lloh1100
-	.loh AdrpAdd	Lloh1097, Lloh1098
-	.loh AdrpLdr	Lloh1103, Lloh1104
-	.loh AdrpAdd	Lloh1101, Lloh1102
+	.loh AdrpLdr	Lloh1087, Lloh1088
+	.loh AdrpAdrp	Lloh1085, Lloh1087
+	.loh AdrpLdr	Lloh1085, Lloh1086
+	.loh AdrpLdr	Lloh1093, Lloh1094
+	.loh AdrpAdd	Lloh1091, Lloh1092
+	.loh AdrpLdr	Lloh1097, Lloh1098
+	.loh AdrpAdd	Lloh1095, Lloh1096
+	.loh AdrpLdr	Lloh1101, Lloh1102
+	.loh AdrpAdd	Lloh1099, Lloh1100
 	.loh AdrpLdr	Lloh1105, Lloh1106
+	.loh AdrpAdd	Lloh1103, Lloh1104
 	.loh AdrpLdr	Lloh1107, Lloh1108
-	.loh AdrpAdd	Lloh1109, Lloh1110
+	.loh AdrpLdr	Lloh1109, Lloh1110
 	.loh AdrpAdd	Lloh1111, Lloh1112
-	.loh AdrpAdd	Lloh1115, Lloh1116
 	.loh AdrpAdd	Lloh1113, Lloh1114
-	.loh AdrpLdr	Lloh1117, Lloh1118
+	.loh AdrpAdd	Lloh1117, Lloh1118
+	.loh AdrpAdd	Lloh1115, Lloh1116
 	.loh AdrpLdr	Lloh1119, Lloh1120
 	.loh AdrpLdr	Lloh1121, Lloh1122
-	.loh AdrpAdd	Lloh1123, Lloh1124
+	.loh AdrpLdr	Lloh1123, Lloh1124
 	.loh AdrpAdd	Lloh1125, Lloh1126
 	.loh AdrpAdd	Lloh1127, Lloh1128
 	.loh AdrpAdd	Lloh1129, Lloh1130
@@ -9985,65 +9990,67 @@ LBB10_375:
 	.loh AdrpAdd	Lloh1133, Lloh1134
 	.loh AdrpAdd	Lloh1135, Lloh1136
 	.loh AdrpAdd	Lloh1137, Lloh1138
-	.loh AdrpLdr	Lloh1139, Lloh1140
+	.loh AdrpAdd	Lloh1139, Lloh1140
+	.loh AdrpLdr	Lloh1141, Lloh1142
+	.loh AdrpLdr	Lloh1147, Lloh1148
+	.loh AdrpAdrp	Lloh1145, Lloh1147
 	.loh AdrpLdr	Lloh1145, Lloh1146
-	.loh AdrpAdrp	Lloh1143, Lloh1145
-	.loh AdrpLdr	Lloh1143, Lloh1144
-	.loh AdrpAdd	Lloh1141, Lloh1142
+	.loh AdrpAdd	Lloh1143, Lloh1144
+	.loh AdrpLdr	Lloh1153, Lloh1154
+	.loh AdrpAdrp	Lloh1151, Lloh1153
 	.loh AdrpLdr	Lloh1151, Lloh1152
-	.loh AdrpAdrp	Lloh1149, Lloh1151
-	.loh AdrpLdr	Lloh1149, Lloh1150
-	.loh AdrpAdd	Lloh1147, Lloh1148
+	.loh AdrpAdd	Lloh1149, Lloh1150
+	.loh AdrpLdr	Lloh1159, Lloh1160
+	.loh AdrpAdrp	Lloh1157, Lloh1159
 	.loh AdrpLdr	Lloh1157, Lloh1158
-	.loh AdrpAdrp	Lloh1155, Lloh1157
-	.loh AdrpLdr	Lloh1155, Lloh1156
-	.loh AdrpAdd	Lloh1153, Lloh1154
-	.loh AdrpLdr	Lloh1163, Lloh1164
+	.loh AdrpAdd	Lloh1155, Lloh1156
+	.loh AdrpLdr	Lloh1165, Lloh1166
+	.loh AdrpAdd	Lloh1163, Lloh1164
 	.loh AdrpAdd	Lloh1161, Lloh1162
-	.loh AdrpAdd	Lloh1159, Lloh1160
-	.loh AdrpLdr	Lloh1167, Lloh1168
-	.loh AdrpAdd	Lloh1165, Lloh1166
-	.loh AdrpLdr	Lloh1171, Lloh1172
-	.loh AdrpAdd	Lloh1169, Lloh1170
+	.loh AdrpLdr	Lloh1169, Lloh1170
+	.loh AdrpAdd	Lloh1167, Lloh1168
 	.loh AdrpLdr	Lloh1173, Lloh1174
-	.loh AdrpLdr	Lloh1177, Lloh1178
-	.loh AdrpAdd	Lloh1175, Lloh1176
-	.loh AdrpLdr	Lloh1181, Lloh1182
-	.loh AdrpAdd	Lloh1179, Lloh1180
-	.loh AdrpLdr	Lloh1185, Lloh1186
-	.loh AdrpAdd	Lloh1183, Lloh1184
-	.loh AdrpLdr	Lloh1189, Lloh1190
-	.loh AdrpAdd	Lloh1187, Lloh1188
-	.loh AdrpLdr	Lloh1193, Lloh1194
-	.loh AdrpAdd	Lloh1191, Lloh1192
-	.loh AdrpLdr	Lloh1197, Lloh1198
-	.loh AdrpAdd	Lloh1195, Lloh1196
-	.loh AdrpLdr	Lloh1201, Lloh1202
-	.loh AdrpAdd	Lloh1199, Lloh1200
-	.loh AdrpLdr	Lloh1205, Lloh1206
-	.loh AdrpAdd	Lloh1203, Lloh1204
+	.loh AdrpAdd	Lloh1171, Lloh1172
+	.loh AdrpLdr	Lloh1175, Lloh1176
+	.loh AdrpLdr	Lloh1179, Lloh1180
+	.loh AdrpAdd	Lloh1177, Lloh1178
+	.loh AdrpLdr	Lloh1183, Lloh1184
+	.loh AdrpAdd	Lloh1181, Lloh1182
+	.loh AdrpLdr	Lloh1187, Lloh1188
+	.loh AdrpAdd	Lloh1185, Lloh1186
+	.loh AdrpLdr	Lloh1191, Lloh1192
+	.loh AdrpAdd	Lloh1189, Lloh1190
+	.loh AdrpLdr	Lloh1195, Lloh1196
+	.loh AdrpAdd	Lloh1193, Lloh1194
+	.loh AdrpLdr	Lloh1199, Lloh1200
+	.loh AdrpAdd	Lloh1197, Lloh1198
+	.loh AdrpLdr	Lloh1203, Lloh1204
+	.loh AdrpAdd	Lloh1201, Lloh1202
 	.loh AdrpLdr	Lloh1207, Lloh1208
-	.loh AdrpAdd	Lloh1209, Lloh1210
-	.loh AdrpLdr	Lloh1211, Lloh1212
-	.loh AdrpAdd	Lloh1213, Lloh1214
-	.loh AdrpLdr	Lloh1215, Lloh1216
-	.loh AdrpAdd	Lloh1217, Lloh1218
-	.loh AdrpLdr	Lloh1219, Lloh1220
-	.loh AdrpAdd	Lloh1221, Lloh1222
-	.loh AdrpAdd	Lloh1225, Lloh1226
+	.loh AdrpAdd	Lloh1205, Lloh1206
+	.loh AdrpLdr	Lloh1209, Lloh1210
+	.loh AdrpAdd	Lloh1211, Lloh1212
+	.loh AdrpLdr	Lloh1213, Lloh1214
+	.loh AdrpAdd	Lloh1215, Lloh1216
+	.loh AdrpLdr	Lloh1217, Lloh1218
+	.loh AdrpAdd	Lloh1219, Lloh1220
+	.loh AdrpLdr	Lloh1221, Lloh1222
 	.loh AdrpAdd	Lloh1223, Lloh1224
-	.loh AdrpAdd	Lloh1231, Lloh1232
-	.loh AdrpAdd	Lloh1229, Lloh1230
-	.loh AdrpLdr	Lloh1227, Lloh1228
+	.loh AdrpAdd	Lloh1227, Lloh1228
+	.loh AdrpAdd	Lloh1225, Lloh1226
 	.loh AdrpAdd	Lloh1233, Lloh1234
-	.loh AdrpAdd	Lloh1241, Lloh1242
-	.loh AdrpLdr	Lloh1239, Lloh1240
-	.loh AdrpAdrp	Lloh1237, Lloh1239
-	.loh AdrpLdr	Lloh1237, Lloh1238
+	.loh AdrpAdd	Lloh1231, Lloh1232
+	.loh AdrpLdr	Lloh1229, Lloh1230
 	.loh AdrpAdd	Lloh1235, Lloh1236
+	.loh AdrpAdd	Lloh1243, Lloh1244
+	.loh AdrpLdr	Lloh1241, Lloh1242
+	.loh AdrpAdrp	Lloh1239, Lloh1241
+	.loh AdrpLdr	Lloh1239, Lloh1240
+	.loh AdrpAdd	Lloh1237, Lloh1238
+	.loh AdrpLdr	Lloh1263, Lloh1264
+	.loh AdrpAdrp	Lloh1261, Lloh1263
 	.loh AdrpLdr	Lloh1261, Lloh1262
-	.loh AdrpAdrp	Lloh1259, Lloh1261
-	.loh AdrpLdr	Lloh1259, Lloh1260
+	.loh AdrpAdd	Lloh1259, Lloh1260
 	.loh AdrpAdd	Lloh1257, Lloh1258
 	.loh AdrpAdd	Lloh1255, Lloh1256
 	.loh AdrpAdd	Lloh1253, Lloh1254
@@ -10051,46 +10058,45 @@ LBB10_375:
 	.loh AdrpAdd	Lloh1249, Lloh1250
 	.loh AdrpAdd	Lloh1247, Lloh1248
 	.loh AdrpAdd	Lloh1245, Lloh1246
-	.loh AdrpAdd	Lloh1243, Lloh1244
+	.loh AdrpLdr	Lloh1269, Lloh1270
+	.loh AdrpAdrp	Lloh1267, Lloh1269
 	.loh AdrpLdr	Lloh1267, Lloh1268
-	.loh AdrpAdrp	Lloh1265, Lloh1267
-	.loh AdrpLdr	Lloh1265, Lloh1266
-	.loh AdrpAdd	Lloh1263, Lloh1264
-	.loh AdrpLdr	Lloh1273, Lloh1274
-	.loh AdrpAdrp	Lloh1271, Lloh1273
-	.loh AdrpLdr	Lloh1271, Lloh1272
-	.loh AdrpAdd	Lloh1269, Lloh1270
+	.loh AdrpAdd	Lloh1265, Lloh1266
 	.loh AdrpLdr	Lloh1275, Lloh1276
-	.loh AdrpAdd	Lloh1277, Lloh1278
-	.loh AdrpAdd	Lloh1281, Lloh1282
+	.loh AdrpAdrp	Lloh1273, Lloh1275
+	.loh AdrpLdr	Lloh1273, Lloh1274
+	.loh AdrpAdd	Lloh1271, Lloh1272
+	.loh AdrpLdr	Lloh1277, Lloh1278
 	.loh AdrpAdd	Lloh1279, Lloh1280
 	.loh AdrpAdd	Lloh1283, Lloh1284
+	.loh AdrpAdd	Lloh1281, Lloh1282
 	.loh AdrpAdd	Lloh1285, Lloh1286
-	.loh AdrpLdrGotLdr	Lloh1287, Lloh1288, Lloh1289
-	.loh AdrpAdd	Lloh1294, Lloh1295
+	.loh AdrpAdd	Lloh1287, Lloh1288
+	.loh AdrpLdrGotLdr	Lloh1289, Lloh1290, Lloh1291
+	.loh AdrpAdd	Lloh1296, Lloh1297
+	.loh AdrpLdr	Lloh1294, Lloh1295
+	.loh AdrpAdrp	Lloh1292, Lloh1294
 	.loh AdrpLdr	Lloh1292, Lloh1293
-	.loh AdrpAdrp	Lloh1290, Lloh1292
-	.loh AdrpLdr	Lloh1290, Lloh1291
-	.loh AdrpLdr	Lloh1309, Lloh1310
-	.loh AdrpAdrp	Lloh1308, Lloh1309
-	.loh AdrpAdrp	Lloh1306, Lloh1308
-	.loh AdrpLdr	Lloh1306, Lloh1307
+	.loh AdrpLdr	Lloh1311, Lloh1312
+	.loh AdrpAdrp	Lloh1310, Lloh1311
+	.loh AdrpAdrp	Lloh1308, Lloh1310
+	.loh AdrpLdr	Lloh1308, Lloh1309
+	.loh AdrpAdd	Lloh1306, Lloh1307
 	.loh AdrpAdd	Lloh1304, Lloh1305
 	.loh AdrpAdd	Lloh1302, Lloh1303
-	.loh AdrpAdd	Lloh1300, Lloh1301
-	.loh AdrpLdrGot	Lloh1298, Lloh1299
-	.loh AdrpAdd	Lloh1296, Lloh1297
+	.loh AdrpLdrGot	Lloh1300, Lloh1301
+	.loh AdrpAdd	Lloh1298, Lloh1299
+	.loh AdrpLdr	Lloh1331, Lloh1332
+	.loh AdrpAdrp	Lloh1329, Lloh1331
 	.loh AdrpLdr	Lloh1329, Lloh1330
-	.loh AdrpAdrp	Lloh1327, Lloh1329
-	.loh AdrpLdr	Lloh1327, Lloh1328
+	.loh AdrpAdd	Lloh1327, Lloh1328
 	.loh AdrpAdd	Lloh1325, Lloh1326
 	.loh AdrpAdd	Lloh1323, Lloh1324
 	.loh AdrpAdd	Lloh1321, Lloh1322
 	.loh AdrpAdd	Lloh1319, Lloh1320
 	.loh AdrpAdd	Lloh1317, Lloh1318
 	.loh AdrpAdd	Lloh1315, Lloh1316
-	.loh AdrpAdd	Lloh1313, Lloh1314
-	.loh AdrpLdrGot	Lloh1311, Lloh1312
+	.loh AdrpLdrGot	Lloh1313, Lloh1314
 Lfunc_end7:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -10506,15 +10512,15 @@ _ti_drop_stale_test_window:             ; @ti_drop_stale_test_window
 	.cfi_offset w20, -32
 	adrp	x19, _gTestWin@PAGE
 	ldr	x8, [x19, _gTestWin@PAGEOFF]
-Lloh1331:
-	adrp	x9, _gTestWindowSBpid@PAGE
-Lloh1332:
-	adrp	x10, _g_inj_sbpid@GOTPAGE
 Lloh1333:
-	ldr	x10, [x10, _g_inj_sbpid@GOTPAGEOFF]
+	adrp	x9, _gTestWindowSBpid@PAGE
 Lloh1334:
-	ldr	x9, [x9, _gTestWindowSBpid@PAGEOFF]
+	adrp	x10, _g_inj_sbpid@GOTPAGE
 Lloh1335:
+	ldr	x10, [x10, _g_inj_sbpid@GOTPAGEOFF]
+Lloh1336:
+	ldr	x9, [x9, _gTestWindowSBpid@PAGEOFF]
+Lloh1337:
 	ldr	x10, [x10]
 	cmp	x8, #0
 	ccmp	x9, #0, #4, ne
@@ -10523,27 +10529,27 @@ Lloh1335:
 	b.eq	LBB11_2
 ; %bb.1:
 	stp	x9, x10, [sp]
-Lloh1336:
-	adrp	x0, l__unnamed_cfstring_.1192@PAGE
-Lloh1337:
-	add	x0, x0, l__unnamed_cfstring_.1192@PAGEOFF
+Lloh1338:
+	adrp	x0, l__unnamed_cfstring_.1204@PAGE
+Lloh1339:
+	add	x0, x0, l__unnamed_cfstring_.1204@PAGEOFF
 	bl	_rl_log
 	bl	_ti_test_window_retire
 	ldr	x8, [x19, _gTestWin@PAGEOFF]
 LBB11_2:
 	cbz	x8, LBB11_5
 ; %bb.3:
-Lloh1338:
-	adrp	x8, _g_rl_ready@GOTPAGE
-Lloh1339:
-	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
 Lloh1340:
-	ldr	w8, [x8]
+	adrp	x8, _g_rl_ready@GOTPAGE
 Lloh1341:
-	adrp	x9, _g_inj_ready@GOTPAGE
+	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
 Lloh1342:
-	ldr	x9, [x9, _g_inj_ready@GOTPAGEOFF]
+	ldr	w8, [x8]
 Lloh1343:
+	adrp	x9, _g_inj_ready@GOTPAGE
+Lloh1344:
+	ldr	x9, [x9, _g_inj_ready@GOTPAGEOFF]
+Lloh1345:
 	ldr	w9, [x9]
 	cmp	w8, #0
 	ccmp	w9, #0, #4, ne
@@ -10563,11 +10569,11 @@ LBB11_5:
 	ldp	x20, x19, [sp, #16]             ; 16-byte Folded Reload
 	add	sp, sp, #48
 	retab
-	.loh AdrpLdrGotLdr	Lloh1332, Lloh1333, Lloh1335
-	.loh AdrpLdr	Lloh1331, Lloh1334
-	.loh AdrpAdd	Lloh1336, Lloh1337
-	.loh AdrpLdrGotLdr	Lloh1341, Lloh1342, Lloh1343
-	.loh AdrpLdrGotLdr	Lloh1338, Lloh1339, Lloh1340
+	.loh AdrpLdrGotLdr	Lloh1334, Lloh1335, Lloh1337
+	.loh AdrpLdr	Lloh1333, Lloh1336
+	.loh AdrpAdd	Lloh1338, Lloh1339
+	.loh AdrpLdrGotLdr	Lloh1343, Lloh1344, Lloh1345
+	.loh AdrpLdrGotLdr	Lloh1340, Lloh1341, Lloh1342
 	.cfi_endproc
                                         ; -- End function
 	.section	__TEXT,__literal8,8byte_literals
@@ -10605,17 +10611,17 @@ Lfunc_begin8:
 	.cfi_offset w26, -80
 	.cfi_offset b8, -88
 	.cfi_offset b9, -96
-Lloh1344:
-	adrp	x8, _g_rl_ready@GOTPAGE
-Lloh1345:
-	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
 Lloh1346:
-	ldr	w8, [x8]
+	adrp	x8, _g_rl_ready@GOTPAGE
 Lloh1347:
-	adrp	x9, _g_inj_ready@GOTPAGE
+	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
 Lloh1348:
-	ldr	x9, [x9, _g_inj_ready@GOTPAGEOFF]
+	ldr	w8, [x8]
 Lloh1349:
+	adrp	x9, _g_inj_ready@GOTPAGE
+Lloh1350:
+	ldr	x9, [x9, _g_inj_ready@GOTPAGEOFF]
+Lloh1351:
 	ldr	w9, [x9]
 	cmp	w8, #0
 	ccmp	w9, #0, #4, ne
@@ -10624,14 +10630,14 @@ Lloh1349:
 	mov	w19, #-1                        ; =0xffffffff
 	b	LBB12_59
 LBB12_2:
-Lloh1350:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.1193@PAGE
-Lloh1351:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.1193@PAGEOFF]
 Lloh1352:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1195@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.1205@PAGE
 Lloh1353:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1195@PAGEOFF]
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.1205@PAGEOFF]
+Lloh1354:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1207@PAGE
+Lloh1355:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1207@PAGEOFF]
 Ltmp845:
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -10639,10 +10645,10 @@ Ltmp845:
 Ltmp846:
 ; %bb.3:
 	mov	x19, x0
-Lloh1354:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1197@PAGE
-Lloh1355:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1197@PAGEOFF]
+Lloh1356:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1209@PAGE
+Lloh1357:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1209@PAGEOFF]
 Ltmp847:
 	bl	_objc_msgSend
 Ltmp848:
@@ -10667,15 +10673,15 @@ Ltmp848:
 	fccmp	d8, d0, #0, hi
 	b.hi	LBB12_6
 LBB12_5:
-Lloh1356:
+Lloh1358:
 	adrp	x19, _gLock@PAGE
-Lloh1357:
+Lloh1359:
 	add	x19, x19, _gLock@PAGEOFF
 	mov	x0, x19
 	bl	_pthread_mutex_lock
-Lloh1358:
+Lloh1360:
 	adrp	x8, _gState@PAGE
-Lloh1359:
+Lloh1361:
 	add	x8, x8, _gState@PAGEOFF
 	ldr	w9, [x8, #20]
 	ldp	d0, d1, [x8]
@@ -10687,14 +10693,14 @@ Lloh1359:
 	fminnm	d0, d9, d8
 	fmov	d1, #1.00000000
 	fcmp	d0, d1
-Lloh1360:
+Lloh1362:
 	adrp	x8, lCPI12_0@PAGE
-Lloh1361:
+Lloh1363:
 	ldr	d0, [x8, lCPI12_0@PAGEOFF]
 	fcsel	d8, d0, d8, ls
-Lloh1362:
+Lloh1364:
 	adrp	x8, lCPI12_1@PAGE
-Lloh1363:
+Lloh1365:
 	ldr	d0, [x8, lCPI12_1@PAGEOFF]
 	fcsel	d9, d0, d9, ls
 LBB12_6:
@@ -10711,25 +10717,25 @@ LBB12_6:
 	fcmp	d1, d2
 	b.pl	LBB12_9
 ; %bb.8:
-Lloh1364:
+Lloh1366:
 	adrp	x8, _gDetectedRotation@PAGE
-Lloh1365:
+Lloh1367:
 	ldr	w19, [x8, _gDetectedRotation@PAGEOFF]
 	b	LBB12_57
 LBB12_9:
 	str	d0, [x8, _gLastOrientPoll@PAGEOFF]
 	adrp	x8, _gOrientNotifStarted@PAGE
 	ldrb	w9, [x8, _gOrientNotifStarted@PAGEOFF]
-Lloh1366:
-	adrp	x10, _OBJC_SELECTOR_REFERENCES_.1200@PAGE
-Lloh1367:
-	ldr	x19, [x10, _OBJC_SELECTOR_REFERENCES_.1200@PAGEOFF]
-	adrp	x21, _OBJC_CLASSLIST_REFERENCES_$_.1198@PAGE
+Lloh1368:
+	adrp	x10, _OBJC_SELECTOR_REFERENCES_.1212@PAGE
+Lloh1369:
+	ldr	x19, [x10, _OBJC_SELECTOR_REFERENCES_.1212@PAGEOFF]
+	adrp	x21, _OBJC_CLASSLIST_REFERENCES_$_.1210@PAGE
 	tbnz	w9, #0, LBB12_13
 ; %bb.10:
 	mov	w9, #1                          ; =0x1
 	strb	w9, [x8, _gOrientNotifStarted@PAGEOFF]
-	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.1198@PAGEOFF]
+	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.1210@PAGEOFF]
 Ltmp850:
 	mov	x1, x19
 	bl	_objc_msgSend
@@ -10738,10 +10744,10 @@ Ltmp850:
 Ltmp851:
 ; %bb.11:
 	mov	x20, x0
-Lloh1368:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1202@PAGE
-Lloh1369:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1202@PAGEOFF]
+Lloh1370:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1214@PAGE
+Lloh1371:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1214@PAGEOFF]
 Ltmp852:
 	bl	_objc_msgSend
 Ltmp853:
@@ -10749,7 +10755,7 @@ Ltmp853:
 	mov	x0, x20
 	bl	_objc_release
 LBB12_13:
-	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.1198@PAGEOFF]
+	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.1210@PAGEOFF]
 Ltmp855:
 	mov	x1, x19
 	bl	_objc_msgSend
@@ -10758,10 +10764,10 @@ Ltmp855:
 Ltmp856:
 ; %bb.14:
 	mov	x20, x0
-Lloh1370:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1204@PAGE
-Lloh1371:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1204@PAGEOFF]
+Lloh1372:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1216@PAGE
+Lloh1373:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1216@PAGEOFF]
 Ltmp857:
 	bl	_objc_msgSend
 Ltmp858:
@@ -10770,12 +10776,12 @@ Ltmp858:
 	mov	x0, x20
 	bl	_objc_release
 LBB12_16:
-	adrp	x23, _OBJC_CLASSLIST_REFERENCES_$_.1205@PAGE
-	ldr	x0, [x23, _OBJC_CLASSLIST_REFERENCES_$_.1205@PAGEOFF]
-Lloh1372:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1207@PAGE
-Lloh1373:
-	ldr	x21, [x8, _OBJC_SELECTOR_REFERENCES_.1207@PAGEOFF]
+	adrp	x23, _OBJC_CLASSLIST_REFERENCES_$_.1217@PAGE
+	ldr	x0, [x23, _OBJC_CLASSLIST_REFERENCES_$_.1217@PAGEOFF]
+Lloh1374:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1219@PAGE
+Lloh1375:
+	ldr	x21, [x8, _OBJC_SELECTOR_REFERENCES_.1219@PAGEOFF]
 Ltmp860:
 	mov	x1, x21
 	bl	_objc_msgSend
@@ -10784,10 +10790,10 @@ Ltmp860:
 Ltmp861:
 ; %bb.17:
 	mov	x22, x0
-Lloh1374:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1209@PAGE
-Lloh1375:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1209@PAGEOFF]
+Lloh1376:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1221@PAGE
+Lloh1377:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1221@PAGEOFF]
 Ltmp862:
 	bl	_objc_msgSend
 Ltmp863:
@@ -10796,7 +10802,7 @@ Ltmp863:
 	mov	x0, x22
 	bl	_objc_release
 LBB12_19:
-	ldr	x0, [x23, _OBJC_CLASSLIST_REFERENCES_$_.1205@PAGEOFF]
+	ldr	x0, [x23, _OBJC_CLASSLIST_REFERENCES_$_.1217@PAGEOFF]
 Ltmp865:
 	mov	x1, x21
 	bl	_objc_msgSend
@@ -10807,10 +10813,10 @@ Ltmp866:
 	mov	x22, x0
 	cbz	x0, LBB12_25
 ; %bb.21:
-Lloh1376:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1211@PAGE
-Lloh1377:
-	ldr	x21, [x8, _OBJC_SELECTOR_REFERENCES_.1211@PAGEOFF]
+Lloh1378:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1223@PAGE
+Lloh1379:
+	ldr	x21, [x8, _OBJC_SELECTOR_REFERENCES_.1223@PAGEOFF]
 Ltmp867:
 	mov	x0, x22
 	mov	x1, x21
@@ -10834,10 +10840,10 @@ LBB12_26:
 	bl	_objc_release
 LBB12_27:
 Ltmp872:
-Lloh1378:
-	adrp	x0, l__unnamed_cfstring_.1214@PAGE
-Lloh1379:
-	add	x0, x0, l__unnamed_cfstring_.1214@PAGEOFF
+Lloh1380:
+	adrp	x0, l__unnamed_cfstring_.1226@PAGE
+Lloh1381:
+	add	x0, x0, l__unnamed_cfstring_.1226@PAGEOFF
 	bl	_rl_NSClassFromString
 Ltmp873:
 ; %bb.28:
@@ -10850,10 +10856,10 @@ Ltmp876:
 	mov	x23, x0
 	cbz	x0, LBB12_35
 ; %bb.31:
-Lloh1380:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1211@PAGE
-Lloh1381:
-	ldr	x22, [x8, _OBJC_SELECTOR_REFERENCES_.1211@PAGEOFF]
+Lloh1382:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1223@PAGE
+Lloh1383:
+	ldr	x22, [x8, _OBJC_SELECTOR_REFERENCES_.1223@PAGEOFF]
 Ltmp877:
 	mov	x0, x23
 	mov	x1, x22
@@ -10907,10 +10913,10 @@ Ltmp883:
 	mov	x24, x0
 	cbz	x0, LBB12_48
 ; %bb.46:
-Lloh1382:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1216@PAGE
-Lloh1383:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1216@PAGEOFF]
+Lloh1384:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1228@PAGE
+Lloh1385:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1228@PAGEOFF]
 Ltmp884:
 	mov	x0, x24
 	bl	_objc_msgSend
@@ -10924,22 +10930,22 @@ LBB12_49:
 	mov	x0, x24
 	bl	_objc_release
 LBB12_50:
-Lloh1384:
+Lloh1386:
 	adrp	x8, _gDetectRawDevice@PAGE
 	str	w19, [x8, _gDetectRawDevice@PAGEOFF]
-Lloh1385:
+Lloh1387:
 	adrp	x8, _gDetectRawUI@PAGE
 	adrp	x9, _gDetectRawScene@PAGE
 	str	w20, [x8, _gDetectRawUI@PAGEOFF]
 	str	w23, [x9, _gDetectRawScene@PAGEOFF]
-Lloh1386:
+Lloh1388:
 	adrp	x8, _gDetectRawActive@PAGE
 	str	w21, [x8, _gDetectRawActive@PAGEOFF]
 	adrp	x10, _gDetectRawFBS@PAGE
 	sub	w9, w21, #1
-Lloh1387:
+Lloh1389:
 	adrp	x8, l__unnamed_cfstring_.89@PAGE
-Lloh1388:
+Lloh1390:
 	add	x8, x8, l__unnamed_cfstring_.89@PAGEOFF
 	adrp	x20, _gDetectedRotation@PAGE
 	str	w22, [x10, _gDetectRawFBS@PAGEOFF]
@@ -10951,9 +10957,9 @@ Lloh1388:
 	str	x8, [x21, _gRotationSource@PAGEOFF]
 	bl	_objc_release
 	sub	w9, w19, #1
-Lloh1389:
+Lloh1391:
 	adrp	x8, l__unnamed_cfstring_.255@PAGE
-Lloh1390:
+Lloh1392:
 	add	x8, x8, l__unnamed_cfstring_.255@PAGEOFF
 	cmp	w9, #4
 	b.lo	LBB12_54
@@ -10962,9 +10968,9 @@ Lloh1390:
 	str	x8, [x21, _gRotationSource@PAGEOFF]
 	bl	_objc_release
 	sub	w9, w22, #1
-Lloh1391:
+Lloh1393:
 	adrp	x8, l__unnamed_cfstring_.264@PAGE
-Lloh1392:
+Lloh1394:
 	add	x8, x8, l__unnamed_cfstring_.264@PAGEOFF
 	cmp	w9, #4
 	b.lo	LBB12_54
@@ -10973,17 +10979,17 @@ Lloh1392:
 	str	x8, [x21, _gRotationSource@PAGEOFF]
 	bl	_objc_release
 	sub	w9, w23, #1
-Lloh1393:
+Lloh1395:
 	adrp	x8, l__unnamed_cfstring_.261@PAGE
-Lloh1394:
+Lloh1396:
 	add	x8, x8, l__unnamed_cfstring_.261@PAGEOFF
 	cmp	w9, #4
 	b.hs	LBB12_60
 LBB12_54:
-Lloh1395:
-	adrp	x10, l_switch.table.ti_refresh_geometry.1757@PAGE
-Lloh1396:
-	add	x10, x10, l_switch.table.ti_refresh_geometry.1757@PAGEOFF
+Lloh1397:
+	adrp	x10, l_switch.table.ti_refresh_geometry.1772@PAGE
+Lloh1398:
+	add	x10, x10, l_switch.table.ti_refresh_geometry.1772@PAGEOFF
 	ldr	w19, [x10, w9, uxtw #2]
 LBB12_55:
 	ldr	x0, [x21, _gRotationSource@PAGEOFF]
@@ -10994,24 +11000,24 @@ LBB12_56:
 	mov	w8, #1                          ; =0x1
 	strb	w8, [x25, _gHaveRotation@PAGEOFF]
 LBB12_57:
-Lloh1397:
+Lloh1399:
 	adrp	x20, _gLock@PAGE
-Lloh1398:
+Lloh1400:
 	add	x20, x20, _gLock@PAGEOFF
 	mov	x0, x20
 	bl	_pthread_mutex_lock
-Lloh1399:
+Lloh1401:
 	adrp	x8, _gState@PAGE
-Lloh1400:
+Lloh1402:
 	add	x8, x8, _gState@PAGEOFF
 	stp	d9, d8, [x8]
 	mov	w9, #1                          ; =0x1
 	stp	w19, w9, [x8, #16]
 	mov	x0, x20
 	bl	_pthread_mutex_unlock
-Lloh1401:
+Lloh1403:
 	adrp	x8, _gTestWin@PAGE
-Lloh1402:
+Lloh1404:
 	ldr	x8, [x8, _gTestWin@PAGEOFF]
 	cbz	x8, LBB12_59
 ; %bb.58:
@@ -11035,18 +11041,18 @@ LBB12_60:
 ; %bb.61:
 	ldr	w19, [x20, _gDetectedRotation@PAGEOFF]
 	ldr	x0, [x21, _gRotationSource@PAGEOFF]
-Lloh1403:
+Lloh1405:
 	adrp	x8, l__unnamed_cfstring_.364@PAGE
-Lloh1404:
+Lloh1406:
 	add	x8, x8, l__unnamed_cfstring_.364@PAGEOFF
 	str	x8, [x21, _gRotationSource@PAGEOFF]
 	bl	_objc_release
 	tbz	w19, #31, LBB12_56
 LBB12_62:
 	mov	w19, #0                         ; =0x0
-Lloh1405:
+Lloh1407:
 	adrp	x8, l__unnamed_cfstring_.8@PAGE
-Lloh1406:
+Lloh1408:
 	add	x8, x8, l__unnamed_cfstring_.8@PAGEOFF
 	b	LBB12_55
 LBB12_63:
@@ -11097,40 +11103,40 @@ Ltmp849:
 	b	LBB12_5
 LBB12_73:
 	bl	__Unwind_Resume
-	.loh AdrpLdrGotLdr	Lloh1347, Lloh1348, Lloh1349
-	.loh AdrpLdrGotLdr	Lloh1344, Lloh1345, Lloh1346
-	.loh AdrpLdr	Lloh1352, Lloh1353
-	.loh AdrpAdrp	Lloh1350, Lloh1352
-	.loh AdrpLdr	Lloh1350, Lloh1351
+	.loh AdrpLdrGotLdr	Lloh1349, Lloh1350, Lloh1351
+	.loh AdrpLdrGotLdr	Lloh1346, Lloh1347, Lloh1348
 	.loh AdrpLdr	Lloh1354, Lloh1355
-	.loh AdrpLdr	Lloh1362, Lloh1363
-	.loh AdrpAdrp	Lloh1360, Lloh1362
-	.loh AdrpLdr	Lloh1360, Lloh1361
-	.loh AdrpAdd	Lloh1358, Lloh1359
-	.loh AdrpAdd	Lloh1356, Lloh1357
+	.loh AdrpAdrp	Lloh1352, Lloh1354
+	.loh AdrpLdr	Lloh1352, Lloh1353
+	.loh AdrpLdr	Lloh1356, Lloh1357
 	.loh AdrpLdr	Lloh1364, Lloh1365
+	.loh AdrpAdrp	Lloh1362, Lloh1364
+	.loh AdrpLdr	Lloh1362, Lloh1363
+	.loh AdrpAdd	Lloh1360, Lloh1361
+	.loh AdrpAdd	Lloh1358, Lloh1359
 	.loh AdrpLdr	Lloh1366, Lloh1367
 	.loh AdrpLdr	Lloh1368, Lloh1369
 	.loh AdrpLdr	Lloh1370, Lloh1371
 	.loh AdrpLdr	Lloh1372, Lloh1373
 	.loh AdrpLdr	Lloh1374, Lloh1375
 	.loh AdrpLdr	Lloh1376, Lloh1377
-	.loh AdrpAdd	Lloh1378, Lloh1379
-	.loh AdrpLdr	Lloh1380, Lloh1381
+	.loh AdrpLdr	Lloh1378, Lloh1379
+	.loh AdrpAdd	Lloh1380, Lloh1381
 	.loh AdrpLdr	Lloh1382, Lloh1383
-	.loh AdrpAdd	Lloh1387, Lloh1388
-	.loh AdrpAdrp	Lloh1386, Lloh1387
-	.loh AdrpAdrp	Lloh1385, Lloh1386
-	.loh AdrpAdrp	Lloh1384, Lloh1385
+	.loh AdrpLdr	Lloh1384, Lloh1385
 	.loh AdrpAdd	Lloh1389, Lloh1390
+	.loh AdrpAdrp	Lloh1388, Lloh1389
+	.loh AdrpAdrp	Lloh1387, Lloh1388
+	.loh AdrpAdrp	Lloh1386, Lloh1387
 	.loh AdrpAdd	Lloh1391, Lloh1392
 	.loh AdrpAdd	Lloh1393, Lloh1394
 	.loh AdrpAdd	Lloh1395, Lloh1396
-	.loh AdrpLdr	Lloh1401, Lloh1402
-	.loh AdrpAdd	Lloh1399, Lloh1400
 	.loh AdrpAdd	Lloh1397, Lloh1398
-	.loh AdrpAdd	Lloh1403, Lloh1404
+	.loh AdrpLdr	Lloh1403, Lloh1404
+	.loh AdrpAdd	Lloh1401, Lloh1402
+	.loh AdrpAdd	Lloh1399, Lloh1400
 	.loh AdrpAdd	Lloh1405, Lloh1406
+	.loh AdrpAdd	Lloh1407, Lloh1408
 Lfunc_end8:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -11275,23 +11281,23 @@ Lfunc_begin9:
 	b.eq	LBB13_21
 ; %bb.1:
 Ltmp887:
-Lloh1407:
+Lloh1409:
 	adrp	x0, _gLock@PAGE
-Lloh1408:
+Lloh1410:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp888:
 ; %bb.2:
-Lloh1409:
+Lloh1411:
 	adrp	x8, _gState@PAGE
-Lloh1410:
+Lloh1412:
 	add	x8, x8, _gState@PAGEOFF
 	ldp	d8, d9, [x8]
 	ldr	w19, [x8, #16]
 Ltmp889:
-Lloh1411:
+Lloh1413:
 	adrp	x0, _gLock@PAGE
-Lloh1412:
+Lloh1414:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp890:
@@ -11306,10 +11312,10 @@ Ltmp890:
 	tbnz	w8, #0, LBB13_11
 ; %bb.5:
 	ldr	x0, [x20, _gTestWin@PAGEOFF]
-Lloh1413:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1197@PAGE
-Lloh1414:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1197@PAGEOFF]
+Lloh1415:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1209@PAGE
+Lloh1416:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1209@PAGEOFF]
 Ltmp892:
 	bl	_objc_msgSend
 Ltmp893:
@@ -11334,51 +11340,51 @@ Ltmp895:
 	mov	w8, #1                          ; =0x1
 	strb	w8, [x23, _gTestWindowModeKnown@PAGEOFF]
 Ltmp896:
-Lloh1415:
+Lloh1417:
 	adrp	x0, _gLock@PAGE
-Lloh1416:
+Lloh1418:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp897:
 ; %bb.9:
-Lloh1417:
+Lloh1419:
 	adrp	x8, _gState@PAGE+24
-Lloh1418:
+Lloh1420:
 	add	x8, x8, _gState@PAGEOFF+24
 	stp	d10, d11, [x8]
 Ltmp898:
-Lloh1419:
+Lloh1421:
 	adrp	x0, _gLock@PAGE
-Lloh1420:
+Lloh1422:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp899:
 ; %bb.10:
 	ldr	w8, [x24, _gTestWindowMode@PAGEOFF]
-Lloh1421:
-	adrp	x9, l_.str.1243@PAGE
-Lloh1422:
-	add	x9, x9, l_.str.1243@PAGEOFF
 Lloh1423:
-	adrp	x10, l_.str.1242@PAGE
+	adrp	x9, l_.str.1255@PAGE
 Lloh1424:
-	add	x10, x10, l_.str.1242@PAGEOFF
+	add	x9, x9, l_.str.1255@PAGEOFF
+Lloh1425:
+	adrp	x10, l_.str.1254@PAGE
+Lloh1426:
+	add	x10, x10, l_.str.1254@PAGEOFF
 	cmp	w8, #1
 	csel	x8, x10, x9, eq
 Ltmp900:
 	stp	d8, d9, [sp, #24]
 	stp	d10, d11, [sp, #8]
 	str	x8, [sp]
-Lloh1425:
-	adrp	x0, l__unnamed_cfstring_.1241@PAGE
-Lloh1426:
-	add	x0, x0, l__unnamed_cfstring_.1241@PAGEOFF
+Lloh1427:
+	adrp	x0, l__unnamed_cfstring_.1253@PAGE
+Lloh1428:
+	add	x0, x0, l__unnamed_cfstring_.1253@PAGEOFF
 	bl	_rl_log
 Ltmp901:
 LBB13_11:
-Lloh1427:
+Lloh1429:
 	adrp	x8, _gTestWindowMode@PAGE
-Lloh1428:
+Lloh1430:
 	ldr	w23, [x8, _gTestWindowMode@PAGEOFF]
 	stp	xzr, xzr, [sp, #64]
 Ltmp903:
@@ -11394,9 +11400,9 @@ Ltmp904:
 	mov	x8, #-4589730970243956736       ; =0xc04e000000000000
 	fmov	d2, x8
 	fadd	d0, d1, d2
-Lloh1429:
+Lloh1431:
 	adrp	x8, lCPI13_0@PAGE
-Lloh1430:
+Lloh1432:
 	ldr	d3, [x8, lCPI13_0@PAGEOFF]
 	fcmp	d0, d3
 	fcsel	d3, d3, d0, gt
@@ -11412,9 +11418,9 @@ Lloh1430:
 	fmov	d3, x8
 	fcmp	d2, d3
 	fcsel	d2, d3, d2, gt
-Lloh1431:
+Lloh1433:
 	adrp	x8, lCPI13_1@PAGE
-Lloh1432:
+Lloh1434:
 	ldr	d3, [x8, lCPI13_1@PAGEOFF]
 	fmul	d3, d1, d3
 	mov	x8, #4633641066610819072        ; =0x404e000000000000
@@ -11459,10 +11465,10 @@ LBB13_16:
 	fmul	d1, d8, d2
 	fsub	d13, d0, d1
 	ldr	x0, [x20, _gTestWin@PAGEOFF]
-Lloh1433:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1245@PAGE
-Lloh1434:
-	ldr	x20, [x8, _OBJC_SELECTOR_REFERENCES_.1245@PAGEOFF]
+Lloh1435:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1257@PAGE
+Lloh1436:
+	ldr	x20, [x8, _OBJC_SELECTOR_REFERENCES_.1257@PAGEOFF]
 Ltmp909:
 	mov	x1, x20
 	mov.16b	v0, v12
@@ -11494,9 +11500,9 @@ Ltmp913:
 Ltmp914:
 ; %bb.19:
 Ltmp916:
-Lloh1435:
+Lloh1437:
 	adrp	x0, _gLock@PAGE
-Lloh1436:
+Lloh1438:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp917:
@@ -11506,9 +11512,9 @@ Ltmp917:
 	ccmp	w19, w8, #4, ne
 	fcsel	d0, d14, d15, eq
 	fcsel	d1, d15, d14, eq
-Lloh1437:
+Lloh1439:
 	adrp	x8, _gState@PAGE+40
-Lloh1438:
+Lloh1440:
 	add	x8, x8, _gState@PAGEOFF+40
 	mov	w9, #1                          ; =0x1
 	stp	w23, w9, [x8]
@@ -11542,9 +11548,9 @@ Lloh1438:
 	movi.2s	v0, #1
 	str	d0, [x8, #776]
 Ltmp918:
-Lloh1439:
+Lloh1441:
 	adrp	x0, _gLock@PAGE
-Lloh1440:
+Lloh1442:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp919:
@@ -11585,29 +11591,29 @@ LBB13_28:
 	bl	_objc_begin_catch
 	mov	x19, x0
 	bl	_objc_retain
-Lloh1441:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh1442:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Lloh1443:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
 Lloh1444:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
+Lloh1445:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
+Lloh1446:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp921:
 	str	x19, [sp]
-Lloh1445:
-	adrp	x2, l__unnamed_cfstring_.1248@PAGE
-Lloh1446:
-	add	x2, x2, l__unnamed_cfstring_.1248@PAGEOFF
+Lloh1447:
+	adrp	x2, l__unnamed_cfstring_.1260@PAGE
+Lloh1448:
+	add	x2, x2, l__unnamed_cfstring_.1260@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 Ltmp922:
 ; %bb.30:
 	mov	x20, x0
-Lloh1447:
+Lloh1449:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.808@PAGE
-Lloh1448:
+Lloh1450:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.808@PAGEOFF]
 Ltmp923:
 	bl	_objc_msgSend
@@ -11631,28 +11637,28 @@ Ltmp925:
 LBB13_33:
 	mov	x0, x19
 	bl	__Unwind_Resume
-	.loh AdrpAdd	Lloh1407, Lloh1408
-	.loh AdrpAdd	Lloh1411, Lloh1412
 	.loh AdrpAdd	Lloh1409, Lloh1410
-	.loh AdrpLdr	Lloh1413, Lloh1414
-	.loh AdrpAdd	Lloh1415, Lloh1416
-	.loh AdrpAdd	Lloh1419, Lloh1420
+	.loh AdrpAdd	Lloh1413, Lloh1414
+	.loh AdrpAdd	Lloh1411, Lloh1412
+	.loh AdrpLdr	Lloh1415, Lloh1416
 	.loh AdrpAdd	Lloh1417, Lloh1418
+	.loh AdrpAdd	Lloh1421, Lloh1422
+	.loh AdrpAdd	Lloh1419, Lloh1420
+	.loh AdrpAdd	Lloh1427, Lloh1428
 	.loh AdrpAdd	Lloh1425, Lloh1426
 	.loh AdrpAdd	Lloh1423, Lloh1424
-	.loh AdrpAdd	Lloh1421, Lloh1422
-	.loh AdrpLdr	Lloh1427, Lloh1428
-	.loh AdrpLdr	Lloh1431, Lloh1432
 	.loh AdrpLdr	Lloh1429, Lloh1430
 	.loh AdrpLdr	Lloh1433, Lloh1434
-	.loh AdrpAdd	Lloh1435, Lloh1436
-	.loh AdrpAdd	Lloh1439, Lloh1440
+	.loh AdrpLdr	Lloh1431, Lloh1432
+	.loh AdrpLdr	Lloh1435, Lloh1436
 	.loh AdrpAdd	Lloh1437, Lloh1438
-	.loh AdrpAdd	Lloh1445, Lloh1446
+	.loh AdrpAdd	Lloh1441, Lloh1442
+	.loh AdrpAdd	Lloh1439, Lloh1440
+	.loh AdrpAdd	Lloh1447, Lloh1448
+	.loh AdrpLdr	Lloh1445, Lloh1446
+	.loh AdrpAdrp	Lloh1443, Lloh1445
 	.loh AdrpLdr	Lloh1443, Lloh1444
-	.loh AdrpAdrp	Lloh1441, Lloh1443
-	.loh AdrpLdr	Lloh1441, Lloh1442
-	.loh AdrpLdr	Lloh1447, Lloh1448
+	.loh AdrpLdr	Lloh1449, Lloh1450
 Lfunc_end9:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -11749,11 +11755,11 @@ Lfunc_begin10:
 	.cfi_offset w26, -80
 	.cfi_offset w27, -88
 	.cfi_offset w28, -96
-Lloh1449:
-	adrp	x8, ___stack_chk_guard@GOTPAGE
-Lloh1450:
-	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
 Lloh1451:
+	adrp	x8, ___stack_chk_guard@GOTPAGE
+Lloh1452:
+	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
+Lloh1453:
 	ldr	x8, [x8]
 	stur	x8, [x29, #-96]
 	adrp	x19, _gProbeResult@PAGE
@@ -11762,27 +11768,27 @@ Lloh1451:
 	ldr	x21, [x19, _gProbeResult@PAGEOFF]
 	cbz	x21, LBB14_3
 ; %bb.2:
-Lloh1452:
-	adrp	x8, _gProbeSBpid@PAGE
-Lloh1453:
-	ldr	x8, [x8, _gProbeSBpid@PAGEOFF]
 Lloh1454:
-	adrp	x9, _g_inj_sbpid@GOTPAGE
+	adrp	x8, _gProbeSBpid@PAGE
 Lloh1455:
-	ldr	x9, [x9, _g_inj_sbpid@GOTPAGEOFF]
+	ldr	x8, [x8, _gProbeSBpid@PAGEOFF]
 Lloh1456:
+	adrp	x9, _g_inj_sbpid@GOTPAGE
+Lloh1457:
+	ldr	x9, [x9, _g_inj_sbpid@GOTPAGEOFF]
+Lloh1458:
 	ldr	x9, [x9]
 	cmp	x8, x9
 	b.eq	LBB14_5
 LBB14_3:
-Lloh1457:
+Lloh1459:
 	adrp	x27, _g_rl_ready@GOTPAGE
-Lloh1458:
+Lloh1460:
 	ldr	x27, [x27, _g_rl_ready@GOTPAGEOFF]
 	ldr	w8, [x27]
-Lloh1459:
+Lloh1461:
 	adrp	x26, _g_inj_ready@GOTPAGE
-Lloh1460:
+Lloh1462:
 	ldr	x26, [x26, _g_inj_ready@GOTPAGEOFF]
 	ldr	w9, [x26]
 	cmp	w8, #0
@@ -11790,23 +11796,23 @@ Lloh1460:
 	b.ne	LBB14_6
 ; %bb.4:
 	ldr	x0, [x19, _gProbeResult@PAGEOFF]
-Lloh1461:
-	adrp	x8, l__unnamed_nsdictionary_.1255@PAGE
-Lloh1462:
-	add	x8, x8, l__unnamed_nsdictionary_.1255@PAGEOFF
+Lloh1463:
+	adrp	x8, l__unnamed_nsdictionary_.1267@PAGE
+Lloh1464:
+	add	x8, x8, l__unnamed_nsdictionary_.1267@PAGEOFF
 	str	x8, [x19, _gProbeResult@PAGEOFF]
 	bl	_objc_release
-Lloh1463:
-	adrp	x8, _g_inj_sbpid@GOTPAGE
-Lloh1464:
-	ldr	x8, [x8, _g_inj_sbpid@GOTPAGEOFF]
 Lloh1465:
+	adrp	x8, _g_inj_sbpid@GOTPAGE
+Lloh1466:
+	ldr	x8, [x8, _g_inj_sbpid@GOTPAGEOFF]
+Lloh1467:
 	ldr	x8, [x8]
 	adrp	x9, _gProbeSBpid@PAGE
 	str	x8, [x9, _gProbeSBpid@PAGEOFF]
-Lloh1466:
+Lloh1468:
 	adrp	x8, _gApiAvailable@PAGE
-Lloh1467:
+Lloh1469:
 	add	x8, x8, _gApiAvailable@PAGEOFF
 	strh	wzr, [x8]
 	strb	wzr, [x8, #2]
@@ -11818,22 +11824,22 @@ LBB14_5:
 LBB14_6:
 	bl	_ti_load_local_hid
 	bl	_ti_sb_cache_check
-Lloh1468:
-	adrp	x8, l__unnamed_cfstring_.1258@PAGE
-Lloh1469:
-	add	x8, x8, l__unnamed_cfstring_.1258@PAGEOFF
+Lloh1470:
+	adrp	x8, l__unnamed_cfstring_.1270@PAGE
+Lloh1471:
+	add	x8, x8, l__unnamed_cfstring_.1270@PAGEOFF
 	stur	x8, [x29, #-192]
 	adrp	x25, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
 	ldr	x0, [x25, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh1470:
+Lloh1472:
 	adrp	x8, _gLocalHID@PAGE+216
-Lloh1471:
+Lloh1473:
 	ldr	x8, [x8, _gLocalHID@PAGEOFF+216]
 	cmp	x8, #0
 	cset	w2, ne
-Lloh1472:
+Lloh1474:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.86@PAGE
-Lloh1473:
+Lloh1475:
 	ldr	x21, [x8, _OBJC_SELECTOR_REFERENCES_.86@PAGEOFF]
 Ltmp926:
 	mov	x1, x21
@@ -11844,15 +11850,15 @@ Ltmp927:
 ; %bb.7:
 	mov	x19, x0
 	stur	x0, [x29, #-144]
-Lloh1474:
-	adrp	x8, l__unnamed_cfstring_.1261@PAGE
-Lloh1475:
-	add	x8, x8, l__unnamed_cfstring_.1261@PAGEOFF
+Lloh1476:
+	adrp	x8, l__unnamed_cfstring_.1273@PAGE
+Lloh1477:
+	add	x8, x8, l__unnamed_cfstring_.1273@PAGEOFF
 	stur	x8, [x29, #-184]
 	ldr	x0, [x25, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh1476:
+Lloh1478:
 	adrp	x8, _gLocalHID@PAGE+224
-Lloh1477:
+Lloh1479:
 	ldr	x8, [x8, _gLocalHID@PAGEOFF+224]
 	cmp	x8, #0
 	cset	w2, ne
@@ -11865,15 +11871,15 @@ Ltmp929:
 ; %bb.8:
 	mov	x20, x0
 	stur	x0, [x29, #-136]
-Lloh1478:
-	adrp	x8, l__unnamed_cfstring_.1264@PAGE
-Lloh1479:
-	add	x8, x8, l__unnamed_cfstring_.1264@PAGEOFF
+Lloh1480:
+	adrp	x8, l__unnamed_cfstring_.1276@PAGE
+Lloh1481:
+	add	x8, x8, l__unnamed_cfstring_.1276@PAGEOFF
 	stur	x8, [x29, #-176]
 	ldr	x0, [x25, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh1480:
+Lloh1482:
 	adrp	x8, _gLocalHID@PAGE+232
-Lloh1481:
+Lloh1483:
 	ldr	x8, [x8, _gLocalHID@PAGEOFF+232]
 	cmp	x8, #0
 	cset	w2, ne
@@ -11886,15 +11892,15 @@ Ltmp931:
 ; %bb.9:
 	mov	x22, x0
 	stur	x0, [x29, #-128]
-Lloh1482:
-	adrp	x8, l__unnamed_cfstring_.1267@PAGE
-Lloh1483:
-	add	x8, x8, l__unnamed_cfstring_.1267@PAGEOFF
+Lloh1484:
+	adrp	x8, l__unnamed_cfstring_.1279@PAGE
+Lloh1485:
+	add	x8, x8, l__unnamed_cfstring_.1279@PAGEOFF
 	stur	x8, [x29, #-168]
 	ldr	x0, [x25, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh1484:
+Lloh1486:
 	adrp	x8, _gLocalHID@PAGE+240
-Lloh1485:
+Lloh1487:
 	ldr	x8, [x8, _gLocalHID@PAGEOFF+240]
 	cmp	x8, #0
 	cset	w2, ne
@@ -11907,15 +11913,15 @@ Ltmp933:
 ; %bb.10:
 	mov	x23, x0
 	stur	x0, [x29, #-120]
-Lloh1486:
-	adrp	x8, l__unnamed_cfstring_.1270@PAGE
-Lloh1487:
-	add	x8, x8, l__unnamed_cfstring_.1270@PAGEOFF
+Lloh1488:
+	adrp	x8, l__unnamed_cfstring_.1282@PAGE
+Lloh1489:
+	add	x8, x8, l__unnamed_cfstring_.1282@PAGEOFF
 	stur	x8, [x29, #-160]
 	ldr	x0, [x25, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh1488:
+Lloh1490:
 	adrp	x8, _gLocalHID@PAGE+248
-Lloh1489:
+Lloh1491:
 	ldr	x8, [x8, _gLocalHID@PAGEOFF+248]
 	cmp	x8, #0
 	cset	w2, ne
@@ -11928,15 +11934,15 @@ Ltmp935:
 ; %bb.11:
 	mov	x24, x0
 	stur	x0, [x29, #-112]
-Lloh1490:
-	adrp	x8, l__unnamed_cfstring_.1273@PAGE
-Lloh1491:
-	add	x8, x8, l__unnamed_cfstring_.1273@PAGEOFF
+Lloh1492:
+	adrp	x8, l__unnamed_cfstring_.1285@PAGE
+Lloh1493:
+	add	x8, x8, l__unnamed_cfstring_.1285@PAGEOFF
 	stur	x8, [x29, #-152]
 	ldr	x0, [x25, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh1492:
+Lloh1494:
 	adrp	x8, _gLocalHID@PAGE+256
-Lloh1493:
+Lloh1495:
 	ldr	x8, [x8, _gLocalHID@PAGEOFF+256]
 	cmp	x8, #0
 	cset	w2, ne
@@ -11949,13 +11955,13 @@ Ltmp937:
 ; %bb.12:
 	mov	x25, x0
 	stur	x0, [x29, #-104]
-Lloh1494:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh1495:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Lloh1496:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
 Lloh1497:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
+Lloh1498:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
+Lloh1499:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.100@PAGEOFF]
 Ltmp938:
 	sub	x2, x29, #144
@@ -11998,13 +12004,13 @@ Ltmp951:
 	bl	_objc_release
 Ltmp952:
 ; %bb.19:
-Lloh1498:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGE
-Lloh1499:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGEOFF]
 Lloh1500:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.117@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGE
 Lloh1501:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGEOFF]
+Lloh1502:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.117@PAGE
+Lloh1503:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.117@PAGEOFF]
 Ltmp953:
 	str	x1, [sp, #32]                   ; 8-byte Folded Spill
@@ -12015,23 +12021,23 @@ Ltmp953:
 Ltmp954:
 ; %bb.20:
 	mov	x20, #0                         ; =0x0
-Lloh1502:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.122@PAGE
-Lloh1503:
-	ldr	x19, [x8, _OBJC_SELECTOR_REFERENCES_.122@PAGEOFF]
 Lloh1504:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.14@PAGE
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.122@PAGE
 Lloh1505:
-	ldr	x23, [x8, _OBJC_SELECTOR_REFERENCES_.14@PAGEOFF]
+	ldr	x19, [x8, _OBJC_SELECTOR_REFERENCES_.122@PAGEOFF]
 Lloh1506:
-	adrp	x25, l___const.ti_probe_capabilities.sbNames@PAGE
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.14@PAGE
 Lloh1507:
+	ldr	x23, [x8, _OBJC_SELECTOR_REFERENCES_.14@PAGEOFF]
+Lloh1508:
+	adrp	x25, l___const.ti_probe_capabilities.sbNames@PAGE
+Lloh1509:
 	add	x25, x25, l___const.ti_probe_capabilities.sbNames@PAGEOFF
 	adrp	x28, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
 LBB14_21:                               ; =>This Inner Loop Header: Depth=1
-Lloh1508:
+Lloh1510:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1509:
+Lloh1511:
 	ldr	x22, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	add	x8, x25, x20
 	ldr	x24, [x8]
@@ -12085,18 +12091,18 @@ Ltmp968:
 	b.ne	LBB14_21
 ; %bb.28:
 Ltmp969:
-Lloh1510:
-	adrp	x0, l_.str.905@PAGE
-Lloh1511:
-	add	x0, x0, l_.str.905@PAGEOFF
+Lloh1512:
+	adrp	x0, l_.str.917@PAGE
+Lloh1513:
+	add	x0, x0, l_.str.917@PAGEOFF
 	mov	w1, #1                          ; =0x1
 	bl	_ti_sb_sym
 	str	x0, [sp, #96]                   ; 8-byte Folded Spill
 Ltmp970:
 ; %bb.29:
-Lloh1512:
+Lloh1514:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1513:
+Lloh1515:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x8, [sp, #96]                   ; 8-byte Folded Reload
 	cmp	x8, #0
@@ -12110,10 +12116,10 @@ Ltmp972:
 ; %bb.30:
 Ltmp973:
 	mov	x19, x0
-Lloh1514:
-	adrp	x3, l__unnamed_cfstring_.1281@PAGE
-Lloh1515:
-	add	x3, x3, l__unnamed_cfstring_.1281@PAGEOFF
+Lloh1516:
+	adrp	x3, l__unnamed_cfstring_.1293@PAGE
+Lloh1517:
+	add	x3, x3, l__unnamed_cfstring_.1293@PAGEOFF
 	ldr	x0, [sp, #104]                  ; 8-byte Folded Reload
 	mov	x1, x23
 	mov	x2, x19
@@ -12126,14 +12132,14 @@ Ltmp976:
 Ltmp977:
 ; %bb.32:
 	mov	w2, #0                          ; =0x0
-Lloh1516:
-	adrp	x8, l__unnamed_cfstring_.1284@PAGE
-Lloh1517:
-	add	x8, x8, l__unnamed_cfstring_.1284@PAGEOFF
-	stur	x8, [x29, #-256]
 Lloh1518:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
+	adrp	x8, l__unnamed_cfstring_.1296@PAGE
 Lloh1519:
+	add	x8, x8, l__unnamed_cfstring_.1296@PAGEOFF
+	stur	x8, [x29, #-256]
+Lloh1520:
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
+Lloh1521:
 	ldr	x22, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w8, [x27]
 	cbz	w8, LBB14_48
@@ -12143,10 +12149,10 @@ Lloh1519:
 	cbz	w8, LBB14_49
 ; %bb.34:
 Ltmp978:
-Lloh1520:
-	adrp	x0, l_.str.890@PAGE
-Lloh1521:
-	add	x0, x0, l_.str.890@PAGEOFF
+Lloh1522:
+	adrp	x0, l_.str.902@PAGE
+Lloh1523:
+	add	x0, x0, l_.str.902@PAGEOFF
 	bl	_rl_class
 Ltmp979:
 ; %bb.35:
@@ -12154,10 +12160,10 @@ Ltmp979:
 ; %bb.36:
 Ltmp981:
 	str	x0, [sp]
-Lloh1522:
-	adrp	x0, l_.str.1370@PAGE
-Lloh1523:
-	add	x0, x0, l_.str.1370@PAGEOFF
+Lloh1524:
+	adrp	x0, l_.str.1382@PAGE
+Lloh1525:
+	add	x0, x0, l_.str.1382@PAGEOFF
 	mov	w1, #1                          ; =0x1
 	bl	_rl_c
 Ltmp982:
@@ -12166,10 +12172,10 @@ Ltmp982:
 	cbz	x0, LBB14_42
 ; %bb.38:
 Ltmp984:
-Lloh1524:
-	adrp	x0, l_.str.1285@PAGE
-Lloh1525:
-	add	x0, x0, l_.str.1285@PAGEOFF
+Lloh1526:
+	adrp	x0, l_.str.1297@PAGE
+Lloh1527:
+	add	x0, x0, l_.str.1297@PAGEOFF
 	bl	_rl_sel
 Ltmp985:
 ; %bb.39:
@@ -12177,10 +12183,10 @@ Ltmp985:
 ; %bb.40:
 Ltmp986:
 	stp	x19, x0, [sp]
-Lloh1526:
-	adrp	x0, l_.str.1371@PAGE
-Lloh1527:
-	add	x0, x0, l_.str.1371@PAGEOFF
+Lloh1528:
+	adrp	x0, l_.str.1383@PAGE
+Lloh1529:
+	add	x0, x0, l_.str.1383@PAGEOFF
 	mov	w1, #2                          ; =0x2
 	bl	_rl_c
 Ltmp987:
@@ -12210,9 +12216,9 @@ LBB14_46:
 LBB14_48:
 	adrp	x20, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
 LBB14_49:
-Lloh1528:
+Lloh1530:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.159@PAGE
-Lloh1529:
+Lloh1531:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.159@PAGEOFF]
 Ltmp989:
 	mov	x0, x22
@@ -12224,17 +12230,17 @@ Ltmp990:
 ; %bb.50:
 	mov	x19, x0
 	stur	x0, [x29, #-224]
-Lloh1530:
-	adrp	x8, l__unnamed_cfstring_.1288@PAGE
-Lloh1531:
-	add	x8, x8, l__unnamed_cfstring_.1288@PAGEOFF
+Lloh1532:
+	adrp	x8, l__unnamed_cfstring_.1300@PAGE
+Lloh1533:
+	add	x8, x8, l__unnamed_cfstring_.1300@PAGEOFF
 	stur	x8, [x29, #-248]
 	ldr	x22, [x20, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp991:
-Lloh1532:
-	adrp	x0, l_.str.891@PAGE
-Lloh1533:
-	add	x0, x0, l_.str.891@PAGEOFF
+Lloh1534:
+	adrp	x0, l_.str.903@PAGE
+Lloh1535:
+	add	x0, x0, l_.str.903@PAGEOFF
 	bl	_ti_class_has_sel
 Ltmp992:
 ; %bb.51:
@@ -12249,17 +12255,17 @@ Ltmp994:
 ; %bb.52:
 	mov	x22, x0
 	stur	x0, [x29, #-216]
-Lloh1534:
-	adrp	x8, l__unnamed_cfstring_.1291@PAGE
-Lloh1535:
-	add	x8, x8, l__unnamed_cfstring_.1291@PAGEOFF
+Lloh1536:
+	adrp	x8, l__unnamed_cfstring_.1303@PAGE
+Lloh1537:
+	add	x8, x8, l__unnamed_cfstring_.1303@PAGEOFF
 	stur	x8, [x29, #-240]
 	ldr	x24, [x20, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp995:
-Lloh1536:
-	adrp	x0, l_.str.1292@PAGE
-Lloh1537:
-	add	x0, x0, l_.str.1292@PAGEOFF
+Lloh1538:
+	adrp	x0, l_.str.1304@PAGE
+Lloh1539:
+	add	x0, x0, l_.str.1304@PAGEOFF
 	bl	_ti_class_has_sel
 Ltmp996:
 ; %bb.53:
@@ -12274,17 +12280,17 @@ Ltmp998:
 ; %bb.54:
 	mov	x24, x0
 	stur	x0, [x29, #-208]
-Lloh1538:
-	adrp	x8, l__unnamed_cfstring_.1295@PAGE
-Lloh1539:
-	add	x8, x8, l__unnamed_cfstring_.1295@PAGEOFF
+Lloh1540:
+	adrp	x8, l__unnamed_cfstring_.1307@PAGE
+Lloh1541:
+	add	x8, x8, l__unnamed_cfstring_.1307@PAGEOFF
 	stur	x8, [x29, #-232]
 	ldr	x25, [x20, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp999:
-Lloh1540:
-	adrp	x0, l_.str.1296@PAGE
-Lloh1541:
-	add	x0, x0, l_.str.1296@PAGEOFF
+Lloh1542:
+	adrp	x0, l_.str.1308@PAGE
+Lloh1543:
+	add	x0, x0, l_.str.1308@PAGEOFF
 	bl	_ti_class_has_sel
 Ltmp1000:
 ; %bb.55:
@@ -12299,9 +12305,9 @@ Ltmp1002:
 ; %bb.56:
 	mov	x25, x0
 	stur	x0, [x29, #-200]
-Lloh1542:
+Lloh1544:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh1543:
+Lloh1545:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp1003:
 	sub	x2, x29, #224
@@ -12334,17 +12340,17 @@ Ltmp1012:
 	bl	_objc_release
 Ltmp1013:
 ; %bb.61:
-Lloh1544:
-	adrp	x8, l__unnamed_cfstring_.889@PAGE
-Lloh1545:
-	add	x8, x8, l__unnamed_cfstring_.889@PAGEOFF
+Lloh1546:
+	adrp	x8, l__unnamed_cfstring_.901@PAGE
+Lloh1547:
+	add	x8, x8, l__unnamed_cfstring_.901@PAGEOFF
 	str	x8, [sp, #384]
 	ldr	x19, [x20, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp1014:
-Lloh1546:
-	adrp	x0, l_.str.890@PAGE
-Lloh1547:
-	add	x0, x0, l_.str.890@PAGEOFF
+Lloh1548:
+	adrp	x0, l_.str.902@PAGE
+Lloh1549:
+	add	x0, x0, l_.str.902@PAGEOFF
 	bl	_rl_class
 Ltmp1015:
 ; %bb.62:
@@ -12360,17 +12366,17 @@ Ltmp1017:
 ; %bb.63:
 	mov	x19, x0
 	str	x0, [sp, #416]
-Lloh1548:
-	adrp	x8, l__unnamed_cfstring_.1299@PAGE
-Lloh1549:
-	add	x8, x8, l__unnamed_cfstring_.1299@PAGEOFF
+Lloh1550:
+	adrp	x8, l__unnamed_cfstring_.1311@PAGE
+Lloh1551:
+	add	x8, x8, l__unnamed_cfstring_.1311@PAGEOFF
 	str	x8, [sp, #392]
 	ldr	x22, [x20, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp1018:
-Lloh1550:
-	adrp	x0, l_.str.1300@PAGE
-Lloh1551:
-	add	x0, x0, l_.str.1300@PAGEOFF
+Lloh1552:
+	adrp	x0, l_.str.1312@PAGE
+Lloh1553:
+	add	x0, x0, l_.str.1312@PAGEOFF
 	bl	_rl_class
 Ltmp1019:
 ; %bb.64:
@@ -12386,17 +12392,17 @@ Ltmp1021:
 ; %bb.65:
 	mov	x22, x0
 	str	x0, [sp, #424]
-Lloh1552:
-	adrp	x8, l__unnamed_cfstring_.1303@PAGE
-Lloh1553:
-	add	x8, x8, l__unnamed_cfstring_.1303@PAGEOFF
+Lloh1554:
+	adrp	x8, l__unnamed_cfstring_.1315@PAGE
+Lloh1555:
+	add	x8, x8, l__unnamed_cfstring_.1315@PAGEOFF
 	str	x8, [sp, #400]
 	ldr	x24, [x20, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp1022:
-Lloh1554:
-	adrp	x0, l_.str.1304@PAGE
-Lloh1555:
-	add	x0, x0, l_.str.1304@PAGEOFF
+Lloh1556:
+	adrp	x0, l_.str.1316@PAGE
+Lloh1557:
+	add	x0, x0, l_.str.1316@PAGEOFF
 	bl	_rl_class
 Ltmp1023:
 ; %bb.66:
@@ -12412,17 +12418,17 @@ Ltmp1025:
 ; %bb.67:
 	mov	x24, x0
 	str	x0, [sp, #432]
-Lloh1556:
-	adrp	x8, l__unnamed_cfstring_.1307@PAGE
-Lloh1557:
-	add	x8, x8, l__unnamed_cfstring_.1307@PAGEOFF
+Lloh1558:
+	adrp	x8, l__unnamed_cfstring_.1319@PAGE
+Lloh1559:
+	add	x8, x8, l__unnamed_cfstring_.1319@PAGEOFF
 	str	x8, [sp, #408]
 	ldr	x25, [x20, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp1026:
-Lloh1558:
-	adrp	x0, l_.str.1308@PAGE
-Lloh1559:
-	add	x0, x0, l_.str.1308@PAGEOFF
+Lloh1560:
+	adrp	x0, l_.str.1320@PAGE
+Lloh1561:
+	add	x0, x0, l_.str.1320@PAGEOFF
 	bl	_rl_class
 Ltmp1027:
 ; %bb.68:
@@ -12438,9 +12444,9 @@ Ltmp1029:
 ; %bb.69:
 	mov	x25, x0
 	str	x0, [sp, #440]
-Lloh1560:
+Lloh1562:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh1561:
+Lloh1563:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp1030:
 	add	x2, sp, #416
@@ -12473,15 +12479,15 @@ Ltmp1039:
 	bl	_objc_release
 Ltmp1040:
 ; %bb.74:
-Lloh1562:
+Lloh1564:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.119@PAGE
-Lloh1563:
+Lloh1565:
 	ldr	x25, [x8, _OBJC_SELECTOR_REFERENCES_.119@PAGEOFF]
 Ltmp1041:
-Lloh1564:
-	adrp	x2, l__unnamed_cfstring_.1311@PAGE
-Lloh1565:
-	add	x2, x2, l__unnamed_cfstring_.1311@PAGEOFF
+Lloh1566:
+	adrp	x2, l__unnamed_cfstring_.1323@PAGE
+Lloh1567:
+	add	x2, x2, l__unnamed_cfstring_.1323@PAGEOFF
 	ldr	x0, [sp, #104]                  ; 8-byte Folded Reload
 	mov	x1, x25
 	bl	_objc_msgSend
@@ -12490,9 +12496,9 @@ Lloh1565:
 Ltmp1042:
 ; %bb.75:
 	mov	x19, x0
-Lloh1566:
+Lloh1568:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.124@PAGE
-Lloh1567:
+Lloh1569:
 	ldr	x27, [x8, _OBJC_SELECTOR_REFERENCES_.124@PAGEOFF]
 Ltmp1043:
 	mov	x1, x27
@@ -12506,10 +12512,10 @@ Ltmp1046:
 Ltmp1047:
 ; %bb.77:
 Ltmp1048:
-Lloh1568:
-	adrp	x2, l__unnamed_cfstring_.1314@PAGE
-Lloh1569:
-	add	x2, x2, l__unnamed_cfstring_.1314@PAGEOFF
+Lloh1570:
+	adrp	x2, l__unnamed_cfstring_.1326@PAGE
+Lloh1571:
+	add	x2, x2, l__unnamed_cfstring_.1326@PAGEOFF
 	ldr	x0, [sp, #104]                  ; 8-byte Folded Reload
 	mov	x1, x25
 	bl	_objc_msgSend
@@ -12530,10 +12536,10 @@ Ltmp1053:
 Ltmp1054:
 ; %bb.80:
 Ltmp1055:
-Lloh1570:
-	adrp	x2, l__unnamed_cfstring_.1317@PAGE
-Lloh1571:
-	add	x2, x2, l__unnamed_cfstring_.1317@PAGEOFF
+Lloh1572:
+	adrp	x2, l__unnamed_cfstring_.1329@PAGE
+Lloh1573:
+	add	x2, x2, l__unnamed_cfstring_.1329@PAGEOFF
 	ldr	x0, [sp, #104]                  ; 8-byte Folded Reload
 	mov	x1, x25
 	bl	_objc_msgSend
@@ -12554,10 +12560,10 @@ Ltmp1060:
 Ltmp1061:
 ; %bb.83:
 Ltmp1062:
-Lloh1572:
-	adrp	x2, l__unnamed_cfstring_.1320@PAGE
-Lloh1573:
-	add	x2, x2, l__unnamed_cfstring_.1320@PAGEOFF
+Lloh1574:
+	adrp	x2, l__unnamed_cfstring_.1332@PAGE
+Lloh1575:
+	add	x2, x2, l__unnamed_cfstring_.1332@PAGEOFF
 	ldr	x0, [sp, #104]                  ; 8-byte Folded Reload
 	mov	x1, x25
 	bl	_objc_msgSend
@@ -12578,10 +12584,10 @@ Ltmp1067:
 Ltmp1068:
 ; %bb.86:
 Ltmp1069:
-Lloh1574:
-	adrp	x2, l__unnamed_cfstring_.1258@PAGE
-Lloh1575:
-	add	x2, x2, l__unnamed_cfstring_.1258@PAGEOFF
+Lloh1576:
+	adrp	x2, l__unnamed_cfstring_.1270@PAGE
+Lloh1577:
+	add	x2, x2, l__unnamed_cfstring_.1270@PAGEOFF
 	ldr	x0, [sp, #104]                  ; 8-byte Folded Reload
 	mov	x1, x25
 	bl	_objc_msgSend
@@ -12602,10 +12608,10 @@ Ltmp1074:
 Ltmp1075:
 ; %bb.89:
 Ltmp1076:
-Lloh1576:
-	adrp	x2, l__unnamed_cfstring_.1261@PAGE
-Lloh1577:
-	add	x2, x2, l__unnamed_cfstring_.1261@PAGEOFF
+Lloh1578:
+	adrp	x2, l__unnamed_cfstring_.1273@PAGE
+Lloh1579:
+	add	x2, x2, l__unnamed_cfstring_.1273@PAGEOFF
 	ldr	x0, [sp, #104]                  ; 8-byte Folded Reload
 	mov	x1, x25
 	bl	_objc_msgSend
@@ -12626,10 +12632,10 @@ Ltmp1081:
 Ltmp1082:
 ; %bb.92:
 Ltmp1083:
-Lloh1578:
-	adrp	x2, l__unnamed_cfstring_.1270@PAGE
-Lloh1579:
-	add	x2, x2, l__unnamed_cfstring_.1270@PAGEOFF
+Lloh1580:
+	adrp	x2, l__unnamed_cfstring_.1282@PAGE
+Lloh1581:
+	add	x2, x2, l__unnamed_cfstring_.1282@PAGEOFF
 	ldr	x0, [sp, #104]                  ; 8-byte Folded Reload
 	mov	x1, x25
 	bl	_objc_msgSend
@@ -12652,9 +12658,9 @@ Ltmp1088:
 	bl	_objc_release
 Ltmp1089:
 ; %bb.95:
-Lloh1580:
+Lloh1582:
 	adrp	x8, _gLocalHID@PAGE+4
-Lloh1581:
+Lloh1583:
 	ldr	w8, [x8, _gLocalHID@PAGEOFF+4]
 	str	w8, [sp, #24]                   ; 4-byte Folded Spill
 	cmp	w8, #0
@@ -12670,10 +12676,10 @@ Lloh1581:
 	b.ne	LBB14_102
 ; %bb.96:
 Ltmp1090:
-Lloh1582:
-	adrp	x2, l__unnamed_cfstring_.1288@PAGE
-Lloh1583:
-	add	x2, x2, l__unnamed_cfstring_.1288@PAGEOFF
+Lloh1584:
+	adrp	x2, l__unnamed_cfstring_.1300@PAGE
+Lloh1585:
+	add	x2, x2, l__unnamed_cfstring_.1300@PAGEOFF
 	ldr	x0, [sp, #64]                   ; 8-byte Folded Reload
 	mov	x1, x25
 	bl	_objc_msgSend
@@ -12690,10 +12696,10 @@ Ltmp1093:
 	cbz	w0, LBB14_103
 ; %bb.99:
 Ltmp1094:
-Lloh1584:
-	adrp	x2, l__unnamed_cfstring_.889@PAGE
-Lloh1585:
-	add	x2, x2, l__unnamed_cfstring_.889@PAGEOFF
+Lloh1586:
+	adrp	x2, l__unnamed_cfstring_.901@PAGE
+Lloh1587:
+	add	x2, x2, l__unnamed_cfstring_.901@PAGEOFF
 	ldr	x0, [sp, #56]                   ; 8-byte Folded Reload
 	mov	x1, x25
 	bl	_objc_msgSend
@@ -12733,16 +12739,16 @@ LBB14_105:
 	ldr	w9, [sp, #48]                   ; 4-byte Folded Reload
 	and	w8, w8, w9
 	and	w9, w22, w20
-Lloh1586:
+Lloh1588:
 	adrp	x20, _gApiAvailable@PAGE
-Lloh1587:
+Lloh1589:
 	add	x20, x20, _gApiAvailable@PAGEOFF
 	strb	w8, [x20]
 	strb	w9, [x20, #1]
 	strb	w25, [x20, #2]
-Lloh1588:
+Lloh1590:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGE
-Lloh1589:
+Lloh1591:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGEOFF]
 Ltmp1103:
 	ldr	x1, [sp, #32]                   ; 8-byte Folded Reload
@@ -12754,9 +12760,9 @@ Ltmp1104:
 	mov	x25, x0
 	adrp	x22, _OBJC_CLASSLIST_REFERENCES_$_@PAGE
 	ldr	x0, [x22, _OBJC_CLASSLIST_REFERENCES_$_@PAGEOFF]
-Lloh1590:
+Lloh1592:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.80@PAGE
-Lloh1591:
+Lloh1593:
 	ldr	x19, [x8, _OBJC_SELECTOR_REFERENCES_.80@PAGEOFF]
 Ltmp1106:
 	mov	x1, x19
@@ -12776,18 +12782,18 @@ Ltmp1109:
 Ltmp1110:
 ; %bb.108:
 	mov	x22, #0                         ; =0x0
-Lloh1592:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.122@PAGE
-Lloh1593:
-	ldr	x24, [x8, _OBJC_SELECTOR_REFERENCES_.122@PAGEOFF]
 Lloh1594:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.102@PAGE
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.122@PAGE
 Lloh1595:
+	ldr	x24, [x8, _OBJC_SELECTOR_REFERENCES_.122@PAGEOFF]
+Lloh1596:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.102@PAGE
+Lloh1597:
 	ldr	x27, [x8, _OBJC_SELECTOR_REFERENCES_.102@PAGEOFF]
 LBB14_109:                              ; =>This Inner Loop Header: Depth=1
-Lloh1596:
+Lloh1598:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh1597:
+Lloh1599:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	add	x8, x20, x22
 	ldrb	w2, [x8]
@@ -12902,19 +12908,19 @@ LBB14_125:                              ;   in Loop: Header=BB14_109 Depth=1
 	ldr	w8, [sp, #24]                   ; 4-byte Folded Reload
 	cmp	w8, #0
 	cset	w2, ne
-Lloh1598:
-	adrp	x8, l__unnamed_cfstring_.12@PAGE
-Lloh1599:
-	add	x8, x8, l__unnamed_cfstring_.12@PAGEOFF
 Lloh1600:
-	adrp	x9, ___kCFBooleanTrue@GOTPAGE
+	adrp	x8, l__unnamed_cfstring_.12@PAGE
 Lloh1601:
+	add	x8, x8, l__unnamed_cfstring_.12@PAGEOFF
+Lloh1602:
+	adrp	x9, ___kCFBooleanTrue@GOTPAGE
+Lloh1603:
 	ldr	x9, [x9, ___kCFBooleanTrue@GOTPAGEOFF]
 	str	x9, [sp, #320]
-Lloh1602:
-	adrp	x9, l__unnamed_cfstring_.1326@PAGE
-Lloh1603:
-	add	x9, x9, l__unnamed_cfstring_.1326@PAGEOFF
+Lloh1604:
+	adrp	x9, l__unnamed_cfstring_.1338@PAGE
+Lloh1605:
+	add	x9, x9, l__unnamed_cfstring_.1338@PAGEOFF
 	stp	x8, x9, [sp, #256]
 	str	x8, [sp, #192]
 	adrp	x19, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
@@ -12928,16 +12934,16 @@ Ltmp1142:
 ; %bb.127:
 	mov	x22, x0
 	str	x0, [sp, #224]
-Lloh1604:
-	adrp	x8, l__unnamed_cfstring_.1329@PAGE
-Lloh1605:
-	add	x8, x8, l__unnamed_cfstring_.1329@PAGEOFF
+Lloh1606:
+	adrp	x8, l__unnamed_cfstring_.1341@PAGE
+Lloh1607:
+	add	x8, x8, l__unnamed_cfstring_.1341@PAGEOFF
 	str	x8, [sp, #200]
 	ldr	x0, [x28, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Ltmp1143:
-Lloh1606:
+Lloh1608:
 	adrp	x2, _gLocalHID@PAGE+24
-Lloh1607:
+Lloh1609:
 	add	x2, x2, _gLocalHID@PAGEOFF+24
 	mov	x1, x24
 	bl	_objc_msgSend
@@ -12947,15 +12953,15 @@ Ltmp1144:
 ; %bb.128:
 	mov	x23, x0
 	str	x0, [sp, #232]
-Lloh1608:
-	adrp	x8, l__unnamed_cfstring_.1332@PAGE
-Lloh1609:
-	add	x8, x8, l__unnamed_cfstring_.1332@PAGEOFF
+Lloh1610:
+	adrp	x8, l__unnamed_cfstring_.1344@PAGE
+Lloh1611:
+	add	x8, x8, l__unnamed_cfstring_.1344@PAGEOFF
 	str	x8, [sp, #208]
 	ldr	x0, [x19, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh1610:
+Lloh1612:
 	adrp	x8, _gLocalHID@PAGE+16
-Lloh1611:
+Lloh1613:
 	ldr	x8, [x8, _gLocalHID@PAGEOFF+16]
 	cmp	x8, #0
 	cset	w2, ne
@@ -12967,16 +12973,16 @@ Ltmp1145:
 Ltmp1146:
 ; %bb.129:
 	mov	x21, x0
-Lloh1612:
-	adrp	x19, l__unnamed_cfstring_.1051@PAGE
-Lloh1613:
-	add	x19, x19, l__unnamed_cfstring_.1051@PAGEOFF
+Lloh1614:
+	adrp	x19, l__unnamed_cfstring_.1063@PAGE
+Lloh1615:
+	add	x19, x19, l__unnamed_cfstring_.1063@PAGEOFF
 	str	x19, [sp, #216]
 	ldr	x8, [sp, #40]                   ; 8-byte Folded Reload
 	stp	x0, x8, [sp, #240]
-Lloh1614:
+Lloh1616:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh1615:
+Lloh1617:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp1147:
 	add	x2, sp, #224
@@ -12990,29 +12996,29 @@ Ltmp1148:
 ; %bb.130:
 	mov	x24, x0
 	str	x0, [sp, #328]
-Lloh1616:
-	adrp	x8, l__unnamed_cfstring_.1335@PAGE
-Lloh1617:
-	add	x8, x8, l__unnamed_cfstring_.1335@PAGEOFF
-	str	x8, [sp, #272]
 Lloh1618:
-	adrp	x8, l__unnamed_cfstring_.1338@PAGE
+	adrp	x8, l__unnamed_cfstring_.1347@PAGE
 Lloh1619:
-	add	x8, x8, l__unnamed_cfstring_.1338@PAGEOFF
+	add	x8, x8, l__unnamed_cfstring_.1347@PAGEOFF
+	str	x8, [sp, #272]
+Lloh1620:
+	adrp	x8, l__unnamed_cfstring_.1350@PAGE
+Lloh1621:
+	add	x8, x8, l__unnamed_cfstring_.1350@PAGEOFF
 	stp	x19, x8, [sp, #144]
 	ldr	x9, [sp, #104]                  ; 8-byte Folded Reload
 	ldr	x8, [sp, #64]                   ; 8-byte Folded Reload
 	stp	x9, x8, [sp, #168]
-Lloh1620:
-	adrp	x8, l__unnamed_cfstring_.1341@PAGE
-Lloh1621:
-	add	x8, x8, l__unnamed_cfstring_.1341@PAGEOFF
+Lloh1622:
+	adrp	x8, l__unnamed_cfstring_.1353@PAGE
+Lloh1623:
+	add	x8, x8, l__unnamed_cfstring_.1353@PAGEOFF
 	str	x8, [sp, #160]
 	ldr	x8, [sp, #56]                   ; 8-byte Folded Reload
 	str	x8, [sp, #184]
-Lloh1622:
+Lloh1624:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh1623:
+Lloh1625:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp1149:
 	add	x2, sp, #168
@@ -13025,44 +13031,44 @@ Ltmp1149:
 Ltmp1150:
 ; %bb.131:
 	mov	x27, x0
-Lloh1624:
+Lloh1626:
 	adrp	x8, l__unnamed_cfstring_.55@PAGE
-Lloh1625:
+Lloh1627:
 	add	x8, x8, l__unnamed_cfstring_.55@PAGEOFF
 	stp	x0, x25, [sp, #336]
-Lloh1626:
+Lloh1628:
 	adrp	x9, l__unnamed_cfstring_.58@PAGE
-Lloh1627:
+Lloh1629:
 	add	x9, x9, l__unnamed_cfstring_.58@PAGEOFF
 	stp	x8, x9, [sp, #280]
-Lloh1628:
+Lloh1630:
 	adrp	x8, l__unnamed_cfstring_.61@PAGE
-Lloh1629:
+Lloh1631:
 	add	x8, x8, l__unnamed_cfstring_.61@PAGEOFF
 	ldp	x9, x10, [sp, #88]              ; 16-byte Folded Reload
 	stp	x10, x9, [sp, #352]
-Lloh1630:
+Lloh1632:
 	adrp	x9, l__unnamed_cfstring_.64@PAGE
-Lloh1631:
+Lloh1633:
 	add	x9, x9, l__unnamed_cfstring_.64@PAGEOFF
 	stp	x8, x9, [sp, #296]
-Lloh1632:
-	adrp	x8, l__unnamed_nsarray_.1323@PAGE
-Lloh1633:
-	add	x8, x8, l__unnamed_nsarray_.1323@PAGEOFF
 Lloh1634:
-	adrp	x9, l__unnamed_cfstring_.1344@PAGE
+	adrp	x8, l__unnamed_nsarray_.1335@PAGE
 Lloh1635:
-	add	x9, x9, l__unnamed_cfstring_.1344@PAGEOFF
-	str	x9, [sp, #312]
+	add	x8, x8, l__unnamed_nsarray_.1335@PAGEOFF
 Lloh1636:
-	adrp	x9, l__unnamed_nsdictionary_.1366@PAGE
+	adrp	x9, l__unnamed_cfstring_.1356@PAGE
 Lloh1637:
-	add	x9, x9, l__unnamed_nsdictionary_.1366@PAGEOFF
-	stp	x8, x9, [sp, #368]
+	add	x9, x9, l__unnamed_cfstring_.1356@PAGEOFF
+	str	x9, [sp, #312]
 Lloh1638:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
+	adrp	x9, l__unnamed_nsdictionary_.1378@PAGE
 Lloh1639:
+	add	x9, x9, l__unnamed_nsdictionary_.1378@PAGEOFF
+	stp	x8, x9, [sp, #368]
+Lloh1640:
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
+Lloh1641:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp1151:
 	add	x2, sp, #320
@@ -13110,17 +13116,17 @@ Ltmp1175:
 	bl	_objc_release
 Ltmp1176:
 ; %bb.138:
-Lloh1640:
-	adrp	x8, _g_inj_sbpid@GOTPAGE
-Lloh1641:
-	ldr	x8, [x8, _g_inj_sbpid@GOTPAGEOFF]
 Lloh1642:
+	adrp	x8, _g_inj_sbpid@GOTPAGE
+Lloh1643:
+	ldr	x8, [x8, _g_inj_sbpid@GOTPAGEOFF]
+Lloh1644:
 	ldr	x8, [x8]
 	adrp	x9, _gProbeSBpid@PAGE
 	str	x8, [x9, _gProbeSBpid@PAGEOFF]
-Lloh1643:
+Lloh1645:
 	adrp	x8, _gProbeResult@PAGE
-Lloh1644:
+Lloh1646:
 	ldr	x21, [x8, _gProbeResult@PAGEOFF]
 	mov	x0, x21
 	bl	_objc_retain
@@ -13165,11 +13171,11 @@ Ltmp1191:
 Ltmp1192:
 LBB14_146:
 	ldur	x8, [x29, #-96]
-Lloh1645:
-	adrp	x9, ___stack_chk_guard@GOTPAGE
-Lloh1646:
-	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
 Lloh1647:
+	adrp	x9, ___stack_chk_guard@GOTPAGE
+Lloh1648:
+	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
+Lloh1649:
 	ldr	x9, [x9]
 	cmp	x9, x8
 	b.ne	LBB14_148
@@ -13256,34 +13262,34 @@ LBB14_169:
 	bl	_objc_begin_catch
 	mov	x19, x0
 	bl	_objc_retain
-Lloh1648:
-	adrp	x8, l__unnamed_cfstring_.12@PAGE
-Lloh1649:
-	add	x8, x8, l__unnamed_cfstring_.12@PAGEOFF
 Lloh1650:
-	adrp	x9, ___kCFBooleanFalse@GOTPAGE
+	adrp	x8, l__unnamed_cfstring_.12@PAGE
 Lloh1651:
-	ldr	x10, [x9, ___kCFBooleanFalse@GOTPAGEOFF]
+	add	x8, x8, l__unnamed_cfstring_.12@PAGEOFF
 Lloh1652:
-	adrp	x9, l__unnamed_cfstring_.49@PAGE
+	adrp	x9, ___kCFBooleanFalse@GOTPAGE
 Lloh1653:
+	ldr	x10, [x9, ___kCFBooleanFalse@GOTPAGEOFF]
+Lloh1654:
+	adrp	x9, l__unnamed_cfstring_.49@PAGE
+Lloh1655:
 	add	x9, x9, l__unnamed_cfstring_.49@PAGEOFF
 	str	x8, [sp, #112]
 	stp	x9, x10, [sp, #120]
-Lloh1654:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh1655:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Lloh1656:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
 Lloh1657:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
+Lloh1658:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
+Lloh1659:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp1154:
 	str	x19, [sp]
-Lloh1658:
-	adrp	x2, l__unnamed_cfstring_.1369@PAGE
-Lloh1659:
-	add	x2, x2, l__unnamed_cfstring_.1369@PAGEOFF
+Lloh1660:
+	adrp	x2, l__unnamed_cfstring_.1381@PAGE
+Lloh1661:
+	add	x2, x2, l__unnamed_cfstring_.1381@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
@@ -13291,13 +13297,13 @@ Ltmp1155:
 ; %bb.171:
 	mov	x20, x0
 	str	x0, [sp, #136]
-Lloh1660:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh1661:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Lloh1662:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
 Lloh1663:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
+Lloh1664:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
+Lloh1665:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.100@PAGEOFF]
 Ltmp1156:
 	add	x2, sp, #128
@@ -13321,17 +13327,17 @@ Ltmp1161:
 	bl	_objc_release
 Ltmp1162:
 ; %bb.174:
-Lloh1664:
-	adrp	x8, _g_inj_sbpid@GOTPAGE
-Lloh1665:
-	ldr	x8, [x8, _g_inj_sbpid@GOTPAGEOFF]
 Lloh1666:
+	adrp	x8, _g_inj_sbpid@GOTPAGE
+Lloh1667:
+	ldr	x8, [x8, _g_inj_sbpid@GOTPAGEOFF]
+Lloh1668:
 	ldr	x8, [x8]
 	adrp	x9, _gProbeSBpid@PAGE
 	str	x8, [x9, _gProbeSBpid@PAGEOFF]
-Lloh1667:
+Lloh1669:
 	adrp	x8, _gProbeResult@PAGE
-Lloh1668:
+Lloh1670:
 	ldr	x21, [x8, _gProbeResult@PAGEOFF]
 	mov	x0, x21
 	bl	_objc_retain
@@ -13353,120 +13359,120 @@ Ltmp1193:
 LBB14_178:
 	mov	x0, x19
 	bl	__Unwind_Resume
-	.loh AdrpLdrGotLdr	Lloh1449, Lloh1450, Lloh1451
-	.loh AdrpLdrGotLdr	Lloh1454, Lloh1455, Lloh1456
-	.loh AdrpLdr	Lloh1452, Lloh1453
+	.loh AdrpLdrGotLdr	Lloh1451, Lloh1452, Lloh1453
+	.loh AdrpLdrGotLdr	Lloh1456, Lloh1457, Lloh1458
+	.loh AdrpLdr	Lloh1454, Lloh1455
+	.loh AdrpLdrGot	Lloh1461, Lloh1462
 	.loh AdrpLdrGot	Lloh1459, Lloh1460
-	.loh AdrpLdrGot	Lloh1457, Lloh1458
-	.loh AdrpAdd	Lloh1466, Lloh1467
-	.loh AdrpLdrGotLdr	Lloh1463, Lloh1464, Lloh1465
-	.loh AdrpAdd	Lloh1461, Lloh1462
-	.loh AdrpLdr	Lloh1472, Lloh1473
-	.loh AdrpLdr	Lloh1470, Lloh1471
 	.loh AdrpAdd	Lloh1468, Lloh1469
-	.loh AdrpLdr	Lloh1476, Lloh1477
-	.loh AdrpAdd	Lloh1474, Lloh1475
-	.loh AdrpLdr	Lloh1480, Lloh1481
-	.loh AdrpAdd	Lloh1478, Lloh1479
-	.loh AdrpLdr	Lloh1484, Lloh1485
-	.loh AdrpAdd	Lloh1482, Lloh1483
-	.loh AdrpLdr	Lloh1488, Lloh1489
-	.loh AdrpAdd	Lloh1486, Lloh1487
-	.loh AdrpLdr	Lloh1492, Lloh1493
-	.loh AdrpAdd	Lloh1490, Lloh1491
-	.loh AdrpLdr	Lloh1496, Lloh1497
-	.loh AdrpAdrp	Lloh1494, Lloh1496
+	.loh AdrpLdrGotLdr	Lloh1465, Lloh1466, Lloh1467
+	.loh AdrpAdd	Lloh1463, Lloh1464
+	.loh AdrpLdr	Lloh1474, Lloh1475
+	.loh AdrpLdr	Lloh1472, Lloh1473
+	.loh AdrpAdd	Lloh1470, Lloh1471
+	.loh AdrpLdr	Lloh1478, Lloh1479
+	.loh AdrpAdd	Lloh1476, Lloh1477
+	.loh AdrpLdr	Lloh1482, Lloh1483
+	.loh AdrpAdd	Lloh1480, Lloh1481
+	.loh AdrpLdr	Lloh1486, Lloh1487
+	.loh AdrpAdd	Lloh1484, Lloh1485
+	.loh AdrpLdr	Lloh1490, Lloh1491
+	.loh AdrpAdd	Lloh1488, Lloh1489
 	.loh AdrpLdr	Lloh1494, Lloh1495
-	.loh AdrpLdr	Lloh1500, Lloh1501
-	.loh AdrpAdrp	Lloh1498, Lloh1500
+	.loh AdrpAdd	Lloh1492, Lloh1493
 	.loh AdrpLdr	Lloh1498, Lloh1499
-	.loh AdrpAdd	Lloh1506, Lloh1507
-	.loh AdrpLdr	Lloh1504, Lloh1505
-	.loh AdrpAdrp	Lloh1502, Lloh1504
+	.loh AdrpAdrp	Lloh1496, Lloh1498
+	.loh AdrpLdr	Lloh1496, Lloh1497
 	.loh AdrpLdr	Lloh1502, Lloh1503
-	.loh AdrpLdr	Lloh1508, Lloh1509
-	.loh AdrpAdd	Lloh1510, Lloh1511
-	.loh AdrpLdr	Lloh1512, Lloh1513
-	.loh AdrpAdd	Lloh1514, Lloh1515
-	.loh AdrpLdr	Lloh1518, Lloh1519
+	.loh AdrpAdrp	Lloh1500, Lloh1502
+	.loh AdrpLdr	Lloh1500, Lloh1501
+	.loh AdrpAdd	Lloh1508, Lloh1509
+	.loh AdrpLdr	Lloh1506, Lloh1507
+	.loh AdrpAdrp	Lloh1504, Lloh1506
+	.loh AdrpLdr	Lloh1504, Lloh1505
+	.loh AdrpLdr	Lloh1510, Lloh1511
+	.loh AdrpAdd	Lloh1512, Lloh1513
+	.loh AdrpLdr	Lloh1514, Lloh1515
 	.loh AdrpAdd	Lloh1516, Lloh1517
-	.loh AdrpAdd	Lloh1520, Lloh1521
+	.loh AdrpLdr	Lloh1520, Lloh1521
+	.loh AdrpAdd	Lloh1518, Lloh1519
 	.loh AdrpAdd	Lloh1522, Lloh1523
 	.loh AdrpAdd	Lloh1524, Lloh1525
 	.loh AdrpAdd	Lloh1526, Lloh1527
-	.loh AdrpLdr	Lloh1528, Lloh1529
-	.loh AdrpAdd	Lloh1532, Lloh1533
-	.loh AdrpAdd	Lloh1530, Lloh1531
-	.loh AdrpAdd	Lloh1536, Lloh1537
+	.loh AdrpAdd	Lloh1528, Lloh1529
+	.loh AdrpLdr	Lloh1530, Lloh1531
 	.loh AdrpAdd	Lloh1534, Lloh1535
-	.loh AdrpAdd	Lloh1540, Lloh1541
+	.loh AdrpAdd	Lloh1532, Lloh1533
 	.loh AdrpAdd	Lloh1538, Lloh1539
-	.loh AdrpLdr	Lloh1542, Lloh1543
-	.loh AdrpAdd	Lloh1546, Lloh1547
-	.loh AdrpAdd	Lloh1544, Lloh1545
-	.loh AdrpAdd	Lloh1550, Lloh1551
+	.loh AdrpAdd	Lloh1536, Lloh1537
+	.loh AdrpAdd	Lloh1542, Lloh1543
+	.loh AdrpAdd	Lloh1540, Lloh1541
+	.loh AdrpLdr	Lloh1544, Lloh1545
 	.loh AdrpAdd	Lloh1548, Lloh1549
-	.loh AdrpAdd	Lloh1554, Lloh1555
+	.loh AdrpAdd	Lloh1546, Lloh1547
 	.loh AdrpAdd	Lloh1552, Lloh1553
-	.loh AdrpAdd	Lloh1558, Lloh1559
+	.loh AdrpAdd	Lloh1550, Lloh1551
 	.loh AdrpAdd	Lloh1556, Lloh1557
-	.loh AdrpLdr	Lloh1560, Lloh1561
-	.loh AdrpAdd	Lloh1564, Lloh1565
+	.loh AdrpAdd	Lloh1554, Lloh1555
+	.loh AdrpAdd	Lloh1560, Lloh1561
+	.loh AdrpAdd	Lloh1558, Lloh1559
 	.loh AdrpLdr	Lloh1562, Lloh1563
-	.loh AdrpLdr	Lloh1566, Lloh1567
-	.loh AdrpAdd	Lloh1568, Lloh1569
+	.loh AdrpAdd	Lloh1566, Lloh1567
+	.loh AdrpLdr	Lloh1564, Lloh1565
+	.loh AdrpLdr	Lloh1568, Lloh1569
 	.loh AdrpAdd	Lloh1570, Lloh1571
 	.loh AdrpAdd	Lloh1572, Lloh1573
 	.loh AdrpAdd	Lloh1574, Lloh1575
 	.loh AdrpAdd	Lloh1576, Lloh1577
 	.loh AdrpAdd	Lloh1578, Lloh1579
-	.loh AdrpLdr	Lloh1580, Lloh1581
-	.loh AdrpAdd	Lloh1582, Lloh1583
+	.loh AdrpAdd	Lloh1580, Lloh1581
+	.loh AdrpLdr	Lloh1582, Lloh1583
 	.loh AdrpAdd	Lloh1584, Lloh1585
-	.loh AdrpLdr	Lloh1588, Lloh1589
 	.loh AdrpAdd	Lloh1586, Lloh1587
 	.loh AdrpLdr	Lloh1590, Lloh1591
-	.loh AdrpLdr	Lloh1594, Lloh1595
-	.loh AdrpAdrp	Lloh1592, Lloh1594
+	.loh AdrpAdd	Lloh1588, Lloh1589
 	.loh AdrpLdr	Lloh1592, Lloh1593
 	.loh AdrpLdr	Lloh1596, Lloh1597
-	.loh AdrpAdd	Lloh1602, Lloh1603
-	.loh AdrpLdrGot	Lloh1600, Lloh1601
-	.loh AdrpAdd	Lloh1598, Lloh1599
-	.loh AdrpAdd	Lloh1606, Lloh1607
+	.loh AdrpAdrp	Lloh1594, Lloh1596
+	.loh AdrpLdr	Lloh1594, Lloh1595
+	.loh AdrpLdr	Lloh1598, Lloh1599
 	.loh AdrpAdd	Lloh1604, Lloh1605
-	.loh AdrpLdr	Lloh1610, Lloh1611
+	.loh AdrpLdrGot	Lloh1602, Lloh1603
+	.loh AdrpAdd	Lloh1600, Lloh1601
 	.loh AdrpAdd	Lloh1608, Lloh1609
-	.loh AdrpLdr	Lloh1614, Lloh1615
-	.loh AdrpAdd	Lloh1612, Lloh1613
-	.loh AdrpLdr	Lloh1622, Lloh1623
+	.loh AdrpAdd	Lloh1606, Lloh1607
+	.loh AdrpLdr	Lloh1612, Lloh1613
+	.loh AdrpAdd	Lloh1610, Lloh1611
+	.loh AdrpLdr	Lloh1616, Lloh1617
+	.loh AdrpAdd	Lloh1614, Lloh1615
+	.loh AdrpLdr	Lloh1624, Lloh1625
+	.loh AdrpAdd	Lloh1622, Lloh1623
 	.loh AdrpAdd	Lloh1620, Lloh1621
 	.loh AdrpAdd	Lloh1618, Lloh1619
-	.loh AdrpAdd	Lloh1616, Lloh1617
-	.loh AdrpLdr	Lloh1638, Lloh1639
+	.loh AdrpLdr	Lloh1640, Lloh1641
+	.loh AdrpAdd	Lloh1638, Lloh1639
 	.loh AdrpAdd	Lloh1636, Lloh1637
 	.loh AdrpAdd	Lloh1634, Lloh1635
 	.loh AdrpAdd	Lloh1632, Lloh1633
 	.loh AdrpAdd	Lloh1630, Lloh1631
 	.loh AdrpAdd	Lloh1628, Lloh1629
 	.loh AdrpAdd	Lloh1626, Lloh1627
-	.loh AdrpAdd	Lloh1624, Lloh1625
-	.loh AdrpLdr	Lloh1643, Lloh1644
-	.loh AdrpLdrGotLdr	Lloh1640, Lloh1641, Lloh1642
-	.loh AdrpLdrGotLdr	Lloh1645, Lloh1646, Lloh1647
-	.loh AdrpAdd	Lloh1658, Lloh1659
+	.loh AdrpLdr	Lloh1645, Lloh1646
+	.loh AdrpLdrGotLdr	Lloh1642, Lloh1643, Lloh1644
+	.loh AdrpLdrGotLdr	Lloh1647, Lloh1648, Lloh1649
+	.loh AdrpAdd	Lloh1660, Lloh1661
+	.loh AdrpLdr	Lloh1658, Lloh1659
+	.loh AdrpAdrp	Lloh1656, Lloh1658
 	.loh AdrpLdr	Lloh1656, Lloh1657
-	.loh AdrpAdrp	Lloh1654, Lloh1656
-	.loh AdrpLdr	Lloh1654, Lloh1655
-	.loh AdrpAdd	Lloh1652, Lloh1653
-	.loh AdrpAdrp	Lloh1650, Lloh1652
-	.loh AdrpLdrGot	Lloh1650, Lloh1651
-	.loh AdrpAdd	Lloh1648, Lloh1649
+	.loh AdrpAdd	Lloh1654, Lloh1655
+	.loh AdrpAdrp	Lloh1652, Lloh1654
+	.loh AdrpLdrGot	Lloh1652, Lloh1653
+	.loh AdrpAdd	Lloh1650, Lloh1651
+	.loh AdrpLdr	Lloh1664, Lloh1665
+	.loh AdrpAdrp	Lloh1662, Lloh1664
 	.loh AdrpLdr	Lloh1662, Lloh1663
-	.loh AdrpAdrp	Lloh1660, Lloh1662
-	.loh AdrpLdr	Lloh1660, Lloh1661
-	.loh AdrpLdr	Lloh1667, Lloh1668
-	.loh AdrpLdrGotLdr	Lloh1664, Lloh1665, Lloh1666
+	.loh AdrpLdr	Lloh1669, Lloh1670
+	.loh AdrpLdrGotLdr	Lloh1666, Lloh1667, Lloh1668
 Lfunc_end10:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -13739,9 +13745,9 @@ Lfunc_begin11:
 ; %bb.1:
 	cbz	x19, LBB15_33
 ; %bb.2:
-Lloh1669:
+Lloh1671:
 	adrp	x9, l__unnamed_cfstring_.78@PAGE
-Lloh1670:
+Lloh1672:
 	add	x9, x9, l__unnamed_cfstring_.78@PAGEOFF
 	str	x9, [x19]
 	ldr	x20, [x8, _gSenderIdOverride@PAGEOFF]
@@ -13749,9 +13755,9 @@ Lloh1670:
 LBB15_3:
 	adrp	x25, _gSenderId@PAGE
 	ldr	x20, [x25, _gSenderId@PAGEOFF]
-Lloh1671:
+Lloh1673:
 	adrp	x26, _g_inj_sbpid@GOTPAGE
-Lloh1672:
+Lloh1674:
 	ldr	x26, [x26, _g_inj_sbpid@GOTPAGEOFF]
 	adrp	x27, _gSenderIdPid@PAGE
 	cbz	x20, LBB15_7
@@ -13763,14 +13769,14 @@ Lloh1672:
 ; %bb.5:
 	cbz	x19, LBB15_33
 ; %bb.6:
-Lloh1673:
-	adrp	x8, _gSenderIdSource@PAGE
-Lloh1674:
-	ldr	x8, [x8, _gSenderIdSource@PAGEOFF]
 Lloh1675:
-	adrp	x9, l__unnamed_cfstring_.1374@PAGE
+	adrp	x8, _gSenderIdSource@PAGE
 Lloh1676:
-	add	x9, x9, l__unnamed_cfstring_.1374@PAGEOFF
+	ldr	x8, [x8, _gSenderIdSource@PAGEOFF]
+Lloh1677:
+	adrp	x9, l__unnamed_cfstring_.1386@PAGE
+Lloh1678:
+	add	x9, x9, l__unnamed_cfstring_.1386@PAGEOFF
 	cmp	x8, #0
 	csel	x0, x9, x8, eq
 	bl	_objc_retainAutorelease
@@ -13779,40 +13785,40 @@ Lloh1676:
 	b	LBB15_33
 LBB15_7:
 Ltmp1194:
-Lloh1677:
-	adrp	x0, l_.str.1276@PAGE
-Lloh1678:
-	add	x0, x0, l_.str.1276@PAGEOFF
+Lloh1679:
+	adrp	x0, l_.str.1288@PAGE
+Lloh1680:
+	add	x0, x0, l_.str.1288@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
 Ltmp1195:
 ; %bb.8:
 Ltmp1197:
 	mov	x24, x0
-Lloh1679:
-	adrp	x0, l_.str.1277@PAGE
-Lloh1680:
-	add	x0, x0, l_.str.1277@PAGEOFF
+Lloh1681:
+	adrp	x0, l_.str.1289@PAGE
+Lloh1682:
+	add	x0, x0, l_.str.1289@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
 Ltmp1198:
 ; %bb.9:
 Ltmp1200:
 	mov	x23, x0
-Lloh1681:
-	adrp	x0, l_.str.1278@PAGE
-Lloh1682:
-	add	x0, x0, l_.str.1278@PAGEOFF
+Lloh1683:
+	adrp	x0, l_.str.1290@PAGE
+Lloh1684:
+	add	x0, x0, l_.str.1290@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
 Ltmp1201:
 ; %bb.10:
 Ltmp1203:
 	mov	x22, x0
-Lloh1683:
-	adrp	x0, l_.str.1375@PAGE
-Lloh1684:
-	add	x0, x0, l_.str.1375@PAGEOFF
+Lloh1685:
+	adrp	x0, l_.str.1387@PAGE
+Lloh1686:
+	add	x0, x0, l_.str.1387@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
 Ltmp1204:
@@ -13821,10 +13827,10 @@ Ltmp1204:
 	movk	x20, #5937, lsl #16
 	movk	x20, #8, lsl #32
 	movk	x20, #32768, lsl #48
-Lloh1685:
-	adrp	x28, l__unnamed_cfstring_.1382@PAGE
-Lloh1686:
-	add	x28, x28, l__unnamed_cfstring_.1382@PAGEOFF
+Lloh1687:
+	adrp	x28, l__unnamed_cfstring_.1394@PAGE
+Lloh1688:
+	add	x28, x28, l__unnamed_cfstring_.1394@PAGEOFF
 	cbz	x24, LBB15_31
 ; %bb.12:
 	cbz	x23, LBB15_31
@@ -13834,10 +13840,10 @@ Lloh1686:
 	mov	x21, x0
 	strb	wzr, [sp, #47]
 Ltmp1206:
-Lloh1687:
-	adrp	x0, l_.str.1376@PAGE
-Lloh1688:
-	add	x0, x0, l_.str.1376@PAGEOFF
+Lloh1689:
+	adrp	x0, l_.str.1388@PAGE
+Lloh1690:
+	add	x0, x0, l_.str.1388@PAGEOFF
 	bl	_rl_cstr
 	mov	x1, x0
 Ltmp1207:
@@ -13901,10 +13907,10 @@ Ltmp1218:
 	b.ne	LBB15_26
 ; %bb.25:
 	ldr	x22, [x24]
-Lloh1689:
-	adrp	x8, l__unnamed_cfstring_.1379@PAGE
-Lloh1690:
-	add	x8, x8, l__unnamed_cfstring_.1379@PAGEOFF
+Lloh1691:
+	adrp	x8, l__unnamed_cfstring_.1391@PAGE
+Lloh1692:
+	add	x8, x8, l__unnamed_cfstring_.1391@PAGEOFF
 	cmp	x22, #0
 	csel	x24, xzr, x8, eq
 	b	LBB15_28
@@ -13936,23 +13942,23 @@ LBB15_31:
 	bl	_objc_release
 	ldr	x8, [x26]
 	str	x8, [x27, _gSenderIdPid@PAGEOFF]
-Lloh1691:
-	adrp	x8, l__unnamed_cfstring_.1388@PAGE
-Lloh1692:
-	add	x8, x8, l__unnamed_cfstring_.1388@PAGEOFF
+Lloh1693:
+	adrp	x8, l__unnamed_cfstring_.1400@PAGE
+Lloh1694:
+	add	x8, x8, l__unnamed_cfstring_.1400@PAGEOFF
 	cmp	x28, #0
 	csel	x8, x8, x28, eq
 	stp	x20, x8, [sp]
-Lloh1693:
-	adrp	x0, l__unnamed_cfstring_.1385@PAGE
-Lloh1694:
-	add	x0, x0, l__unnamed_cfstring_.1385@PAGEOFF
+Lloh1695:
+	adrp	x0, l__unnamed_cfstring_.1397@PAGE
+Lloh1696:
+	add	x0, x0, l__unnamed_cfstring_.1397@PAGEOFF
 	bl	_rl_log
 	cbz	x19, LBB15_33
 ; %bb.32:
-Lloh1695:
+Lloh1697:
 	adrp	x8, l__unnamed_cfstring_.180@PAGE
-Lloh1696:
+Lloh1698:
 	add	x8, x8, l__unnamed_cfstring_.180@PAGEOFF
 	cmp	x28, #0
 	csel	x0, x8, x28, eq
@@ -14001,28 +14007,28 @@ LBB15_42:
 	movk	x20, #32768, lsl #48
 	bl	_objc_begin_catch
 	bl	_objc_end_catch
-Lloh1697:
-	adrp	x28, l__unnamed_cfstring_.1382@PAGE
-Lloh1698:
-	add	x28, x28, l__unnamed_cfstring_.1382@PAGEOFF
+Lloh1699:
+	adrp	x28, l__unnamed_cfstring_.1394@PAGE
+Lloh1700:
+	add	x28, x28, l__unnamed_cfstring_.1394@PAGEOFF
 	b	LBB15_31
 LBB15_44:
 	bl	__Unwind_Resume
-	.loh AdrpAdd	Lloh1669, Lloh1670
-	.loh AdrpLdrGot	Lloh1671, Lloh1672
-	.loh AdrpAdd	Lloh1675, Lloh1676
-	.loh AdrpLdr	Lloh1673, Lloh1674
+	.loh AdrpAdd	Lloh1671, Lloh1672
+	.loh AdrpLdrGot	Lloh1673, Lloh1674
 	.loh AdrpAdd	Lloh1677, Lloh1678
+	.loh AdrpLdr	Lloh1675, Lloh1676
 	.loh AdrpAdd	Lloh1679, Lloh1680
 	.loh AdrpAdd	Lloh1681, Lloh1682
 	.loh AdrpAdd	Lloh1683, Lloh1684
 	.loh AdrpAdd	Lloh1685, Lloh1686
 	.loh AdrpAdd	Lloh1687, Lloh1688
 	.loh AdrpAdd	Lloh1689, Lloh1690
-	.loh AdrpAdd	Lloh1693, Lloh1694
 	.loh AdrpAdd	Lloh1691, Lloh1692
 	.loh AdrpAdd	Lloh1695, Lloh1696
+	.loh AdrpAdd	Lloh1693, Lloh1694
 	.loh AdrpAdd	Lloh1697, Lloh1698
+	.loh AdrpAdd	Lloh1699, Lloh1700
 Lfunc_end11:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -14132,21 +14138,21 @@ _ti_test_info:                          ; @ti_test_info
 	.cfi_offset b13, -144
 	.cfi_offset b14, -152
 	.cfi_offset b15, -160
-Lloh1699:
-	adrp	x8, ___stack_chk_guard@GOTPAGE
-Lloh1700:
-	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
 Lloh1701:
+	adrp	x8, ___stack_chk_guard@GOTPAGE
+Lloh1702:
+	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
+Lloh1703:
 	ldr	x8, [x8]
 	stur	x8, [x29, #-160]
-Lloh1702:
+Lloh1704:
 	adrp	x0, _gLock@PAGE
-Lloh1703:
+Lloh1705:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
-Lloh1704:
+Lloh1706:
 	adrp	x8, _gState@PAGE+576
-Lloh1705:
+Lloh1707:
 	add	x8, x8, _gState@PAGEOFF+576
 	ldp	x28, x27, [x8]
 	ldp	x10, x9, [x8, #16]
@@ -14169,9 +14175,9 @@ Lloh1705:
 	str	w8, [sp, #200]                  ; 4-byte Folded Spill
 	cbz	w8, LBB16_2
 ; %bb.1:
-Lloh1706:
+Lloh1708:
 	adrp	x8, _gState@PAGE+616
-Lloh1707:
+Lloh1709:
 	add	x8, x8, _gState@PAGEOFF+616
 	ldp	d1, d0, [x8, #32]
 	stp	d1, d0, [sp]                    ; 16-byte Folded Spill
@@ -14192,9 +14198,9 @@ LBB16_2:
 	stp	d0, d0, [sp, #32]               ; 16-byte Folded Spill
 	stp	d0, d0, [sp, #48]               ; 16-byte Folded Spill
 LBB16_3:
-Lloh1708:
+Lloh1710:
 	adrp	x8, _gState@PAGE+24
-Lloh1709:
+Lloh1711:
 	add	x8, x8, _gState@PAGEOFF+24
 	ldr	w25, [x8, #796]
 	ldr	w9, [x8, #16]
@@ -14202,216 +14208,216 @@ Lloh1709:
 	ldp	d1, d0, [x8]
 	stp	d1, d0, [sp, #144]              ; 16-byte Folded Spill
 	ldr	w8, [x8, #792]
-	str	w8, [sp, #180]                  ; 4-byte Folded Spill
-Lloh1710:
+	str	w8, [sp, #176]                  ; 4-byte Folded Spill
+Lloh1712:
 	adrp	x0, _gLock@PAGE
-Lloh1711:
+Lloh1713:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
-Lloh1712:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGE
-Lloh1713:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGEOFF]
 Lloh1714:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.117@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGE
 Lloh1715:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGEOFF]
+Lloh1716:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.117@PAGE
+Lloh1717:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.117@PAGEOFF]
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
-	mov	x19, x0
+	mov	x20, x0
 	adrp	x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh1716:
+Lloh1718:
 	adrp	x8, _gTestWin@PAGE
-Lloh1717:
+Lloh1719:
 	ldr	x8, [x8, _gTestWin@PAGEOFF]
 	cmp	x8, #0
 	cset	w2, ne
-Lloh1718:
+Lloh1720:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.86@PAGE
-Lloh1719:
+Lloh1721:
 	ldr	x26, [x8, _OBJC_SELECTOR_REFERENCES_.86@PAGEOFF]
 	mov	x1, x26
 	str	x26, [sp, #96]                  ; 8-byte Folded Spill
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
-	mov	x20, x0
-Lloh1720:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.14@PAGE
-Lloh1721:
-	ldr	x21, [x8, _OBJC_SELECTOR_REFERENCES_.14@PAGEOFF]
+	mov	x19, x0
 Lloh1722:
-	adrp	x3, l__unnamed_cfstring_.1391@PAGE
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.14@PAGE
 Lloh1723:
-	add	x3, x3, l__unnamed_cfstring_.1391@PAGEOFF
-	mov	x0, x19
-	mov	x1, x21
-	mov	x2, x20
-	bl	_objc_msgSend
+	ldr	x21, [x8, _OBJC_SELECTOR_REFERENCES_.14@PAGEOFF]
+Lloh1724:
+	adrp	x3, l__unnamed_cfstring_.1403@PAGE
+Lloh1725:
+	add	x3, x3, l__unnamed_cfstring_.1403@PAGEOFF
 	mov	x0, x20
+	mov	x1, x21
+	mov	x2, x19
+	bl	_objc_msgSend
+	mov	x0, x19
 	bl	_objc_release
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh1724:
+Lloh1726:
 	adrp	x8, _gTestShown@PAGE
 	ldrb	w2, [x8, _gTestShown@PAGEOFF]
-Lloh1725:
+Lloh1727:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.159@PAGE
-Lloh1726:
+Lloh1728:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.159@PAGEOFF]
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
-	mov	x20, x0
-Lloh1727:
-	adrp	x3, l__unnamed_cfstring_.651@PAGE
-Lloh1728:
-	add	x3, x3, l__unnamed_cfstring_.651@PAGEOFF
-	mov	x0, x19
-	mov	x1, x21
-	mov	x2, x20
-	bl	_objc_msgSend
-	mov	x0, x20
-	bl	_objc_release
+	mov	x19, x0
 Lloh1729:
-	adrp	x2, l__unnamed_cfstring_.1394@PAGE
+	adrp	x3, l__unnamed_cfstring_.651@PAGE
 Lloh1730:
-	add	x2, x2, l__unnamed_cfstring_.1394@PAGEOFF
+	add	x3, x3, l__unnamed_cfstring_.651@PAGEOFF
+	mov	x0, x20
+	mov	x1, x21
+	mov	x2, x19
+	bl	_objc_msgSend
+	mov	x0, x19
+	bl	_objc_release
 Lloh1731:
-	adrp	x3, l__unnamed_cfstring_.1397@PAGE
+	adrp	x2, l__unnamed_cfstring_.1406@PAGE
 Lloh1732:
-	add	x3, x3, l__unnamed_cfstring_.1397@PAGEOFF
-	mov	x0, x19
-	mov	x1, x21
-	bl	_objc_msgSend
+	add	x2, x2, l__unnamed_cfstring_.1406@PAGEOFF
 Lloh1733:
-	adrp	x2, l__unnamed_cfstring_.1400@PAGE
+	adrp	x3, l__unnamed_cfstring_.1409@PAGE
 Lloh1734:
-	add	x2, x2, l__unnamed_cfstring_.1400@PAGEOFF
-Lloh1735:
-	adrp	x3, l__unnamed_cfstring_.1403@PAGE
-Lloh1736:
-	add	x3, x3, l__unnamed_cfstring_.1403@PAGEOFF
-	mov	x0, x19
+	add	x3, x3, l__unnamed_cfstring_.1409@PAGEOFF
+	mov	x0, x20
 	mov	x1, x21
 	bl	_objc_msgSend
+Lloh1735:
+	adrp	x2, l__unnamed_cfstring_.1412@PAGE
+Lloh1736:
+	add	x2, x2, l__unnamed_cfstring_.1412@PAGEOFF
 Lloh1737:
-	adrp	x8, _UIWindowLevelAlert@GOTPAGE
+	adrp	x3, l__unnamed_cfstring_.1415@PAGE
 Lloh1738:
+	add	x3, x3, l__unnamed_cfstring_.1415@PAGEOFF
+	mov	x0, x20
+	mov	x1, x21
+	bl	_objc_msgSend
+Lloh1739:
+	adrp	x8, _UIWindowLevelAlert@GOTPAGE
+Lloh1740:
 	ldr	x8, [x8, _UIWindowLevelAlert@GOTPAGEOFF]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh1739:
+Lloh1741:
 	ldr	d0, [x8]
 	fmov	d1, #20.00000000
 	fadd	d0, d0, d1
-Lloh1740:
+Lloh1742:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.94@PAGE
-Lloh1741:
+Lloh1743:
 	ldr	x23, [x8, _OBJC_SELECTOR_REFERENCES_.94@PAGEOFF]
 	mov	x1, x23
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
-	mov	x20, x0
-Lloh1742:
-	adrp	x3, l__unnamed_cfstring_.1406@PAGE
-Lloh1743:
-	add	x3, x3, l__unnamed_cfstring_.1406@PAGEOFF
-	mov	x0, x19
-	mov	x1, x21
-	mov	x2, x20
-	bl	_objc_msgSend
+	mov	x19, x0
+Lloh1744:
+	adrp	x3, l__unnamed_cfstring_.1418@PAGE
+Lloh1745:
+	add	x3, x3, l__unnamed_cfstring_.1418@PAGEOFF
 	mov	x0, x20
+	mov	x1, x21
+	mov	x2, x19
+	bl	_objc_msgSend
+	mov	x0, x19
 	bl	_objc_release
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh1744:
+Lloh1746:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.129@PAGE
-Lloh1745:
-	ldr	x20, [x8, _OBJC_SELECTOR_REFERENCES_.129@PAGEOFF]
-	mov	x1, x20
+Lloh1747:
+	ldr	x19, [x8, _OBJC_SELECTOR_REFERENCES_.129@PAGEOFF]
+	mov	x1, x19
 	mov	x2, x28
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x22, x0
-Lloh1746:
+Lloh1748:
 	adrp	x3, l__unnamed_cfstring_.270@PAGE
-Lloh1747:
+Lloh1749:
 	add	x3, x3, l__unnamed_cfstring_.270@PAGEOFF
-	mov	x0, x19
+	mov	x0, x20
 	mov	x1, x21
 	mov	x2, x22
 	bl	_objc_msgSend
 	mov	x0, x22
 	bl	_objc_release
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-	mov	x1, x20
+	mov	x1, x19
 	mov	x2, x27
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x22, x0
-Lloh1748:
+Lloh1750:
 	adrp	x3, l__unnamed_cfstring_.743@PAGE
-Lloh1749:
+Lloh1751:
 	add	x3, x3, l__unnamed_cfstring_.743@PAGEOFF
-	mov	x0, x19
+	mov	x0, x20
 	mov	x1, x21
 	mov	x2, x22
 	bl	_objc_msgSend
 	mov	x0, x22
 	bl	_objc_release
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-	mov	x1, x20
+	mov	x1, x19
 	ldr	x2, [sp, #72]                   ; 8-byte Folded Reload
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x22, x0
-Lloh1750:
+Lloh1752:
 	adrp	x3, l__unnamed_cfstring_.746@PAGE
-Lloh1751:
+Lloh1753:
 	add	x3, x3, l__unnamed_cfstring_.746@PAGEOFF
-	mov	x0, x19
+	mov	x0, x20
 	mov	x1, x21
 	mov	x2, x22
 	bl	_objc_msgSend
 	mov	x0, x22
 	bl	_objc_release
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-	mov	x1, x20
+	mov	x1, x19
 	ldr	x2, [sp, #80]                   ; 8-byte Folded Reload
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x22, x0
-Lloh1752:
+Lloh1754:
 	adrp	x3, l__unnamed_cfstring_.749@PAGE
-Lloh1753:
+Lloh1755:
 	add	x3, x3, l__unnamed_cfstring_.749@PAGEOFF
-	mov	x0, x19
+	mov	x0, x20
 	mov	x1, x21
 	mov	x2, x22
 	bl	_objc_msgSend
 	mov	x0, x22
 	bl	_objc_release
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-	mov	x1, x20
+	mov	x1, x19
 	ldr	x2, [sp, #88]                   ; 8-byte Folded Reload
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
-	mov	x20, x0
-Lloh1754:
+	mov	x19, x0
+Lloh1756:
 	adrp	x3, l__unnamed_cfstring_.752@PAGE
-Lloh1755:
+Lloh1757:
 	add	x3, x3, l__unnamed_cfstring_.752@PAGEOFF
-	mov	x0, x19
-	mov	x1, x21
-	mov	x2, x20
-	bl	_objc_msgSend
 	mov	x0, x20
+	mov	x1, x21
+	mov	x2, x19
+	bl	_objc_msgSend
+	mov	x0, x19
 	bl	_objc_release
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	cmp	w25, #0
@@ -14420,21 +14426,21 @@ Lloh1755:
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
-	mov	x20, x0
-Lloh1756:
-	adrp	x3, l__unnamed_cfstring_.1409@PAGE
-Lloh1757:
-	add	x3, x3, l__unnamed_cfstring_.1409@PAGEOFF
-	mov	x0, x19
-	mov	x1, x21
-	mov	x2, x20
-	bl	_objc_msgSend
-	mov	x0, x20
-	bl	_objc_release
+	mov	x19, x0
 Lloh1758:
-	adrp	x8, l__unnamed_cfstring_.1412@PAGE
+	adrp	x3, l__unnamed_cfstring_.1421@PAGE
 Lloh1759:
-	add	x8, x8, l__unnamed_cfstring_.1412@PAGEOFF
+	add	x3, x3, l__unnamed_cfstring_.1421@PAGEOFF
+	mov	x0, x20
+	mov	x1, x21
+	mov	x2, x19
+	bl	_objc_msgSend
+	mov	x0, x19
+	bl	_objc_release
+Lloh1760:
+	adrp	x8, l__unnamed_cfstring_.1424@PAGE
+Lloh1761:
+	add	x8, x8, l__unnamed_cfstring_.1424@PAGEOFF
 	stur	x8, [x29, #-224]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	mov	x1, x23
@@ -14442,12 +14448,12 @@ Lloh1759:
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
-	mov	x20, x0
+	mov	x19, x0
 	stur	x0, [x29, #-192]
-Lloh1760:
-	adrp	x8, l__unnamed_cfstring_.1415@PAGE
-Lloh1761:
-	add	x8, x8, l__unnamed_cfstring_.1415@PAGEOFF
+Lloh1762:
+	adrp	x8, l__unnamed_cfstring_.1427@PAGE
+Lloh1763:
+	add	x8, x8, l__unnamed_cfstring_.1427@PAGEOFF
 	stur	x8, [x29, #-216]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	mov	x1, x23
@@ -14457,10 +14463,10 @@ Lloh1761:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x22, x0
 	stur	x0, [x29, #-184]
-Lloh1762:
-	adrp	x8, l__unnamed_cfstring_.1418@PAGE
-Lloh1763:
-	add	x8, x8, l__unnamed_cfstring_.1418@PAGEOFF
+Lloh1764:
+	adrp	x8, l__unnamed_cfstring_.1430@PAGE
+Lloh1765:
+	add	x8, x8, l__unnamed_cfstring_.1430@PAGEOFF
 	stur	x8, [x29, #-208]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	mov	x1, x23
@@ -14470,10 +14476,10 @@ Lloh1763:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x25, x0
 	stur	x0, [x29, #-176]
-Lloh1764:
-	adrp	x8, l__unnamed_cfstring_.1421@PAGE
-Lloh1765:
-	add	x8, x8, l__unnamed_cfstring_.1421@PAGEOFF
+Lloh1766:
+	adrp	x8, l__unnamed_cfstring_.1433@PAGE
+Lloh1767:
+	add	x8, x8, l__unnamed_cfstring_.1433@PAGEOFF
 	stur	x8, [x29, #-200]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	mov	x1, x23
@@ -14483,13 +14489,13 @@ Lloh1765:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x26, x0
 	stur	x0, [x29, #-168]
-Lloh1766:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh1767:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Lloh1768:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
 Lloh1769:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
+Lloh1770:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
+Lloh1771:
 	ldr	x28, [x8, _OBJC_SELECTOR_REFERENCES_.100@PAGEOFF]
 	sub	x2, x29, #192
 	sub	x3, x29, #224
@@ -14499,11 +14505,11 @@ Lloh1769:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x27, x0
-Lloh1770:
-	adrp	x3, l__unnamed_cfstring_.1424@PAGE
-Lloh1771:
-	add	x3, x3, l__unnamed_cfstring_.1424@PAGEOFF
-	mov	x0, x19
+Lloh1772:
+	adrp	x3, l__unnamed_cfstring_.1436@PAGE
+Lloh1773:
+	add	x3, x3, l__unnamed_cfstring_.1436@PAGEOFF
+	mov	x0, x20
 	mov	x1, x21
 	mov	x2, x27
 	bl	_objc_msgSend
@@ -14515,12 +14521,12 @@ Lloh1771:
 	bl	_objc_release
 	mov	x0, x22
 	bl	_objc_release
-	mov	x0, x20
+	mov	x0, x19
 	bl	_objc_release
-Lloh1772:
-	adrp	x26, l__unnamed_cfstring_.1412@PAGE
-Lloh1773:
-	add	x26, x26, l__unnamed_cfstring_.1412@PAGEOFF
+Lloh1774:
+	adrp	x26, l__unnamed_cfstring_.1424@PAGE
+Lloh1775:
+	add	x26, x26, l__unnamed_cfstring_.1424@PAGEOFF
 	stur	x26, [x29, #-256]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	mov	x1, x23
@@ -14528,11 +14534,11 @@ Lloh1773:
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
-	mov	x20, x0
-Lloh1774:
-	adrp	x27, l__unnamed_cfstring_.1415@PAGE
-Lloh1775:
-	add	x27, x27, l__unnamed_cfstring_.1415@PAGEOFF
+	mov	x19, x0
+Lloh1776:
+	adrp	x27, l__unnamed_cfstring_.1427@PAGE
+Lloh1777:
+	add	x27, x27, l__unnamed_cfstring_.1427@PAGEOFF
 	stp	x27, x0, [x29, #-248]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	mov	x1, x23
@@ -14542,9 +14548,9 @@ Lloh1775:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x22, x0
 	stur	x0, [x29, #-232]
-Lloh1776:
+Lloh1778:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh1777:
+Lloh1779:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 	sub	x2, x29, #240
 	sub	x3, x29, #256
@@ -14554,11 +14560,11 @@ Lloh1777:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x25, x0
-Lloh1778:
-	adrp	x3, l__unnamed_cfstring_.1427@PAGE
-Lloh1779:
-	add	x3, x3, l__unnamed_cfstring_.1427@PAGEOFF
-	mov	x0, x19
+Lloh1780:
+	adrp	x3, l__unnamed_cfstring_.1439@PAGE
+Lloh1781:
+	add	x3, x3, l__unnamed_cfstring_.1439@PAGEOFF
+	mov	x0, x20
 	mov	x1, x21
 	mov	x2, x25
 	bl	_objc_msgSend
@@ -14566,7 +14572,7 @@ Lloh1779:
 	bl	_objc_release
 	mov	x0, x22
 	bl	_objc_release
-	mov	x0, x20
+	mov	x0, x19
 	bl	_objc_release
 	str	x26, [sp, #448]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -14575,7 +14581,7 @@ Lloh1779:
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
-	mov	x20, x0
+	mov	x19, x0
 	str	x0, [sp, #480]
 	str	x27, [sp, #456]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -14586,10 +14592,10 @@ Lloh1779:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x22, x0
 	str	x0, [sp, #488]
-Lloh1780:
-	adrp	x8, l__unnamed_cfstring_.1418@PAGE
-Lloh1781:
-	add	x8, x8, l__unnamed_cfstring_.1418@PAGEOFF
+Lloh1782:
+	adrp	x8, l__unnamed_cfstring_.1430@PAGE
+Lloh1783:
+	add	x8, x8, l__unnamed_cfstring_.1430@PAGEOFF
 	str	x8, [sp, #464]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	mov	x1, x23
@@ -14599,10 +14605,10 @@ Lloh1781:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x25, x0
 	str	x0, [sp, #496]
-Lloh1782:
-	adrp	x8, l__unnamed_cfstring_.1421@PAGE
-Lloh1783:
-	add	x8, x8, l__unnamed_cfstring_.1421@PAGEOFF
+Lloh1784:
+	adrp	x8, l__unnamed_cfstring_.1433@PAGE
+Lloh1785:
+	add	x8, x8, l__unnamed_cfstring_.1433@PAGEOFF
 	str	x8, [sp, #472]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	mov	x1, x23
@@ -14612,9 +14618,9 @@ Lloh1783:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x26, x0
 	str	x0, [sp, #504]
-Lloh1784:
+Lloh1786:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh1785:
+Lloh1787:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 	add	x2, sp, #480
 	add	x3, sp, #448
@@ -14624,11 +14630,11 @@ Lloh1785:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x27, x0
-Lloh1786:
-	adrp	x3, l__unnamed_cfstring_.1430@PAGE
-Lloh1787:
-	add	x3, x3, l__unnamed_cfstring_.1430@PAGEOFF
-	mov	x0, x19
+Lloh1788:
+	adrp	x3, l__unnamed_cfstring_.1442@PAGE
+Lloh1789:
+	add	x3, x3, l__unnamed_cfstring_.1442@PAGEOFF
+	mov	x0, x20
 	mov	x1, x21
 	mov	x2, x27
 	bl	_objc_msgSend
@@ -14640,12 +14646,12 @@ Lloh1787:
 	bl	_objc_release
 	mov	x0, x22
 	bl	_objc_release
-	mov	x0, x20
+	mov	x0, x19
 	bl	_objc_release
-Lloh1788:
-	adrp	x26, l__unnamed_cfstring_.1412@PAGE
-Lloh1789:
-	add	x26, x26, l__unnamed_cfstring_.1412@PAGEOFF
+Lloh1790:
+	adrp	x26, l__unnamed_cfstring_.1424@PAGE
+Lloh1791:
+	add	x26, x26, l__unnamed_cfstring_.1424@PAGEOFF
 	str	x26, [sp, #416]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	mov	x1, x23
@@ -14653,11 +14659,11 @@ Lloh1789:
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
-	mov	x20, x0
-Lloh1790:
-	adrp	x27, l__unnamed_cfstring_.1415@PAGE
-Lloh1791:
-	add	x27, x27, l__unnamed_cfstring_.1415@PAGEOFF
+	mov	x19, x0
+Lloh1792:
+	adrp	x27, l__unnamed_cfstring_.1427@PAGE
+Lloh1793:
+	add	x27, x27, l__unnamed_cfstring_.1427@PAGEOFF
 	stp	x27, x0, [sp, #424]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	mov	x1, x23
@@ -14667,9 +14673,9 @@ Lloh1791:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x22, x0
 	str	x0, [sp, #440]
-Lloh1792:
+Lloh1794:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh1793:
+Lloh1795:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 	add	x2, sp, #432
 	add	x3, sp, #416
@@ -14679,11 +14685,11 @@ Lloh1793:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x25, x0
-Lloh1794:
-	adrp	x3, l__unnamed_cfstring_.1433@PAGE
-Lloh1795:
-	add	x3, x3, l__unnamed_cfstring_.1433@PAGEOFF
-	mov	x0, x19
+Lloh1796:
+	adrp	x3, l__unnamed_cfstring_.1445@PAGE
+Lloh1797:
+	add	x3, x3, l__unnamed_cfstring_.1445@PAGEOFF
+	mov	x0, x20
 	mov	x1, x21
 	mov	x2, x25
 	bl	_objc_msgSend
@@ -14691,24 +14697,24 @@ Lloh1795:
 	bl	_objc_release
 	mov	x0, x22
 	bl	_objc_release
-	mov	x0, x20
+	mov	x0, x19
 	bl	_objc_release
-Lloh1796:
-	adrp	x8, l__unnamed_cfstring_.1439@PAGE
-Lloh1797:
-	add	x8, x8, l__unnamed_cfstring_.1439@PAGEOFF
 Lloh1798:
-	adrp	x9, l__unnamed_cfstring_.1436@PAGE
+	adrp	x8, l__unnamed_cfstring_.1451@PAGE
 Lloh1799:
-	add	x9, x9, l__unnamed_cfstring_.1436@PAGEOFF
+	add	x8, x8, l__unnamed_cfstring_.1451@PAGEOFF
+Lloh1800:
+	adrp	x9, l__unnamed_cfstring_.1448@PAGE
+Lloh1801:
+	add	x9, x9, l__unnamed_cfstring_.1448@PAGEOFF
 	ldr	w10, [sp, #124]                 ; 4-byte Folded Reload
 	cmp	w10, #1
 	csel	x2, x9, x8, eq
-Lloh1800:
-	adrp	x3, l__unnamed_cfstring_.1442@PAGE
-Lloh1801:
-	add	x3, x3, l__unnamed_cfstring_.1442@PAGEOFF
-	mov	x0, x19
+Lloh1802:
+	adrp	x3, l__unnamed_cfstring_.1454@PAGE
+Lloh1803:
+	add	x3, x3, l__unnamed_cfstring_.1454@PAGEOFF
+	mov	x0, x20
 	mov	x1, x21
 	bl	_objc_msgSend
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -14717,16 +14723,16 @@ Lloh1801:
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
-	mov	x20, x0
-Lloh1802:
-	adrp	x3, l__unnamed_cfstring_.1445@PAGE
-Lloh1803:
-	add	x3, x3, l__unnamed_cfstring_.1445@PAGEOFF
-	mov	x0, x19
-	mov	x1, x21
-	mov	x2, x20
-	bl	_objc_msgSend
+	mov	x19, x0
+Lloh1804:
+	adrp	x3, l__unnamed_cfstring_.1457@PAGE
+Lloh1805:
+	add	x3, x3, l__unnamed_cfstring_.1457@PAGEOFF
 	mov	x0, x20
+	mov	x1, x21
+	mov	x2, x19
+	bl	_objc_msgSend
+	mov	x0, x19
 	bl	_objc_release
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	mov	x1, x23
@@ -14734,16 +14740,16 @@ Lloh1803:
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
-	mov	x20, x0
-Lloh1804:
-	adrp	x3, l__unnamed_cfstring_.1448@PAGE
-Lloh1805:
-	add	x3, x3, l__unnamed_cfstring_.1448@PAGEOFF
-	mov	x0, x19
-	mov	x1, x21
-	mov	x2, x20
-	bl	_objc_msgSend
+	mov	x19, x0
+Lloh1806:
+	adrp	x3, l__unnamed_cfstring_.1460@PAGE
+Lloh1807:
+	add	x3, x3, l__unnamed_cfstring_.1460@PAGEOFF
 	mov	x0, x20
+	mov	x1, x21
+	mov	x2, x19
+	bl	_objc_msgSend
+	mov	x0, x19
 	bl	_objc_release
 	str	x26, [sp, #352]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -14752,7 +14758,7 @@ Lloh1805:
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
-	mov	x20, x0
+	mov	x19, x0
 	str	x0, [sp, #384]
 	str	x27, [sp, #360]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -14763,10 +14769,10 @@ Lloh1805:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x22, x0
 	str	x0, [sp, #392]
-Lloh1806:
-	adrp	x8, l__unnamed_cfstring_.1418@PAGE
-Lloh1807:
-	add	x8, x8, l__unnamed_cfstring_.1418@PAGEOFF
+Lloh1808:
+	adrp	x8, l__unnamed_cfstring_.1430@PAGE
+Lloh1809:
+	add	x8, x8, l__unnamed_cfstring_.1430@PAGEOFF
 	str	x8, [sp, #368]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	mov	x1, x23
@@ -14776,10 +14782,10 @@ Lloh1807:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x25, x0
 	str	x0, [sp, #400]
-Lloh1808:
-	adrp	x8, l__unnamed_cfstring_.1421@PAGE
-Lloh1809:
-	add	x8, x8, l__unnamed_cfstring_.1421@PAGEOFF
+Lloh1810:
+	adrp	x8, l__unnamed_cfstring_.1433@PAGE
+Lloh1811:
+	add	x8, x8, l__unnamed_cfstring_.1433@PAGEOFF
 	str	x8, [sp, #376]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	mov	x1, x23
@@ -14789,9 +14795,9 @@ Lloh1809:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x26, x0
 	str	x0, [sp, #408]
-Lloh1810:
+Lloh1812:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh1811:
+Lloh1813:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 	add	x2, sp, #384
 	add	x3, sp, #352
@@ -14802,11 +14808,11 @@ Lloh1811:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x27, x0
-Lloh1812:
-	adrp	x3, l__unnamed_cfstring_.1451@PAGE
-Lloh1813:
-	add	x3, x3, l__unnamed_cfstring_.1451@PAGEOFF
-	mov	x0, x19
+Lloh1814:
+	adrp	x3, l__unnamed_cfstring_.1463@PAGE
+Lloh1815:
+	add	x3, x3, l__unnamed_cfstring_.1463@PAGEOFF
+	mov	x0, x20
 	mov	x1, x21
 	mov	x2, x27
 	bl	_objc_msgSend
@@ -14819,33 +14825,33 @@ Lloh1813:
 	bl	_objc_release
 	mov	x0, x22
 	bl	_objc_release
-	mov	x0, x20
+	mov	x0, x19
 	bl	_objc_release
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-	ldr	w8, [sp, #180]                  ; 4-byte Folded Reload
+	ldr	w8, [sp, #176]                  ; 4-byte Folded Reload
 	cmp	w8, #0
 	cset	w2, ne
 	mov	x1, x26
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
-	mov	x20, x0
-Lloh1814:
-	adrp	x3, l__unnamed_cfstring_.1454@PAGE
-Lloh1815:
-	add	x3, x3, l__unnamed_cfstring_.1454@PAGEOFF
-	mov	x0, x19
-	mov	x1, x21
-	mov	x2, x20
-	bl	_objc_msgSend
+	mov	x19, x0
+Lloh1816:
+	adrp	x3, l__unnamed_cfstring_.1466@PAGE
+Lloh1817:
+	add	x3, x3, l__unnamed_cfstring_.1466@PAGEOFF
 	mov	x0, x20
+	mov	x1, x21
+	mov	x2, x19
+	bl	_objc_msgSend
+	mov	x0, x19
 	bl	_objc_release
 	ldr	w8, [sp, #200]                  ; 4-byte Folded Reload
 	cbz	w8, LBB16_5
 ; %bb.4:
-Lloh1816:
+Lloh1818:
 	adrp	x8, l__unnamed_cfstring_.92@PAGE
-Lloh1817:
+Lloh1819:
 	add	x8, x8, l__unnamed_cfstring_.92@PAGEOFF
 	str	x8, [sp, #208]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -14856,9 +14862,9 @@ Lloh1817:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #200]                  ; 8-byte Folded Spill
 	str	x0, [sp, #280]
-Lloh1818:
+Lloh1820:
 	adrp	x8, l__unnamed_cfstring_.97@PAGE
-Lloh1819:
+Lloh1821:
 	add	x8, x8, l__unnamed_cfstring_.97@PAGEOFF
 	str	x8, [sp, #216]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -14869,10 +14875,10 @@ Lloh1819:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #184]                  ; 8-byte Folded Spill
 	str	x0, [sp, #288]
-Lloh1820:
-	adrp	x8, l__unnamed_cfstring_.1457@PAGE
-Lloh1821:
-	add	x8, x8, l__unnamed_cfstring_.1457@PAGEOFF
+Lloh1822:
+	adrp	x8, l__unnamed_cfstring_.1469@PAGE
+Lloh1823:
+	add	x8, x8, l__unnamed_cfstring_.1469@PAGEOFF
 	str	x8, [sp, #224]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	mov	x1, x23
@@ -14880,12 +14886,12 @@ Lloh1821:
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
-	mov	x27, x0
+	str	x0, [sp, #176]                  ; 8-byte Folded Spill
 	str	x0, [sp, #296]
-Lloh1822:
-	adrp	x8, l__unnamed_cfstring_.1460@PAGE
-Lloh1823:
-	add	x8, x8, l__unnamed_cfstring_.1460@PAGEOFF
+Lloh1824:
+	adrp	x8, l__unnamed_cfstring_.1472@PAGE
+Lloh1825:
+	add	x8, x8, l__unnamed_cfstring_.1472@PAGEOFF
 	str	x8, [sp, #232]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	mov	x1, x23
@@ -14895,10 +14901,10 @@ Lloh1823:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x28, x0
 	str	x0, [sp, #304]
-Lloh1824:
-	adrp	x8, l__unnamed_cfstring_.1463@PAGE
-Lloh1825:
-	add	x8, x8, l__unnamed_cfstring_.1463@PAGEOFF
+Lloh1826:
+	adrp	x8, l__unnamed_cfstring_.1475@PAGE
+Lloh1827:
+	add	x8, x8, l__unnamed_cfstring_.1475@PAGEOFF
 	str	x8, [sp, #240]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	mov	x1, x23
@@ -14906,12 +14912,12 @@ Lloh1825:
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
-	mov	x20, x0
+	mov	x19, x0
 	str	x0, [sp, #312]
-Lloh1826:
-	adrp	x8, l__unnamed_cfstring_.1466@PAGE
-Lloh1827:
-	add	x8, x8, l__unnamed_cfstring_.1466@PAGEOFF
+Lloh1828:
+	adrp	x8, l__unnamed_cfstring_.1478@PAGE
+Lloh1829:
+	add	x8, x8, l__unnamed_cfstring_.1478@PAGEOFF
 	str	x8, [sp, #248]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	mov	x1, x23
@@ -14921,10 +14927,10 @@ Lloh1827:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x22, x0
 	str	x0, [sp, #320]
-Lloh1828:
-	adrp	x8, l__unnamed_cfstring_.1469@PAGE
-Lloh1829:
-	add	x8, x8, l__unnamed_cfstring_.1469@PAGEOFF
+Lloh1830:
+	adrp	x8, l__unnamed_cfstring_.1481@PAGE
+Lloh1831:
+	add	x8, x8, l__unnamed_cfstring_.1481@PAGEOFF
 	str	x8, [sp, #256]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	mov	x1, x23
@@ -14934,10 +14940,10 @@ Lloh1829:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x25, x0
 	str	x0, [sp, #328]
-Lloh1830:
-	adrp	x8, l__unnamed_cfstring_.1472@PAGE
-Lloh1831:
-	add	x8, x8, l__unnamed_cfstring_.1472@PAGEOFF
+Lloh1832:
+	adrp	x8, l__unnamed_cfstring_.1484@PAGE
+Lloh1833:
+	add	x8, x8, l__unnamed_cfstring_.1484@PAGEOFF
 	str	x8, [sp, #264]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	mov	x1, x23
@@ -14947,22 +14953,23 @@ Lloh1831:
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x23, x0
 	str	x0, [sp, #336]
-Lloh1832:
+Lloh1834:
 	adrp	x8, l__unnamed_cfstring_.373@PAGE
-Lloh1833:
+Lloh1835:
 	add	x8, x8, l__unnamed_cfstring_.373@PAGEOFF
 	str	x8, [sp, #272]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	mov	x1, x26
-	ldr	w2, [sp, #68]                   ; 4-byte Folded Reload
+	ldr	w27, [sp, #68]                  ; 4-byte Folded Reload
+	mov	x2, x27
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x26, x0
 	str	x0, [sp, #344]
-Lloh1834:
+Lloh1836:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh1835:
+Lloh1837:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 	add	x2, sp, #280
 	add	x3, sp, #208
@@ -14972,11 +14979,11 @@ Lloh1835:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x24, x0
-Lloh1836:
+Lloh1838:
 	adrp	x3, l__unnamed_cfstring_.681@PAGE
-Lloh1837:
+Lloh1839:
 	add	x3, x3, l__unnamed_cfstring_.681@PAGEOFF
-	mov	x0, x19
+	mov	x0, x20
 	mov	x1, x21
 	mov	x2, x24
 	bl	_objc_msgSend
@@ -14990,41 +14997,78 @@ Lloh1837:
 	bl	_objc_release
 	mov	x0, x22
 	bl	_objc_release
-	mov	x0, x20
+	mov	x0, x19
 	bl	_objc_release
 	mov	x0, x28
 	bl	_objc_release
-	mov	x0, x27
+	ldr	x0, [sp, #176]                  ; 8-byte Folded Reload
 	bl	_objc_release
 	ldr	x0, [sp, #184]                  ; 8-byte Folded Reload
 	bl	_objc_release
 	ldr	x0, [sp, #200]                  ; 8-byte Folded Reload
 	bl	_objc_release
+Lloh1840:
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
+Lloh1841:
+	ldr	x19, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
+	mov	x0, x27
+	bl	_ti_phase_name
+	mov	x2, x0
+Lloh1842:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.122@PAGE
+Lloh1843:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.122@PAGEOFF]
+	mov	x0, x19
+	bl	_objc_msgSend
+	mov	x29, x29
+	bl	_objc_retainAutoreleasedReturnValue
+	mov	x19, x0
+Lloh1844:
+	adrp	x3, l__unnamed_cfstring_.1487@PAGE
+Lloh1845:
+	add	x3, x3, l__unnamed_cfstring_.1487@PAGEOFF
+	mov	x0, x20
+	mov	x1, x21
+	mov	x2, x19
+	bl	_objc_msgSend
+	mov	x0, x19
+	bl	_objc_release
 	b	LBB16_6
 LBB16_5:
-Lloh1838:
+Lloh1846:
 	adrp	x2, ___NSDictionary0__struct@GOTPAGE
-Lloh1839:
+Lloh1847:
 	ldr	x2, [x2, ___NSDictionary0__struct@GOTPAGEOFF]
-Lloh1840:
+Lloh1848:
 	adrp	x3, l__unnamed_cfstring_.681@PAGE
-Lloh1841:
+Lloh1849:
 	add	x3, x3, l__unnamed_cfstring_.681@PAGEOFF
-	mov	x0, x19
+	mov	x0, x20
+	mov	x1, x21
+	bl	_objc_msgSend
+Lloh1850:
+	adrp	x2, l__unnamed_cfstring_.180@PAGE
+Lloh1851:
+	add	x2, x2, l__unnamed_cfstring_.180@PAGEOFF
+Lloh1852:
+	adrp	x3, l__unnamed_cfstring_.1487@PAGE
+Lloh1853:
+	add	x3, x3, l__unnamed_cfstring_.1487@PAGEOFF
+	mov	x0, x20
 	mov	x1, x21
 	bl	_objc_msgSend
 LBB16_6:
 	ldur	x8, [x29, #-160]
-Lloh1842:
+Lloh1854:
 	adrp	x9, ___stack_chk_guard@GOTPAGE
-Lloh1843:
+Lloh1855:
 	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
-Lloh1844:
+Lloh1856:
 	ldr	x9, [x9]
 	cmp	x9, x8
 	b.ne	LBB16_8
 ; %bb.7:
-	mov	x0, x19
+	mov	x0, x20
 	add	sp, sp, #624
 	ldp	x29, x30, [sp, #144]            ; 16-byte Folded Reload
 	ldp	x20, x19, [sp, #128]            ; 16-byte Folded Reload
@@ -15044,13 +15088,14 @@ Ltmp3674:
 	b	_objc_autoreleaseReturnValue
 LBB16_8:
 	bl	___stack_chk_fail
-	.loh AdrpAdd	Lloh1704, Lloh1705
-	.loh AdrpAdd	Lloh1702, Lloh1703
-	.loh AdrpLdrGotLdr	Lloh1699, Lloh1700, Lloh1701
 	.loh AdrpAdd	Lloh1706, Lloh1707
+	.loh AdrpAdd	Lloh1704, Lloh1705
+	.loh AdrpLdrGotLdr	Lloh1701, Lloh1702, Lloh1703
+	.loh AdrpAdd	Lloh1708, Lloh1709
+	.loh AdrpAdd	Lloh1816, Lloh1817
 	.loh AdrpAdd	Lloh1814, Lloh1815
-	.loh AdrpAdd	Lloh1812, Lloh1813
-	.loh AdrpLdr	Lloh1810, Lloh1811
+	.loh AdrpLdr	Lloh1812, Lloh1813
+	.loh AdrpAdd	Lloh1810, Lloh1811
 	.loh AdrpAdd	Lloh1808, Lloh1809
 	.loh AdrpAdd	Lloh1806, Lloh1807
 	.loh AdrpAdd	Lloh1804, Lloh1805
@@ -15058,22 +15103,22 @@ LBB16_8:
 	.loh AdrpAdd	Lloh1800, Lloh1801
 	.loh AdrpAdd	Lloh1798, Lloh1799
 	.loh AdrpAdd	Lloh1796, Lloh1797
-	.loh AdrpAdd	Lloh1794, Lloh1795
-	.loh AdrpLdr	Lloh1792, Lloh1793
+	.loh AdrpLdr	Lloh1794, Lloh1795
+	.loh AdrpAdd	Lloh1792, Lloh1793
 	.loh AdrpAdd	Lloh1790, Lloh1791
 	.loh AdrpAdd	Lloh1788, Lloh1789
-	.loh AdrpAdd	Lloh1786, Lloh1787
-	.loh AdrpLdr	Lloh1784, Lloh1785
+	.loh AdrpLdr	Lloh1786, Lloh1787
+	.loh AdrpAdd	Lloh1784, Lloh1785
 	.loh AdrpAdd	Lloh1782, Lloh1783
 	.loh AdrpAdd	Lloh1780, Lloh1781
-	.loh AdrpAdd	Lloh1778, Lloh1779
-	.loh AdrpLdr	Lloh1776, Lloh1777
+	.loh AdrpLdr	Lloh1778, Lloh1779
+	.loh AdrpAdd	Lloh1776, Lloh1777
 	.loh AdrpAdd	Lloh1774, Lloh1775
 	.loh AdrpAdd	Lloh1772, Lloh1773
-	.loh AdrpAdd	Lloh1770, Lloh1771
+	.loh AdrpLdr	Lloh1770, Lloh1771
+	.loh AdrpAdrp	Lloh1768, Lloh1770
 	.loh AdrpLdr	Lloh1768, Lloh1769
-	.loh AdrpAdrp	Lloh1766, Lloh1768
-	.loh AdrpLdr	Lloh1766, Lloh1767
+	.loh AdrpAdd	Lloh1766, Lloh1767
 	.loh AdrpAdd	Lloh1764, Lloh1765
 	.loh AdrpAdd	Lloh1762, Lloh1763
 	.loh AdrpAdd	Lloh1760, Lloh1761
@@ -15083,29 +15128,32 @@ LBB16_8:
 	.loh AdrpAdd	Lloh1752, Lloh1753
 	.loh AdrpAdd	Lloh1750, Lloh1751
 	.loh AdrpAdd	Lloh1748, Lloh1749
-	.loh AdrpAdd	Lloh1746, Lloh1747
-	.loh AdrpLdr	Lloh1744, Lloh1745
-	.loh AdrpAdd	Lloh1742, Lloh1743
-	.loh AdrpLdr	Lloh1740, Lloh1741
-	.loh AdrpLdrGotLdr	Lloh1737, Lloh1738, Lloh1739
+	.loh AdrpLdr	Lloh1746, Lloh1747
+	.loh AdrpAdd	Lloh1744, Lloh1745
+	.loh AdrpLdr	Lloh1742, Lloh1743
+	.loh AdrpLdrGotLdr	Lloh1739, Lloh1740, Lloh1741
+	.loh AdrpAdd	Lloh1737, Lloh1738
 	.loh AdrpAdd	Lloh1735, Lloh1736
 	.loh AdrpAdd	Lloh1733, Lloh1734
 	.loh AdrpAdd	Lloh1731, Lloh1732
 	.loh AdrpAdd	Lloh1729, Lloh1730
-	.loh AdrpAdd	Lloh1727, Lloh1728
-	.loh AdrpLdr	Lloh1725, Lloh1726
-	.loh AdrpAdrp	Lloh1724, Lloh1725
-	.loh AdrpAdd	Lloh1722, Lloh1723
+	.loh AdrpLdr	Lloh1727, Lloh1728
+	.loh AdrpAdrp	Lloh1726, Lloh1727
+	.loh AdrpAdd	Lloh1724, Lloh1725
+	.loh AdrpLdr	Lloh1722, Lloh1723
 	.loh AdrpLdr	Lloh1720, Lloh1721
 	.loh AdrpLdr	Lloh1718, Lloh1719
 	.loh AdrpLdr	Lloh1716, Lloh1717
+	.loh AdrpAdrp	Lloh1714, Lloh1716
 	.loh AdrpLdr	Lloh1714, Lloh1715
-	.loh AdrpAdrp	Lloh1712, Lloh1714
-	.loh AdrpLdr	Lloh1712, Lloh1713
+	.loh AdrpAdd	Lloh1712, Lloh1713
 	.loh AdrpAdd	Lloh1710, Lloh1711
-	.loh AdrpAdd	Lloh1708, Lloh1709
-	.loh AdrpAdd	Lloh1836, Lloh1837
-	.loh AdrpLdr	Lloh1834, Lloh1835
+	.loh AdrpAdd	Lloh1844, Lloh1845
+	.loh AdrpLdr	Lloh1842, Lloh1843
+	.loh AdrpLdr	Lloh1840, Lloh1841
+	.loh AdrpAdd	Lloh1838, Lloh1839
+	.loh AdrpLdr	Lloh1836, Lloh1837
+	.loh AdrpAdd	Lloh1834, Lloh1835
 	.loh AdrpAdd	Lloh1832, Lloh1833
 	.loh AdrpAdd	Lloh1830, Lloh1831
 	.loh AdrpAdd	Lloh1828, Lloh1829
@@ -15114,10 +15162,11 @@ LBB16_8:
 	.loh AdrpAdd	Lloh1822, Lloh1823
 	.loh AdrpAdd	Lloh1820, Lloh1821
 	.loh AdrpAdd	Lloh1818, Lloh1819
-	.loh AdrpAdd	Lloh1816, Lloh1817
-	.loh AdrpAdd	Lloh1840, Lloh1841
-	.loh AdrpLdrGot	Lloh1838, Lloh1839
-	.loh AdrpLdrGotLdr	Lloh1842, Lloh1843, Lloh1844
+	.loh AdrpAdd	Lloh1852, Lloh1853
+	.loh AdrpAdd	Lloh1850, Lloh1851
+	.loh AdrpAdd	Lloh1848, Lloh1849
+	.loh AdrpLdrGot	Lloh1846, Lloh1847
+	.loh AdrpLdrGotLdr	Lloh1854, Lloh1855, Lloh1856
 	.cfi_endproc
                                         ; -- End function
 	.globl	_touchinject_phase              ; -- Begin function touchinject_phase
@@ -15164,9 +15213,9 @@ _touchinject_phase:                     ; @touchinject_phase
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x22, x0
 	bl	_objc_retainAutorelease
-Lloh1845:
+Lloh1857:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.449@PAGE
-Lloh1846:
+Lloh1858:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.449@PAGEOFF]
 	bl	_objc_msgSend
 	bl	_ti_phase_from_string
@@ -15185,24 +15234,24 @@ Lloh1846:
 	mov	x23, x0
 	b	LBB17_3
 LBB17_2:
-Lloh1847:
+Lloh1859:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh1848:
+Lloh1860:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh1849:
+Lloh1861:
 	adrp	x8, l__unnamed_cfstring_.180@PAGE
-Lloh1850:
+Lloh1862:
 	add	x8, x8, l__unnamed_cfstring_.180@PAGEOFF
 	cmp	x19, #0
 	csel	x8, x8, x19, eq
-Lloh1851:
+Lloh1863:
 	adrp	x9, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh1852:
+Lloh1864:
 	ldr	x1, [x9, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 	str	x8, [sp]
-Lloh1853:
+Lloh1865:
 	adrp	x2, l__unnamed_cfstring_.452@PAGE
-Lloh1854:
+Lloh1866:
 	add	x2, x2, l__unnamed_cfstring_.452@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -15247,12 +15296,12 @@ LBB17_3:
 	brk	#0xc471
 Ltmp3675:
 	b	_objc_autoreleaseReturnValue
-	.loh AdrpLdr	Lloh1845, Lloh1846
-	.loh AdrpAdd	Lloh1853, Lloh1854
-	.loh AdrpLdr	Lloh1851, Lloh1852
-	.loh AdrpAdd	Lloh1849, Lloh1850
-	.loh AdrpAdrp	Lloh1847, Lloh1849
-	.loh AdrpLdr	Lloh1847, Lloh1848
+	.loh AdrpLdr	Lloh1857, Lloh1858
+	.loh AdrpAdd	Lloh1865, Lloh1866
+	.loh AdrpLdr	Lloh1863, Lloh1864
+	.loh AdrpAdd	Lloh1861, Lloh1862
+	.loh AdrpAdrp	Lloh1859, Lloh1861
+	.loh AdrpLdr	Lloh1859, Lloh1860
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function ti_trim_lower
@@ -15273,9 +15322,9 @@ _ti_trim_lower:                         ; @ti_trim_lower
 	.cfi_offset w22, -48
 	mov	x19, x0
 	bl	_objc_retain
-Lloh1855:
+Lloh1867:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh1856:
+Lloh1868:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 	bl	_objc_opt_class
 	mov	x1, x0
@@ -15283,21 +15332,21 @@ Lloh1856:
 	bl	_objc_opt_isKindOfClass
 	tbz	w0, #0, LBB18_3
 ; %bb.1:
-Lloh1857:
+Lloh1869:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.609@PAGE
-Lloh1858:
+Lloh1870:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.609@PAGEOFF]
-Lloh1859:
+Lloh1871:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.611@PAGE
-Lloh1860:
+Lloh1872:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.611@PAGEOFF]
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x21, x0
-Lloh1861:
+Lloh1873:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.613@PAGE
-Lloh1862:
+Lloh1874:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.613@PAGEOFF]
 	mov	x0, x19
 	mov	x2, x21
@@ -15307,17 +15356,17 @@ Lloh1862:
 	mov	x20, x0
 	mov	x0, x21
 	bl	_objc_release
-Lloh1863:
+Lloh1875:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.510@PAGE
-Lloh1864:
+Lloh1876:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.510@PAGEOFF]
 	mov	x0, x20
 	bl	_objc_msgSend
 	cbz	x0, LBB18_4
 ; %bb.2:
-Lloh1865:
+Lloh1877:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.630@PAGE
-Lloh1866:
+Lloh1878:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.630@PAGEOFF]
 	mov	x0, x20
 	bl	_objc_msgSend
@@ -15346,13 +15395,13 @@ LBB18_6:
 	brk	#0xc471
 Ltmp3676:
 	b	_objc_autoreleaseReturnValue
-	.loh AdrpLdr	Lloh1855, Lloh1856
-	.loh AdrpLdr	Lloh1863, Lloh1864
-	.loh AdrpLdr	Lloh1861, Lloh1862
-	.loh AdrpLdr	Lloh1859, Lloh1860
-	.loh AdrpAdrp	Lloh1857, Lloh1859
-	.loh AdrpLdr	Lloh1857, Lloh1858
-	.loh AdrpLdr	Lloh1865, Lloh1866
+	.loh AdrpLdr	Lloh1867, Lloh1868
+	.loh AdrpLdr	Lloh1875, Lloh1876
+	.loh AdrpLdr	Lloh1873, Lloh1874
+	.loh AdrpLdr	Lloh1871, Lloh1872
+	.loh AdrpAdrp	Lloh1869, Lloh1871
+	.loh AdrpLdr	Lloh1869, Lloh1870
+	.loh AdrpLdr	Lloh1877, Lloh1878
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function ti_error_result
@@ -15374,66 +15423,66 @@ _ti_error_result:                       ; @ti_error_result
 	.cfi_offset w22, -48
 	mov	x20, x1
 	mov	x19, x0
-Lloh1867:
+Lloh1879:
 	adrp	x8, ___stack_chk_guard@GOTPAGE
-Lloh1868:
+Lloh1880:
 	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
-Lloh1869:
+Lloh1881:
 	ldr	x8, [x8]
 	stur	x8, [x29, #-40]
-Lloh1870:
+Lloh1882:
 	adrp	x8, l__unnamed_cfstring_.12@PAGE
-Lloh1871:
+Lloh1883:
 	add	x8, x8, l__unnamed_cfstring_.12@PAGEOFF
-Lloh1872:
+Lloh1884:
 	adrp	x9, ___kCFBooleanFalse@GOTPAGE
-Lloh1873:
+Lloh1885:
 	ldr	x9, [x9, ___kCFBooleanFalse@GOTPAGEOFF]
-Lloh1874:
+Lloh1886:
 	adrp	x10, l__unnamed_cfstring_.177@PAGE
-Lloh1875:
+Lloh1887:
 	add	x10, x10, l__unnamed_cfstring_.177@PAGEOFF
 	stp	x8, x10, [sp, #8]
-Lloh1876:
+Lloh1888:
 	adrp	x8, l__unnamed_cfstring_.180@PAGE
-Lloh1877:
+Lloh1889:
 	add	x8, x8, l__unnamed_cfstring_.180@PAGEOFF
 	stp	x9, x8, [sp, #48]
-Lloh1878:
+Lloh1890:
 	adrp	x8, l__unnamed_cfstring_.186@PAGE
-Lloh1879:
+Lloh1891:
 	add	x8, x8, l__unnamed_cfstring_.186@PAGEOFF
-Lloh1880:
+Lloh1892:
 	adrp	x9, ___NSDictionary0__struct@GOTPAGE
-Lloh1881:
+Lloh1893:
 	ldr	x9, [x9, ___NSDictionary0__struct@GOTPAGEOFF]
 	cmp	x1, #0
 	csel	x9, x9, x1, eq
-Lloh1882:
+Lloh1894:
 	adrp	x10, l__unnamed_cfstring_.49@PAGE
-Lloh1883:
+Lloh1895:
 	add	x10, x10, l__unnamed_cfstring_.49@PAGEOFF
 	stp	x8, x10, [sp, #24]
 	cmp	x0, #0
 	csel	x8, x10, x0, eq
 	stp	x9, x8, [sp, #64]
-Lloh1884:
+Lloh1896:
 	adrp	x8, l__unnamed_cfstring_.23@PAGE
-Lloh1885:
+Lloh1897:
 	add	x8, x8, l__unnamed_cfstring_.23@PAGEOFF
-Lloh1886:
+Lloh1898:
 	adrp	x9, l__unnamed_cfstring_.20@PAGE
-Lloh1887:
+Lloh1899:
 	add	x9, x9, l__unnamed_cfstring_.20@PAGEOFF
 	str	x8, [sp, #40]
 	str	x9, [sp, #80]
-Lloh1888:
+Lloh1900:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh1889:
+Lloh1901:
 	ldr	x21, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
-Lloh1890:
+Lloh1902:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
-Lloh1891:
+Lloh1903:
 	ldr	x22, [x8, _OBJC_SELECTOR_REFERENCES_.100@PAGEOFF]
 	mov	x0, x1
 	bl	_objc_retain
@@ -15453,11 +15502,11 @@ Lloh1891:
 	mov	x0, x19
 	bl	_objc_release
 	ldur	x8, [x29, #-40]
-Lloh1892:
+Lloh1904:
 	adrp	x9, ___stack_chk_guard@GOTPAGE
-Lloh1893:
+Lloh1905:
 	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
-Lloh1894:
+Lloh1906:
 	ldr	x9, [x9]
 	cmp	x9, x8
 	b.ne	LBB19_2
@@ -15475,20 +15524,20 @@ Ltmp3677:
 	b	_objc_autoreleaseReturnValue
 LBB19_2:
 	bl	___stack_chk_fail
-	.loh AdrpLdrGotLdr	Lloh1892, Lloh1893, Lloh1894
-	.loh AdrpLdr	Lloh1890, Lloh1891
-	.loh AdrpAdrp	Lloh1888, Lloh1890
-	.loh AdrpLdr	Lloh1888, Lloh1889
+	.loh AdrpLdrGotLdr	Lloh1904, Lloh1905, Lloh1906
+	.loh AdrpLdr	Lloh1902, Lloh1903
+	.loh AdrpAdrp	Lloh1900, Lloh1902
+	.loh AdrpLdr	Lloh1900, Lloh1901
+	.loh AdrpAdd	Lloh1898, Lloh1899
+	.loh AdrpAdd	Lloh1896, Lloh1897
+	.loh AdrpAdd	Lloh1894, Lloh1895
+	.loh AdrpLdrGot	Lloh1892, Lloh1893
+	.loh AdrpAdd	Lloh1890, Lloh1891
+	.loh AdrpAdd	Lloh1888, Lloh1889
 	.loh AdrpAdd	Lloh1886, Lloh1887
-	.loh AdrpAdd	Lloh1884, Lloh1885
+	.loh AdrpLdrGot	Lloh1884, Lloh1885
 	.loh AdrpAdd	Lloh1882, Lloh1883
-	.loh AdrpLdrGot	Lloh1880, Lloh1881
-	.loh AdrpAdd	Lloh1878, Lloh1879
-	.loh AdrpAdd	Lloh1876, Lloh1877
-	.loh AdrpAdd	Lloh1874, Lloh1875
-	.loh AdrpLdrGot	Lloh1872, Lloh1873
-	.loh AdrpAdd	Lloh1870, Lloh1871
-	.loh AdrpLdrGotLdr	Lloh1867, Lloh1868, Lloh1869
+	.loh AdrpLdrGotLdr	Lloh1879, Lloh1880, Lloh1881
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function ti_input_error_coords
@@ -15515,38 +15564,38 @@ _ti_input_error_coords:                 ; @ti_input_error_coords
 	.cfi_offset b8, -72
 	.cfi_offset b9, -80
 	mov.16b	v8, v1
-Lloh1895:
+Lloh1907:
 	adrp	x8, ___stack_chk_guard@GOTPAGE
-Lloh1896:
+Lloh1908:
 	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
-Lloh1897:
+Lloh1909:
 	ldr	x8, [x8]
 	str	x8, [sp, #56]
-Lloh1898:
-	adrp	x8, l__unnamed_cfstring_.1475@PAGE
-Lloh1899:
-	add	x8, x8, l__unnamed_cfstring_.1475@PAGEOFF
-Lloh1900:
-	adrp	x9, l__unnamed_cfstring_.1412@PAGE
-Lloh1901:
-	add	x9, x9, l__unnamed_cfstring_.1412@PAGEOFF
+Lloh1910:
+	adrp	x8, l__unnamed_cfstring_.1490@PAGE
+Lloh1911:
+	add	x8, x8, l__unnamed_cfstring_.1490@PAGEOFF
+Lloh1912:
+	adrp	x9, l__unnamed_cfstring_.1424@PAGE
+Lloh1913:
+	add	x9, x9, l__unnamed_cfstring_.1424@PAGEOFF
 	str	x8, [sp, #40]
 	str	x9, [sp, #8]
 	adrp	x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh1902:
+Lloh1914:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.94@PAGE
-Lloh1903:
+Lloh1915:
 	ldr	x19, [x8, _OBJC_SELECTOR_REFERENCES_.94@PAGEOFF]
 	mov	x1, x19
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x20, x0
-Lloh1904:
-	adrp	x8, l__unnamed_cfstring_.1415@PAGE
-Lloh1905:
-	add	x8, x8, l__unnamed_cfstring_.1415@PAGEOFF
+Lloh1916:
+	adrp	x8, l__unnamed_cfstring_.1427@PAGE
+Lloh1917:
+	add	x8, x8, l__unnamed_cfstring_.1427@PAGEOFF
 	stp	x8, x0, [sp, #16]
 	ldr	x0, [x21, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	mov	x1, x19
@@ -15558,9 +15607,9 @@ Lloh1905:
 	str	x0, [sp, #32]
 	adrp	x23, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
 	ldr	x0, [x23, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
-Lloh1906:
+Lloh1918:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
-Lloh1907:
+Lloh1919:
 	ldr	x19, [x8, _OBJC_SELECTOR_REFERENCES_.100@PAGEOFF]
 	add	x2, sp, #24
 	add	x3, sp, #8
@@ -15587,11 +15636,11 @@ Lloh1907:
 	mov	x0, x20
 	bl	_objc_release
 	ldr	x8, [sp, #56]
-Lloh1908:
+Lloh1920:
 	adrp	x9, ___stack_chk_guard@GOTPAGE
-Lloh1909:
+Lloh1921:
 	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
-Lloh1910:
+Lloh1922:
 	ldr	x9, [x9]
 	cmp	x9, x8
 	b.ne	LBB20_2
@@ -15611,13 +15660,13 @@ Ltmp3678:
 	b	_objc_autoreleaseReturnValue
 LBB20_2:
 	bl	___stack_chk_fail
-	.loh AdrpLdrGotLdr	Lloh1908, Lloh1909, Lloh1910
-	.loh AdrpLdr	Lloh1906, Lloh1907
-	.loh AdrpAdd	Lloh1904, Lloh1905
-	.loh AdrpLdr	Lloh1902, Lloh1903
-	.loh AdrpAdd	Lloh1900, Lloh1901
-	.loh AdrpAdd	Lloh1898, Lloh1899
-	.loh AdrpLdrGotLdr	Lloh1895, Lloh1896, Lloh1897
+	.loh AdrpLdrGotLdr	Lloh1920, Lloh1921, Lloh1922
+	.loh AdrpLdr	Lloh1918, Lloh1919
+	.loh AdrpAdd	Lloh1916, Lloh1917
+	.loh AdrpLdr	Lloh1914, Lloh1915
+	.loh AdrpAdd	Lloh1912, Lloh1913
+	.loh AdrpAdd	Lloh1910, Lloh1911
+	.loh AdrpLdrGotLdr	Lloh1907, Lloh1908, Lloh1909
 	.cfi_endproc
                                         ; -- End function
 	.section	__TEXT,__literal8,8byte_literals
@@ -15667,11 +15716,11 @@ Lfunc_begin12:
 	mov.16b	v8, v1
 	mov.16b	v9, v0
 	mov	x25, x0
-Lloh1911:
+Lloh1923:
 	adrp	x8, ___stack_chk_guard@GOTPAGE
-Lloh1912:
+Lloh1924:
 	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
-Lloh1913:
+Lloh1925:
 	ldr	x8, [x8]
 	stur	x8, [x29, #-128]
 	str	x1, [sp, #352]                  ; 8-byte Folded Spill
@@ -15684,31 +15733,31 @@ Lloh1913:
 	ldrb	w8, [x8, _gInstalled@PAGEOFF]
 	tbz	w8, #0, LBB21_3
 ; %bb.1:
-Lloh1914:
+Lloh1926:
 	adrp	x8, _g_rl_ready@GOTPAGE
-Lloh1915:
+Lloh1927:
 	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
-Lloh1916:
+Lloh1928:
 	ldr	w8, [x8]
-Lloh1917:
+Lloh1929:
 	adrp	x9, _g_inj_ready@GOTPAGE
-Lloh1918:
+Lloh1930:
 	ldr	x9, [x9, _g_inj_ready@GOTPAGEOFF]
-Lloh1919:
+Lloh1931:
 	ldr	w9, [x9]
 	cmp	w8, #0
 	ccmp	w9, #0, #4, ne
 	b.ne	LBB21_9
 ; %bb.2:
-Lloh1920:
+Lloh1932:
 	adrp	x0, l__unnamed_cfstring_.455@PAGE
-Lloh1921:
+Lloh1933:
 	add	x0, x0, l__unnamed_cfstring_.455@PAGEOFF
 	b	LBB21_4
 LBB21_3:
-Lloh1922:
+Lloh1934:
 	adrp	x0, l__unnamed_cfstring_.444@PAGE
-Lloh1923:
+Lloh1935:
 	add	x0, x0, l__unnamed_cfstring_.444@PAGEOFF
 LBB21_4:
 	mov	x1, #0                          ; =0x0
@@ -15728,11 +15777,11 @@ Ltmp1763:
 Ltmp1764:
 ; %bb.7:
 	ldur	x8, [x29, #-128]
-Lloh1924:
+Lloh1936:
 	adrp	x9, ___stack_chk_guard@GOTPAGE
-Lloh1925:
+Lloh1937:
 	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
-Lloh1926:
+Lloh1938:
 	ldr	x9, [x9]
 	cmp	x9, x8
 	b.ne	LBB21_451
@@ -15765,9 +15814,9 @@ LBB21_9:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x19, x0
-Lloh1927:
+Lloh1939:
 	adrp	x8, l__unnamed_cfstring_.168@PAGE
-Lloh1928:
+Lloh1940:
 	add	x8, x8, l__unnamed_cfstring_.168@PAGEOFF
 	cmp	x0, #0
 	csel	x23, x8, x0, eq
@@ -15777,9 +15826,9 @@ Lloh1928:
 	bl	_objc_release
 	mov	x0, x23
 	bl	_objc_retainAutorelease
-Lloh1929:
+Lloh1941:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.449@PAGE
-Lloh1930:
+Lloh1942:
 	ldr	x19, [x8, _OBJC_SELECTOR_REFERENCES_.449@PAGEOFF]
 	mov	x1, x19
 	bl	_objc_msgSend
@@ -15792,22 +15841,22 @@ Lloh1930:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x20, x0
-Lloh1931:
+Lloh1943:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.510@PAGE
-Lloh1932:
+Lloh1944:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.510@PAGEOFF]
 	str	x1, [sp, #320]                  ; 8-byte Folded Spill
 	bl	_objc_msgSend
 	stp	x20, x23, [sp, #256]            ; 16-byte Folded Spill
 	cbz	x0, LBB21_13
 ; %bb.12:
-Lloh1933:
+Lloh1945:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.544@PAGE
-Lloh1934:
+Lloh1946:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.544@PAGEOFF]
-Lloh1935:
+Lloh1947:
 	adrp	x2, l__unnamed_cfstring_.132@PAGE
-Lloh1936:
+Lloh1948:
 	add	x2, x2, l__unnamed_cfstring_.132@PAGEOFF
 	mov	x0, x20
 	bl	_objc_msgSend
@@ -15822,23 +15871,23 @@ Ltmp1223:
 	tbnz	w0, #31, LBB21_29
 ; %bb.16:
 Ltmp1224:
-Lloh1937:
+Lloh1949:
 	adrp	x0, _gLock@PAGE
-Lloh1938:
+Lloh1950:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp1225:
 ; %bb.17:
-Lloh1939:
+Lloh1951:
 	adrp	x8, _gState@PAGE
-Lloh1940:
+Lloh1952:
 	add	x8, x8, _gState@PAGEOFF
 	ldp	d10, d11, [x8]
 	ldr	w24, [x8, #16]
 Ltmp1226:
-Lloh1941:
+Lloh1953:
 	adrp	x0, _gLock@PAGE
-Lloh1942:
+Lloh1954:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp1227:
@@ -15861,44 +15910,44 @@ Ltmp1227:
 	cbz	w8, LBB21_38
 LBB21_22:
 Ltmp1229:
-Lloh1943:
+Lloh1955:
 	adrp	x0, _gLock@PAGE
-Lloh1944:
+Lloh1956:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp1230:
 ; %bb.23:
-Lloh1945:
+Lloh1957:
 	adrp	x8, _gState@PAGE+424
-Lloh1946:
+Lloh1958:
 	add	x8, x8, _gState@PAGEOFF+424
 	ldr	x9, [sp, #328]                  ; 8-byte Folded Reload
 	ldr	w19, [x8, w9, sxtw #2]
 	cbz	w19, LBB21_33
 ; %bb.24:
-Lloh1947:
+Lloh1959:
 	adrp	x8, _gState@PAGE+104
-Lloh1948:
+Lloh1960:
 	add	x8, x8, _gState@PAGEOFF+104
 	ldr	d9, [x8, w9, sxtw #3]
 	add	x8, x8, #64
 	ldr	d8, [x8, w9, sxtw #3]
 	b	LBB21_34
 LBB21_25:
-Lloh1949:
+Lloh1961:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh1950:
+Lloh1962:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh1951:
+Lloh1963:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh1952:
+Lloh1964:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 	mov	w8, #7                          ; =0x7
 	str	x8, [sp]
-Lloh1953:
-	adrp	x2, l__unnamed_cfstring_.1478@PAGE
-Lloh1954:
-	add	x2, x2, l__unnamed_cfstring_.1478@PAGEOFF
+Lloh1965:
+	adrp	x2, l__unnamed_cfstring_.1493@PAGE
+Lloh1966:
+	add	x2, x2, l__unnamed_cfstring_.1493@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
@@ -15921,25 +15970,25 @@ Lloh1954:
 	bl	_objc_release
 	b	LBB21_5
 LBB21_26:
-Lloh1955:
+Lloh1967:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh1956:
+Lloh1968:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh1957:
+Lloh1969:
 	adrp	x8, l__unnamed_cfstring_.180@PAGE
-Lloh1958:
+Lloh1970:
 	add	x8, x8, l__unnamed_cfstring_.180@PAGEOFF
 	cmp	x20, #0
 	csel	x8, x8, x20, eq
-Lloh1959:
+Lloh1971:
 	adrp	x9, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh1960:
+Lloh1972:
 	ldr	x1, [x9, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 	str	x8, [sp]
-Lloh1961:
-	adrp	x2, l__unnamed_cfstring_.1481@PAGE
-Lloh1962:
-	add	x2, x2, l__unnamed_cfstring_.1481@PAGEOFF
+Lloh1973:
+	adrp	x2, l__unnamed_cfstring_.1496@PAGE
+Lloh1974:
+	add	x2, x2, l__unnamed_cfstring_.1496@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
@@ -15970,14 +16019,14 @@ LBB21_27:
 	cmn	w0, #2
 	b.ne	LBB21_30
 ; %bb.28:
-Lloh1963:
+Lloh1975:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.808@PAGE
-Lloh1964:
+Lloh1976:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.808@PAGEOFF]
-Lloh1965:
-	adrp	x19, l__unnamed_cfstring_.1484@PAGE
-Lloh1966:
-	add	x19, x19, l__unnamed_cfstring_.1484@PAGEOFF
+Lloh1977:
+	adrp	x19, l__unnamed_cfstring_.1499@PAGE
+Lloh1978:
+	add	x19, x19, l__unnamed_cfstring_.1499@PAGEOFF
 	mov	x0, x19
 	bl	_objc_msgSend
 	adrp	x9, _gLastError@PAGE
@@ -15985,10 +16034,10 @@ Lloh1966:
 	str	x0, [x9, _gLastError@PAGEOFF]
 	mov	x0, x8
 	bl	_objc_release
-Lloh1967:
-	adrp	x0, l__unnamed_cfstring_.1487@PAGE
-Lloh1968:
-	add	x0, x0, l__unnamed_cfstring_.1487@PAGEOFF
+Lloh1979:
+	adrp	x0, l__unnamed_cfstring_.1502@PAGE
+Lloh1980:
+	add	x0, x0, l__unnamed_cfstring_.1502@PAGEOFF
 	bl	_rl_log
 	mov.16b	v0, v9
 	mov.16b	v1, v8
@@ -16006,9 +16055,9 @@ Lloh1968:
 	b	LBB21_32
 LBB21_29:
 Ltmp1739:
-Lloh1969:
+Lloh1981:
 	adrp	x0, l__unnamed_cfstring_.553@PAGE
-Lloh1970:
+Lloh1982:
 	add	x0, x0, l__unnamed_cfstring_.553@PAGEOFF
 	mov	x1, #0                          ; =0x0
 	bl	_ti_error_result
@@ -16021,25 +16070,25 @@ LBB21_30:
 	mov	x27, x0
 	tbz	w0, #31, LBB21_14
 ; %bb.31:
-Lloh1971:
+Lloh1983:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh1972:
+Lloh1984:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh1973:
+Lloh1985:
 	adrp	x8, l__unnamed_cfstring_.180@PAGE
-Lloh1974:
+Lloh1986:
 	add	x8, x8, l__unnamed_cfstring_.180@PAGEOFF
 	ldr	x9, [sp, #344]                  ; 8-byte Folded Reload
 	cmp	x9, #0
 	csel	x8, x8, x9, eq
-Lloh1975:
+Lloh1987:
 	adrp	x9, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh1976:
+Lloh1988:
 	ldr	x1, [x9, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 	str	x8, [sp]
-Lloh1977:
+Lloh1989:
 	adrp	x2, l__unnamed_cfstring_.550@PAGE
-Lloh1978:
+Lloh1990:
 	add	x2, x2, l__unnamed_cfstring_.550@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -16068,9 +16117,9 @@ LBB21_33:
 	movi.2d	v9, #0000000000000000
 LBB21_34:
 Ltmp1231:
-Lloh1979:
+Lloh1991:
 	adrp	x0, _gLock@PAGE
-Lloh1980:
+Lloh1992:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp1232:
@@ -16107,24 +16156,24 @@ Ltmp1238:
 ; %bb.39:
 	cbz	w0, LBB21_45
 ; %bb.40:
-Lloh1981:
+Lloh1993:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh1982:
+Lloh1994:
 	ldr	x19, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Ltmp1239:
 	bl	_ti_error_string
 Ltmp1240:
 ; %bb.41:
-Lloh1983:
+Lloh1995:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh1984:
+Lloh1996:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp1241:
 	str	x0, [sp]
-Lloh1985:
-	adrp	x2, l__unnamed_cfstring_.1490@PAGE
-Lloh1986:
-	add	x2, x2, l__unnamed_cfstring_.1490@PAGEOFF
+Lloh1997:
+	adrp	x2, l__unnamed_cfstring_.1505@PAGE
+Lloh1998:
+	add	x2, x2, l__unnamed_cfstring_.1505@PAGEOFF
 	mov	x0, x19
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -16236,13 +16285,13 @@ LBB21_62:
 	cmp	w19, #0
 	cset	w8, gt
 	str	w8, [sp, #212]                  ; 4-byte Folded Spill
-Lloh1987:
+Lloh1999:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGE
-Lloh1988:
+Lloh2000:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGEOFF]
-Lloh1989:
+Lloh2001:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.80@PAGE
-Lloh1990:
+Lloh2002:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.80@PAGEOFF]
 Ltmp1263:
 	str	x1, [sp, #224]                  ; 8-byte Folded Spill
@@ -16263,25 +16312,25 @@ Ltmp1264:
 ; %bb.64:
 	mov	x24, #0                         ; =0x0
 	str	xzr, [sp, #272]                 ; 8-byte Folded Spill
-Lloh1991:
+Lloh2003:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh1992:
+Lloh2004:
 	ldr	x8, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 	str	x8, [sp, #152]                  ; 8-byte Folded Spill
-Lloh1993:
+Lloh2005:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.102@PAGE
-Lloh1994:
+Lloh2006:
 	ldr	x8, [x8, _OBJC_SELECTOR_REFERENCES_.102@PAGEOFF]
 	str	x8, [sp, #360]                  ; 8-byte Folded Spill
-Lloh1995:
+Lloh2007:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.293@PAGE
-Lloh1996:
+Lloh2008:
 	ldr	x8, [x8, _OBJC_SELECTOR_REFERENCES_.293@PAGEOFF]
 	stp	x8, x26, [sp, #192]             ; 16-byte Folded Spill
-Lloh1997:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1540@PAGE
-Lloh1998:
-	ldr	x8, [x8, _OBJC_SELECTOR_REFERENCES_.1540@PAGEOFF]
+Lloh2009:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1555@PAGE
+Lloh2010:
+	ldr	x8, [x8, _OBJC_SELECTOR_REFERENCES_.1555@PAGEOFF]
 	str	x8, [sp, #184]                  ; 8-byte Folded Spill
 	ldr	x8, [x11, _OBJC_SELECTOR_REFERENCES_.122@PAGEOFF]
 	str	x8, [sp, #336]                  ; 8-byte Folded Spill
@@ -16293,9 +16342,9 @@ Lloh1998:
 	str	x8, [sp, #160]                  ; 8-byte Folded Spill
 	ldr	x8, [x9, _OBJC_SELECTOR_REFERENCES_.100@PAGEOFF]
 	stp	x8, x10, [sp, #288]             ; 16-byte Folded Spill
-Lloh1999:
+Lloh2011:
 	adrp	x8, lCPI21_0@PAGE
-Lloh2000:
+Lloh2012:
 	ldr	d10, [x8, lCPI21_0@PAGEOFF]
 LBB21_65:                               ; =>This Loop Header: Depth=1
                                         ;     Child Loop BB21_129 Depth 2
@@ -16313,15 +16362,15 @@ LBB21_65:                               ; =>This Loop Header: Depth=1
 ; %bb.67:                               ;   in Loop: Header=BB21_65 Depth=1
 	cbnz	w26, LBB21_111
 ; %bb.68:                               ;   in Loop: Header=BB21_65 Depth=1
-Lloh2001:
+Lloh2013:
 	adrp	x8, _gLocalHID@PAGE+4
-Lloh2002:
+Lloh2014:
 	ldr	w8, [x8, _gLocalHID@PAGEOFF+4]
 	cbz	w8, LBB21_113
 ; %bb.69:                               ;   in Loop: Header=BB21_65 Depth=1
-Lloh2003:
+Lloh2015:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGE
-Lloh2004:
+Lloh2016:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGEOFF]
 Ltmp1323:
 	ldr	x1, [sp, #224]                  ; 8-byte Folded Reload
@@ -16332,10 +16381,10 @@ Ltmp1324:
 ; %bb.70:                               ;   in Loop: Header=BB21_65 Depth=1
 Ltmp1325:
 	mov	x25, x0
-Lloh2005:
-	adrp	x0, l_.str.853@PAGE
-Lloh2006:
-	add	x0, x0, l_.str.853@PAGEOFF
+Lloh2017:
+	adrp	x0, l_.str.865@PAGE
+Lloh2018:
+	add	x0, x0, l_.str.865@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
 Ltmp1326:
@@ -16345,18 +16394,18 @@ Ltmp1326:
 Ltmp1327:
 	mov	x0, x25
 	ldr	x1, [sp, #360]                  ; 8-byte Folded Reload
-Lloh2007:
-	adrp	x2, l__unnamed_cfstring_.1311@PAGE
-Lloh2008:
-	add	x2, x2, l__unnamed_cfstring_.1311@PAGEOFF
+Lloh2019:
+	adrp	x2, l__unnamed_cfstring_.1323@PAGE
+Lloh2020:
+	add	x2, x2, l__unnamed_cfstring_.1323@PAGEOFF
 	bl	_objc_msgSend
 Ltmp1328:
 LBB21_73:                               ;   in Loop: Header=BB21_65 Depth=1
 Ltmp1329:
-Lloh2009:
-	adrp	x0, l_.str.1274@PAGE
-Lloh2010:
-	add	x0, x0, l_.str.1274@PAGEOFF
+Lloh2021:
+	adrp	x0, l_.str.1286@PAGE
+Lloh2022:
+	add	x0, x0, l_.str.1286@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
 Ltmp1330:
@@ -16367,18 +16416,18 @@ Ltmp1330:
 Ltmp1331:
 	mov	x0, x25
 	ldr	x1, [sp, #360]                  ; 8-byte Folded Reload
-Lloh2011:
-	adrp	x2, l__unnamed_cfstring_.1314@PAGE
-Lloh2012:
-	add	x2, x2, l__unnamed_cfstring_.1314@PAGEOFF
+Lloh2023:
+	adrp	x2, l__unnamed_cfstring_.1326@PAGE
+Lloh2024:
+	add	x2, x2, l__unnamed_cfstring_.1326@PAGEOFF
 	bl	_objc_msgSend
 Ltmp1332:
 LBB21_76:                               ;   in Loop: Header=BB21_65 Depth=1
 Ltmp1333:
-Lloh2013:
-	adrp	x0, l_.str.852@PAGE
-Lloh2014:
-	add	x0, x0, l_.str.852@PAGEOFF
+Lloh2025:
+	adrp	x0, l_.str.864@PAGE
+Lloh2026:
+	add	x0, x0, l_.str.864@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
 Ltmp1334:
@@ -16389,18 +16438,18 @@ Ltmp1334:
 Ltmp1335:
 	mov	x0, x25
 	ldr	x1, [sp, #360]                  ; 8-byte Folded Reload
-Lloh2015:
-	adrp	x2, l__unnamed_cfstring_.1317@PAGE
-Lloh2016:
-	add	x2, x2, l__unnamed_cfstring_.1317@PAGEOFF
+Lloh2027:
+	adrp	x2, l__unnamed_cfstring_.1329@PAGE
+Lloh2028:
+	add	x2, x2, l__unnamed_cfstring_.1329@PAGEOFF
 	bl	_objc_msgSend
 Ltmp1336:
 LBB21_79:                               ;   in Loop: Header=BB21_65 Depth=1
 Ltmp1337:
-Lloh2017:
-	adrp	x0, l_.str.1275@PAGE
-Lloh2018:
-	add	x0, x0, l_.str.1275@PAGEOFF
+Lloh2029:
+	adrp	x0, l_.str.1287@PAGE
+Lloh2030:
+	add	x0, x0, l_.str.1287@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
 	str	x0, [sp, #280]                  ; 8-byte Folded Spill
@@ -16412,18 +16461,18 @@ Ltmp1338:
 Ltmp1339:
 	mov	x0, x25
 	ldr	x1, [sp, #360]                  ; 8-byte Folded Reload
-Lloh2019:
-	adrp	x2, l__unnamed_cfstring_.1320@PAGE
-Lloh2020:
-	add	x2, x2, l__unnamed_cfstring_.1320@PAGEOFF
+Lloh2031:
+	adrp	x2, l__unnamed_cfstring_.1332@PAGE
+Lloh2032:
+	add	x2, x2, l__unnamed_cfstring_.1332@PAGEOFF
 	bl	_objc_msgSend
 Ltmp1340:
 LBB21_82:                               ;   in Loop: Header=BB21_65 Depth=1
 Ltmp1341:
-Lloh2021:
-	adrp	x0, l_.str.905@PAGE
-Lloh2022:
-	add	x0, x0, l_.str.905@PAGEOFF
+Lloh2033:
+	adrp	x0, l_.str.917@PAGE
+Lloh2034:
+	add	x0, x0, l_.str.917@PAGEOFF
 	mov	w1, #1                          ; =0x1
 	bl	_ti_sb_sym
 	str	x0, [sp, #176]                  ; 8-byte Folded Spill
@@ -16446,10 +16495,10 @@ Ltmp1346:
 ; %bb.86:                               ;   in Loop: Header=BB21_65 Depth=1
 Ltmp1347:
 	mov	x19, x0
-Lloh2023:
-	adrp	x0, l__unnamed_cfstring_.1538@PAGE
-Lloh2024:
-	add	x0, x0, l__unnamed_cfstring_.1538@PAGEOFF
+Lloh2035:
+	adrp	x0, l__unnamed_cfstring_.1553@PAGE
+Lloh2036:
+	add	x0, x0, l__unnamed_cfstring_.1553@PAGEOFF
 	ldr	x1, [sp, #184]                  ; 8-byte Folded Reload
 	mov	x2, x19
 	bl	_objc_msgSend
@@ -16481,17 +16530,17 @@ Ltmp1308:
 	b.ne	LBB21_115
 ; %bb.91:                               ;   in Loop: Header=BB21_65 Depth=1
 	mov	x20, x0
-Lloh2025:
-	adrp	x21, l__unnamed_cfstring_.1543@PAGE
-Lloh2026:
-	add	x21, x21, l__unnamed_cfstring_.1543@PAGEOFF
+Lloh2037:
+	adrp	x21, l__unnamed_cfstring_.1558@PAGE
+Lloh2038:
+	add	x21, x21, l__unnamed_cfstring_.1558@PAGEOFF
 	cbz	x0, LBB21_163
 ; %bb.92:                               ;   in Loop: Header=BB21_65 Depth=1
 Ltmp1309:
-Lloh2027:
-	adrp	x0, l_.str.1274@PAGE
-Lloh2028:
-	add	x0, x0, l_.str.1274@PAGEOFF
+Lloh2039:
+	adrp	x0, l_.str.1286@PAGE
+Lloh2040:
+	add	x0, x0, l_.str.1286@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	mov	x26, x28
 	bl	_ti_sb_sym
@@ -16501,10 +16550,10 @@ Ltmp1310:
 	cbz	x0, LBB21_142
 ; %bb.94:                               ;   in Loop: Header=BB21_65 Depth=1
 Ltmp1311:
-Lloh2029:
-	adrp	x0, l_.str.905@PAGE
-Lloh2030:
-	add	x0, x0, l_.str.905@PAGEOFF
+Lloh2041:
+	adrp	x0, l_.str.917@PAGE
+Lloh2042:
+	add	x0, x0, l_.str.917@PAGEOFF
 	mov	w1, #1                          ; =0x1
 	bl	_ti_sb_sym
 Ltmp1312:
@@ -16549,38 +16598,38 @@ Ltmp1318:
 LBB21_100:                              ;   in Loop: Header=BB21_65 Depth=1
 	ldrb	w26, [sp, #1063]
 	cmp	w26, #0
-Lloh2031:
-	adrp	x8, l__unnamed_cfstring_.1561@PAGE
-Lloh2032:
-	add	x8, x8, l__unnamed_cfstring_.1561@PAGEOFF
+Lloh2043:
+	adrp	x8, l__unnamed_cfstring_.1576@PAGE
+Lloh2044:
+	add	x8, x8, l__unnamed_cfstring_.1576@PAGEOFF
 	csel	x21, xzr, x8, ne
 	b	LBB21_145
 LBB21_101:                              ;   in Loop: Header=BB21_65 Depth=1
 Ltmp1266:
-Lloh2033:
-	adrp	x0, l_.str.891@PAGE
-Lloh2034:
-	add	x0, x0, l_.str.891@PAGEOFF
+Lloh2045:
+	adrp	x0, l_.str.903@PAGE
+Lloh2046:
+	add	x0, x0, l_.str.903@PAGEOFF
 	bl	_ti_class_has_sel
 Ltmp1267:
 ; %bb.102:                              ;   in Loop: Header=BB21_65 Depth=1
 	cbz	w0, LBB21_112
 ; %bb.103:                              ;   in Loop: Header=BB21_65 Depth=1
 Ltmp1268:
-Lloh2035:
-	adrp	x0, l_.str.890@PAGE
-Lloh2036:
-	add	x0, x0, l_.str.890@PAGEOFF
+Lloh2047:
+	adrp	x0, l_.str.902@PAGE
+Lloh2048:
+	add	x0, x0, l_.str.902@PAGEOFF
 	bl	_rl_class
 Ltmp1269:
 ; %bb.104:                              ;   in Loop: Header=BB21_65 Depth=1
 	cbz	x0, LBB21_114
 ; %bb.105:                              ;   in Loop: Header=BB21_65 Depth=1
 Ltmp1271:
-Lloh2037:
-	adrp	x1, l_.str.1285@PAGE
-Lloh2038:
-	add	x1, x1, l_.str.1285@PAGEOFF
+Lloh2049:
+	adrp	x1, l_.str.1297@PAGE
+Lloh2050:
+	add	x1, x1, l_.str.1297@PAGEOFF
 	mov	w2, #0                          ; =0x0
 	bl	_rl_m
 Ltmp1272:
@@ -16589,20 +16638,20 @@ Ltmp1272:
 	cbz	x0, LBB21_114
 ; %bb.107:                              ;   in Loop: Header=BB21_65 Depth=1
 Ltmp1273:
-Lloh2039:
-	adrp	x0, l_.str.891@PAGE
-Lloh2040:
-	add	x0, x0, l_.str.891@PAGEOFF
+Lloh2051:
+	adrp	x0, l_.str.903@PAGE
+Lloh2052:
+	add	x0, x0, l_.str.903@PAGEOFF
 	bl	_rl_sel
 Ltmp1274:
 ; %bb.108:                              ;   in Loop: Header=BB21_65 Depth=1
 Ltmp1275:
 	str	x0, [sp]
 	mov	x0, x19
-Lloh2041:
-	adrp	x1, l_.str.1607@PAGE
-Lloh2042:
-	add	x1, x1, l_.str.1607@PAGEOFF
+Lloh2053:
+	adrp	x1, l_.str.1622@PAGE
+Lloh2054:
+	add	x1, x1, l_.str.1622@PAGEOFF
 	mov	w2, #1                          ; =0x1
 	bl	_rl_m
 Ltmp1276:
@@ -16611,48 +16660,48 @@ Ltmp1276:
 ; %bb.110:                              ;   in Loop: Header=BB21_65 Depth=1
 	mov	x28, x26
 	mov	w26, #0                         ; =0x0
-Lloh2043:
-	adrp	x21, l__unnamed_cfstring_.1610@PAGE
-Lloh2044:
-	add	x21, x21, l__unnamed_cfstring_.1610@PAGEOFF
+Lloh2055:
+	adrp	x21, l__unnamed_cfstring_.1625@PAGE
+Lloh2056:
+	add	x21, x21, l__unnamed_cfstring_.1625@PAGEOFF
 	b	LBB21_163
 LBB21_111:                              ;   in Loop: Header=BB21_65 Depth=1
 	mov	x28, x26
 	mov	w26, #0                         ; =0x0
-Lloh2045:
-	adrp	x21, l__unnamed_cfstring_.1532@PAGE
-Lloh2046:
-	add	x21, x21, l__unnamed_cfstring_.1532@PAGEOFF
+Lloh2057:
+	adrp	x21, l__unnamed_cfstring_.1547@PAGE
+Lloh2058:
+	add	x21, x21, l__unnamed_cfstring_.1547@PAGEOFF
 	b	LBB21_163
 LBB21_112:                              ;   in Loop: Header=BB21_65 Depth=1
 	mov	x28, x26
 	mov	w26, #0                         ; =0x0
-Lloh2047:
-	adrp	x21, l__unnamed_cfstring_.1603@PAGE
-Lloh2048:
-	add	x21, x21, l__unnamed_cfstring_.1603@PAGEOFF
+Lloh2059:
+	adrp	x21, l__unnamed_cfstring_.1618@PAGE
+Lloh2060:
+	add	x21, x21, l__unnamed_cfstring_.1618@PAGEOFF
 	b	LBB21_163
 LBB21_113:                              ;   in Loop: Header=BB21_65 Depth=1
 	mov	x28, x26
 	mov	w26, #0                         ; =0x0
-Lloh2049:
-	adrp	x21, l__unnamed_cfstring_.1535@PAGE
-Lloh2050:
-	add	x21, x21, l__unnamed_cfstring_.1535@PAGEOFF
+Lloh2061:
+	adrp	x21, l__unnamed_cfstring_.1550@PAGE
+Lloh2062:
+	add	x21, x21, l__unnamed_cfstring_.1550@PAGEOFF
 	b	LBB21_163
 LBB21_114:                              ;   in Loop: Header=BB21_65 Depth=1
 	mov	x28, x26
 	mov	w26, #0                         ; =0x0
-Lloh2051:
-	adrp	x21, l__unnamed_cfstring_.1606@PAGE
-Lloh2052:
-	add	x21, x21, l__unnamed_cfstring_.1606@PAGEOFF
+Lloh2063:
+	adrp	x21, l__unnamed_cfstring_.1621@PAGE
+Lloh2064:
+	add	x21, x21, l__unnamed_cfstring_.1621@PAGEOFF
 	b	LBB21_163
 LBB21_115:                              ;   in Loop: Header=BB21_65 Depth=1
-Lloh2053:
-	adrp	x21, l__unnamed_cfstring_.1543@PAGE
-Lloh2054:
-	add	x21, x21, l__unnamed_cfstring_.1543@PAGEOFF
+Lloh2065:
+	adrp	x21, l__unnamed_cfstring_.1558@PAGE
+Lloh2066:
+	add	x21, x21, l__unnamed_cfstring_.1558@PAGEOFF
 	b	LBB21_163
 LBB21_116:                              ;   in Loop: Header=BB21_65 Depth=1
 Ltmp1353:
@@ -16664,19 +16713,19 @@ Ltmp1354:
 	mov	x28, x26
 	mov	w26, #0                         ; =0x0
 	ldrb	w8, [sp, #1062]
-Lloh2055:
-	adrp	x21, l__unnamed_cfstring_.1543@PAGE
-Lloh2056:
-	add	x21, x21, l__unnamed_cfstring_.1543@PAGEOFF
+Lloh2067:
+	adrp	x21, l__unnamed_cfstring_.1558@PAGE
+Lloh2068:
+	add	x21, x21, l__unnamed_cfstring_.1558@PAGEOFF
 	cmp	w8, #1
 	b.ne	LBB21_162
 ; %bb.118:                              ;   in Loop: Header=BB21_65 Depth=1
 	ldr	x8, [sp, #168]                  ; 8-byte Folded Reload
 	cbz	x8, LBB21_162
 ; %bb.119:                              ;   in Loop: Header=BB21_65 Depth=1
-Lloh2057:
+Lloh2069:
 	adrp	x8, _gLocalHID@PAGE+4
-Lloh2058:
+Lloh2070:
 	ldr	w8, [x8, _gLocalHID@PAGEOFF+4]
 	cbz	w8, LBB21_153
 ; %bb.120:                              ;   in Loop: Header=BB21_65 Depth=1
@@ -16690,9 +16739,9 @@ Ltmp1355:
 	str	x0, [sp, #144]                  ; 8-byte Folded Spill
 Ltmp1356:
 ; %bb.122:                              ;   in Loop: Header=BB21_65 Depth=1
-Lloh2059:
+Lloh2071:
 	adrp	x8, _gLocalHID@PAGE+216
-Lloh2060:
+Lloh2072:
 	ldr	x8, [x8, _gLocalHID@PAGEOFF+216]
 	cbz	x8, LBB21_156
 ; %bb.123:                              ;   in Loop: Header=BB21_65 Depth=1
@@ -16718,9 +16767,9 @@ Ltmp1358:
 	mov	x21, x0
 	cbz	x0, LBB21_156
 ; %bb.125:                              ;   in Loop: Header=BB21_65 Depth=1
-Lloh2061:
+Lloh2073:
 	adrp	x8, _gLocalHID@PAGE+232
-Lloh2062:
+Lloh2074:
 	ldr	x8, [x8, _gLocalHID@PAGEOFF+232]
 Ltmp1359:
 	mov	x0, x21
@@ -16730,9 +16779,9 @@ Ltmp1359:
 	blraaz	x8
 Ltmp1360:
 ; %bb.126:                              ;   in Loop: Header=BB21_65 Depth=1
-Lloh2063:
+Lloh2075:
 	adrp	x8, _gLocalHID@PAGE+232
-Lloh2064:
+Lloh2076:
 	ldr	x8, [x8, _gLocalHID@PAGEOFF+232]
 Ltmp1361:
 	mov	x0, x21
@@ -16752,9 +16801,9 @@ Ltmp1362:
 LBB21_129:                              ;   Parent Loop BB21_65 Depth=1
                                         ; =>  This Inner Loop Header: Depth=2
 	mov	x20, x8
-Lloh2065:
+Lloh2077:
 	adrp	x8, _gLocalHID@PAGE+224
-Lloh2066:
+Lloh2078:
 	ldr	x8, [x8, _gLocalHID@PAGEOFF+224]
 	cbz	x8, LBB21_179
 ; %bb.130:                              ;   in Loop: Header=BB21_129 Depth=2
@@ -16777,9 +16826,9 @@ Ltmp1365:
 	mov	x19, x0
 	cbz	x0, LBB21_179
 ; %bb.132:                              ;   in Loop: Header=BB21_129 Depth=2
-Lloh2067:
+Lloh2079:
 	adrp	x8, _gLocalHID@PAGE+232
-Lloh2068:
+Lloh2080:
 	ldr	x8, [x8, _gLocalHID@PAGEOFF+232]
 	cbz	x8, LBB21_134
 ; %bb.133:                              ;   in Loop: Header=BB21_129 Depth=2
@@ -16791,9 +16840,9 @@ Ltmp1366:
 	blraaz	x8
 Ltmp1367:
 LBB21_134:                              ;   in Loop: Header=BB21_129 Depth=2
-Lloh2069:
+Lloh2081:
 	adrp	x8, _gLocalHID@PAGE+240
-Lloh2070:
+Lloh2082:
 	ldr	x8, [x8, _gLocalHID@PAGEOFF+240]
 	cbz	x8, LBB21_137
 ; %bb.135:                              ;   in Loop: Header=BB21_129 Depth=2
@@ -16805,9 +16854,9 @@ Ltmp1368:
 	blraaz	x8
 Ltmp1369:
 ; %bb.136:                              ;   in Loop: Header=BB21_129 Depth=2
-Lloh2071:
+Lloh2083:
 	adrp	x8, _gLocalHID@PAGE+240
-Lloh2072:
+Lloh2084:
 	ldr	x8, [x8, _gLocalHID@PAGEOFF+240]
 Ltmp1370:
 	mov	x0, x19
@@ -16832,9 +16881,9 @@ LBB21_137:                              ;   in Loop: Header=BB21_129 Depth=2
 	ldr	x21, [sp, #136]                 ; 8-byte Folded Reload
 LBB21_139:                              ;   Parent Loop BB21_65 Depth=1
                                         ; =>  This Inner Loop Header: Depth=2
-Lloh2073:
+Lloh2085:
 	adrp	x8, _gLocalHID@PAGE+248
-Lloh2074:
+Lloh2086:
 	ldr	x8, [x8, _gLocalHID@PAGEOFF+248]
 	ldr	x1, [x19], #8
 Ltmp1373:
@@ -16852,17 +16901,17 @@ Ltmp1374:
 	b	LBB21_185
 LBB21_142:                              ;   in Loop: Header=BB21_65 Depth=1
 	mov	w26, #0                         ; =0x0
-Lloh2075:
-	adrp	x21, l__unnamed_cfstring_.1588@PAGE
-Lloh2076:
-	add	x21, x21, l__unnamed_cfstring_.1588@PAGEOFF
+Lloh2087:
+	adrp	x21, l__unnamed_cfstring_.1603@PAGE
+Lloh2088:
+	add	x21, x21, l__unnamed_cfstring_.1603@PAGEOFF
 	b	LBB21_163
 LBB21_143:                              ;   in Loop: Header=BB21_65 Depth=1
 	cmp	x19, #0
-Lloh2077:
-	adrp	x8, l__unnamed_cfstring_.1591@PAGE
-Lloh2078:
-	add	x8, x8, l__unnamed_cfstring_.1591@PAGEOFF
+Lloh2089:
+	adrp	x8, l__unnamed_cfstring_.1606@PAGE
+Lloh2090:
+	add	x8, x8, l__unnamed_cfstring_.1606@PAGEOFF
 	csel	x21, x8, x19, eq
 Ltmp1319:
 	mov	x0, x21
@@ -16895,19 +16944,19 @@ Ltmp1281:
 	mov	x28, x26
 	str	x20, [sp]
 	mov	x0, x19
-Lloh2079:
-	adrp	x1, l_.str.891@PAGE
-Lloh2080:
-	add	x1, x1, l_.str.891@PAGEOFF
+Lloh2091:
+	adrp	x1, l_.str.903@PAGE
+Lloh2092:
+	add	x1, x1, l_.str.903@PAGEOFF
 	mov	w2, #1                          ; =0x1
 	bl	_rl_m
 Ltmp1282:
 ; %bb.149:                              ;   in Loop: Header=BB21_65 Depth=1
 Ltmp1291:
-Lloh2081:
-	adrp	x0, l_.str.905@PAGE
-Lloh2082:
-	add	x0, x0, l_.str.905@PAGEOFF
+Lloh2093:
+	adrp	x0, l_.str.917@PAGE
+Lloh2094:
+	add	x0, x0, l_.str.917@PAGEOFF
 	mov	w1, #1                          ; =0x1
 	bl	_ti_sb_sym
 Ltmp1292:
@@ -16927,18 +16976,18 @@ Ltmp1294:
 	mov	x21, #0                         ; =0x0
 	b	LBB21_178
 LBB21_153:                              ;   in Loop: Header=BB21_65 Depth=1
-Lloh2083:
-	adrp	x19, l__unnamed_cfstring_.1570@PAGE
-Lloh2084:
-	add	x19, x19, l__unnamed_cfstring_.1570@PAGEOFF
+Lloh2095:
+	adrp	x19, l__unnamed_cfstring_.1585@PAGE
+Lloh2096:
+	add	x19, x19, l__unnamed_cfstring_.1585@PAGEOFF
 	b	LBB21_158
 LBB21_154:                              ;   in Loop: Header=BB21_65 Depth=1
 	mov	x28, x26
 	cmp	x23, #0
-Lloh2085:
-	adrp	x8, l__unnamed_cfstring_.1591@PAGE
-Lloh2086:
-	add	x8, x8, l__unnamed_cfstring_.1591@PAGEOFF
+Lloh2097:
+	adrp	x8, l__unnamed_cfstring_.1606@PAGE
+Lloh2098:
+	add	x8, x8, l__unnamed_cfstring_.1606@PAGEOFF
 	csel	x21, x8, x23, eq
 Ltmp1303:
 	mov	x0, x21
@@ -16948,25 +16997,25 @@ LBB21_155:                              ;   in Loop: Header=BB21_65 Depth=1
 	mov	w26, #0                         ; =0x0
 	b	LBB21_178
 LBB21_156:                              ;   in Loop: Header=BB21_65 Depth=1
-Lloh2087:
-	adrp	x19, l__unnamed_cfstring_.1576@PAGE
-Lloh2088:
-	add	x19, x19, l__unnamed_cfstring_.1576@PAGEOFF
+Lloh2099:
+	adrp	x19, l__unnamed_cfstring_.1591@PAGE
+Lloh2100:
+	add	x19, x19, l__unnamed_cfstring_.1591@PAGEOFF
 	b	LBB21_158
 LBB21_157:                              ;   in Loop: Header=BB21_65 Depth=1
-Lloh2089:
-	adrp	x19, l__unnamed_cfstring_.1573@PAGE
-Lloh2090:
-	add	x19, x19, l__unnamed_cfstring_.1573@PAGEOFF
+Lloh2101:
+	adrp	x19, l__unnamed_cfstring_.1588@PAGE
+Lloh2102:
+	add	x19, x19, l__unnamed_cfstring_.1588@PAGEOFF
 LBB21_158:                              ;   in Loop: Header=BB21_65 Depth=1
 	mov	x0, x19
 	bl	_objc_retain
 LBB21_159:                              ;   in Loop: Header=BB21_65 Depth=1
 	cmp	x19, #0
-Lloh2091:
-	adrp	x8, l__unnamed_cfstring_.1546@PAGE
-Lloh2092:
-	add	x8, x8, l__unnamed_cfstring_.1546@PAGEOFF
+Lloh2103:
+	adrp	x8, l__unnamed_cfstring_.1561@PAGE
+Lloh2104:
+	add	x8, x8, l__unnamed_cfstring_.1561@PAGEOFF
 	csel	x21, x8, x19, eq
 Ltmp1440:
 	mov	x0, x21
@@ -16988,9 +17037,9 @@ LBB21_163:                              ;   in Loop: Header=BB21_65 Depth=1
 	mov	x0, x21
 	bl	_objc_retain
 LBB21_164:                              ;   in Loop: Header=BB21_65 Depth=1
-Lloh2093:
+Lloh2105:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh2094:
+Lloh2106:
 	ldr	x19, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Ltmp1446:
 	mov	x0, x28
@@ -17008,18 +17057,18 @@ Ltmp1449:
 ; %bb.166:                              ;   in Loop: Header=BB21_65 Depth=1
 	mov	x20, x0
 	stur	x0, [x29, #-232]
-Lloh2095:
+Lloh2107:
 	adrp	x8, l__unnamed_cfstring_.177@PAGE
-Lloh2096:
+Lloh2108:
 	add	x9, x8, l__unnamed_cfstring_.177@PAGEOFF
-Lloh2097:
+Lloh2109:
 	adrp	x8, l__unnamed_cfstring_.12@PAGE
-Lloh2098:
+Lloh2110:
 	add	x8, x8, l__unnamed_cfstring_.12@PAGEOFF
 	stp	x9, x8, [x29, #-256]
-Lloh2099:
+Lloh2111:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2100:
+Lloh2112:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp1450:
 	ldr	x1, [sp, #296]                  ; 8-byte Folded Reload
@@ -17030,21 +17079,21 @@ Ltmp1450:
 Ltmp1451:
 ; %bb.167:                              ;   in Loop: Header=BB21_65 Depth=1
 	mov	x19, x0
-Lloh2101:
+Lloh2113:
 	adrp	x8, l__unnamed_cfstring_.49@PAGE
-Lloh2102:
+Lloh2114:
 	add	x8, x8, l__unnamed_cfstring_.49@PAGEOFF
 	stur	x8, [x29, #-240]
 	cmp	x21, #0
-Lloh2103:
+Lloh2115:
 	adrp	x8, l__unnamed_cfstring_.180@PAGE
-Lloh2104:
+Lloh2116:
 	add	x8, x8, l__unnamed_cfstring_.180@PAGEOFF
 	csel	x8, x8, x21, eq
 	stp	x0, x8, [x29, #-224]
-Lloh2105:
+Lloh2117:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh2106:
+Lloh2118:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp1452:
 	sub	x2, x29, #232
@@ -17076,18 +17125,18 @@ Ltmp1460:
 ; %bb.171:                              ;   in Loop: Header=BB21_65 Depth=1
 	tbnz	w26, #0, LBB21_264
 ; %bb.172:                              ;   in Loop: Header=BB21_65 Depth=1
-Lloh2107:
+Lloh2119:
 	adrp	x9, _gApiFails@PAGE
-Lloh2108:
+Lloh2120:
 	add	x9, x9, _gApiFails@PAGEOFF
 	ldr	x8, [x9, w28, sxtw #3]
 	add	x8, x8, #1
 	str	x8, [x9, w28, sxtw #3]
 	cmp	x21, #0
-Lloh2109:
-	adrp	x8, l__unnamed_cfstring_.958@PAGE
-Lloh2110:
-	add	x8, x8, l__unnamed_cfstring_.958@PAGEOFF
+Lloh2121:
+	adrp	x8, l__unnamed_cfstring_.970@PAGE
+Lloh2122:
+	add	x8, x8, l__unnamed_cfstring_.970@PAGEOFF
 	csel	x0, x8, x21, eq
 	str	x0, [sp, #280]                  ; 8-byte Folded Spill
 	bl	_objc_retain
@@ -17149,10 +17198,10 @@ Ltmp1425:
 	mov	x0, x20
 	bl	_CFRelease
 Ltmp1426:
-Lloh2111:
-	adrp	x19, l__unnamed_cfstring_.1579@PAGE
-Lloh2112:
-	add	x19, x19, l__unnamed_cfstring_.1579@PAGEOFF
+Lloh2123:
+	adrp	x19, l__unnamed_cfstring_.1594@PAGE
+Lloh2124:
+	add	x19, x19, l__unnamed_cfstring_.1594@PAGEOFF
 	b	LBB21_159
 LBB21_184:                              ;   in Loop: Header=BB21_65 Depth=1
 	mov	x19, #0                         ; =0x0
@@ -17185,9 +17234,9 @@ Ltmp1380:
 	blraaz	x8
 Ltmp1381:
 ; %bb.188:                              ;   in Loop: Header=BB21_65 Depth=1
-Lloh2113:
+Lloh2125:
 	adrp	x8, _gLocalHID@PAGE+256
-Lloh2114:
+Lloh2126:
 	ldr	x8, [x8, _gLocalHID@PAGEOFF+256]
 Ltmp1383:
 	mov	x0, #0                          ; =0x0
@@ -17282,10 +17331,10 @@ Ltmp1403:
 	b.ne	LBB21_221
 ; %bb.207:                              ;   in Loop: Header=BB21_65 Depth=1
 	mov	x19, x0
-Lloh2115:
-	adrp	x21, l__unnamed_cfstring_.1555@PAGE
-Lloh2116:
-	add	x21, x21, l__unnamed_cfstring_.1555@PAGEOFF
+Lloh2127:
+	adrp	x21, l__unnamed_cfstring_.1570@PAGE
+Lloh2128:
+	add	x21, x21, l__unnamed_cfstring_.1570@PAGEOFF
 	cbz	x0, LBB21_162
 ; %bb.208:                              ;   in Loop: Header=BB21_65 Depth=1
 Ltmp1404:
@@ -17328,10 +17377,10 @@ Ltmp1411:
 LBB21_213:                              ;   in Loop: Header=BB21_65 Depth=1
 	ldrb	w26, [sp, #1047]
 	cmp	w26, #0
-Lloh2117:
-	adrp	x8, l__unnamed_cfstring_.1561@PAGE
-Lloh2118:
-	add	x8, x8, l__unnamed_cfstring_.1561@PAGEOFF
+Lloh2129:
+	adrp	x8, l__unnamed_cfstring_.1576@PAGE
+Lloh2130:
+	add	x8, x8, l__unnamed_cfstring_.1576@PAGEOFF
 	csel	x21, xzr, x8, ne
 	b	LBB21_162
 LBB21_214:                              ;   in Loop: Header=BB21_65 Depth=1
@@ -17340,10 +17389,10 @@ Ltmp1419:
 	bl	_CFRelease
 Ltmp1420:
 LBB21_215:                              ;   in Loop: Header=BB21_65 Depth=1
-Lloh2119:
-	adrp	x19, l__unnamed_cfstring_.1582@PAGE
-Lloh2120:
-	add	x19, x19, l__unnamed_cfstring_.1582@PAGEOFF
+Lloh2131:
+	adrp	x19, l__unnamed_cfstring_.1597@PAGE
+Lloh2132:
+	add	x19, x19, l__unnamed_cfstring_.1597@PAGEOFF
 	b	LBB21_159
 LBB21_216:                              ;   in Loop: Header=BB21_65 Depth=1
 Ltmp1412:
@@ -17351,17 +17400,17 @@ Ltmp1412:
 	bl	_CFRelease
 Ltmp1413:
 ; %bb.217:                              ;   in Loop: Header=BB21_65 Depth=1
-Lloh2121:
+Lloh2133:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh2122:
+Lloh2134:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Ltmp1414:
 	str	x19, [sp]
 	ldr	x1, [sp, #152]                  ; 8-byte Folded Reload
-Lloh2123:
-	adrp	x2, l__unnamed_cfstring_.1549@PAGE
-Lloh2124:
-	add	x2, x2, l__unnamed_cfstring_.1549@PAGEOFF
+Lloh2135:
+	adrp	x2, l__unnamed_cfstring_.1564@PAGE
+Lloh2136:
+	add	x2, x2, l__unnamed_cfstring_.1564@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
@@ -17379,16 +17428,16 @@ Ltmp1398:
 Ltmp1399:
 ; %bb.220:                              ;   in Loop: Header=BB21_65 Depth=1
 	mov	w26, #0                         ; =0x0
-Lloh2125:
-	adrp	x21, l__unnamed_cfstring_.1552@PAGE
-Lloh2126:
-	add	x21, x21, l__unnamed_cfstring_.1552@PAGEOFF
+Lloh2137:
+	adrp	x21, l__unnamed_cfstring_.1567@PAGE
+Lloh2138:
+	add	x21, x21, l__unnamed_cfstring_.1567@PAGEOFF
 	b	LBB21_162
 LBB21_221:                              ;   in Loop: Header=BB21_65 Depth=1
-Lloh2127:
-	adrp	x21, l__unnamed_cfstring_.1555@PAGE
-Lloh2128:
-	add	x21, x21, l__unnamed_cfstring_.1555@PAGEOFF
+Lloh2139:
+	adrp	x21, l__unnamed_cfstring_.1570@PAGE
+Lloh2140:
+	add	x21, x21, l__unnamed_cfstring_.1570@PAGEOFF
 	b	LBB21_162
 LBB21_222:                              ;   in Loop: Header=BB21_65 Depth=1
 	ldr	x8, [sp, #176]                  ; 8-byte Folded Reload
@@ -17406,10 +17455,10 @@ Ltmp1406:
 Ltmp1407:
 LBB21_224:                              ;   in Loop: Header=BB21_65 Depth=1
 	mov	w26, #0                         ; =0x0
-Lloh2129:
-	adrp	x21, l__unnamed_cfstring_.1558@PAGE
-Lloh2130:
-	add	x21, x21, l__unnamed_cfstring_.1558@PAGEOFF
+Lloh2141:
+	adrp	x21, l__unnamed_cfstring_.1573@PAGE
+Lloh2142:
+	add	x21, x21, l__unnamed_cfstring_.1573@PAGEOFF
 	b	LBB21_162
 LBB21_225:                              ;   in Loop: Header=BB21_65 Depth=1
 Ltmp1427:
@@ -17431,17 +17480,17 @@ Ltmp1283:
 	bl	_objc_begin_catch
 	mov	x19, x0
 	bl	_objc_retain
-Lloh2131:
+Lloh2143:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh2132:
+Lloh2144:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Ltmp1284:
 	str	x19, [sp]
 	ldr	x1, [sp, #152]                  ; 8-byte Folded Reload
-Lloh2133:
-	adrp	x2, l__unnamed_cfstring_.1613@PAGE
-Lloh2134:
-	add	x2, x2, l__unnamed_cfstring_.1613@PAGEOFF
+Lloh2145:
+	adrp	x2, l__unnamed_cfstring_.1628@PAGE
+Lloh2146:
+	add	x2, x2, l__unnamed_cfstring_.1628@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
@@ -17495,17 +17544,17 @@ LBB21_241:                              ;   in Loop: Header=BB21_65 Depth=1
 	bl	_objc_begin_catch
 	mov	x20, x0
 	bl	_objc_retain
-Lloh2135:
+Lloh2147:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh2136:
+Lloh2148:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Ltmp1428:
 	str	x20, [sp]
 	ldr	x1, [sp, #152]                  ; 8-byte Folded Reload
-Lloh2137:
-	adrp	x2, l__unnamed_cfstring_.1585@PAGE
-Lloh2138:
-	add	x2, x2, l__unnamed_cfstring_.1585@PAGEOFF
+Lloh2149:
+	adrp	x2, l__unnamed_cfstring_.1600@PAGE
+Lloh2150:
+	add	x2, x2, l__unnamed_cfstring_.1600@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
@@ -17544,17 +17593,17 @@ LBB21_251:                              ;   in Loop: Header=BB21_65 Depth=1
 	bl	_objc_begin_catch
 	mov	x19, x0
 	bl	_objc_retain
-Lloh2139:
+Lloh2151:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh2140:
+Lloh2152:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Ltmp1296:
 	str	x19, [sp]
 	ldr	x1, [sp, #152]                  ; 8-byte Folded Reload
-Lloh2141:
-	adrp	x2, l__unnamed_cfstring_.1616@PAGE
-Lloh2142:
-	add	x2, x2, l__unnamed_cfstring_.1616@PAGEOFF
+Lloh2153:
+	adrp	x2, l__unnamed_cfstring_.1631@PAGE
+Lloh2154:
+	add	x2, x2, l__unnamed_cfstring_.1631@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
@@ -17593,17 +17642,17 @@ LBB21_259:                              ;   in Loop: Header=BB21_65 Depth=1
 	bl	_objc_begin_catch
 	mov	x19, x0
 	bl	_objc_retain
-Lloh2143:
+Lloh2155:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh2144:
+Lloh2156:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Ltmp1431:
 	str	x19, [sp]
 	ldr	x1, [sp, #152]                  ; 8-byte Folded Reload
-Lloh2145:
-	adrp	x2, l__unnamed_cfstring_.1493@PAGE
-Lloh2146:
-	add	x2, x2, l__unnamed_cfstring_.1493@PAGEOFF
+Lloh2157:
+	adrp	x2, l__unnamed_cfstring_.1508@PAGE
+Lloh2158:
+	add	x2, x2, l__unnamed_cfstring_.1508@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
@@ -17658,25 +17707,25 @@ Ltmp1472:
 	tbnz	w28, #31, LBB21_278
 ; %bb.273:
 	mov.16b	v10, v0
-Lloh2147:
+Lloh2159:
 	adrp	x8, _gLastGoodApi@PAGE
 	str	w28, [x8, _gLastGoodApi@PAGEOFF]
-Lloh2148:
+Lloh2160:
 	adrp	x8, _gApiSends@PAGE
-Lloh2149:
+Lloh2161:
 	add	x8, x8, _gApiSends@PAGEOFF
 	ldr	x9, [x8, w28, uxtw #3]
 	add	x9, x9, #1
 	str	x9, [x8, w28, uxtw #3]
-Lloh2150:
+Lloh2162:
 	adrp	x8, _gApiLastAt@PAGE
-Lloh2151:
+Lloh2163:
 	add	x8, x8, _gApiLastAt@PAGEOFF
 	str	d0, [x8, w28, uxtw #3]
 Ltmp1530:
-Lloh2152:
+Lloh2164:
 	adrp	x0, _gLock@PAGE
-Lloh2153:
+Lloh2165:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp1531:
@@ -17696,16 +17745,16 @@ Ltmp1531:
 	b	LBB21_295
 LBB21_278:
 Ltmp1474:
-Lloh2154:
+Lloh2166:
 	adrp	x0, _gLock@PAGE
-Lloh2155:
+Lloh2167:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp1475:
 ; %bb.279:
-Lloh2156:
+Lloh2168:
 	adrp	x8, _gState@PAGE+48
-Lloh2157:
+Lloh2169:
 	add	x8, x8, _gState@PAGEOFF+48
 	ldr	x9, [x8, #48]
 	add	x9, x9, #1
@@ -17718,9 +17767,9 @@ Lloh2157:
 	ldp	x8, x9, [x8, #32]
 	stp	x9, x8, [sp, #160]              ; 16-byte Folded Spill
 Ltmp1476:
-Lloh2158:
+Lloh2170:
 	adrp	x0, _gLock@PAGE
-Lloh2159:
+Lloh2171:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp1477:
@@ -17750,10 +17799,10 @@ LBB21_283:
 LBB21_286:
 	tbnz	w27, #31, LBB21_425
 ; %bb.287:
-Lloh2160:
-	adrp	x8, l__unnamed_cfstring_.1496@PAGE
-Lloh2161:
-	add	x8, x8, l__unnamed_cfstring_.1496@PAGEOFF
+Lloh2172:
+	adrp	x8, l__unnamed_cfstring_.1511@PAGE
+Lloh2173:
+	add	x8, x8, l__unnamed_cfstring_.1511@PAGEOFF
 	ldr	x9, [sp, #272]                  ; 8-byte Folded Reload
 	cmp	x9, #0
 	csel	x19, x8, x9, eq
@@ -17761,9 +17810,9 @@ LBB21_288:
 	mov	x0, x19
 	bl	_objc_retain
 LBB21_289:
-Lloh2162:
+Lloh2174:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.808@PAGE
-Lloh2163:
+Lloh2175:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.808@PAGEOFF]
 Ltmp1522:
 	mov	x0, x19
@@ -17794,10 +17843,10 @@ Ltmp1528:
 	stp	d0, d1, [sp, #40]
 	stp	x19, x8, [sp, #24]
 	stp	d9, d8, [sp, #8]
-Lloh2164:
-	adrp	x8, l__unnamed_cfstring_.1508@PAGE
-Lloh2165:
-	add	x8, x8, l__unnamed_cfstring_.1508@PAGEOFF
+Lloh2176:
+	adrp	x8, l__unnamed_cfstring_.1523@PAGE
+Lloh2177:
+	add	x8, x8, l__unnamed_cfstring_.1523@PAGEOFF
 	str	x0, [sp]
 	mov	x0, x8
 	bl	_rl_log
@@ -17815,9 +17864,9 @@ LBB21_294:
 	add	x9, x9, #1
 	str	x9, [x8, _gState@PAGEOFF+72]
 LBB21_295:
-Lloh2166:
+Lloh2178:
 	adrp	x9, _gState@PAGE+88
-Lloh2167:
+Lloh2179:
 	add	x9, x9, _gState@PAGEOFF+88
 	ldr	x8, [x9]
 	add	x8, x8, #1
@@ -17841,9 +17890,9 @@ Lloh2167:
 	cmp	w25, #2
 	b.hi	LBB21_299
 ; %bb.296:
-Lloh2168:
+Lloh2180:
 	adrp	x9, _gState@PAGE+104
-Lloh2169:
+Lloh2181:
 	add	x9, x9, _gState@PAGEOFF+104
 	str	d1, [x9, w11, sxtw #3]
 	add	x10, x9, #64
@@ -17855,9 +17904,9 @@ Lloh2169:
 	cmp	w25, #1
 	b.eq	LBB21_300
 ; %bb.297:
-Lloh2170:
+Lloh2182:
 	adrp	x8, _gState@PAGE+360
-Lloh2171:
+Lloh2183:
 	add	x8, x8, _gState@PAGEOFF+360
 	add	x9, x8, #96
 	cbnz	w25, LBB21_304
@@ -17867,18 +17916,18 @@ Lloh2171:
 	str	w10, [x9, w11, sxtw #2]
 	b	LBB21_303
 LBB21_299:
-Lloh2172:
+Lloh2184:
 	adrp	x8, _gState@PAGE+360
-Lloh2173:
+Lloh2185:
 	add	x8, x8, _gState@PAGEOFF+360
 	add	x9, x8, #128
 	str	w25, [x9, w11, sxtw #2]
 	add	x9, x8, #96
 	b	LBB21_305
 LBB21_300:
-Lloh2174:
+Lloh2186:
 	adrp	x8, _gState@PAGE+456
-Lloh2175:
+Lloh2187:
 	add	x8, x8, _gState@PAGEOFF+456
 	ldr	x11, [sp, #328]                 ; 8-byte Folded Reload
 	ldr	w9, [x8, w11, sxtw #2]
@@ -17887,9 +17936,9 @@ Lloh2175:
 	mov	w9, #1                          ; =0x1
 	str	w9, [x8, w11, sxtw #2]
 LBB21_302:
-Lloh2176:
+Lloh2188:
 	adrp	x8, _gState@PAGE+360
-Lloh2177:
+Lloh2189:
 	add	x8, x8, _gState@PAGEOFF+360
 	ldr	d0, [x8, w11, sxtw #3]
 	fcmp	d0, #0.0
@@ -17903,9 +17952,9 @@ LBB21_305:
 	str	wzr, [x9, w11, sxtw #2]
 	str	xzr, [x8, w11, sxtw #3]
 LBB21_306:
-Lloh2178:
+Lloh2190:
 	adrp	x8, _gState@PAGE+48
-Lloh2179:
+Lloh2191:
 	add	x8, x8, _gState@PAGEOFF+48
 	ldr	x9, [x8, #48]
 	str	x9, [sp, #152]                  ; 8-byte Folded Spill
@@ -17913,9 +17962,9 @@ Lloh2179:
 	stp	x9, x10, [sp, #192]             ; 16-byte Folded Spill
 	ldp	x10, x9, [x8, #16]
 	stp	x9, x10, [sp, #176]             ; 16-byte Folded Spill
-Lloh2180:
+Lloh2192:
 	adrp	x9, _gDispatchDiag@PAGE
-Lloh2181:
+Lloh2193:
 	add	x9, x9, _gDispatchDiag@PAGEOFF
 	ldr	x8, [x8, #32]
 	str	x8, [sp, #168]                  ; 8-byte Folded Spill
@@ -17947,9 +17996,9 @@ Lloh2181:
 	cmp	w8, #8
 	mov	w9, #8                          ; =0x8
 	csel	w8, w8, w9, lo
-Lloh2182:
+Lloh2194:
 	adrp	x9, _gDispatchDiag@PAGE+112
-Lloh2183:
+Lloh2195:
 	add	x9, x9, _gDispatchDiag@PAGEOFF+112
 	add	x10, x9, #192
 	add	x11, sp, #432
@@ -17975,9 +18024,9 @@ LBB21_308:                              ; =>This Inner Loop Header: Depth=1
 	b.ne	LBB21_308
 LBB21_309:
 Ltmp1532:
-Lloh2184:
+Lloh2196:
 	adrp	x0, _gLock@PAGE
-Lloh2185:
+Lloh2197:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp1533:
@@ -18019,18 +18068,18 @@ Ltmp1541:
 	stp	q0, q1, [sp, #32]
 	ldr	x8, [sp, #328]                  ; 8-byte Folded Reload
 	stp	x8, x20, [sp, #16]
-Lloh2186:
-	adrp	x8, l__unnamed_cfstring_.1511@PAGE
-Lloh2187:
-	add	x8, x8, l__unnamed_cfstring_.1511@PAGEOFF
+Lloh2198:
+	adrp	x8, l__unnamed_cfstring_.1526@PAGE
+Lloh2199:
+	add	x8, x8, l__unnamed_cfstring_.1526@PAGEOFF
 	stp	x19, x0, [sp]
 	mov	x0, x8
 	bl	_rl_log
 Ltmp1542:
 ; %bb.314:
-Lloh2188:
+Lloh2200:
 	adrp	x21, l__unnamed_cfstring_.180@PAGE
-Lloh2189:
+Lloh2201:
 	add	x21, x21, l__unnamed_cfstring_.180@PAGEOFF
 LBB21_315:
 	adrp	x20, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
@@ -18078,13 +18127,13 @@ Ltmp1551:
 ; %bb.320:
 	mov	x19, x21
 LBB21_321:
-Lloh2190:
+Lloh2202:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGE
-Lloh2191:
+Lloh2203:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGEOFF]
-Lloh2192:
+Lloh2204:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.117@PAGE
-Lloh2193:
+Lloh2205:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.117@PAGEOFF]
 Ltmp1552:
 	bl	_objc_msgSend
@@ -18093,9 +18142,9 @@ Ltmp1552:
 	str	x0, [sp, #360]                  ; 8-byte Folded Spill
 Ltmp1553:
 ; %bb.322:
-Lloh2194:
+Lloh2206:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2195:
+Lloh2207:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w8, [sp, #296]                  ; 4-byte Folded Reload
 	mvn	w8, w8
@@ -18110,14 +18159,14 @@ Ltmp1554:
 Ltmp1555:
 ; %bb.323:
 	mov	x19, x0
-Lloh2196:
+Lloh2208:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.14@PAGE
-Lloh2197:
+Lloh2209:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.14@PAGEOFF]
 Ltmp1556:
-Lloh2198:
+Lloh2210:
 	adrp	x3, l__unnamed_cfstring_.12@PAGE
-Lloh2199:
+Lloh2211:
 	add	x3, x3, l__unnamed_cfstring_.12@PAGEOFF
 	ldr	x0, [sp, #360]                  ; 8-byte Folded Reload
 	str	x1, [sp, #288]                  ; 8-byte Folded Spill
@@ -18152,15 +18201,15 @@ Ltmp1563:
 	mov	x19, x0
 	b	LBB21_330
 LBB21_329:
-Lloh2200:
+Lloh2212:
 	adrp	x19, l__unnamed_cfstring_.180@PAGE
-Lloh2201:
+Lloh2213:
 	add	x19, x19, l__unnamed_cfstring_.180@PAGEOFF
 LBB21_330:
 Ltmp1564:
-Lloh2202:
+Lloh2214:
 	adrp	x3, l__unnamed_cfstring_.177@PAGE
-Lloh2203:
+Lloh2215:
 	add	x3, x3, l__unnamed_cfstring_.177@PAGEOFF
 	ldr	x0, [sp, #360]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #288]                  ; 8-byte Folded Reload
@@ -18182,17 +18231,17 @@ Ltmp1568:
 	bl	_objc_msgSend
 Ltmp1569:
 ; %bb.334:
-Lloh2204:
+Lloh2216:
 	adrp	x8, l__unnamed_cfstring_.132@PAGE
-Lloh2205:
+Lloh2217:
 	add	x8, x8, l__unnamed_cfstring_.132@PAGEOFF
 	cmp	x0, #0
 	ldr	x9, [sp, #256]                  ; 8-byte Folded Reload
 	csel	x2, x8, x9, eq
 Ltmp1570:
-Lloh2206:
+Lloh2218:
 	adrp	x3, l__unnamed_cfstring_.585@PAGE
-Lloh2207:
+Lloh2219:
 	add	x3, x3, l__unnamed_cfstring_.585@PAGEOFF
 	ldr	x0, [sp, #360]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #288]                  ; 8-byte Folded Reload
@@ -18216,9 +18265,9 @@ Ltmp1575:
 ; %bb.337:
 Ltmp1576:
 	mov	x19, x0
-Lloh2208:
+Lloh2220:
 	adrp	x3, l__unnamed_cfstring_.481@PAGE
-Lloh2209:
+Lloh2221:
 	add	x3, x3, l__unnamed_cfstring_.481@PAGEOFF
 	ldr	x0, [sp, #360]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #288]                  ; 8-byte Folded Reload
@@ -18232,9 +18281,9 @@ Ltmp1578:
 Ltmp1579:
 ; %bb.339:
 Ltmp1580:
-Lloh2210:
+Lloh2222:
 	adrp	x3, l__unnamed_cfstring_.689@PAGE
-Lloh2211:
+Lloh2223:
 	add	x3, x3, l__unnamed_cfstring_.689@PAGEOFF
 	ldr	x0, [sp, #360]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #288]                  ; 8-byte Folded Reload
@@ -18243,9 +18292,9 @@ Lloh2211:
 Ltmp1581:
 ; %bb.340:
 Ltmp1582:
-Lloh2212:
+Lloh2224:
 	adrp	x3, l__unnamed_cfstring_.186@PAGE
-Lloh2213:
+Lloh2225:
 	add	x3, x3, l__unnamed_cfstring_.186@PAGEOFF
 	ldr	x0, [sp, #360]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #288]                  ; 8-byte Folded Reload
@@ -18253,9 +18302,9 @@ Lloh2213:
 	bl	_objc_msgSend
 Ltmp1583:
 ; %bb.341:
-Lloh2214:
+Lloh2226:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2215:
+Lloh2227:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp1584:
 	ldp	x2, x1, [sp, #328]              ; 16-byte Folded Reload
@@ -18267,9 +18316,9 @@ Ltmp1585:
 ; %bb.342:
 Ltmp1586:
 	mov	x19, x0
-Lloh2216:
+Lloh2228:
 	adrp	x3, l__unnamed_cfstring_.701@PAGE
-Lloh2217:
+Lloh2229:
 	add	x3, x3, l__unnamed_cfstring_.701@PAGEOFF
 	ldr	x0, [sp, #360]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #288]                  ; 8-byte Folded Reload
@@ -18282,9 +18331,9 @@ Ltmp1588:
 	bl	_objc_release
 Ltmp1589:
 ; %bb.344:
-Lloh2218:
+Lloh2230:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2219:
+Lloh2231:
 	ldr	x19, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp1590:
 	ldr	x0, [sp, #328]                  ; 8-byte Folded Reload
@@ -18303,9 +18352,9 @@ Ltmp1593:
 ; %bb.346:
 Ltmp1594:
 	mov	x19, x0
-Lloh2220:
+Lloh2232:
 	adrp	x3, l__unnamed_cfstring_.320@PAGE
-Lloh2221:
+Lloh2233:
 	add	x3, x3, l__unnamed_cfstring_.320@PAGEOFF
 	ldr	x0, [sp, #360]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #288]                  ; 8-byte Folded Reload
@@ -18318,9 +18367,9 @@ Ltmp1596:
 	bl	_objc_release
 Ltmp1597:
 ; %bb.348:
-Lloh2222:
+Lloh2234:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2223:
+Lloh2235:
 	ldr	x19, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp1598:
 	ldr	x0, [sp, #328]                  ; 8-byte Folded Reload
@@ -18339,9 +18388,9 @@ Ltmp1601:
 ; %bb.350:
 Ltmp1602:
 	mov	x19, x0
-Lloh2224:
+Lloh2236:
 	adrp	x3, l__unnamed_cfstring_.323@PAGE
-Lloh2225:
+Lloh2237:
 	add	x3, x3, l__unnamed_cfstring_.323@PAGEOFF
 	ldr	x0, [sp, #360]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #288]                  ; 8-byte Folded Reload
@@ -18354,14 +18403,14 @@ Ltmp1604:
 	bl	_objc_release
 Ltmp1605:
 ; %bb.352:
-Lloh2226:
+Lloh2238:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2227:
+Lloh2239:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #912]
-Lloh2228:
+Lloh2240:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.337@PAGE
-Lloh2229:
+Lloh2241:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.337@PAGEOFF]
 Ltmp1606:
 	str	x1, [sp, #328]                  ; 8-byte Folded Spill
@@ -18372,9 +18421,9 @@ Ltmp1607:
 ; %bb.353:
 Ltmp1608:
 	mov	x19, x0
-Lloh2230:
+Lloh2242:
 	adrp	x3, l__unnamed_cfstring_.355@PAGE
-Lloh2231:
+Lloh2243:
 	add	x3, x3, l__unnamed_cfstring_.355@PAGEOFF
 	ldr	x0, [sp, #360]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #288]                  ; 8-byte Folded Reload
@@ -18387,9 +18436,9 @@ Ltmp1610:
 	bl	_objc_release
 Ltmp1611:
 ; %bb.355:
-Lloh2232:
+Lloh2244:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2233:
+Lloh2245:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #916]
 Ltmp1612:
@@ -18401,9 +18450,9 @@ Ltmp1613:
 ; %bb.356:
 Ltmp1614:
 	mov	x19, x0
-Lloh2234:
+Lloh2246:
 	adrp	x3, l__unnamed_cfstring_.358@PAGE
-Lloh2235:
+Lloh2247:
 	add	x3, x3, l__unnamed_cfstring_.358@PAGEOFF
 	ldr	x0, [sp, #360]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #288]                  ; 8-byte Folded Reload
@@ -18416,9 +18465,9 @@ Ltmp1616:
 	bl	_objc_release
 Ltmp1617:
 ; %bb.358:
-Lloh2236:
+Lloh2248:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2237:
+Lloh2249:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [sp, #880]
 Ltmp1618:
@@ -18430,10 +18479,10 @@ Ltmp1619:
 ; %bb.359:
 Ltmp1620:
 	mov	x19, x0
-Lloh2238:
-	adrp	x3, l__unnamed_cfstring_.1514@PAGE
-Lloh2239:
-	add	x3, x3, l__unnamed_cfstring_.1514@PAGEOFF
+Lloh2250:
+	adrp	x3, l__unnamed_cfstring_.1529@PAGE
+Lloh2251:
+	add	x3, x3, l__unnamed_cfstring_.1529@PAGEOFF
 	ldr	x0, [sp, #360]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #288]                  ; 8-byte Folded Reload
 	mov	x2, x19
@@ -18445,9 +18494,9 @@ Ltmp1622:
 	bl	_objc_release
 Ltmp1623:
 ; %bb.361:
-Lloh2240:
+Lloh2252:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2241:
+Lloh2253:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w8, [sp, #892]
 	cmp	w8, #0
@@ -18461,9 +18510,9 @@ Ltmp1625:
 ; %bb.362:
 Ltmp1626:
 	mov	x19, x0
-Lloh2242:
+Lloh2254:
 	adrp	x3, l__unnamed_cfstring_.388@PAGE
-Lloh2243:
+Lloh2255:
 	add	x3, x3, l__unnamed_cfstring_.388@PAGEOFF
 	ldr	x0, [sp, #360]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #288]                  ; 8-byte Folded Reload
@@ -18476,9 +18525,9 @@ Ltmp1629:
 	bl	_objc_release
 Ltmp1630:
 ; %bb.364:
-Lloh2244:
+Lloh2256:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGE
-Lloh2245:
+Lloh2257:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGEOFF]
 Ltmp1631:
 	ldr	x1, [sp, #224]                  ; 8-byte Folded Reload
@@ -18493,21 +18542,21 @@ Ltmp1632:
 	b.lt	LBB21_385
 ; %bb.366:
 	mov	x21, #0                         ; =0x0
-Lloh2246:
+Lloh2258:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
-Lloh2247:
+Lloh2259:
 	ldr	x10, [x8, _OBJC_SELECTOR_REFERENCES_.100@PAGEOFF]
-Lloh2248:
+Lloh2260:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.102@PAGE
 	add	x9, sp, #432
 	add	x27, x9, #24
-Lloh2249:
+Lloh2261:
 	ldr	x8, [x8, _OBJC_SELECTOR_REFERENCES_.102@PAGEOFF]
 	stp	x8, x10, [sp, #296]             ; 16-byte Folded Spill
 LBB21_367:                              ; =>This Inner Loop Header: Depth=1
-Lloh2250:
+Lloh2262:
 	adrp	x8, l__unnamed_cfstring_.83@PAGE
-Lloh2251:
+Lloh2263:
 	add	x8, x8, l__unnamed_cfstring_.83@PAGEOFF
 	str	x8, [sp, #1200]
 	adrp	x25, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
@@ -18522,9 +18571,9 @@ Ltmp1634:
 ; %bb.368:                              ;   in Loop: Header=BB21_367 Depth=1
 	mov	x22, x0
 	str	x0, [sp, #1256]
-Lloh2252:
+Lloh2264:
 	adrp	x8, l__unnamed_cfstring_.335@PAGE
-Lloh2253:
+Lloh2265:
 	add	x8, x8, l__unnamed_cfstring_.335@PAGEOFF
 	str	x8, [sp, #1208]
 	ldr	x0, [x25, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -18538,9 +18587,9 @@ Ltmp1636:
 ; %bb.369:                              ;   in Loop: Header=BB21_367 Depth=1
 	mov	x24, x0
 	str	x0, [sp, #1264]
-Lloh2254:
+Lloh2266:
 	adrp	x8, l__unnamed_cfstring_.323@PAGE
-Lloh2255:
+Lloh2267:
 	add	x8, x8, l__unnamed_cfstring_.323@PAGEOFF
 	str	x8, [sp, #1216]
 	ldr	x0, [x25, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -18554,9 +18603,9 @@ Ltmp1638:
 ; %bb.370:                              ;   in Loop: Header=BB21_367 Depth=1
 	mov	x20, x0
 	str	x0, [sp, #1272]
-Lloh2256:
+Lloh2268:
 	adrp	x8, l__unnamed_cfstring_.340@PAGE
-Lloh2257:
+Lloh2269:
 	add	x8, x8, l__unnamed_cfstring_.340@PAGEOFF
 	str	x8, [sp, #1224]
 	ldr	x0, [x25, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -18570,9 +18619,9 @@ Ltmp1640:
 ; %bb.371:                              ;   in Loop: Header=BB21_367 Depth=1
 	mov	x19, x0
 	str	x0, [sp, #1280]
-Lloh2258:
+Lloh2270:
 	adrp	x8, l__unnamed_cfstring_.343@PAGE
-Lloh2259:
+Lloh2271:
 	add	x8, x8, l__unnamed_cfstring_.343@PAGEOFF
 	str	x8, [sp, #1232]
 	ldr	x0, [x25, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -18586,9 +18635,9 @@ Ltmp1642:
 ; %bb.372:                              ;   in Loop: Header=BB21_367 Depth=1
 	mov	x23, x0
 	str	x0, [sp, #1288]
-Lloh2260:
+Lloh2272:
 	adrp	x8, l__unnamed_cfstring_.346@PAGE
-Lloh2261:
+Lloh2273:
 	add	x8, x8, l__unnamed_cfstring_.346@PAGEOFF
 	str	x8, [sp, #1240]
 	ldr	x0, [x25, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -18602,10 +18651,10 @@ Ltmp1644:
 ; %bb.373:                              ;   in Loop: Header=BB21_367 Depth=1
 	mov	x28, x0
 	str	x0, [sp, #1296]
-Lloh2262:
-	adrp	x8, l__unnamed_cfstring_.1517@PAGE
-Lloh2263:
-	add	x8, x8, l__unnamed_cfstring_.1517@PAGEOFF
+Lloh2274:
+	adrp	x8, l__unnamed_cfstring_.1532@PAGE
+Lloh2275:
+	add	x8, x8, l__unnamed_cfstring_.1532@PAGEOFF
 	str	x8, [sp, #1248]
 	ldr	x0, [x25, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w8, [x27, #24]
@@ -18620,9 +18669,9 @@ Ltmp1646:
 ; %bb.374:                              ;   in Loop: Header=BB21_367 Depth=1
 	mov	x26, x0
 	str	x0, [sp, #1304]
-Lloh2264:
+Lloh2276:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh2265:
+Lloh2277:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp1647:
 	add	x2, sp, #1256
@@ -18689,9 +18738,9 @@ Ltmp1667:
 	b.lt	LBB21_367
 LBB21_385:
 Ltmp1668:
-Lloh2266:
+Lloh2278:
 	adrp	x3, l__unnamed_cfstring_.394@PAGE
-Lloh2267:
+Lloh2279:
 	add	x3, x3, l__unnamed_cfstring_.394@PAGEOFF
 	ldr	x0, [sp, #360]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #288]                  ; 8-byte Folded Reload
@@ -18699,9 +18748,9 @@ Lloh2267:
 	bl	_objc_msgSend
 Ltmp1669:
 ; %bb.386:
-Lloh2268:
+Lloh2280:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2269:
+Lloh2281:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp1670:
 	ldr	x1, [sp, #336]                  ; 8-byte Folded Reload
@@ -18713,9 +18762,9 @@ Ltmp1671:
 ; %bb.387:
 Ltmp1672:
 	mov	x19, x0
-Lloh2270:
+Lloh2282:
 	adrp	x3, l__unnamed_cfstring_.464@PAGE
-Lloh2271:
+Lloh2283:
 	add	x3, x3, l__unnamed_cfstring_.464@PAGEOFF
 	ldr	x0, [sp, #360]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #288]                  ; 8-byte Folded Reload
@@ -18728,9 +18777,9 @@ Ltmp1674:
 	bl	_objc_release
 Ltmp1675:
 ; %bb.389:
-Lloh2272:
+Lloh2284:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2273:
+Lloh2285:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp1676:
 	ldr	x1, [sp, #336]                  ; 8-byte Folded Reload
@@ -18742,9 +18791,9 @@ Ltmp1677:
 ; %bb.390:
 Ltmp1678:
 	mov	x19, x0
-Lloh2274:
+Lloh2286:
 	adrp	x3, l__unnamed_cfstring_.461@PAGE
-Lloh2275:
+Lloh2287:
 	add	x3, x3, l__unnamed_cfstring_.461@PAGEOFF
 	ldr	x0, [sp, #360]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #288]                  ; 8-byte Folded Reload
@@ -18758,9 +18807,9 @@ Ltmp1680:
 Ltmp1681:
 ; %bb.392:
 Ltmp1682:
-Lloh2276:
+Lloh2288:
 	adrp	x3, l__unnamed_cfstring_.467@PAGE
-Lloh2277:
+Lloh2289:
 	add	x3, x3, l__unnamed_cfstring_.467@PAGEOFF
 	ldr	x0, [sp, #360]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #288]                  ; 8-byte Folded Reload
@@ -18768,18 +18817,18 @@ Lloh2277:
 	bl	_objc_msgSend
 Ltmp1683:
 ; %bb.393:
-Lloh2278:
+Lloh2290:
 	adrp	x8, l__unnamed_cfstring_.270@PAGE
-Lloh2279:
+Lloh2291:
 	add	x8, x8, l__unnamed_cfstring_.270@PAGEOFF
 	str	x8, [sp, #1088]
-Lloh2280:
+Lloh2292:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2281:
+Lloh2293:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh2282:
+Lloh2294:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.129@PAGE
-Lloh2283:
+Lloh2295:
 	ldr	x19, [x8, _OBJC_SELECTOR_REFERENCES_.129@PAGEOFF]
 Ltmp1684:
 	mov	x1, x19
@@ -18791,14 +18840,14 @@ Ltmp1685:
 ; %bb.394:
 	mov	x21, x0
 	str	x0, [sp, #1144]
-Lloh2284:
+Lloh2296:
 	adrp	x8, l__unnamed_cfstring_.273@PAGE
-Lloh2285:
+Lloh2297:
 	add	x8, x8, l__unnamed_cfstring_.273@PAGEOFF
 	str	x8, [sp, #1096]
-Lloh2286:
+Lloh2298:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2287:
+Lloh2299:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp1686:
 	mov	x1, x19
@@ -18810,14 +18859,14 @@ Ltmp1687:
 ; %bb.395:
 	mov	x22, x0
 	str	x0, [sp, #1152]
-Lloh2288:
+Lloh2300:
 	adrp	x8, l__unnamed_cfstring_.276@PAGE
-Lloh2289:
+Lloh2301:
 	add	x8, x8, l__unnamed_cfstring_.276@PAGEOFF
 	str	x8, [sp, #1104]
-Lloh2290:
+Lloh2302:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2291:
+Lloh2303:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp1688:
 	mov	x1, x19
@@ -18829,14 +18878,14 @@ Ltmp1689:
 ; %bb.396:
 	mov	x24, x0
 	str	x0, [sp, #1160]
-Lloh2292:
+Lloh2304:
 	adrp	x8, l__unnamed_cfstring_.279@PAGE
-Lloh2293:
+Lloh2305:
 	add	x8, x8, l__unnamed_cfstring_.279@PAGEOFF
 	str	x8, [sp, #1112]
-Lloh2294:
+Lloh2306:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2295:
+Lloh2307:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp1690:
 	mov	x1, x19
@@ -18848,14 +18897,14 @@ Ltmp1691:
 ; %bb.397:
 	mov	x20, x0
 	str	x0, [sp, #1168]
-Lloh2296:
+Lloh2308:
 	adrp	x8, l__unnamed_cfstring_.282@PAGE
-Lloh2297:
+Lloh2309:
 	add	x8, x8, l__unnamed_cfstring_.282@PAGEOFF
 	str	x8, [sp, #1120]
-Lloh2298:
+Lloh2310:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2299:
+Lloh2311:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp1692:
 	mov	x1, x19
@@ -18867,14 +18916,14 @@ Ltmp1693:
 ; %bb.398:
 	mov	x26, x0
 	str	x0, [sp, #1176]
-Lloh2300:
+Lloh2312:
 	adrp	x8, l__unnamed_cfstring_.127@PAGE
-Lloh2301:
+Lloh2313:
 	add	x8, x8, l__unnamed_cfstring_.127@PAGEOFF
 	str	x8, [sp, #1128]
-Lloh2302:
+Lloh2314:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2303:
+Lloh2315:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp1694:
 	mov	x1, x19
@@ -18886,14 +18935,14 @@ Ltmp1695:
 ; %bb.399:
 	mov	x23, x0
 	str	x0, [sp, #1184]
-Lloh2304:
+Lloh2316:
 	adrp	x8, l__unnamed_cfstring_.135@PAGE
-Lloh2305:
+Lloh2317:
 	add	x8, x8, l__unnamed_cfstring_.135@PAGEOFF
 	str	x8, [sp, #1136]
-Lloh2306:
+Lloh2318:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2307:
+Lloh2319:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp1696:
 	mov	x1, x19
@@ -18905,13 +18954,13 @@ Ltmp1697:
 ; %bb.400:
 	mov	x19, x0
 	str	x0, [sp, #1192]
-Lloh2308:
+Lloh2320:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh2309:
+Lloh2321:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
-Lloh2310:
+Lloh2322:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
-Lloh2311:
+Lloh2323:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.100@PAGEOFF]
 Ltmp1698:
 	add	x2, sp, #1144
@@ -18924,9 +18973,9 @@ Ltmp1699:
 ; %bb.401:
 Ltmp1700:
 	mov	x27, x0
-Lloh2312:
+Lloh2324:
 	adrp	x3, l__unnamed_cfstring_.285@PAGE
-Lloh2313:
+Lloh2325:
 	add	x3, x3, l__unnamed_cfstring_.285@PAGEOFF
 	ldr	x0, [sp, #360]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #288]                  ; 8-byte Folded Reload
@@ -18975,9 +19024,9 @@ Ltmp1716:
 Ltmp1717:
 ; %bb.410:
 Ltmp1718:
-Lloh2314:
+Lloh2326:
 	adrp	x3, l__unnamed_cfstring_.49@PAGE
-Lloh2315:
+Lloh2327:
 	add	x3, x3, l__unnamed_cfstring_.49@PAGEOFF
 	ldr	x0, [sp, #360]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #288]                  ; 8-byte Folded Reload
@@ -18986,13 +19035,13 @@ Lloh2315:
 Ltmp1719:
 ; %bb.411:
 Ltmp1720:
-Lloh2316:
+Lloh2328:
 	adrp	x2, l__unnamed_cfstring_.20@PAGE
-Lloh2317:
+Lloh2329:
 	add	x2, x2, l__unnamed_cfstring_.20@PAGEOFF
-Lloh2318:
+Lloh2330:
 	adrp	x3, l__unnamed_cfstring_.23@PAGE
-Lloh2319:
+Lloh2331:
 	add	x3, x3, l__unnamed_cfstring_.23@PAGEOFF
 	ldr	x0, [sp, #360]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #288]                  ; 8-byte Folded Reload
@@ -19059,9 +19108,9 @@ LBB21_424:
 	mov	w19, #0                         ; =0x0
 	b	LBB21_56
 LBB21_425:
-Lloh2320:
+Lloh2332:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGE
-Lloh2321:
+Lloh2333:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGEOFF]
 Ltmp1480:
 	ldr	x1, [sp, #224]                  ; 8-byte Folded Reload
@@ -19077,9 +19126,9 @@ Ltmp1481:
 	ldr	x19, [sp, #312]                 ; 8-byte Folded Reload
 	mov	x0, x19
 	bl	_objc_retain
-Lloh2322:
+Lloh2334:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.517@PAGE
-Lloh2323:
+Lloh2335:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.517@PAGEOFF]
 Ltmp1482:
 	add	x2, sp, #368
@@ -19095,24 +19144,24 @@ Ltmp1483:
 ; %bb.428:
 	ldr	x8, [sp, #384]
 	ldr	x23, [x8]
-Lloh2324:
+Lloh2336:
 	adrp	x26, l__unnamed_cfstring_.49@PAGE
-Lloh2325:
+Lloh2337:
 	add	x26, x26, l__unnamed_cfstring_.49@PAGEOFF
 LBB21_429:                              ; =>This Loop Header: Depth=1
                                         ;     Child Loop BB21_430 Depth 2
 	mov	x21, #0                         ; =0x0
-Lloh2326:
+Lloh2338:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.119@PAGE
-Lloh2327:
+Lloh2339:
 	ldr	x24, [x8, _OBJC_SELECTOR_REFERENCES_.119@PAGEOFF]
-Lloh2328:
+Lloh2340:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh2329:
+Lloh2341:
 	ldr	x27, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
-Lloh2330:
+Lloh2342:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.102@PAGE
-Lloh2331:
+Lloh2343:
 	ldr	x28, [x8, _OBJC_SELECTOR_REFERENCES_.102@PAGEOFF]
 LBB21_430:                              ;   Parent Loop BB21_429 Depth=1
                                         ; =>  This Inner Loop Header: Depth=2
@@ -19152,16 +19201,16 @@ Ltmp1492:
 ; %bb.435:                              ;   in Loop: Header=BB21_430 Depth=2
 	cbz	x22, LBB21_443
 ; %bb.436:                              ;   in Loop: Header=BB21_430 Depth=2
-Lloh2332:
+Lloh2344:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh2333:
+Lloh2345:
 	ldr	x22, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Ltmp1493:
 	mov	x0, x20
 	mov	x1, x24
-Lloh2334:
+Lloh2346:
 	adrp	x2, l__unnamed_cfstring_.177@PAGE
-Lloh2335:
+Lloh2347:
 	add	x2, x2, l__unnamed_cfstring_.177@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -19183,10 +19232,10 @@ Ltmp1497:
 	stp	x19, x0, [sp]
 	mov	x0, x22
 	mov	x1, x27
-Lloh2336:
-	adrp	x2, l__unnamed_cfstring_.1499@PAGE
-Lloh2337:
-	add	x2, x2, l__unnamed_cfstring_.1499@PAGEOFF
+Lloh2348:
+	adrp	x2, l__unnamed_cfstring_.1514@PAGE
+Lloh2349:
+	add	x2, x2, l__unnamed_cfstring_.1514@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
@@ -19236,19 +19285,19 @@ Ltmp1511:
 	bl	_objc_release
 Ltmp1512:
 ; %bb.447:
-Lloh2338:
+Lloh2350:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh2339:
+Lloh2351:
 	ldr	x19, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh2340:
+Lloh2352:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.816@PAGE
-Lloh2341:
+Lloh2353:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.816@PAGEOFF]
 Ltmp1513:
-Lloh2342:
-	adrp	x2, l__unnamed_cfstring_.1505@PAGE
-Lloh2343:
-	add	x2, x2, l__unnamed_cfstring_.1505@PAGEOFF
+Lloh2354:
+	adrp	x2, l__unnamed_cfstring_.1520@PAGE
+Lloh2355:
+	add	x2, x2, l__unnamed_cfstring_.1520@PAGEOFF
 	ldr	x0, [sp, #360]                  ; 8-byte Folded Reload
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -19256,16 +19305,16 @@ Lloh2343:
 Ltmp1514:
 ; %bb.448:
 	mov	x20, x0
-Lloh2344:
+Lloh2356:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh2345:
+Lloh2357:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp1515:
 	str	x0, [sp]
-Lloh2346:
-	adrp	x2, l__unnamed_cfstring_.1502@PAGE
-Lloh2347:
-	add	x2, x2, l__unnamed_cfstring_.1502@PAGEOFF
+Lloh2358:
+	adrp	x2, l__unnamed_cfstring_.1517@PAGE
+Lloh2359:
+	add	x2, x2, l__unnamed_cfstring_.1517@PAGEOFF
 	mov	x0, x19
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -19367,29 +19416,29 @@ LBB21_476:
 	bl	_objc_begin_catch
 	mov	x19, x0
 	bl	_objc_retain
-Lloh2348:
+Lloh2360:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh2349:
+Lloh2361:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh2350:
+Lloh2362:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh2351:
+Lloh2363:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp1742:
 	str	x19, [sp]
-Lloh2352:
-	adrp	x2, l__unnamed_cfstring_.1520@PAGE
-Lloh2353:
-	add	x2, x2, l__unnamed_cfstring_.1520@PAGEOFF
+Lloh2364:
+	adrp	x2, l__unnamed_cfstring_.1535@PAGE
+Lloh2365:
+	add	x2, x2, l__unnamed_cfstring_.1535@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 Ltmp1743:
 ; %bb.478:
 	mov	x20, x0
-Lloh2354:
+Lloh2366:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.808@PAGE
-Lloh2355:
+Lloh2367:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.808@PAGEOFF]
 Ltmp1744:
 	bl	_objc_msgSend
@@ -19405,10 +19454,10 @@ Ltmp1747:
 ; %bb.480:
 Ltmp1748:
 	str	x19, [sp]
-Lloh2356:
-	adrp	x0, l__unnamed_cfstring_.1523@PAGE
-Lloh2357:
-	add	x0, x0, l__unnamed_cfstring_.1523@PAGEOFF
+Lloh2368:
+	adrp	x0, l__unnamed_cfstring_.1538@PAGE
+Lloh2369:
+	add	x0, x0, l__unnamed_cfstring_.1538@PAGEOFF
 	bl	_rl_log
 Ltmp1749:
 ; %bb.481:
@@ -19444,61 +19493,55 @@ Ltmp1765:
 LBB21_487:
 	mov	x0, x22
 	bl	__Unwind_Resume
-	.loh AdrpLdrGotLdr	Lloh1911, Lloh1912, Lloh1913
-	.loh AdrpLdrGotLdr	Lloh1917, Lloh1918, Lloh1919
-	.loh AdrpLdrGotLdr	Lloh1914, Lloh1915, Lloh1916
-	.loh AdrpAdd	Lloh1920, Lloh1921
-	.loh AdrpAdd	Lloh1922, Lloh1923
-	.loh AdrpLdrGotLdr	Lloh1924, Lloh1925, Lloh1926
-	.loh AdrpLdr	Lloh1929, Lloh1930
-	.loh AdrpAdd	Lloh1927, Lloh1928
-	.loh AdrpLdr	Lloh1931, Lloh1932
-	.loh AdrpAdd	Lloh1935, Lloh1936
-	.loh AdrpLdr	Lloh1933, Lloh1934
-	.loh AdrpAdd	Lloh1937, Lloh1938
-	.loh AdrpAdd	Lloh1941, Lloh1942
+	.loh AdrpLdrGotLdr	Lloh1923, Lloh1924, Lloh1925
+	.loh AdrpLdrGotLdr	Lloh1929, Lloh1930, Lloh1931
+	.loh AdrpLdrGotLdr	Lloh1926, Lloh1927, Lloh1928
+	.loh AdrpAdd	Lloh1932, Lloh1933
+	.loh AdrpAdd	Lloh1934, Lloh1935
+	.loh AdrpLdrGotLdr	Lloh1936, Lloh1937, Lloh1938
+	.loh AdrpLdr	Lloh1941, Lloh1942
 	.loh AdrpAdd	Lloh1939, Lloh1940
-	.loh AdrpAdd	Lloh1943, Lloh1944
-	.loh AdrpAdd	Lloh1945, Lloh1946
+	.loh AdrpLdr	Lloh1943, Lloh1944
 	.loh AdrpAdd	Lloh1947, Lloh1948
+	.loh AdrpLdr	Lloh1945, Lloh1946
+	.loh AdrpAdd	Lloh1949, Lloh1950
 	.loh AdrpAdd	Lloh1953, Lloh1954
-	.loh AdrpLdr	Lloh1951, Lloh1952
-	.loh AdrpAdrp	Lloh1949, Lloh1951
-	.loh AdrpLdr	Lloh1949, Lloh1950
-	.loh AdrpAdd	Lloh1961, Lloh1962
-	.loh AdrpLdr	Lloh1959, Lloh1960
+	.loh AdrpAdd	Lloh1951, Lloh1952
+	.loh AdrpAdd	Lloh1955, Lloh1956
 	.loh AdrpAdd	Lloh1957, Lloh1958
-	.loh AdrpAdrp	Lloh1955, Lloh1957
-	.loh AdrpLdr	Lloh1955, Lloh1956
-	.loh AdrpAdd	Lloh1967, Lloh1968
+	.loh AdrpAdd	Lloh1959, Lloh1960
 	.loh AdrpAdd	Lloh1965, Lloh1966
 	.loh AdrpLdr	Lloh1963, Lloh1964
+	.loh AdrpAdrp	Lloh1961, Lloh1963
+	.loh AdrpLdr	Lloh1961, Lloh1962
+	.loh AdrpAdd	Lloh1973, Lloh1974
+	.loh AdrpLdr	Lloh1971, Lloh1972
 	.loh AdrpAdd	Lloh1969, Lloh1970
+	.loh AdrpAdrp	Lloh1967, Lloh1969
+	.loh AdrpLdr	Lloh1967, Lloh1968
+	.loh AdrpAdd	Lloh1979, Lloh1980
 	.loh AdrpAdd	Lloh1977, Lloh1978
 	.loh AdrpLdr	Lloh1975, Lloh1976
-	.loh AdrpAdd	Lloh1973, Lloh1974
-	.loh AdrpAdrp	Lloh1971, Lloh1973
-	.loh AdrpLdr	Lloh1971, Lloh1972
-	.loh AdrpAdd	Lloh1979, Lloh1980
-	.loh AdrpLdr	Lloh1981, Lloh1982
-	.loh AdrpAdd	Lloh1985, Lloh1986
-	.loh AdrpLdr	Lloh1983, Lloh1984
-	.loh AdrpLdr	Lloh1989, Lloh1990
-	.loh AdrpAdrp	Lloh1987, Lloh1989
+	.loh AdrpAdd	Lloh1981, Lloh1982
+	.loh AdrpAdd	Lloh1989, Lloh1990
 	.loh AdrpLdr	Lloh1987, Lloh1988
-	.loh AdrpLdr	Lloh1999, Lloh2000
-	.loh AdrpLdr	Lloh1997, Lloh1998
-	.loh AdrpLdr	Lloh1995, Lloh1996
+	.loh AdrpAdd	Lloh1985, Lloh1986
+	.loh AdrpAdrp	Lloh1983, Lloh1985
+	.loh AdrpLdr	Lloh1983, Lloh1984
+	.loh AdrpAdd	Lloh1991, Lloh1992
 	.loh AdrpLdr	Lloh1993, Lloh1994
-	.loh AdrpLdr	Lloh1991, Lloh1992
+	.loh AdrpAdd	Lloh1997, Lloh1998
+	.loh AdrpLdr	Lloh1995, Lloh1996
 	.loh AdrpLdr	Lloh2001, Lloh2002
+	.loh AdrpAdrp	Lloh1999, Lloh2001
+	.loh AdrpLdr	Lloh1999, Lloh2000
+	.loh AdrpLdr	Lloh2011, Lloh2012
+	.loh AdrpLdr	Lloh2009, Lloh2010
+	.loh AdrpLdr	Lloh2007, Lloh2008
+	.loh AdrpLdr	Lloh2005, Lloh2006
 	.loh AdrpLdr	Lloh2003, Lloh2004
-	.loh AdrpAdd	Lloh2005, Lloh2006
-	.loh AdrpAdd	Lloh2007, Lloh2008
-	.loh AdrpAdd	Lloh2009, Lloh2010
-	.loh AdrpAdd	Lloh2011, Lloh2012
-	.loh AdrpAdd	Lloh2013, Lloh2014
-	.loh AdrpAdd	Lloh2015, Lloh2016
+	.loh AdrpLdr	Lloh2013, Lloh2014
+	.loh AdrpLdr	Lloh2015, Lloh2016
 	.loh AdrpAdd	Lloh2017, Lloh2018
 	.loh AdrpAdd	Lloh2019, Lloh2020
 	.loh AdrpAdd	Lloh2021, Lloh2022
@@ -19519,131 +19562,131 @@ LBB21_487:
 	.loh AdrpAdd	Lloh2051, Lloh2052
 	.loh AdrpAdd	Lloh2053, Lloh2054
 	.loh AdrpAdd	Lloh2055, Lloh2056
-	.loh AdrpLdr	Lloh2057, Lloh2058
-	.loh AdrpLdr	Lloh2059, Lloh2060
-	.loh AdrpLdr	Lloh2061, Lloh2062
-	.loh AdrpLdr	Lloh2063, Lloh2064
-	.loh AdrpLdr	Lloh2065, Lloh2066
-	.loh AdrpLdr	Lloh2067, Lloh2068
+	.loh AdrpAdd	Lloh2057, Lloh2058
+	.loh AdrpAdd	Lloh2059, Lloh2060
+	.loh AdrpAdd	Lloh2061, Lloh2062
+	.loh AdrpAdd	Lloh2063, Lloh2064
+	.loh AdrpAdd	Lloh2065, Lloh2066
+	.loh AdrpAdd	Lloh2067, Lloh2068
 	.loh AdrpLdr	Lloh2069, Lloh2070
 	.loh AdrpLdr	Lloh2071, Lloh2072
 	.loh AdrpLdr	Lloh2073, Lloh2074
-	.loh AdrpAdd	Lloh2075, Lloh2076
-	.loh AdrpAdd	Lloh2077, Lloh2078
-	.loh AdrpAdd	Lloh2079, Lloh2080
-	.loh AdrpAdd	Lloh2081, Lloh2082
-	.loh AdrpAdd	Lloh2083, Lloh2084
-	.loh AdrpAdd	Lloh2085, Lloh2086
+	.loh AdrpLdr	Lloh2075, Lloh2076
+	.loh AdrpLdr	Lloh2077, Lloh2078
+	.loh AdrpLdr	Lloh2079, Lloh2080
+	.loh AdrpLdr	Lloh2081, Lloh2082
+	.loh AdrpLdr	Lloh2083, Lloh2084
+	.loh AdrpLdr	Lloh2085, Lloh2086
 	.loh AdrpAdd	Lloh2087, Lloh2088
 	.loh AdrpAdd	Lloh2089, Lloh2090
 	.loh AdrpAdd	Lloh2091, Lloh2092
-	.loh AdrpLdr	Lloh2093, Lloh2094
-	.loh AdrpLdr	Lloh2099, Lloh2100
-	.loh AdrpAdd	Lloh2097, Lloh2098
-	.loh AdrpAdrp	Lloh2095, Lloh2097
+	.loh AdrpAdd	Lloh2093, Lloh2094
 	.loh AdrpAdd	Lloh2095, Lloh2096
-	.loh AdrpLdr	Lloh2105, Lloh2106
-	.loh AdrpAdd	Lloh2103, Lloh2104
+	.loh AdrpAdd	Lloh2097, Lloh2098
+	.loh AdrpAdd	Lloh2099, Lloh2100
 	.loh AdrpAdd	Lloh2101, Lloh2102
+	.loh AdrpAdd	Lloh2103, Lloh2104
+	.loh AdrpLdr	Lloh2105, Lloh2106
+	.loh AdrpLdr	Lloh2111, Lloh2112
 	.loh AdrpAdd	Lloh2109, Lloh2110
+	.loh AdrpAdrp	Lloh2107, Lloh2109
 	.loh AdrpAdd	Lloh2107, Lloh2108
-	.loh AdrpAdd	Lloh2111, Lloh2112
-	.loh AdrpLdr	Lloh2113, Lloh2114
+	.loh AdrpLdr	Lloh2117, Lloh2118
 	.loh AdrpAdd	Lloh2115, Lloh2116
-	.loh AdrpAdd	Lloh2117, Lloh2118
+	.loh AdrpAdd	Lloh2113, Lloh2114
+	.loh AdrpAdd	Lloh2121, Lloh2122
 	.loh AdrpAdd	Lloh2119, Lloh2120
 	.loh AdrpAdd	Lloh2123, Lloh2124
-	.loh AdrpLdr	Lloh2121, Lloh2122
-	.loh AdrpAdd	Lloh2125, Lloh2126
+	.loh AdrpLdr	Lloh2125, Lloh2126
 	.loh AdrpAdd	Lloh2127, Lloh2128
 	.loh AdrpAdd	Lloh2129, Lloh2130
-	.loh AdrpAdd	Lloh2133, Lloh2134
-	.loh AdrpLdr	Lloh2131, Lloh2132
+	.loh AdrpAdd	Lloh2131, Lloh2132
+	.loh AdrpAdd	Lloh2135, Lloh2136
+	.loh AdrpLdr	Lloh2133, Lloh2134
 	.loh AdrpAdd	Lloh2137, Lloh2138
-	.loh AdrpLdr	Lloh2135, Lloh2136
+	.loh AdrpAdd	Lloh2139, Lloh2140
 	.loh AdrpAdd	Lloh2141, Lloh2142
-	.loh AdrpLdr	Lloh2139, Lloh2140
 	.loh AdrpAdd	Lloh2145, Lloh2146
 	.loh AdrpLdr	Lloh2143, Lloh2144
-	.loh AdrpAdd	Lloh2152, Lloh2153
-	.loh AdrpAdd	Lloh2150, Lloh2151
-	.loh AdrpAdd	Lloh2148, Lloh2149
-	.loh AdrpAdrp	Lloh2147, Lloh2148
-	.loh AdrpAdd	Lloh2154, Lloh2155
-	.loh AdrpAdd	Lloh2158, Lloh2159
-	.loh AdrpAdd	Lloh2156, Lloh2157
-	.loh AdrpAdd	Lloh2160, Lloh2161
-	.loh AdrpLdr	Lloh2162, Lloh2163
+	.loh AdrpAdd	Lloh2149, Lloh2150
+	.loh AdrpLdr	Lloh2147, Lloh2148
+	.loh AdrpAdd	Lloh2153, Lloh2154
+	.loh AdrpLdr	Lloh2151, Lloh2152
+	.loh AdrpAdd	Lloh2157, Lloh2158
+	.loh AdrpLdr	Lloh2155, Lloh2156
 	.loh AdrpAdd	Lloh2164, Lloh2165
+	.loh AdrpAdd	Lloh2162, Lloh2163
+	.loh AdrpAdd	Lloh2160, Lloh2161
+	.loh AdrpAdrp	Lloh2159, Lloh2160
 	.loh AdrpAdd	Lloh2166, Lloh2167
-	.loh AdrpAdd	Lloh2168, Lloh2169
 	.loh AdrpAdd	Lloh2170, Lloh2171
+	.loh AdrpAdd	Lloh2168, Lloh2169
 	.loh AdrpAdd	Lloh2172, Lloh2173
-	.loh AdrpAdd	Lloh2174, Lloh2175
+	.loh AdrpLdr	Lloh2174, Lloh2175
 	.loh AdrpAdd	Lloh2176, Lloh2177
-	.loh AdrpAdd	Lloh2180, Lloh2181
 	.loh AdrpAdd	Lloh2178, Lloh2179
+	.loh AdrpAdd	Lloh2180, Lloh2181
 	.loh AdrpAdd	Lloh2182, Lloh2183
 	.loh AdrpAdd	Lloh2184, Lloh2185
 	.loh AdrpAdd	Lloh2186, Lloh2187
 	.loh AdrpAdd	Lloh2188, Lloh2189
-	.loh AdrpLdr	Lloh2192, Lloh2193
-	.loh AdrpAdrp	Lloh2190, Lloh2192
-	.loh AdrpLdr	Lloh2190, Lloh2191
-	.loh AdrpLdr	Lloh2194, Lloh2195
+	.loh AdrpAdd	Lloh2192, Lloh2193
+	.loh AdrpAdd	Lloh2190, Lloh2191
+	.loh AdrpAdd	Lloh2194, Lloh2195
+	.loh AdrpAdd	Lloh2196, Lloh2197
 	.loh AdrpAdd	Lloh2198, Lloh2199
-	.loh AdrpLdr	Lloh2196, Lloh2197
 	.loh AdrpAdd	Lloh2200, Lloh2201
-	.loh AdrpAdd	Lloh2202, Lloh2203
-	.loh AdrpAdd	Lloh2206, Lloh2207
-	.loh AdrpAdd	Lloh2204, Lloh2205
-	.loh AdrpAdd	Lloh2208, Lloh2209
+	.loh AdrpLdr	Lloh2204, Lloh2205
+	.loh AdrpAdrp	Lloh2202, Lloh2204
+	.loh AdrpLdr	Lloh2202, Lloh2203
+	.loh AdrpLdr	Lloh2206, Lloh2207
 	.loh AdrpAdd	Lloh2210, Lloh2211
+	.loh AdrpLdr	Lloh2208, Lloh2209
 	.loh AdrpAdd	Lloh2212, Lloh2213
-	.loh AdrpLdr	Lloh2214, Lloh2215
+	.loh AdrpAdd	Lloh2214, Lloh2215
+	.loh AdrpAdd	Lloh2218, Lloh2219
 	.loh AdrpAdd	Lloh2216, Lloh2217
-	.loh AdrpLdr	Lloh2218, Lloh2219
 	.loh AdrpAdd	Lloh2220, Lloh2221
-	.loh AdrpLdr	Lloh2222, Lloh2223
+	.loh AdrpAdd	Lloh2222, Lloh2223
 	.loh AdrpAdd	Lloh2224, Lloh2225
-	.loh AdrpLdr	Lloh2228, Lloh2229
-	.loh AdrpAdrp	Lloh2226, Lloh2228
 	.loh AdrpLdr	Lloh2226, Lloh2227
-	.loh AdrpAdd	Lloh2230, Lloh2231
-	.loh AdrpLdr	Lloh2232, Lloh2233
-	.loh AdrpAdd	Lloh2234, Lloh2235
-	.loh AdrpLdr	Lloh2236, Lloh2237
-	.loh AdrpAdd	Lloh2238, Lloh2239
+	.loh AdrpAdd	Lloh2228, Lloh2229
+	.loh AdrpLdr	Lloh2230, Lloh2231
+	.loh AdrpAdd	Lloh2232, Lloh2233
+	.loh AdrpLdr	Lloh2234, Lloh2235
+	.loh AdrpAdd	Lloh2236, Lloh2237
 	.loh AdrpLdr	Lloh2240, Lloh2241
+	.loh AdrpAdrp	Lloh2238, Lloh2240
+	.loh AdrpLdr	Lloh2238, Lloh2239
 	.loh AdrpAdd	Lloh2242, Lloh2243
 	.loh AdrpLdr	Lloh2244, Lloh2245
+	.loh AdrpAdd	Lloh2246, Lloh2247
 	.loh AdrpLdr	Lloh2248, Lloh2249
-	.loh AdrpAdrp	Lloh2246, Lloh2248
-	.loh AdrpLdr	Lloh2246, Lloh2247
 	.loh AdrpAdd	Lloh2250, Lloh2251
-	.loh AdrpAdd	Lloh2252, Lloh2253
+	.loh AdrpLdr	Lloh2252, Lloh2253
 	.loh AdrpAdd	Lloh2254, Lloh2255
-	.loh AdrpAdd	Lloh2256, Lloh2257
-	.loh AdrpAdd	Lloh2258, Lloh2259
-	.loh AdrpAdd	Lloh2260, Lloh2261
+	.loh AdrpLdr	Lloh2256, Lloh2257
+	.loh AdrpLdr	Lloh2260, Lloh2261
+	.loh AdrpAdrp	Lloh2258, Lloh2260
+	.loh AdrpLdr	Lloh2258, Lloh2259
 	.loh AdrpAdd	Lloh2262, Lloh2263
-	.loh AdrpLdr	Lloh2264, Lloh2265
+	.loh AdrpAdd	Lloh2264, Lloh2265
 	.loh AdrpAdd	Lloh2266, Lloh2267
-	.loh AdrpLdr	Lloh2268, Lloh2269
+	.loh AdrpAdd	Lloh2268, Lloh2269
 	.loh AdrpAdd	Lloh2270, Lloh2271
-	.loh AdrpLdr	Lloh2272, Lloh2273
+	.loh AdrpAdd	Lloh2272, Lloh2273
 	.loh AdrpAdd	Lloh2274, Lloh2275
-	.loh AdrpAdd	Lloh2276, Lloh2277
-	.loh AdrpLdr	Lloh2282, Lloh2283
-	.loh AdrpAdrp	Lloh2280, Lloh2282
-	.loh AdrpLdr	Lloh2280, Lloh2281
+	.loh AdrpLdr	Lloh2276, Lloh2277
 	.loh AdrpAdd	Lloh2278, Lloh2279
-	.loh AdrpLdr	Lloh2286, Lloh2287
-	.loh AdrpAdd	Lloh2284, Lloh2285
-	.loh AdrpLdr	Lloh2290, Lloh2291
+	.loh AdrpLdr	Lloh2280, Lloh2281
+	.loh AdrpAdd	Lloh2282, Lloh2283
+	.loh AdrpLdr	Lloh2284, Lloh2285
+	.loh AdrpAdd	Lloh2286, Lloh2287
 	.loh AdrpAdd	Lloh2288, Lloh2289
 	.loh AdrpLdr	Lloh2294, Lloh2295
-	.loh AdrpAdd	Lloh2292, Lloh2293
+	.loh AdrpAdrp	Lloh2292, Lloh2294
+	.loh AdrpLdr	Lloh2292, Lloh2293
+	.loh AdrpAdd	Lloh2290, Lloh2291
 	.loh AdrpLdr	Lloh2298, Lloh2299
 	.loh AdrpAdd	Lloh2296, Lloh2297
 	.loh AdrpLdr	Lloh2302, Lloh2303
@@ -19651,35 +19694,41 @@ LBB21_487:
 	.loh AdrpLdr	Lloh2306, Lloh2307
 	.loh AdrpAdd	Lloh2304, Lloh2305
 	.loh AdrpLdr	Lloh2310, Lloh2311
-	.loh AdrpAdrp	Lloh2308, Lloh2310
-	.loh AdrpLdr	Lloh2308, Lloh2309
+	.loh AdrpAdd	Lloh2308, Lloh2309
+	.loh AdrpLdr	Lloh2314, Lloh2315
 	.loh AdrpAdd	Lloh2312, Lloh2313
-	.loh AdrpAdd	Lloh2314, Lloh2315
-	.loh AdrpAdd	Lloh2318, Lloh2319
+	.loh AdrpLdr	Lloh2318, Lloh2319
 	.loh AdrpAdd	Lloh2316, Lloh2317
-	.loh AdrpLdr	Lloh2320, Lloh2321
 	.loh AdrpLdr	Lloh2322, Lloh2323
+	.loh AdrpAdrp	Lloh2320, Lloh2322
+	.loh AdrpLdr	Lloh2320, Lloh2321
 	.loh AdrpAdd	Lloh2324, Lloh2325
-	.loh AdrpLdr	Lloh2330, Lloh2331
-	.loh AdrpAdrp	Lloh2328, Lloh2330
-	.loh AdrpLdr	Lloh2328, Lloh2329
-	.loh AdrpAdrp	Lloh2326, Lloh2328
-	.loh AdrpLdr	Lloh2326, Lloh2327
-	.loh AdrpAdd	Lloh2334, Lloh2335
+	.loh AdrpAdd	Lloh2326, Lloh2327
+	.loh AdrpAdd	Lloh2330, Lloh2331
+	.loh AdrpAdd	Lloh2328, Lloh2329
 	.loh AdrpLdr	Lloh2332, Lloh2333
+	.loh AdrpLdr	Lloh2334, Lloh2335
 	.loh AdrpAdd	Lloh2336, Lloh2337
-	.loh AdrpAdd	Lloh2342, Lloh2343
+	.loh AdrpLdr	Lloh2342, Lloh2343
+	.loh AdrpAdrp	Lloh2340, Lloh2342
 	.loh AdrpLdr	Lloh2340, Lloh2341
 	.loh AdrpAdrp	Lloh2338, Lloh2340
 	.loh AdrpLdr	Lloh2338, Lloh2339
 	.loh AdrpAdd	Lloh2346, Lloh2347
 	.loh AdrpLdr	Lloh2344, Lloh2345
-	.loh AdrpAdd	Lloh2352, Lloh2353
+	.loh AdrpAdd	Lloh2348, Lloh2349
+	.loh AdrpAdd	Lloh2354, Lloh2355
+	.loh AdrpLdr	Lloh2352, Lloh2353
+	.loh AdrpAdrp	Lloh2350, Lloh2352
 	.loh AdrpLdr	Lloh2350, Lloh2351
-	.loh AdrpAdrp	Lloh2348, Lloh2350
-	.loh AdrpLdr	Lloh2348, Lloh2349
-	.loh AdrpLdr	Lloh2354, Lloh2355
-	.loh AdrpAdd	Lloh2356, Lloh2357
+	.loh AdrpAdd	Lloh2358, Lloh2359
+	.loh AdrpLdr	Lloh2356, Lloh2357
+	.loh AdrpAdd	Lloh2364, Lloh2365
+	.loh AdrpLdr	Lloh2362, Lloh2363
+	.loh AdrpAdrp	Lloh2360, Lloh2362
+	.loh AdrpLdr	Lloh2360, Lloh2361
+	.loh AdrpLdr	Lloh2366, Lloh2367
+	.loh AdrpAdd	Lloh2368, Lloh2369
 Lfunc_end12:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -20286,11 +20335,11 @@ Lfunc_begin13:
 	mov.16b	v8, v2
 	mov.16b	v10, v1
 	mov.16b	v11, v0
-Lloh2358:
+Lloh2370:
 	adrp	x8, ___stack_chk_guard@GOTPAGE
-Lloh2359:
+Lloh2371:
 	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
-Lloh2360:
+Lloh2372:
 	ldr	x8, [x8]
 	stur	x8, [x29, #-128]
 	str	x1, [sp, #96]                   ; 8-byte Folded Spill
@@ -20303,31 +20352,31 @@ Lloh2360:
 	ldrb	w8, [x8, _gInstalled@PAGEOFF]
 	tbz	w8, #0, LBB22_3
 ; %bb.1:
-Lloh2361:
+Lloh2373:
 	adrp	x8, _g_rl_ready@GOTPAGE
-Lloh2362:
+Lloh2374:
 	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
-Lloh2363:
+Lloh2375:
 	ldr	w8, [x8]
-Lloh2364:
+Lloh2376:
 	adrp	x9, _g_inj_ready@GOTPAGE
-Lloh2365:
+Lloh2377:
 	ldr	x9, [x9, _g_inj_ready@GOTPAGEOFF]
-Lloh2366:
+Lloh2378:
 	ldr	w9, [x9]
 	cmp	w8, #0
 	ccmp	w9, #0, #4, ne
 	b.ne	LBB22_5
 ; %bb.2:
-Lloh2367:
+Lloh2379:
 	adrp	x0, l__unnamed_cfstring_.455@PAGE
-Lloh2368:
+Lloh2380:
 	add	x0, x0, l__unnamed_cfstring_.455@PAGEOFF
 	b	LBB22_4
 LBB22_3:
-Lloh2369:
+Lloh2381:
 	adrp	x0, l__unnamed_cfstring_.444@PAGE
-Lloh2370:
+Lloh2382:
 	add	x0, x0, l__unnamed_cfstring_.444@PAGEOFF
 LBB22_4:
 	mov	x1, #0                          ; =0x0
@@ -20353,14 +20402,14 @@ Ltmp1766:
 	str	x0, [sp, #112]                  ; 8-byte Folded Spill
 Ltmp1767:
 LBB22_6:
-Lloh2371:
+Lloh2383:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.119@PAGE
-Lloh2372:
+Lloh2384:
 	ldr	x24, [x8, _OBJC_SELECTOR_REFERENCES_.119@PAGEOFF]
 Ltmp1778:
-Lloh2373:
+Lloh2385:
 	adrp	x2, l__unnamed_cfstring_.12@PAGE
-Lloh2374:
+Lloh2386:
 	add	x2, x2, l__unnamed_cfstring_.12@PAGEOFF
 	ldr	x0, [sp, #112]                  ; 8-byte Folded Reload
 	mov	x1, x24
@@ -20370,9 +20419,9 @@ Lloh2374:
 Ltmp1779:
 ; %bb.7:
 	mov	x20, x0
-Lloh2375:
+Lloh2387:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.124@PAGE
-Lloh2376:
+Lloh2388:
 	ldr	x27, [x8, _OBJC_SELECTOR_REFERENCES_.124@PAGEOFF]
 Ltmp1780:
 	mov	x1, x27
@@ -20386,9 +20435,9 @@ Ltmp1783:
 Ltmp1784:
 ; %bb.9:
 Ltmp1785:
-Lloh2377:
+Lloh2389:
 	adrp	x2, l__unnamed_cfstring_.461@PAGE
-Lloh2378:
+Lloh2390:
 	add	x2, x2, l__unnamed_cfstring_.461@PAGEOFF
 	ldr	x0, [sp, #112]                  ; 8-byte Folded Reload
 	mov	x1, x24
@@ -20411,9 +20460,9 @@ Ltmp1791:
 ; %bb.12:
 	adrp	x19, _OBJC_CLASSLIST_REFERENCES_$_@PAGE
 	ldr	x0, [x19, _OBJC_CLASSLIST_REFERENCES_$_@PAGEOFF]
-Lloh2379:
+Lloh2391:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.469@PAGE
-Lloh2380:
+Lloh2392:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.469@PAGEOFF]
 Ltmp1792:
 	ldr	x2, [sp, #112]                  ; 8-byte Folded Reload
@@ -20424,9 +20473,9 @@ Ltmp1793:
 ; %bb.13:
 	mov	x22, x0
 	ldr	x0, [x19, _OBJC_CLASSLIST_REFERENCES_$_@PAGEOFF]
-Lloh2381:
+Lloh2393:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.80@PAGE
-Lloh2382:
+Lloh2394:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.80@PAGEOFF]
 Ltmp1795:
 	bl	_objc_msgSend
@@ -20436,9 +20485,9 @@ Ltmp1795:
 Ltmp1796:
 ; %bb.14:
 Ltmp1797:
-Lloh2383:
+Lloh2395:
 	adrp	x28, l__unnamed_cfstring_.467@PAGE
-Lloh2384:
+Lloh2396:
 	add	x28, x28, l__unnamed_cfstring_.467@PAGEOFF
 	ldr	x0, [sp, #112]                  ; 8-byte Folded Reload
 	mov	x1, x24
@@ -20470,9 +20519,9 @@ Ltmp1804:
 	tbz	w19, #0, LBB22_22
 ; %bb.19:
 Ltmp1805:
-Lloh2385:
+Lloh2397:
 	adrp	x2, l__unnamed_cfstring_.467@PAGE
-Lloh2386:
+Lloh2398:
 	add	x2, x2, l__unnamed_cfstring_.467@PAGEOFF
 	ldr	x0, [sp, #112]                  ; 8-byte Folded Reload
 	mov	x1, x24
@@ -20482,9 +20531,9 @@ Lloh2386:
 Ltmp1806:
 ; %bb.20:
 	mov	x20, x0
-Lloh2387:
+Lloh2399:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.472@PAGE
-Lloh2388:
+Lloh2400:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.472@PAGEOFF]
 Ltmp1807:
 	ldr	x0, [sp, #64]                   ; 8-byte Folded Reload
@@ -20500,9 +20549,9 @@ LBB22_22:
 	tbz	w25, #0, LBB22_53
 ; %bb.23:
 Ltmp1880:
-Lloh2389:
+Lloh2401:
 	adrp	x2, l__unnamed_cfstring_.177@PAGE
-Lloh2390:
+Lloh2402:
 	add	x2, x2, l__unnamed_cfstring_.177@PAGEOFF
 	ldr	x0, [sp, #112]                  ; 8-byte Folded Reload
 	mov	x1, x24
@@ -20513,17 +20562,17 @@ Lloh2390:
 	str	x0, [sp, #40]                   ; 8-byte Folded Spill
 Ltmp1881:
 ; %bb.24:
-Lloh2391:
+Lloh2403:
 	adrp	x8, lCPI22_0@PAGE
-Lloh2392:
+Lloh2404:
 	ldr	d0, [x8, lCPI22_0@PAGEOFF]
 	fdiv	d1, d9, d0
 	fcvtzs	d2, d1
 	scvtf	d2, d2
 	fmsub	d0, d2, d0, d9
-Lloh2393:
+Lloh2405:
 	adrp	x8, lCPI22_1@PAGE
-Lloh2394:
+Lloh2406:
 	ldr	d2, [x8, lCPI22_1@PAGEOFF]
 	fmul	d0, d0, d2
 	fcvtzs	x8, d0
@@ -20541,9 +20590,9 @@ Ltmp1882:
 	bl	_nanosleep
 Ltmp1883:
 ; %bb.25:
-Lloh2395:
+Lloh2407:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.510@PAGE
-Lloh2396:
+Lloh2408:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.510@PAGEOFF]
 Ltmp1884:
 	mov	x25, #0                         ; =0x0
@@ -20569,9 +20618,9 @@ Ltmp1887:
 ; %bb.27:
 Ltmp1888:
 	mov	x19, x0
-Lloh2397:
+Lloh2409:
 	adrp	x2, l__unnamed_cfstring_.12@PAGE
-Lloh2398:
+Lloh2410:
 	add	x2, x2, l__unnamed_cfstring_.12@PAGEOFF
 	mov	x25, x0
 	mov	x1, x24
@@ -20597,9 +20646,9 @@ LBB22_30:
 	ldr	x19, [sp, #72]                  ; 8-byte Folded Reload
 	cbz	x19, LBB22_32
 ; %bb.31:
-Lloh2399:
+Lloh2411:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.102@PAGE
-Lloh2400:
+Lloh2412:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.102@PAGEOFF]
 Ltmp1906:
 	mov	x0, x22
@@ -20608,9 +20657,9 @@ Ltmp1906:
 Ltmp1907:
 LBB22_32:
 Ltmp1908:
-Lloh2401:
+Lloh2413:
 	adrp	x2, l__unnamed_cfstring_.467@PAGE
-Lloh2402:
+Lloh2414:
 	add	x2, x2, l__unnamed_cfstring_.467@PAGEOFF
 	mov	x0, x19
 	mov	x1, x24
@@ -20640,9 +20689,9 @@ Ltmp1915:
 	tbz	w19, #0, LBB22_40
 ; %bb.37:
 Ltmp1916:
-Lloh2403:
+Lloh2415:
 	adrp	x2, l__unnamed_cfstring_.467@PAGE
-Lloh2404:
+Lloh2416:
 	add	x2, x2, l__unnamed_cfstring_.467@PAGEOFF
 	ldr	x0, [sp, #72]                   ; 8-byte Folded Reload
 	mov	x1, x24
@@ -20652,9 +20701,9 @@ Lloh2404:
 Ltmp1917:
 ; %bb.38:
 	mov	x20, x0
-Lloh2405:
+Lloh2417:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.472@PAGE
-Lloh2406:
+Lloh2418:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.472@PAGEOFF]
 Ltmp1918:
 	ldr	x0, [sp, #64]                   ; 8-byte Folded Reload
@@ -20697,9 +20746,9 @@ Ltmp1926:
 	ldr	x2, [sp, #48]                   ; 8-byte Folded Reload
 	cbz	x2, LBB22_91
 ; %bb.44:
-Lloh2407:
+Lloh2419:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.102@PAGE
-Lloh2408:
+Lloh2420:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.102@PAGEOFF]
 Ltmp1927:
 	mov	x0, x22
@@ -20707,9 +20756,9 @@ Ltmp1927:
 Ltmp1928:
 ; %bb.45:
 Ltmp1929:
-Lloh2409:
+Lloh2421:
 	adrp	x2, l__unnamed_cfstring_.467@PAGE
-Lloh2410:
+Lloh2422:
 	add	x2, x2, l__unnamed_cfstring_.467@PAGEOFF
 	ldr	x0, [sp, #48]                   ; 8-byte Folded Reload
 	mov	x1, x24
@@ -20739,9 +20788,9 @@ Ltmp1936:
 	tbz	w19, #0, LBB22_92
 ; %bb.50:
 Ltmp1937:
-Lloh2411:
+Lloh2423:
 	adrp	x2, l__unnamed_cfstring_.467@PAGE
-Lloh2412:
+Lloh2424:
 	add	x2, x2, l__unnamed_cfstring_.467@PAGEOFF
 	ldr	x0, [sp, #48]                   ; 8-byte Folded Reload
 	mov	x1, x24
@@ -20751,9 +20800,9 @@ Lloh2412:
 Ltmp1938:
 ; %bb.51:
 	mov	x20, x0
-Lloh2413:
+Lloh2425:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.472@PAGE
-Lloh2414:
+Lloh2426:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.472@PAGEOFF]
 Ltmp1939:
 	ldr	x0, [sp, #64]                   ; 8-byte Folded Reload
@@ -20797,9 +20846,9 @@ Ltmp1815:
 	ldr	x2, [sp, #72]                   ; 8-byte Folded Reload
 	cbz	x2, LBB22_59
 ; %bb.57:
-Lloh2415:
+Lloh2427:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.102@PAGE
-Lloh2416:
+Lloh2428:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.102@PAGEOFF]
 Ltmp1816:
 	mov	x0, x22
@@ -20812,9 +20861,9 @@ LBB22_59:
 	str	xzr, [sp, #72]                  ; 8-byte Folded Spill
 LBB22_60:
 Ltmp1818:
-Lloh2417:
+Lloh2429:
 	adrp	x2, l__unnamed_cfstring_.49@PAGE
-Lloh2418:
+Lloh2430:
 	add	x2, x2, l__unnamed_cfstring_.49@PAGEOFF
 	ldr	x0, [sp, #112]                  ; 8-byte Folded Reload
 	mov	x1, x24
@@ -20824,15 +20873,15 @@ Lloh2418:
 Ltmp1819:
 ; %bb.61:
 	mov	x20, x0
-Lloh2419:
+Lloh2431:
 	adrp	x25, l__unnamed_cfstring_.475@PAGE
-Lloh2420:
+Lloh2432:
 	add	x25, x25, l__unnamed_cfstring_.475@PAGEOFF
 	cmp	x0, #0
 	csel	x0, x25, x0, eq
-Lloh2421:
+Lloh2433:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.808@PAGE
-Lloh2422:
+Lloh2434:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.808@PAGEOFF]
 Ltmp1820:
 	bl	_objc_msgSend
@@ -20853,18 +20902,18 @@ Ltmp1826:
 ; %bb.64:
 	adrp	x8, _gLastAction@PAGE
 	ldr	x0, [x8, _gLastAction@PAGEOFF]
-Lloh2423:
+Lloh2435:
 	adrp	x9, l__unnamed_cfstring_.478@PAGE
-Lloh2424:
+Lloh2436:
 	add	x9, x9, l__unnamed_cfstring_.478@PAGEOFF
 	str	x9, [x8, _gLastAction@PAGEOFF]
 Ltmp1827:
 	bl	_objc_release
 Ltmp1828:
 ; %bb.65:
-Lloh2425:
+Lloh2437:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_@PAGE
-Lloh2426:
+Lloh2438:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_@PAGEOFF]
 Ltmp1829:
 	ldr	x0, [sp, #112]                  ; 8-byte Folded Reload
@@ -20872,18 +20921,18 @@ Ltmp1829:
 	str	x0, [sp, #120]                  ; 8-byte Folded Spill
 Ltmp1830:
 ; %bb.66:
-Lloh2427:
+Lloh2439:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.14@PAGE
-Lloh2428:
+Lloh2440:
 	ldr	x28, [x8, _OBJC_SELECTOR_REFERENCES_.14@PAGEOFF]
 Ltmp1831:
-Lloh2429:
+Lloh2441:
 	adrp	x2, l__unnamed_cfstring_.478@PAGE
-Lloh2430:
+Lloh2442:
 	add	x2, x2, l__unnamed_cfstring_.478@PAGEOFF
-Lloh2431:
+Lloh2443:
 	adrp	x3, l__unnamed_cfstring_.481@PAGE
-Lloh2432:
+Lloh2444:
 	add	x3, x3, l__unnamed_cfstring_.481@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	mov	x1, x28
@@ -20891,13 +20940,13 @@ Lloh2432:
 Ltmp1832:
 ; %bb.67:
 Ltmp1833:
-Lloh2433:
+Lloh2445:
 	adrp	x2, ___kCFBooleanFalse@GOTPAGE
-Lloh2434:
+Lloh2446:
 	ldr	x2, [x2, ___kCFBooleanFalse@GOTPAGEOFF]
-Lloh2435:
+Lloh2447:
 	adrp	x3, l__unnamed_cfstring_.12@PAGE
-Lloh2436:
+Lloh2448:
 	add	x3, x3, l__unnamed_cfstring_.12@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	mov	x1, x28
@@ -20906,9 +20955,9 @@ Ltmp1834:
 ; %bb.68:
 	adrp	x19, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
 	ldr	x0, [x19, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh2437:
+Lloh2449:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.94@PAGE
-Lloh2438:
+Lloh2450:
 	ldr	x20, [x8, _OBJC_SELECTOR_REFERENCES_.94@PAGEOFF]
 Ltmp1835:
 	mov	x1, x20
@@ -20920,9 +20969,9 @@ Ltmp1836:
 ; %bb.69:
 Ltmp1837:
 	mov	x21, x0
-Lloh2439:
+Lloh2451:
 	adrp	x3, l__unnamed_cfstring_.484@PAGE
-Lloh2440:
+Lloh2452:
 	add	x3, x3, l__unnamed_cfstring_.484@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	mov	x1, x28
@@ -20946,9 +20995,9 @@ Ltmp1842:
 ; %bb.72:
 Ltmp1843:
 	mov	x20, x0
-Lloh2441:
+Lloh2453:
 	adrp	x3, l__unnamed_cfstring_.487@PAGE
-Lloh2442:
+Lloh2454:
 	add	x3, x3, l__unnamed_cfstring_.487@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	mov	x1, x28
@@ -20962,9 +21011,9 @@ Ltmp1845:
 Ltmp1846:
 ; %bb.74:
 Ltmp1847:
-Lloh2443:
+Lloh2455:
 	adrp	x3, l__unnamed_cfstring_.490@PAGE
-Lloh2444:
+Lloh2456:
 	add	x3, x3, l__unnamed_cfstring_.490@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	mov	x1, x28
@@ -20973,13 +21022,13 @@ Lloh2444:
 Ltmp1848:
 ; %bb.75:
 Ltmp1849:
-Lloh2445:
+Lloh2457:
 	adrp	x2, l__unnamed_cfstring_.493@PAGE
-Lloh2446:
+Lloh2458:
 	add	x2, x2, l__unnamed_cfstring_.493@PAGEOFF
-Lloh2447:
+Lloh2459:
 	adrp	x3, l__unnamed_cfstring_.496@PAGE
-Lloh2448:
+Lloh2460:
 	add	x3, x3, l__unnamed_cfstring_.496@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	mov	x1, x28
@@ -20987,9 +21036,9 @@ Lloh2448:
 Ltmp1850:
 ; %bb.76:
 Ltmp1851:
-Lloh2449:
+Lloh2461:
 	adrp	x2, l__unnamed_cfstring_.49@PAGE
-Lloh2450:
+Lloh2462:
 	add	x2, x2, l__unnamed_cfstring_.49@PAGEOFF
 	ldr	x0, [sp, #112]                  ; 8-byte Folded Reload
 	mov	x1, x24
@@ -21002,9 +21051,9 @@ Ltmp1852:
 	cmp	x0, #0
 	csel	x2, x25, x0, eq
 Ltmp1853:
-Lloh2451:
+Lloh2463:
 	adrp	x3, l__unnamed_cfstring_.49@PAGE
-Lloh2452:
+Lloh2464:
 	add	x3, x3, l__unnamed_cfstring_.49@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	mov	x1, x28
@@ -21016,17 +21065,17 @@ Ltmp1855:
 	bl	_objc_release
 Ltmp1856:
 ; %bb.79:
-Lloh2453:
+Lloh2465:
 	adrp	x8, ___NSDictionary0__struct@GOTPAGE
-Lloh2454:
+Lloh2466:
 	ldr	x8, [x8, ___NSDictionary0__struct@GOTPAGEOFF]
 	ldr	x9, [sp, #72]                   ; 8-byte Folded Reload
 	cmp	x9, #0
 	csel	x2, x8, x9, eq
 Ltmp1857:
-Lloh2455:
+Lloh2467:
 	adrp	x3, l__unnamed_cfstring_.499@PAGE
-Lloh2456:
+Lloh2468:
 	add	x3, x3, l__unnamed_cfstring_.499@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	mov	x1, x28
@@ -21035,9 +21084,9 @@ Ltmp1858:
 ; %bb.80:
 	ldr	x0, [x19, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldrb	w21, [sp, #200]
-Lloh2457:
+Lloh2469:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.86@PAGE
-Lloh2458:
+Lloh2470:
 	ldr	x20, [x8, _OBJC_SELECTOR_REFERENCES_.86@PAGEOFF]
 Ltmp1859:
 	mov	x1, x20
@@ -21049,9 +21098,9 @@ Ltmp1860:
 ; %bb.81:
 Ltmp1861:
 	mov	x24, x0
-Lloh2459:
+Lloh2471:
 	adrp	x3, l__unnamed_cfstring_.502@PAGE
-Lloh2460:
+Lloh2472:
 	add	x3, x3, l__unnamed_cfstring_.502@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	mov	x1, x28
@@ -21076,9 +21125,9 @@ Ltmp1866:
 ; %bb.84:
 Ltmp1867:
 	mov	x24, x0
-Lloh2461:
+Lloh2473:
 	adrp	x3, l__unnamed_cfstring_.505@PAGE
-Lloh2462:
+Lloh2474:
 	add	x3, x3, l__unnamed_cfstring_.505@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	mov	x1, x28
@@ -21103,9 +21152,9 @@ Ltmp1872:
 ; %bb.87:
 Ltmp1873:
 	mov	x20, x0
-Lloh2463:
+Lloh2475:
 	adrp	x3, l__unnamed_cfstring_.508@PAGE
-Lloh2464:
+Lloh2476:
 	add	x3, x3, l__unnamed_cfstring_.508@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	mov	x1, x28
@@ -21136,9 +21185,9 @@ LBB22_92:
 	cbz	w8, LBB22_95
 ; %bb.93:
 Ltmp1944:
-Lloh2465:
+Lloh2477:
 	adrp	x0, _gLock@PAGE
-Lloh2466:
+Lloh2478:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp1945:
@@ -21148,20 +21197,20 @@ Ltmp1945:
 	add	x9, x9, #1
 	str	x9, [x8, _gState@PAGEOFF+48]
 Ltmp1946:
-Lloh2467:
+Lloh2479:
 	adrp	x0, _gLock@PAGE
-Lloh2468:
+Lloh2480:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp1947:
 LBB22_95:
-Lloh2469:
+Lloh2481:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGE
-Lloh2470:
+Lloh2482:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGEOFF]
-Lloh2471:
+Lloh2483:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.515@PAGE
-Lloh2472:
+Lloh2484:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.515@PAGEOFF]
 Ltmp1949:
 	ldr	x2, [sp, #112]                  ; 8-byte Folded Reload
@@ -21171,31 +21220,31 @@ Ltmp1949:
 	str	x0, [sp, #120]                  ; 8-byte Folded Spill
 Ltmp1950:
 ; %bb.96:
-Lloh2473:
+Lloh2485:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.14@PAGE
-Lloh2474:
+Lloh2486:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.14@PAGEOFF]
 Ltmp1951:
-Lloh2475:
+Lloh2487:
 	adrp	x2, l__unnamed_cfstring_.478@PAGE
-Lloh2476:
+Lloh2488:
 	add	x2, x2, l__unnamed_cfstring_.478@PAGEOFF
-Lloh2477:
+Lloh2489:
 	adrp	x3, l__unnamed_cfstring_.481@PAGE
-Lloh2478:
+Lloh2490:
 	add	x3, x3, l__unnamed_cfstring_.481@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	str	x1, [sp, #80]                   ; 8-byte Folded Spill
 	bl	_objc_msgSend
 Ltmp1952:
 ; %bb.97:
-Lloh2479:
+Lloh2491:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2480:
+Lloh2492:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh2481:
+Lloh2493:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.86@PAGE
-Lloh2482:
+Lloh2494:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.86@PAGEOFF]
 Ltmp1953:
 	str	x1, [sp, #32]                   ; 8-byte Folded Spill
@@ -21207,9 +21256,9 @@ Ltmp1954:
 ; %bb.98:
 Ltmp1955:
 	mov	x20, x0
-Lloh2483:
+Lloh2495:
 	adrp	x3, l__unnamed_cfstring_.12@PAGE
-Lloh2484:
+Lloh2496:
 	add	x3, x3, l__unnamed_cfstring_.12@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #80]                   ; 8-byte Folded Reload
@@ -21223,9 +21272,9 @@ Ltmp1957:
 Ltmp1958:
 ; %bb.100:
 Ltmp1959:
-Lloh2485:
+Lloh2497:
 	adrp	x2, l__unnamed_cfstring_.177@PAGE
-Lloh2486:
+Lloh2498:
 	add	x2, x2, l__unnamed_cfstring_.177@PAGEOFF
 	ldr	x0, [sp, #112]                  ; 8-byte Folded Reload
 	mov	x1, x24
@@ -21235,16 +21284,16 @@ Lloh2486:
 Ltmp1960:
 ; %bb.101:
 	mov	x20, x0
-Lloh2487:
+Lloh2499:
 	adrp	x8, l__unnamed_cfstring_.180@PAGE
-Lloh2488:
+Lloh2500:
 	add	x8, x8, l__unnamed_cfstring_.180@PAGEOFF
 	cmp	x0, #0
 	csel	x2, x8, x0, eq
 Ltmp1961:
-Lloh2489:
+Lloh2501:
 	adrp	x3, l__unnamed_cfstring_.177@PAGE
-Lloh2490:
+Lloh2502:
 	add	x3, x3, l__unnamed_cfstring_.177@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #80]                   ; 8-byte Folded Reload
@@ -21256,13 +21305,13 @@ Ltmp1963:
 	bl	_objc_release
 Ltmp1964:
 ; %bb.103:
-Lloh2491:
+Lloh2503:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2492:
+Lloh2504:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh2493:
+Lloh2505:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.94@PAGE
-Lloh2494:
+Lloh2506:
 	ldr	x20, [x8, _OBJC_SELECTOR_REFERENCES_.94@PAGEOFF]
 Ltmp1965:
 	mov	x1, x20
@@ -21274,9 +21323,9 @@ Ltmp1966:
 ; %bb.104:
 Ltmp1967:
 	mov	x21, x0
-Lloh2495:
+Lloh2507:
 	adrp	x3, l__unnamed_cfstring_.484@PAGE
-Lloh2496:
+Lloh2508:
 	add	x3, x3, l__unnamed_cfstring_.484@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #80]                   ; 8-byte Folded Reload
@@ -21289,9 +21338,9 @@ Ltmp1969:
 	bl	_objc_release
 Ltmp1970:
 ; %bb.106:
-Lloh2497:
+Lloh2509:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2498:
+Lloh2510:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp1971:
 	mov	x1, x20
@@ -21303,9 +21352,9 @@ Ltmp1972:
 ; %bb.107:
 Ltmp1973:
 	mov	x20, x0
-Lloh2499:
+Lloh2511:
 	adrp	x3, l__unnamed_cfstring_.487@PAGE
-Lloh2500:
+Lloh2512:
 	add	x3, x3, l__unnamed_cfstring_.487@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #80]                   ; 8-byte Folded Reload
@@ -21319,9 +21368,9 @@ Ltmp1975:
 Ltmp1976:
 ; %bb.109:
 Ltmp1977:
-Lloh2501:
+Lloh2513:
 	adrp	x3, l__unnamed_cfstring_.490@PAGE
-Lloh2502:
+Lloh2514:
 	add	x3, x3, l__unnamed_cfstring_.490@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #80]                   ; 8-byte Folded Reload
@@ -21334,9 +21383,9 @@ Ltmp1978:
 	stp	q0, q0, [sp, #128]
 	mov	x0, x22
 	bl	_objc_retain
-Lloh2503:
+Lloh2515:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.517@PAGE
-Lloh2504:
+Lloh2516:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.517@PAGEOFF]
 Ltmp1980:
 	add	x2, sp, #128
@@ -21353,16 +21402,16 @@ Ltmp1981:
 ; %bb.112:
 	ldr	x8, [sp, #144]
 	ldr	x27, [x8]
-Lloh2505:
+Lloh2517:
 	adrp	x20, l__unnamed_cfstring_.464@PAGE
-Lloh2506:
+Lloh2518:
 	add	x20, x20, l__unnamed_cfstring_.464@PAGEOFF
 LBB22_113:                              ; =>This Loop Header: Depth=1
                                         ;     Child Loop BB22_114 Depth 2
 	mov	x25, #0                         ; =0x0
-Lloh2507:
+Lloh2519:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.519@PAGE
-Lloh2508:
+Lloh2520:
 	ldr	x28, [x8, _OBJC_SELECTOR_REFERENCES_.519@PAGEOFF]
 LBB22_114:                              ;   Parent Loop BB22_113 Depth=1
                                         ; =>  This Inner Loop Header: Depth=2
@@ -21421,13 +21470,13 @@ Ltmp1995:
 	bl	_objc_release
 Ltmp1996:
 ; %bb.123:
-Lloh2509:
+Lloh2521:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2510:
+Lloh2522:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh2511:
+Lloh2523:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.129@PAGE
-Lloh2512:
+Lloh2524:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.129@PAGEOFF]
 Ltmp1997:
 	mov	x2, x23
@@ -21438,9 +21487,9 @@ Ltmp1998:
 ; %bb.124:
 Ltmp1999:
 	mov	x20, x0
-Lloh2513:
+Lloh2525:
 	adrp	x3, l__unnamed_cfstring_.464@PAGE
-Lloh2514:
+Lloh2526:
 	add	x3, x3, l__unnamed_cfstring_.464@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #80]                   ; 8-byte Folded Reload
@@ -21454,9 +21503,9 @@ Ltmp2001:
 Ltmp2002:
 ; %bb.126:
 Ltmp2003:
-Lloh2515:
+Lloh2527:
 	adrp	x3, l__unnamed_cfstring_.467@PAGE
-Lloh2516:
+Lloh2528:
 	add	x3, x3, l__unnamed_cfstring_.467@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #80]                   ; 8-byte Folded Reload
@@ -21464,26 +21513,26 @@ Lloh2516:
 	bl	_objc_msgSend
 Ltmp2004:
 ; %bb.127:
-Lloh2517:
+Lloh2529:
 	adrp	x19, ___NSDictionary0__struct@GOTPAGE
-Lloh2518:
+Lloh2530:
 	ldr	x19, [x19, ___NSDictionary0__struct@GOTPAGEOFF]
 	ldr	x8, [sp, #48]                   ; 8-byte Folded Reload
 	cmp	x8, #0
 	csel	x2, x19, x8, eq
 Ltmp2005:
-Lloh2519:
+Lloh2531:
 	adrp	x3, l__unnamed_cfstring_.499@PAGE
-Lloh2520:
+Lloh2532:
 	add	x3, x3, l__unnamed_cfstring_.499@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #80]                   ; 8-byte Folded Reload
 	bl	_objc_msgSend
 Ltmp2006:
 ; %bb.128:
-Lloh2521:
+Lloh2533:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2522:
+Lloh2534:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2007:
 	ldr	w8, [sp, #28]                   ; 4-byte Folded Reload
@@ -21496,9 +21545,9 @@ Ltmp2008:
 ; %bb.129:
 Ltmp2009:
 	mov	x20, x0
-Lloh2523:
+Lloh2535:
 	adrp	x3, l__unnamed_cfstring_.502@PAGE
-Lloh2524:
+Lloh2536:
 	add	x3, x3, l__unnamed_cfstring_.502@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #80]                   ; 8-byte Folded Reload
@@ -21513,15 +21562,15 @@ Ltmp2012:
 ; %bb.131:
 	ldr	x8, [sp, #16]                   ; 8-byte Folded Reload
 	cmp	x8, #0
-Lloh2525:
+Lloh2537:
 	adrp	x9, l__unnamed_cfstring_.180@PAGE
-Lloh2526:
+Lloh2538:
 	add	x9, x9, l__unnamed_cfstring_.180@PAGEOFF
 	csel	x2, x9, x8, eq
 Ltmp2013:
-Lloh2527:
+Lloh2539:
 	adrp	x3, l__unnamed_cfstring_.522@PAGE
-Lloh2528:
+Lloh2540:
 	add	x3, x3, l__unnamed_cfstring_.522@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #80]                   ; 8-byte Folded Reload
@@ -21531,9 +21580,9 @@ Ltmp2014:
 	ldr	w8, [sp, #60]                   ; 4-byte Folded Reload
 	ldr	w9, [sp, #28]                   ; 4-byte Folded Reload
 	orr	w21, w8, w9
-Lloh2529:
+Lloh2541:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2530:
+Lloh2542:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2015:
 	and	w2, w21, #0x1
@@ -21545,9 +21594,9 @@ Ltmp2016:
 ; %bb.133:
 Ltmp2017:
 	mov	x20, x0
-Lloh2531:
+Lloh2543:
 	adrp	x3, l__unnamed_cfstring_.505@PAGE
-Lloh2532:
+Lloh2544:
 	add	x3, x3, l__unnamed_cfstring_.505@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #80]                   ; 8-byte Folded Reload
@@ -21560,9 +21609,9 @@ Ltmp2019:
 	bl	_objc_release
 Ltmp2020:
 ; %bb.135:
-Lloh2533:
+Lloh2545:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2534:
+Lloh2546:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	mov	w8, #1                          ; =0x1
 Ltmp2021:
@@ -21575,9 +21624,9 @@ Ltmp2022:
 ; %bb.136:
 Ltmp2023:
 	mov	x20, x0
-Lloh2535:
+Lloh2547:
 	adrp	x3, l__unnamed_cfstring_.508@PAGE
-Lloh2536:
+Lloh2548:
 	add	x3, x3, l__unnamed_cfstring_.508@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #80]                   ; 8-byte Folded Reload
@@ -21594,13 +21643,13 @@ Ltmp2026:
 	tbz	w8, #0, LBB22_140
 ; %bb.139:
 Ltmp2043:
-Lloh2537:
+Lloh2549:
 	adrp	x2, l__unnamed_cfstring_.180@PAGE
-Lloh2538:
+Lloh2550:
 	add	x2, x2, l__unnamed_cfstring_.180@PAGEOFF
-Lloh2539:
+Lloh2551:
 	adrp	x3, l__unnamed_cfstring_.49@PAGE
-Lloh2540:
+Lloh2552:
 	add	x3, x3, l__unnamed_cfstring_.49@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #80]                   ; 8-byte Folded Reload
@@ -21609,13 +21658,13 @@ Ltmp2044:
 	b	LBB22_148
 LBB22_140:
 Ltmp2027:
-Lloh2541:
+Lloh2553:
 	adrp	x2, l__unnamed_cfstring_.525@PAGE
-Lloh2542:
+Lloh2554:
 	add	x2, x2, l__unnamed_cfstring_.525@PAGEOFF
-Lloh2543:
+Lloh2555:
 	adrp	x3, l__unnamed_cfstring_.496@PAGE
-Lloh2544:
+Lloh2556:
 	add	x3, x3, l__unnamed_cfstring_.496@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #80]                   ; 8-byte Folded Reload
@@ -21623,9 +21672,9 @@ Lloh2544:
 Ltmp2028:
 ; %bb.141:
 Ltmp2029:
-Lloh2545:
+Lloh2557:
 	adrp	x2, l__unnamed_cfstring_.49@PAGE
-Lloh2546:
+Lloh2558:
 	add	x2, x2, l__unnamed_cfstring_.49@PAGEOFF
 	ldr	x0, [sp, #72]                   ; 8-byte Folded Reload
 	mov	x1, x24
@@ -21635,16 +21684,16 @@ Lloh2546:
 Ltmp2030:
 ; %bb.142:
 	mov	x20, x0
-Lloh2547:
+Lloh2559:
 	adrp	x8, l__unnamed_cfstring_.528@PAGE
-Lloh2548:
+Lloh2560:
 	add	x8, x8, l__unnamed_cfstring_.528@PAGEOFF
 	cmp	x0, #0
 	csel	x2, x8, x0, eq
 Ltmp2031:
-Lloh2549:
+Lloh2561:
 	adrp	x3, l__unnamed_cfstring_.49@PAGE
-Lloh2550:
+Lloh2562:
 	add	x3, x3, l__unnamed_cfstring_.49@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #80]                   ; 8-byte Folded Reload
@@ -21657,9 +21706,9 @@ Ltmp2033:
 Ltmp2034:
 ; %bb.144:
 Ltmp2035:
-Lloh2551:
+Lloh2563:
 	adrp	x2, l__unnamed_cfstring_.49@PAGE
-Lloh2552:
+Lloh2564:
 	add	x2, x2, l__unnamed_cfstring_.49@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	mov	x1, x24
@@ -21669,9 +21718,9 @@ Lloh2552:
 Ltmp2036:
 ; %bb.145:
 	mov	x20, x0
-Lloh2553:
+Lloh2565:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.808@PAGE
-Lloh2554:
+Lloh2566:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.808@PAGEOFF]
 Ltmp2037:
 	bl	_objc_msgSend
@@ -21690,9 +21739,9 @@ Ltmp2041:
 	bl	_objc_release
 Ltmp2042:
 LBB22_148:
-Lloh2555:
+Lloh2567:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.530@PAGE
-Lloh2556:
+Lloh2568:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.530@PAGEOFF]
 Ltmp2046:
 	mov	x0, x22
@@ -21705,9 +21754,9 @@ Ltmp2047:
 	cbz	x0, LBB22_156
 ; %bb.150:
 Ltmp2048:
-Lloh2557:
+Lloh2569:
 	adrp	x2, l__unnamed_cfstring_.285@PAGE
-Lloh2558:
+Lloh2570:
 	add	x2, x2, l__unnamed_cfstring_.285@PAGEOFF
 	mov	x0, x23
 	mov	x1, x24
@@ -21717,9 +21766,9 @@ Lloh2558:
 Ltmp2049:
 ; %bb.151:
 	mov	x25, x0
-Lloh2559:
+Lloh2571:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh2560:
+Lloh2572:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp2050:
 	bl	_objc_opt_class
@@ -21734,9 +21783,9 @@ Ltmp2053:
 	tbz	w0, #0, LBB22_157
 ; %bb.154:
 Ltmp2054:
-Lloh2561:
+Lloh2573:
 	adrp	x2, l__unnamed_cfstring_.285@PAGE
-Lloh2562:
+Lloh2574:
 	add	x2, x2, l__unnamed_cfstring_.285@PAGEOFF
 	mov	x0, x23
 	mov	x1, x24
@@ -21754,9 +21803,9 @@ LBB22_156:
                                         ; implicit-def: $x25
 LBB22_157:
 Ltmp2056:
-Lloh2563:
+Lloh2575:
 	adrp	x2, l__unnamed_cfstring_.285@PAGE
-Lloh2564:
+Lloh2576:
 	add	x2, x2, l__unnamed_cfstring_.285@PAGEOFF
 	ldr	x0, [sp, #112]                  ; 8-byte Folded Reload
 	mov	x1, x24
@@ -21772,9 +21821,9 @@ Ltmp2057:
 	mov	w19, #1                         ; =0x1
 LBB22_159:
 Ltmp2058:
-Lloh2565:
+Lloh2577:
 	adrp	x3, l__unnamed_cfstring_.285@PAGE
-Lloh2566:
+Lloh2578:
 	add	x3, x3, l__unnamed_cfstring_.285@PAGEOFF
 	ldr	x0, [sp, #120]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #80]                   ; 8-byte Folded Reload
@@ -21805,9 +21854,9 @@ Ltmp2065:
 LBB22_166:
 	adrp	x8, _gLastAction@PAGE
 	ldr	x0, [x8, _gLastAction@PAGEOFF]
-Lloh2567:
+Lloh2579:
 	adrp	x9, l__unnamed_cfstring_.478@PAGE
-Lloh2568:
+Lloh2580:
 	add	x9, x9, l__unnamed_cfstring_.478@PAGEOFF
 	str	x9, [x8, _gLastAction@PAGEOFF]
 Ltmp2066:
@@ -21815,9 +21864,9 @@ Ltmp2066:
 Ltmp2067:
 ; %bb.167:
 Ltmp2068:
-Lloh2569:
+Lloh2581:
 	adrp	x2, l__unnamed_cfstring_.186@PAGE
-Lloh2570:
+Lloh2582:
 	add	x2, x2, l__unnamed_cfstring_.186@PAGEOFF
 	ldr	x0, [sp, #112]                  ; 8-byte Folded Reload
 	mov	x1, x24
@@ -21827,9 +21876,9 @@ Lloh2570:
 Ltmp2069:
 ; %bb.168:
 	mov	x20, x0
-Lloh2571:
+Lloh2583:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh2572:
+Lloh2584:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp2070:
 	bl	_objc_opt_class
@@ -21850,9 +21899,9 @@ Ltmp2075:
 	tbz	w19, #0, LBB22_174
 ; %bb.172:
 Ltmp2076:
-Lloh2573:
+Lloh2585:
 	adrp	x2, l__unnamed_cfstring_.186@PAGE
-Lloh2574:
+Lloh2586:
 	add	x2, x2, l__unnamed_cfstring_.186@PAGEOFF
 	ldr	x0, [sp, #112]                  ; 8-byte Folded Reload
 	mov	x1, x24
@@ -21920,11 +21969,11 @@ Ltmp2114:
 Ltmp2115:
 ; %bb.184:
 	ldur	x8, [x29, #-128]
-Lloh2575:
+Lloh2587:
 	adrp	x9, ___stack_chk_guard@GOTPAGE
-Lloh2576:
+Lloh2588:
 	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
-Lloh2577:
+Lloh2589:
 	ldr	x9, [x9]
 	cmp	x9, x8
 	b.ne	LBB22_186
@@ -21967,19 +22016,19 @@ Ltmp1768:
 	bl	_objc_begin_catch
 	mov	x21, x0
 	bl	_objc_retain
-Lloh2578:
+Lloh2590:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh2579:
+Lloh2591:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh2580:
+Lloh2592:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh2581:
+Lloh2593:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp1769:
 	str	x21, [sp]
-Lloh2582:
+Lloh2594:
 	adrp	x2, l__unnamed_cfstring_.458@PAGE
-Lloh2583:
+Lloh2595:
 	add	x2, x2, l__unnamed_cfstring_.458@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -21987,81 +22036,81 @@ Lloh2583:
 Ltmp1770:
 ; %bb.192:
 	mov	x20, x0
-Lloh2584:
+Lloh2596:
 	adrp	x8, ___kCFBooleanFalse@GOTPAGE
-Lloh2585:
+Lloh2597:
 	ldr	x8, [x8, ___kCFBooleanFalse@GOTPAGEOFF]
-Lloh2586:
+Lloh2598:
 	adrp	x9, l__unnamed_cfstring_.12@PAGE
-Lloh2587:
+Lloh2599:
 	add	x9, x9, l__unnamed_cfstring_.12@PAGEOFF
-Lloh2588:
+Lloh2600:
 	adrp	x10, l__unnamed_cfstring_.177@PAGE
-Lloh2589:
+Lloh2601:
 	add	x10, x10, l__unnamed_cfstring_.177@PAGEOFF
 	stp	x9, x10, [x29, #-256]
-Lloh2590:
+Lloh2602:
 	adrp	x9, l__unnamed_cfstring_.180@PAGE
-Lloh2591:
+Lloh2603:
 	add	x9, x9, l__unnamed_cfstring_.180@PAGEOFF
 	stp	x8, x9, [x29, #-192]
-Lloh2592:
+Lloh2604:
 	adrp	x8, l__unnamed_cfstring_.186@PAGE
-Lloh2593:
+Lloh2605:
 	add	x8, x8, l__unnamed_cfstring_.186@PAGEOFF
-Lloh2594:
+Lloh2606:
 	adrp	x9, ___NSDictionary0__struct@GOTPAGE
-Lloh2595:
+Lloh2607:
 	ldr	x9, [x9, ___NSDictionary0__struct@GOTPAGEOFF]
-Lloh2596:
+Lloh2608:
 	adrp	x10, l__unnamed_cfstring_.49@PAGE
-Lloh2597:
+Lloh2609:
 	add	x10, x10, l__unnamed_cfstring_.49@PAGEOFF
 	stp	x8, x10, [x29, #-240]
 	stp	x9, x0, [x29, #-176]
-Lloh2598:
+Lloh2610:
 	adrp	x8, l__unnamed_cfstring_.461@PAGE
-Lloh2599:
+Lloh2611:
 	add	x8, x8, l__unnamed_cfstring_.461@PAGEOFF
-Lloh2600:
+Lloh2612:
 	adrp	x9, ___kCFBooleanTrue@GOTPAGE
-Lloh2601:
+Lloh2613:
 	ldr	x9, [x9, ___kCFBooleanTrue@GOTPAGEOFF]
-Lloh2602:
+Lloh2614:
 	adrp	x10, l__unnamed_cfstring_.464@PAGE
-Lloh2603:
+Lloh2615:
 	add	x10, x10, l__unnamed_cfstring_.464@PAGEOFF
 	stp	x8, x10, [x29, #-224]
-Lloh2604:
+Lloh2616:
 	adrp	x8, l__unnamed_nsconstantintegernumber_@PAGE
-Lloh2605:
+Lloh2617:
 	add	x8, x8, l__unnamed_nsconstantintegernumber_@PAGEOFF
 	stp	x9, x8, [x29, #-160]
-Lloh2606:
+Lloh2618:
 	adrp	x8, l__unnamed_cfstring_.467@PAGE
-Lloh2607:
+Lloh2619:
 	add	x8, x8, l__unnamed_cfstring_.467@PAGEOFF
-Lloh2608:
+Lloh2620:
 	adrp	x9, ___NSArray0__struct@GOTPAGE
-Lloh2609:
+Lloh2621:
 	ldr	x9, [x9, ___NSArray0__struct@GOTPAGEOFF]
-Lloh2610:
+Lloh2622:
 	adrp	x10, l__unnamed_cfstring_.23@PAGE
-Lloh2611:
+Lloh2623:
 	add	x10, x10, l__unnamed_cfstring_.23@PAGEOFF
 	stp	x8, x10, [x29, #-208]
-Lloh2612:
+Lloh2624:
 	adrp	x8, l__unnamed_cfstring_.20@PAGE
-Lloh2613:
+Lloh2625:
 	add	x8, x8, l__unnamed_cfstring_.20@PAGEOFF
 	stp	x9, x8, [x29, #-144]
-Lloh2614:
+Lloh2626:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh2615:
+Lloh2627:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
-Lloh2616:
+Lloh2628:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
-Lloh2617:
+Lloh2629:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.100@PAGEOFF]
 Ltmp1771:
 	sub	x2, x29, #192
@@ -22111,19 +22160,19 @@ Ltmp1892:
 	bl	_objc_begin_catch
 	mov	x19, x0
 	bl	_objc_retain
-Lloh2618:
+Lloh2630:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh2619:
+Lloh2631:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh2620:
+Lloh2632:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh2621:
+Lloh2633:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp1893:
 	str	x19, [sp]
-Lloh2622:
+Lloh2634:
 	adrp	x2, l__unnamed_cfstring_.513@PAGE
-Lloh2623:
+Lloh2635:
 	add	x2, x2, l__unnamed_cfstring_.513@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -22131,73 +22180,73 @@ Lloh2623:
 Ltmp1894:
 ; %bb.203:
 	mov	x20, x0
-Lloh2624:
+Lloh2636:
 	adrp	x8, ___kCFBooleanFalse@GOTPAGE
-Lloh2625:
+Lloh2637:
 	ldr	x8, [x8, ___kCFBooleanFalse@GOTPAGEOFF]
-Lloh2626:
+Lloh2638:
 	adrp	x9, l__unnamed_cfstring_.12@PAGE
-Lloh2627:
+Lloh2639:
 	add	x9, x9, l__unnamed_cfstring_.12@PAGEOFF
 	stp	x9, x23, [sp, #352]
-Lloh2628:
+Lloh2640:
 	adrp	x9, l__unnamed_cfstring_.180@PAGE
-Lloh2629:
+Lloh2641:
 	add	x9, x9, l__unnamed_cfstring_.180@PAGEOFF
 	stp	x8, x9, [sp, #416]
-Lloh2630:
+Lloh2642:
 	adrp	x8, l__unnamed_cfstring_.186@PAGE
-Lloh2631:
+Lloh2643:
 	add	x8, x8, l__unnamed_cfstring_.186@PAGEOFF
-Lloh2632:
+Lloh2644:
 	adrp	x9, ___NSDictionary0__struct@GOTPAGE
-Lloh2633:
+Lloh2645:
 	ldr	x9, [x9, ___NSDictionary0__struct@GOTPAGEOFF]
-Lloh2634:
+Lloh2646:
 	adrp	x10, l__unnamed_cfstring_.49@PAGE
-Lloh2635:
+Lloh2647:
 	add	x10, x10, l__unnamed_cfstring_.49@PAGEOFF
 	stp	x8, x10, [sp, #368]
 	stp	x9, x0, [sp, #432]
-Lloh2636:
+Lloh2648:
 	adrp	x8, ___kCFBooleanTrue@GOTPAGE
-Lloh2637:
+Lloh2649:
 	ldr	x8, [x8, ___kCFBooleanTrue@GOTPAGEOFF]
-Lloh2638:
+Lloh2650:
 	adrp	x9, l__unnamed_cfstring_.464@PAGE
-Lloh2639:
+Lloh2651:
 	add	x9, x9, l__unnamed_cfstring_.464@PAGEOFF
-Lloh2640:
+Lloh2652:
 	adrp	x10, l__unnamed_cfstring_.461@PAGE
-Lloh2641:
+Lloh2653:
 	add	x10, x10, l__unnamed_cfstring_.461@PAGEOFF
 	stp	x10, x9, [sp, #384]
-Lloh2642:
+Lloh2654:
 	adrp	x9, l__unnamed_nsconstantintegernumber_@PAGE
-Lloh2643:
+Lloh2655:
 	add	x9, x9, l__unnamed_nsconstantintegernumber_@PAGEOFF
 	stp	x8, x9, [sp, #448]
-Lloh2644:
+Lloh2656:
 	adrp	x8, ___NSArray0__struct@GOTPAGE
-Lloh2645:
+Lloh2657:
 	ldr	x8, [x8, ___NSArray0__struct@GOTPAGEOFF]
-Lloh2646:
+Lloh2658:
 	adrp	x9, l__unnamed_cfstring_.23@PAGE
-Lloh2647:
+Lloh2659:
 	add	x9, x9, l__unnamed_cfstring_.23@PAGEOFF
 	stp	x28, x9, [sp, #400]
-Lloh2648:
+Lloh2660:
 	adrp	x9, l__unnamed_cfstring_.20@PAGE
-Lloh2649:
+Lloh2661:
 	add	x9, x9, l__unnamed_cfstring_.20@PAGEOFF
 	stp	x8, x9, [sp, #464]
-Lloh2650:
+Lloh2662:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh2651:
+Lloh2663:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
-Lloh2652:
+Lloh2664:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
-Lloh2653:
+Lloh2665:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.100@PAGEOFF]
 Ltmp1895:
 	add	x2, sp, #416
@@ -22268,19 +22317,19 @@ LBB22_219:
 	bl	_objc_begin_catch
 	mov	x20, x0
 	bl	_objc_retain
-Lloh2654:
+Lloh2666:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh2655:
+Lloh2667:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh2656:
+Lloh2668:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh2657:
+Lloh2669:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp2079:
 	str	x20, [sp]
-Lloh2658:
+Lloh2670:
 	adrp	x2, l__unnamed_cfstring_.533@PAGE
-Lloh2659:
+Lloh2671:
 	add	x2, x2, l__unnamed_cfstring_.533@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -22288,9 +22337,9 @@ Lloh2659:
 Ltmp2080:
 ; %bb.221:
 	mov	x21, x0
-Lloh2660:
+Lloh2672:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.808@PAGE
-Lloh2661:
+Lloh2673:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.808@PAGEOFF]
 Ltmp2081:
 	bl	_objc_msgSend
@@ -22306,9 +22355,9 @@ Ltmp2084:
 ; %bb.223:
 Ltmp2085:
 	str	x20, [sp]
-Lloh2662:
+Lloh2674:
 	adrp	x0, l__unnamed_cfstring_.536@PAGE
-Lloh2663:
+Lloh2675:
 	add	x0, x0, l__unnamed_cfstring_.536@PAGEOFF
 	bl	_rl_log
 Ltmp2086:
@@ -22345,167 +22394,167 @@ Ltmp2116:
 LBB22_230:
 	mov	x0, x19
 	bl	__Unwind_Resume
-	.loh AdrpLdrGotLdr	Lloh2358, Lloh2359, Lloh2360
-	.loh AdrpLdrGotLdr	Lloh2364, Lloh2365, Lloh2366
-	.loh AdrpLdrGotLdr	Lloh2361, Lloh2362, Lloh2363
-	.loh AdrpAdd	Lloh2367, Lloh2368
-	.loh AdrpAdd	Lloh2369, Lloh2370
-	.loh AdrpAdd	Lloh2373, Lloh2374
-	.loh AdrpLdr	Lloh2371, Lloh2372
-	.loh AdrpLdr	Lloh2375, Lloh2376
-	.loh AdrpAdd	Lloh2377, Lloh2378
-	.loh AdrpLdr	Lloh2379, Lloh2380
-	.loh AdrpLdr	Lloh2381, Lloh2382
-	.loh AdrpAdd	Lloh2383, Lloh2384
+	.loh AdrpLdrGotLdr	Lloh2370, Lloh2371, Lloh2372
+	.loh AdrpLdrGotLdr	Lloh2376, Lloh2377, Lloh2378
+	.loh AdrpLdrGotLdr	Lloh2373, Lloh2374, Lloh2375
+	.loh AdrpAdd	Lloh2379, Lloh2380
+	.loh AdrpAdd	Lloh2381, Lloh2382
 	.loh AdrpAdd	Lloh2385, Lloh2386
+	.loh AdrpLdr	Lloh2383, Lloh2384
 	.loh AdrpLdr	Lloh2387, Lloh2388
 	.loh AdrpAdd	Lloh2389, Lloh2390
-	.loh AdrpLdr	Lloh2393, Lloh2394
-	.loh AdrpAdrp	Lloh2391, Lloh2393
 	.loh AdrpLdr	Lloh2391, Lloh2392
-	.loh AdrpLdr	Lloh2395, Lloh2396
+	.loh AdrpLdr	Lloh2393, Lloh2394
+	.loh AdrpAdd	Lloh2395, Lloh2396
 	.loh AdrpAdd	Lloh2397, Lloh2398
 	.loh AdrpLdr	Lloh2399, Lloh2400
 	.loh AdrpAdd	Lloh2401, Lloh2402
-	.loh AdrpAdd	Lloh2403, Lloh2404
 	.loh AdrpLdr	Lloh2405, Lloh2406
+	.loh AdrpAdrp	Lloh2403, Lloh2405
+	.loh AdrpLdr	Lloh2403, Lloh2404
 	.loh AdrpLdr	Lloh2407, Lloh2408
 	.loh AdrpAdd	Lloh2409, Lloh2410
-	.loh AdrpAdd	Lloh2411, Lloh2412
-	.loh AdrpLdr	Lloh2413, Lloh2414
-	.loh AdrpLdr	Lloh2415, Lloh2416
-	.loh AdrpAdd	Lloh2417, Lloh2418
-	.loh AdrpLdr	Lloh2421, Lloh2422
-	.loh AdrpAdd	Lloh2419, Lloh2420
+	.loh AdrpLdr	Lloh2411, Lloh2412
+	.loh AdrpAdd	Lloh2413, Lloh2414
+	.loh AdrpAdd	Lloh2415, Lloh2416
+	.loh AdrpLdr	Lloh2417, Lloh2418
+	.loh AdrpLdr	Lloh2419, Lloh2420
+	.loh AdrpAdd	Lloh2421, Lloh2422
 	.loh AdrpAdd	Lloh2423, Lloh2424
 	.loh AdrpLdr	Lloh2425, Lloh2426
-	.loh AdrpAdd	Lloh2431, Lloh2432
-	.loh AdrpAdd	Lloh2429, Lloh2430
 	.loh AdrpLdr	Lloh2427, Lloh2428
+	.loh AdrpAdd	Lloh2429, Lloh2430
+	.loh AdrpLdr	Lloh2433, Lloh2434
+	.loh AdrpAdd	Lloh2431, Lloh2432
 	.loh AdrpAdd	Lloh2435, Lloh2436
-	.loh AdrpLdrGot	Lloh2433, Lloh2434
 	.loh AdrpLdr	Lloh2437, Lloh2438
-	.loh AdrpAdd	Lloh2439, Lloh2440
-	.loh AdrpAdd	Lloh2441, Lloh2442
 	.loh AdrpAdd	Lloh2443, Lloh2444
+	.loh AdrpAdd	Lloh2441, Lloh2442
+	.loh AdrpLdr	Lloh2439, Lloh2440
 	.loh AdrpAdd	Lloh2447, Lloh2448
-	.loh AdrpAdd	Lloh2445, Lloh2446
-	.loh AdrpAdd	Lloh2449, Lloh2450
+	.loh AdrpLdrGot	Lloh2445, Lloh2446
+	.loh AdrpLdr	Lloh2449, Lloh2450
 	.loh AdrpAdd	Lloh2451, Lloh2452
+	.loh AdrpAdd	Lloh2453, Lloh2454
 	.loh AdrpAdd	Lloh2455, Lloh2456
-	.loh AdrpLdrGot	Lloh2453, Lloh2454
-	.loh AdrpLdr	Lloh2457, Lloh2458
 	.loh AdrpAdd	Lloh2459, Lloh2460
+	.loh AdrpAdd	Lloh2457, Lloh2458
 	.loh AdrpAdd	Lloh2461, Lloh2462
 	.loh AdrpAdd	Lloh2463, Lloh2464
-	.loh AdrpAdd	Lloh2465, Lloh2466
 	.loh AdrpAdd	Lloh2467, Lloh2468
-	.loh AdrpLdr	Lloh2471, Lloh2472
-	.loh AdrpAdrp	Lloh2469, Lloh2471
+	.loh AdrpLdrGot	Lloh2465, Lloh2466
 	.loh AdrpLdr	Lloh2469, Lloh2470
-	.loh AdrpAdd	Lloh2477, Lloh2478
+	.loh AdrpAdd	Lloh2471, Lloh2472
+	.loh AdrpAdd	Lloh2473, Lloh2474
 	.loh AdrpAdd	Lloh2475, Lloh2476
-	.loh AdrpLdr	Lloh2473, Lloh2474
+	.loh AdrpAdd	Lloh2477, Lloh2478
+	.loh AdrpAdd	Lloh2479, Lloh2480
+	.loh AdrpLdr	Lloh2483, Lloh2484
+	.loh AdrpAdrp	Lloh2481, Lloh2483
 	.loh AdrpLdr	Lloh2481, Lloh2482
-	.loh AdrpAdrp	Lloh2479, Lloh2481
-	.loh AdrpLdr	Lloh2479, Lloh2480
-	.loh AdrpAdd	Lloh2483, Lloh2484
-	.loh AdrpAdd	Lloh2485, Lloh2486
 	.loh AdrpAdd	Lloh2489, Lloh2490
 	.loh AdrpAdd	Lloh2487, Lloh2488
+	.loh AdrpLdr	Lloh2485, Lloh2486
 	.loh AdrpLdr	Lloh2493, Lloh2494
 	.loh AdrpAdrp	Lloh2491, Lloh2493
 	.loh AdrpLdr	Lloh2491, Lloh2492
 	.loh AdrpAdd	Lloh2495, Lloh2496
-	.loh AdrpLdr	Lloh2497, Lloh2498
-	.loh AdrpAdd	Lloh2499, Lloh2500
+	.loh AdrpAdd	Lloh2497, Lloh2498
 	.loh AdrpAdd	Lloh2501, Lloh2502
+	.loh AdrpAdd	Lloh2499, Lloh2500
+	.loh AdrpLdr	Lloh2505, Lloh2506
+	.loh AdrpAdrp	Lloh2503, Lloh2505
 	.loh AdrpLdr	Lloh2503, Lloh2504
-	.loh AdrpAdd	Lloh2505, Lloh2506
-	.loh AdrpLdr	Lloh2507, Lloh2508
-	.loh AdrpLdr	Lloh2511, Lloh2512
-	.loh AdrpAdrp	Lloh2509, Lloh2511
+	.loh AdrpAdd	Lloh2507, Lloh2508
 	.loh AdrpLdr	Lloh2509, Lloh2510
+	.loh AdrpAdd	Lloh2511, Lloh2512
 	.loh AdrpAdd	Lloh2513, Lloh2514
-	.loh AdrpAdd	Lloh2515, Lloh2516
-	.loh AdrpAdd	Lloh2519, Lloh2520
-	.loh AdrpLdrGot	Lloh2517, Lloh2518
+	.loh AdrpLdr	Lloh2515, Lloh2516
+	.loh AdrpAdd	Lloh2517, Lloh2518
+	.loh AdrpLdr	Lloh2519, Lloh2520
+	.loh AdrpLdr	Lloh2523, Lloh2524
+	.loh AdrpAdrp	Lloh2521, Lloh2523
 	.loh AdrpLdr	Lloh2521, Lloh2522
-	.loh AdrpAdd	Lloh2523, Lloh2524
-	.loh AdrpAdd	Lloh2527, Lloh2528
 	.loh AdrpAdd	Lloh2525, Lloh2526
-	.loh AdrpLdr	Lloh2529, Lloh2530
+	.loh AdrpAdd	Lloh2527, Lloh2528
 	.loh AdrpAdd	Lloh2531, Lloh2532
+	.loh AdrpLdrGot	Lloh2529, Lloh2530
 	.loh AdrpLdr	Lloh2533, Lloh2534
 	.loh AdrpAdd	Lloh2535, Lloh2536
 	.loh AdrpAdd	Lloh2539, Lloh2540
 	.loh AdrpAdd	Lloh2537, Lloh2538
+	.loh AdrpLdr	Lloh2541, Lloh2542
 	.loh AdrpAdd	Lloh2543, Lloh2544
-	.loh AdrpAdd	Lloh2541, Lloh2542
-	.loh AdrpAdd	Lloh2545, Lloh2546
-	.loh AdrpAdd	Lloh2549, Lloh2550
+	.loh AdrpLdr	Lloh2545, Lloh2546
 	.loh AdrpAdd	Lloh2547, Lloh2548
 	.loh AdrpAdd	Lloh2551, Lloh2552
-	.loh AdrpLdr	Lloh2553, Lloh2554
-	.loh AdrpLdr	Lloh2555, Lloh2556
+	.loh AdrpAdd	Lloh2549, Lloh2550
+	.loh AdrpAdd	Lloh2555, Lloh2556
+	.loh AdrpAdd	Lloh2553, Lloh2554
 	.loh AdrpAdd	Lloh2557, Lloh2558
-	.loh AdrpLdr	Lloh2559, Lloh2560
 	.loh AdrpAdd	Lloh2561, Lloh2562
+	.loh AdrpAdd	Lloh2559, Lloh2560
 	.loh AdrpAdd	Lloh2563, Lloh2564
-	.loh AdrpAdd	Lloh2565, Lloh2566
-	.loh AdrpAdd	Lloh2567, Lloh2568
+	.loh AdrpLdr	Lloh2565, Lloh2566
+	.loh AdrpLdr	Lloh2567, Lloh2568
 	.loh AdrpAdd	Lloh2569, Lloh2570
 	.loh AdrpLdr	Lloh2571, Lloh2572
 	.loh AdrpAdd	Lloh2573, Lloh2574
-	.loh AdrpLdrGotLdr	Lloh2575, Lloh2576, Lloh2577
-	.loh AdrpAdd	Lloh2582, Lloh2583
-	.loh AdrpLdr	Lloh2580, Lloh2581
-	.loh AdrpAdrp	Lloh2578, Lloh2580
-	.loh AdrpLdr	Lloh2578, Lloh2579
-	.loh AdrpLdr	Lloh2616, Lloh2617
-	.loh AdrpAdrp	Lloh2614, Lloh2616
-	.loh AdrpLdr	Lloh2614, Lloh2615
-	.loh AdrpAdd	Lloh2612, Lloh2613
+	.loh AdrpAdd	Lloh2575, Lloh2576
+	.loh AdrpAdd	Lloh2577, Lloh2578
+	.loh AdrpAdd	Lloh2579, Lloh2580
+	.loh AdrpAdd	Lloh2581, Lloh2582
+	.loh AdrpLdr	Lloh2583, Lloh2584
+	.loh AdrpAdd	Lloh2585, Lloh2586
+	.loh AdrpLdrGotLdr	Lloh2587, Lloh2588, Lloh2589
+	.loh AdrpAdd	Lloh2594, Lloh2595
+	.loh AdrpLdr	Lloh2592, Lloh2593
+	.loh AdrpAdrp	Lloh2590, Lloh2592
+	.loh AdrpLdr	Lloh2590, Lloh2591
+	.loh AdrpLdr	Lloh2628, Lloh2629
+	.loh AdrpAdrp	Lloh2626, Lloh2628
+	.loh AdrpLdr	Lloh2626, Lloh2627
+	.loh AdrpAdd	Lloh2624, Lloh2625
+	.loh AdrpAdd	Lloh2622, Lloh2623
+	.loh AdrpLdrGot	Lloh2620, Lloh2621
+	.loh AdrpAdd	Lloh2618, Lloh2619
+	.loh AdrpAdd	Lloh2616, Lloh2617
+	.loh AdrpAdd	Lloh2614, Lloh2615
+	.loh AdrpLdrGot	Lloh2612, Lloh2613
 	.loh AdrpAdd	Lloh2610, Lloh2611
-	.loh AdrpLdrGot	Lloh2608, Lloh2609
-	.loh AdrpAdd	Lloh2606, Lloh2607
+	.loh AdrpAdd	Lloh2608, Lloh2609
+	.loh AdrpLdrGot	Lloh2606, Lloh2607
 	.loh AdrpAdd	Lloh2604, Lloh2605
 	.loh AdrpAdd	Lloh2602, Lloh2603
-	.loh AdrpLdrGot	Lloh2600, Lloh2601
+	.loh AdrpAdd	Lloh2600, Lloh2601
 	.loh AdrpAdd	Lloh2598, Lloh2599
-	.loh AdrpAdd	Lloh2596, Lloh2597
-	.loh AdrpLdrGot	Lloh2594, Lloh2595
-	.loh AdrpAdd	Lloh2592, Lloh2593
-	.loh AdrpAdd	Lloh2590, Lloh2591
-	.loh AdrpAdd	Lloh2588, Lloh2589
-	.loh AdrpAdd	Lloh2586, Lloh2587
-	.loh AdrpLdrGot	Lloh2584, Lloh2585
-	.loh AdrpAdd	Lloh2622, Lloh2623
-	.loh AdrpLdr	Lloh2620, Lloh2621
-	.loh AdrpAdrp	Lloh2618, Lloh2620
-	.loh AdrpLdr	Lloh2618, Lloh2619
-	.loh AdrpLdr	Lloh2652, Lloh2653
-	.loh AdrpAdrp	Lloh2650, Lloh2652
-	.loh AdrpLdr	Lloh2650, Lloh2651
-	.loh AdrpAdd	Lloh2648, Lloh2649
+	.loh AdrpLdrGot	Lloh2596, Lloh2597
+	.loh AdrpAdd	Lloh2634, Lloh2635
+	.loh AdrpLdr	Lloh2632, Lloh2633
+	.loh AdrpAdrp	Lloh2630, Lloh2632
+	.loh AdrpLdr	Lloh2630, Lloh2631
+	.loh AdrpLdr	Lloh2664, Lloh2665
+	.loh AdrpAdrp	Lloh2662, Lloh2664
+	.loh AdrpLdr	Lloh2662, Lloh2663
+	.loh AdrpAdd	Lloh2660, Lloh2661
+	.loh AdrpAdd	Lloh2658, Lloh2659
+	.loh AdrpLdrGot	Lloh2656, Lloh2657
+	.loh AdrpAdd	Lloh2654, Lloh2655
+	.loh AdrpAdd	Lloh2652, Lloh2653
+	.loh AdrpAdd	Lloh2650, Lloh2651
+	.loh AdrpLdrGot	Lloh2648, Lloh2649
 	.loh AdrpAdd	Lloh2646, Lloh2647
 	.loh AdrpLdrGot	Lloh2644, Lloh2645
 	.loh AdrpAdd	Lloh2642, Lloh2643
 	.loh AdrpAdd	Lloh2640, Lloh2641
 	.loh AdrpAdd	Lloh2638, Lloh2639
 	.loh AdrpLdrGot	Lloh2636, Lloh2637
-	.loh AdrpAdd	Lloh2634, Lloh2635
-	.loh AdrpLdrGot	Lloh2632, Lloh2633
-	.loh AdrpAdd	Lloh2630, Lloh2631
-	.loh AdrpAdd	Lloh2628, Lloh2629
-	.loh AdrpAdd	Lloh2626, Lloh2627
-	.loh AdrpLdrGot	Lloh2624, Lloh2625
-	.loh AdrpAdd	Lloh2658, Lloh2659
-	.loh AdrpLdr	Lloh2656, Lloh2657
-	.loh AdrpAdrp	Lloh2654, Lloh2656
-	.loh AdrpLdr	Lloh2654, Lloh2655
-	.loh AdrpLdr	Lloh2660, Lloh2661
-	.loh AdrpAdd	Lloh2662, Lloh2663
+	.loh AdrpAdd	Lloh2670, Lloh2671
+	.loh AdrpLdr	Lloh2668, Lloh2669
+	.loh AdrpAdrp	Lloh2666, Lloh2668
+	.loh AdrpLdr	Lloh2666, Lloh2667
+	.loh AdrpLdr	Lloh2672, Lloh2673
+	.loh AdrpAdd	Lloh2674, Lloh2675
 Lfunc_end13:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -22919,18 +22968,18 @@ Lfunc_begin14:
 	mov	x19, x0
 	mov.16b	v8, v1
 	mov.16b	v9, v0
-Lloh2664:
+Lloh2676:
 	adrp	x8, ___stack_chk_guard@GOTPAGE
-Lloh2665:
+Lloh2677:
 	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
-Lloh2666:
+Lloh2678:
 	ldr	x8, [x8]
 	str	x8, [sp, #104]
 	bl	_objc_retain
 	strb	wzr, [x21]
-Lloh2667:
+Lloh2679:
 	adrp	x8, l__unnamed_cfstring_.180@PAGE
-Lloh2668:
+Lloh2680:
 	add	x8, x8, l__unnamed_cfstring_.180@PAGEOFF
 	str	x8, [x20]
 Ltmp2117:
@@ -22948,14 +22997,14 @@ Ltmp2117:
 Ltmp2118:
 ; %bb.1:
 	mov	x24, x0
-Lloh2669:
+Lloh2681:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.119@PAGE
-Lloh2670:
+Lloh2682:
 	ldr	x26, [x8, _OBJC_SELECTOR_REFERENCES_.119@PAGEOFF]
 Ltmp2119:
-Lloh2671:
+Lloh2683:
 	adrp	x2, l__unnamed_cfstring_.12@PAGE
-Lloh2672:
+Lloh2684:
 	add	x2, x2, l__unnamed_cfstring_.12@PAGEOFF
 	mov	x23, x0
 	mov	x1, x26
@@ -22965,9 +23014,9 @@ Lloh2672:
 Ltmp2120:
 ; %bb.2:
 	mov	x25, x0
-Lloh2673:
+Lloh2685:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.124@PAGE
-Lloh2674:
+Lloh2686:
 	ldr	x28, [x8, _OBJC_SELECTOR_REFERENCES_.124@PAGEOFF]
 Ltmp2121:
 	mov	x23, x24
@@ -22984,9 +23033,9 @@ Ltmp2122:
 	b	LBB23_11
 LBB23_5:
 Ltmp2123:
-Lloh2675:
+Lloh2687:
 	adrp	x2, l__unnamed_cfstring_.49@PAGE
-Lloh2676:
+Lloh2688:
 	add	x2, x2, l__unnamed_cfstring_.49@PAGEOFF
 	mov	x23, x24
 	mov	x0, x24
@@ -22997,10 +23046,10 @@ Lloh2676:
 Ltmp2124:
 ; %bb.6:
 	mov	x27, x0
-Lloh2677:
-	adrp	x8, l__unnamed_cfstring_.1619@PAGE
-Lloh2678:
-	add	x8, x8, l__unnamed_cfstring_.1619@PAGEOFF
+Lloh2689:
+	adrp	x8, l__unnamed_cfstring_.1634@PAGE
+Lloh2690:
+	add	x8, x8, l__unnamed_cfstring_.1634@PAGEOFF
 	cmp	x0, #0
 	csel	x25, x8, x0, eq
 	mov	x0, x25
@@ -23022,9 +23071,9 @@ Ltmp2127:
 ; %bb.7:
 Ltmp2128:
 	mov	x27, x0
-Lloh2679:
+Lloh2691:
 	adrp	x2, l__unnamed_cfstring_.12@PAGE
-Lloh2680:
+Lloh2692:
 	add	x2, x2, l__unnamed_cfstring_.12@PAGEOFF
 	mov	x1, x26
 	bl	_objc_msgSend
@@ -23050,10 +23099,10 @@ Ltmp2131:
 LBB23_11:
                                         ; kill: def $w22 killed $w22 killed $x22 def $x22
 	str	x22, [sp]
-Lloh2681:
-	adrp	x0, l__unnamed_cfstring_.1625@PAGE
-Lloh2682:
-	add	x0, x0, l__unnamed_cfstring_.1625@PAGEOFF
+Lloh2693:
+	adrp	x0, l__unnamed_cfstring_.1640@PAGE
+Lloh2694:
+	add	x0, x0, l__unnamed_cfstring_.1640@PAGEOFF
 	bl	_rl_log
 	mov	x24, #0                         ; =0x0
 	mov	w8, #1                          ; =0x1
@@ -23067,9 +23116,9 @@ LBB23_12:
 	mov	x0, x24
 	bl	_objc_release
 Ltmp2132:
-Lloh2683:
+Lloh2695:
 	adrp	x2, l__unnamed_cfstring_.49@PAGE
-Lloh2684:
+Lloh2696:
 	add	x2, x2, l__unnamed_cfstring_.49@PAGEOFF
 	mov	x24, x23
 	mov	x0, x27
@@ -23092,17 +23141,17 @@ Ltmp2133:
 	bl	_objc_release
 LBB23_14:
 	cmp	x24, #0
-Lloh2685:
+Lloh2697:
 	adrp	x8, l__unnamed_cfstring_.180@PAGE
-Lloh2686:
+Lloh2698:
 	add	x8, x8, l__unnamed_cfstring_.180@PAGEOFF
 	csel	x8, x8, x24, eq
 Ltmp2142:
 	stp	x22, x8, [sp]
-Lloh2687:
-	adrp	x0, l__unnamed_cfstring_.1628@PAGE
-Lloh2688:
-	add	x0, x0, l__unnamed_cfstring_.1628@PAGEOFF
+Lloh2699:
+	adrp	x0, l__unnamed_cfstring_.1643@PAGE
+Lloh2700:
+	add	x0, x0, l__unnamed_cfstring_.1643@PAGEOFF
 	bl	_rl_log
 Ltmp2143:
 ; %bb.15:
@@ -23110,9 +23159,9 @@ Ltmp2143:
 LBB23_16:
 	strb	w8, [x21]
 	cmp	x24, #0
-Lloh2689:
+Lloh2701:
 	adrp	x8, l__unnamed_cfstring_.180@PAGE
-Lloh2690:
+Lloh2702:
 	add	x8, x8, l__unnamed_cfstring_.180@PAGEOFF
 	csel	x0, x8, x24, eq
 Ltmp2144:
@@ -23120,9 +23169,9 @@ Ltmp2144:
 Ltmp2145:
 ; %bb.17:
 	str	x0, [x20]
-Lloh2691:
+Lloh2703:
 	adrp	x8, ___NSDictionary0__struct@GOTPAGE
-Lloh2692:
+Lloh2704:
 	ldr	x8, [x8, ___NSDictionary0__struct@GOTPAGEOFF]
 	cmp	x23, #0
 	csel	x20, x8, x23, eq
@@ -23144,11 +23193,11 @@ Ltmp2150:
 Ltmp2151:
 ; %bb.20:
 	ldr	x8, [sp, #104]
-Lloh2693:
+Lloh2705:
 	adrp	x9, ___stack_chk_guard@GOTPAGE
-Lloh2694:
+Lloh2706:
 	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
-Lloh2695:
+Lloh2707:
 	ldr	x9, [x9]
 	cmp	x9, x8
 	b.ne	LBB23_22
@@ -23187,20 +23236,20 @@ LBB23_25:
 	bl	_objc_begin_catch
 	mov	x26, x0
 	bl	_objc_retain
-Lloh2696:
+Lloh2708:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh2697:
+Lloh2709:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh2698:
+Lloh2710:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh2699:
+Lloh2711:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp2135:
 	str	x26, [sp]
-Lloh2700:
-	adrp	x2, l__unnamed_cfstring_.1622@PAGE
-Lloh2701:
-	add	x2, x2, l__unnamed_cfstring_.1622@PAGEOFF
+Lloh2712:
+	adrp	x2, l__unnamed_cfstring_.1637@PAGE
+Lloh2713:
+	add	x2, x2, l__unnamed_cfstring_.1637@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
@@ -23211,55 +23260,55 @@ Ltmp2136:
 	bl	_objc_release
 	cbnz	x23, LBB23_30
 ; %bb.28:
-Lloh2702:
+Lloh2714:
 	adrp	x8, ___kCFBooleanFalse@GOTPAGE
-Lloh2703:
+Lloh2715:
 	ldr	x11, [x8, ___kCFBooleanFalse@GOTPAGEOFF]
-Lloh2704:
+Lloh2716:
 	adrp	x9, l__unnamed_cfstring_.12@PAGE
-Lloh2705:
+Lloh2717:
 	add	x9, x9, l__unnamed_cfstring_.12@PAGEOFF
-Lloh2706:
+Lloh2718:
 	adrp	x10, l__unnamed_cfstring_.177@PAGE
-Lloh2707:
+Lloh2719:
 	add	x10, x10, l__unnamed_cfstring_.177@PAGEOFF
 	stp	x9, x10, [sp, #24]
-Lloh2708:
+Lloh2720:
 	adrp	x8, l__unnamed_cfstring_.180@PAGE
-Lloh2709:
+Lloh2721:
 	add	x8, x8, l__unnamed_cfstring_.180@PAGEOFF
 	stp	x11, x8, [sp, #64]
-Lloh2710:
+Lloh2722:
 	adrp	x8, l__unnamed_cfstring_.186@PAGE
-Lloh2711:
+Lloh2723:
 	add	x8, x8, l__unnamed_cfstring_.186@PAGEOFF
-Lloh2712:
+Lloh2724:
 	adrp	x9, ___NSDictionary0__struct@GOTPAGE
-Lloh2713:
+Lloh2725:
 	ldr	x9, [x9, ___NSDictionary0__struct@GOTPAGEOFF]
-Lloh2714:
+Lloh2726:
 	adrp	x10, l__unnamed_cfstring_.49@PAGE
-Lloh2715:
+Lloh2727:
 	add	x10, x10, l__unnamed_cfstring_.49@PAGEOFF
 	stp	x8, x10, [sp, #40]
 	stp	x9, x24, [sp, #80]
-Lloh2716:
+Lloh2728:
 	adrp	x8, l__unnamed_cfstring_.23@PAGE
-Lloh2717:
+Lloh2729:
 	add	x8, x8, l__unnamed_cfstring_.23@PAGEOFF
-Lloh2718:
+Lloh2730:
 	adrp	x9, l__unnamed_cfstring_.20@PAGE
-Lloh2719:
+Lloh2731:
 	add	x9, x9, l__unnamed_cfstring_.20@PAGEOFF
 	str	x8, [sp, #56]
 	str	x9, [sp, #96]
-Lloh2720:
+Lloh2732:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh2721:
+Lloh2733:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
-Lloh2722:
+Lloh2734:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
-Lloh2723:
+Lloh2735:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.100@PAGEOFF]
 Ltmp2137:
 	add	x2, sp, #64
@@ -23290,38 +23339,38 @@ Ltmp2152:
 LBB23_34:
 	mov	x0, x26
 	bl	__Unwind_Resume
-	.loh AdrpAdd	Lloh2667, Lloh2668
-	.loh AdrpLdrGotLdr	Lloh2664, Lloh2665, Lloh2666
-	.loh AdrpAdd	Lloh2671, Lloh2672
-	.loh AdrpLdr	Lloh2669, Lloh2670
-	.loh AdrpLdr	Lloh2673, Lloh2674
-	.loh AdrpAdd	Lloh2675, Lloh2676
-	.loh AdrpAdd	Lloh2677, Lloh2678
 	.loh AdrpAdd	Lloh2679, Lloh2680
-	.loh AdrpAdd	Lloh2681, Lloh2682
+	.loh AdrpLdrGotLdr	Lloh2676, Lloh2677, Lloh2678
 	.loh AdrpAdd	Lloh2683, Lloh2684
+	.loh AdrpLdr	Lloh2681, Lloh2682
+	.loh AdrpLdr	Lloh2685, Lloh2686
 	.loh AdrpAdd	Lloh2687, Lloh2688
-	.loh AdrpAdd	Lloh2685, Lloh2686
 	.loh AdrpAdd	Lloh2689, Lloh2690
-	.loh AdrpLdrGot	Lloh2691, Lloh2692
-	.loh AdrpLdrGotLdr	Lloh2693, Lloh2694, Lloh2695
-	.loh AdrpAdd	Lloh2700, Lloh2701
-	.loh AdrpLdr	Lloh2698, Lloh2699
-	.loh AdrpAdrp	Lloh2696, Lloh2698
-	.loh AdrpLdr	Lloh2696, Lloh2697
-	.loh AdrpLdr	Lloh2722, Lloh2723
-	.loh AdrpAdrp	Lloh2720, Lloh2722
-	.loh AdrpLdr	Lloh2720, Lloh2721
+	.loh AdrpAdd	Lloh2691, Lloh2692
+	.loh AdrpAdd	Lloh2693, Lloh2694
+	.loh AdrpAdd	Lloh2695, Lloh2696
+	.loh AdrpAdd	Lloh2699, Lloh2700
+	.loh AdrpAdd	Lloh2697, Lloh2698
+	.loh AdrpAdd	Lloh2701, Lloh2702
+	.loh AdrpLdrGot	Lloh2703, Lloh2704
+	.loh AdrpLdrGotLdr	Lloh2705, Lloh2706, Lloh2707
+	.loh AdrpAdd	Lloh2712, Lloh2713
+	.loh AdrpLdr	Lloh2710, Lloh2711
+	.loh AdrpAdrp	Lloh2708, Lloh2710
+	.loh AdrpLdr	Lloh2708, Lloh2709
+	.loh AdrpLdr	Lloh2734, Lloh2735
+	.loh AdrpAdrp	Lloh2732, Lloh2734
+	.loh AdrpLdr	Lloh2732, Lloh2733
+	.loh AdrpAdd	Lloh2730, Lloh2731
+	.loh AdrpAdd	Lloh2728, Lloh2729
+	.loh AdrpAdd	Lloh2726, Lloh2727
+	.loh AdrpLdrGot	Lloh2724, Lloh2725
+	.loh AdrpAdd	Lloh2722, Lloh2723
+	.loh AdrpAdd	Lloh2720, Lloh2721
 	.loh AdrpAdd	Lloh2718, Lloh2719
 	.loh AdrpAdd	Lloh2716, Lloh2717
-	.loh AdrpAdd	Lloh2714, Lloh2715
-	.loh AdrpLdrGot	Lloh2712, Lloh2713
-	.loh AdrpAdd	Lloh2710, Lloh2711
-	.loh AdrpAdd	Lloh2708, Lloh2709
-	.loh AdrpAdd	Lloh2706, Lloh2707
-	.loh AdrpAdd	Lloh2704, Lloh2705
-	.loh AdrpAdrp	Lloh2702, Lloh2708
-	.loh AdrpLdrGot	Lloh2702, Lloh2703
+	.loh AdrpAdrp	Lloh2714, Lloh2720
+	.loh AdrpLdrGot	Lloh2714, Lloh2715
 Lfunc_end14:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -23430,15 +23479,15 @@ Lttbase14:
 _touchinject_tap:                       ; @touchinject_tap
 	.cfi_startproc
 ; %bb.0:
-Lloh2724:
+Lloh2736:
 	adrp	x1, l__unnamed_cfstring_.168@PAGE
-Lloh2725:
+Lloh2737:
 	add	x1, x1, l__unnamed_cfstring_.168@PAGEOFF
 	fmov	d2, #30.00000000
 	mov	w0, #0                          ; =0x0
 	mov	x2, #0                          ; =0x0
 	b	_touchinject_tap_ex
-	.loh AdrpAdd	Lloh2724, Lloh2725
+	.loh AdrpAdd	Lloh2736, Lloh2737
 	.cfi_endproc
                                         ; -- End function
 	.globl	_touchinject_down               ; -- Begin function touchinject_down
@@ -23447,70 +23496,10 @@ _touchinject_down:                      ; @touchinject_down
 	.cfi_startproc
 ; %bb.0:
 	mov	x1, x0
-Lloh2726:
-	adrp	x0, l__unnamed_cfstring_.493@PAGE
-Lloh2727:
-	add	x0, x0, l__unnamed_cfstring_.493@PAGEOFF
-Lloh2728:
-	adrp	x2, l__unnamed_cfstring_.168@PAGE
-Lloh2729:
-	add	x2, x2, l__unnamed_cfstring_.168@PAGEOFF
-	mov	x3, #0                          ; =0x0
-	b	_touchinject_phase
-	.loh AdrpAdd	Lloh2728, Lloh2729
-	.loh AdrpAdd	Lloh2726, Lloh2727
-	.cfi_endproc
-                                        ; -- End function
-	.globl	_touchinject_move               ; -- Begin function touchinject_move
-	.p2align	2
-_touchinject_move:                      ; @touchinject_move
-	.cfi_startproc
-; %bb.0:
-	mov	x1, x0
-Lloh2730:
-	adrp	x0, l__unnamed_cfstring_.539@PAGE
-Lloh2731:
-	add	x0, x0, l__unnamed_cfstring_.539@PAGEOFF
-Lloh2732:
-	adrp	x2, l__unnamed_cfstring_.168@PAGE
-Lloh2733:
-	add	x2, x2, l__unnamed_cfstring_.168@PAGEOFF
-	mov	x3, #0                          ; =0x0
-	b	_touchinject_phase
-	.loh AdrpAdd	Lloh2732, Lloh2733
-	.loh AdrpAdd	Lloh2730, Lloh2731
-	.cfi_endproc
-                                        ; -- End function
-	.globl	_touchinject_up                 ; -- Begin function touchinject_up
-	.p2align	2
-_touchinject_up:                        ; @touchinject_up
-	.cfi_startproc
-; %bb.0:
-	mov	x1, x0
-Lloh2734:
-	adrp	x0, l__unnamed_cfstring_.525@PAGE
-Lloh2735:
-	add	x0, x0, l__unnamed_cfstring_.525@PAGEOFF
-Lloh2736:
-	adrp	x2, l__unnamed_cfstring_.168@PAGE
-Lloh2737:
-	add	x2, x2, l__unnamed_cfstring_.168@PAGEOFF
-	mov	x3, #0                          ; =0x0
-	b	_touchinject_phase
-	.loh AdrpAdd	Lloh2736, Lloh2737
-	.loh AdrpAdd	Lloh2734, Lloh2735
-	.cfi_endproc
-                                        ; -- End function
-	.globl	_touchinject_cancel             ; -- Begin function touchinject_cancel
-	.p2align	2
-_touchinject_cancel:                    ; @touchinject_cancel
-	.cfi_startproc
-; %bb.0:
-	mov	x1, x0
 Lloh2738:
-	adrp	x0, l__unnamed_cfstring_.542@PAGE
+	adrp	x0, l__unnamed_cfstring_.493@PAGE
 Lloh2739:
-	add	x0, x0, l__unnamed_cfstring_.542@PAGEOFF
+	add	x0, x0, l__unnamed_cfstring_.493@PAGEOFF
 Lloh2740:
 	adrp	x2, l__unnamed_cfstring_.168@PAGE
 Lloh2741:
@@ -23519,6 +23508,66 @@ Lloh2741:
 	b	_touchinject_phase
 	.loh AdrpAdd	Lloh2740, Lloh2741
 	.loh AdrpAdd	Lloh2738, Lloh2739
+	.cfi_endproc
+                                        ; -- End function
+	.globl	_touchinject_move               ; -- Begin function touchinject_move
+	.p2align	2
+_touchinject_move:                      ; @touchinject_move
+	.cfi_startproc
+; %bb.0:
+	mov	x1, x0
+Lloh2742:
+	adrp	x0, l__unnamed_cfstring_.539@PAGE
+Lloh2743:
+	add	x0, x0, l__unnamed_cfstring_.539@PAGEOFF
+Lloh2744:
+	adrp	x2, l__unnamed_cfstring_.168@PAGE
+Lloh2745:
+	add	x2, x2, l__unnamed_cfstring_.168@PAGEOFF
+	mov	x3, #0                          ; =0x0
+	b	_touchinject_phase
+	.loh AdrpAdd	Lloh2744, Lloh2745
+	.loh AdrpAdd	Lloh2742, Lloh2743
+	.cfi_endproc
+                                        ; -- End function
+	.globl	_touchinject_up                 ; -- Begin function touchinject_up
+	.p2align	2
+_touchinject_up:                        ; @touchinject_up
+	.cfi_startproc
+; %bb.0:
+	mov	x1, x0
+Lloh2746:
+	adrp	x0, l__unnamed_cfstring_.525@PAGE
+Lloh2747:
+	add	x0, x0, l__unnamed_cfstring_.525@PAGEOFF
+Lloh2748:
+	adrp	x2, l__unnamed_cfstring_.168@PAGE
+Lloh2749:
+	add	x2, x2, l__unnamed_cfstring_.168@PAGEOFF
+	mov	x3, #0                          ; =0x0
+	b	_touchinject_phase
+	.loh AdrpAdd	Lloh2748, Lloh2749
+	.loh AdrpAdd	Lloh2746, Lloh2747
+	.cfi_endproc
+                                        ; -- End function
+	.globl	_touchinject_cancel             ; -- Begin function touchinject_cancel
+	.p2align	2
+_touchinject_cancel:                    ; @touchinject_cancel
+	.cfi_startproc
+; %bb.0:
+	mov	x1, x0
+Lloh2750:
+	adrp	x0, l__unnamed_cfstring_.542@PAGE
+Lloh2751:
+	add	x0, x0, l__unnamed_cfstring_.542@PAGEOFF
+Lloh2752:
+	adrp	x2, l__unnamed_cfstring_.168@PAGE
+Lloh2753:
+	add	x2, x2, l__unnamed_cfstring_.168@PAGEOFF
+	mov	x3, #0                          ; =0x0
+	b	_touchinject_phase
+	.loh AdrpAdd	Lloh2752, Lloh2753
+	.loh AdrpAdd	Lloh2750, Lloh2751
 	.cfi_endproc
                                         ; -- End function
 	.globl	_touchinject_cancel_all         ; -- Begin function touchinject_cancel_all
@@ -23557,11 +23606,11 @@ Lfunc_begin15:
 	.cfi_offset b9, -112
 	.cfi_offset b10, -120
 	.cfi_offset b11, -128
-Lloh2742:
+Lloh2754:
 	adrp	x8, ___stack_chk_guard@GOTPAGE
-Lloh2743:
+Lloh2755:
 	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
-Lloh2744:
+Lloh2756:
 	ldr	x8, [x8]
 	stur	x8, [x29, #-128]
 	str	x0, [sp, #136]                  ; 8-byte Folded Spill
@@ -23570,31 +23619,31 @@ Lloh2744:
 	ldrb	w8, [x8, _gInstalled@PAGEOFF]
 	tbz	w8, #0, LBB29_3
 ; %bb.1:
-Lloh2745:
+Lloh2757:
 	adrp	x8, _g_rl_ready@GOTPAGE
-Lloh2746:
+Lloh2758:
 	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
-Lloh2747:
+Lloh2759:
 	ldr	w8, [x8]
-Lloh2748:
+Lloh2760:
 	adrp	x9, _g_inj_ready@GOTPAGE
-Lloh2749:
+Lloh2761:
 	ldr	x9, [x9, _g_inj_ready@GOTPAGEOFF]
-Lloh2750:
+Lloh2762:
 	ldr	w9, [x9]
 	cmp	w8, #0
 	ccmp	w9, #0, #4, ne
 	b.ne	LBB29_5
 ; %bb.2:
-Lloh2751:
+Lloh2763:
 	adrp	x0, l__unnamed_cfstring_.455@PAGE
-Lloh2752:
+Lloh2764:
 	add	x0, x0, l__unnamed_cfstring_.455@PAGEOFF
 	b	LBB29_4
 LBB29_3:
-Lloh2753:
+Lloh2765:
 	adrp	x0, l__unnamed_cfstring_.444@PAGE
-Lloh2754:
+Lloh2766:
 	add	x0, x0, l__unnamed_cfstring_.444@PAGEOFF
 LBB29_4:
 	mov	x1, #0                          ; =0x0
@@ -23609,22 +23658,22 @@ LBB29_5:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x19, x0
-Lloh2755:
+Lloh2767:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.510@PAGE
-Lloh2756:
+Lloh2768:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.510@PAGEOFF]
 	str	x1, [sp, #56]                   ; 8-byte Folded Spill
 	bl	_objc_msgSend
 	str	x19, [sp, #48]                  ; 8-byte Folded Spill
 	cbz	x0, LBB29_10
 ; %bb.6:
-Lloh2757:
+Lloh2769:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.544@PAGE
-Lloh2758:
+Lloh2770:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.544@PAGEOFF]
-Lloh2759:
+Lloh2771:
 	adrp	x2, l__unnamed_cfstring_.132@PAGE
-Lloh2760:
+Lloh2772:
 	add	x2, x2, l__unnamed_cfstring_.132@PAGEOFF
 	mov	x0, x19
 	bl	_objc_msgSend
@@ -23632,22 +23681,22 @@ Lloh2760:
 ; %bb.7:
 	mov	x0, x19
 	bl	_objc_retainAutorelease
-Lloh2761:
+Lloh2773:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.449@PAGE
-Lloh2762:
+Lloh2774:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.449@PAGEOFF]
 	bl	_objc_msgSend
 	bl	_ti_api_from_string
 	cmn	w0, #2
 	b.ne	LBB29_9
 ; %bb.8:
-Lloh2763:
+Lloh2775:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.808@PAGE
-Lloh2764:
+Lloh2776:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.808@PAGEOFF]
-Lloh2765:
+Lloh2777:
 	adrp	x19, l__unnamed_cfstring_.547@PAGE
-Lloh2766:
+Lloh2778:
 	add	x19, x19, l__unnamed_cfstring_.547@PAGEOFF
 	mov	x0, x19
 	bl	_objc_msgSend
@@ -23672,23 +23721,23 @@ Ltmp2154:
 	tbnz	w0, #31, LBB29_82
 ; %bb.12:
 Ltmp2155:
-Lloh2767:
+Lloh2779:
 	adrp	x0, _gLock@PAGE
-Lloh2768:
+Lloh2780:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp2156:
 ; %bb.13:
-Lloh2769:
+Lloh2781:
 	adrp	x8, _gState@PAGE
-Lloh2770:
+Lloh2782:
 	add	x8, x8, _gState@PAGEOFF
 	ldp	d8, d9, [x8]
 	ldr	w19, [x8, #16]
 Ltmp2157:
-Lloh2771:
+Lloh2783:
 	adrp	x0, _gLock@PAGE
-Lloh2772:
+Lloh2784:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp2158:
@@ -23710,13 +23759,13 @@ Ltmp2163:
 Ltmp2164:
 ; %bb.16:
 	mov	x19, x0
-Lloh2773:
+Lloh2785:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGE
-Lloh2774:
+Lloh2786:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGEOFF]
-Lloh2775:
+Lloh2787:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.80@PAGE
-Lloh2776:
+Lloh2788:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.80@PAGEOFF]
 Ltmp2166:
 	bl	_objc_msgSend
@@ -23735,22 +23784,22 @@ Ltmp2167:
 	mov	w22, #0                         ; =0x0
 	ldr	x8, [x8, _OBJC_SELECTOR_REFERENCES_.119@PAGEOFF]
 	str	x8, [sp, #200]                  ; 8-byte Folded Spill
-Lloh2777:
+Lloh2789:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.124@PAGE
-Lloh2778:
+Lloh2790:
 	ldr	x8, [x8, _OBJC_SELECTOR_REFERENCES_.124@PAGEOFF]
 	stp	xzr, x8, [sp, #88]              ; 16-byte Folded Spill
 	ldr	x8, [x10, _OBJC_SELECTOR_REFERENCES_.86@PAGEOFF]
 	str	x8, [sp, #176]                  ; 8-byte Folded Spill
-Lloh2779:
+Lloh2791:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.94@PAGE
-Lloh2780:
+Lloh2792:
 	ldr	x8, [x8, _OBJC_SELECTOR_REFERENCES_.94@PAGEOFF]
 	str	x8, [sp, #112]                  ; 8-byte Folded Spill
-Lloh2781:
+Lloh2793:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.102@PAGE
 	ldr	x9, [x9, _OBJC_SELECTOR_REFERENCES_.100@PAGEOFF]
-Lloh2782:
+Lloh2794:
 	ldr	x8, [x8, _OBJC_SELECTOR_REFERENCES_.102@PAGEOFF]
 	stp	x8, x9, [sp, #64]               ; 16-byte Folded Spill
 	mov	w8, w19
@@ -23766,30 +23815,30 @@ LBB29_19:                               ; =>This Inner Loop Header: Depth=1
 	str	x8, [sp, #160]                  ; 8-byte Folded Spill
 	ldp	d8, d9, [sp, #208]
 Ltmp2169:
-Lloh2783:
+Lloh2795:
 	adrp	x0, _gLock@PAGE
-Lloh2784:
+Lloh2796:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp2170:
 ; %bb.20:                               ;   in Loop: Header=BB29_19 Depth=1
-Lloh2785:
+Lloh2797:
 	adrp	x8, _gState@PAGE+456
-Lloh2786:
+Lloh2798:
 	add	x8, x8, _gState@PAGEOFF+456
 	ldr	w20, [x8, x19, lsl #2]
 	cbz	w20, LBB29_23
 ; %bb.21:                               ;   in Loop: Header=BB29_19 Depth=1
-Lloh2787:
+Lloh2799:
 	adrp	x8, _gState@PAGE+424
-Lloh2788:
+Lloh2800:
 	add	x8, x8, _gState@PAGEOFF+424
 	ldr	w8, [x8, x19, lsl #2]
 	cbz	w8, LBB29_24
 ; %bb.22:                               ;   in Loop: Header=BB29_19 Depth=1
-Lloh2789:
+Lloh2801:
 	adrp	x8, _gState@PAGE+104
-Lloh2790:
+Lloh2802:
 	add	x8, x8, _gState@PAGEOFF+104
 	ldr	d9, [x8, x19, lsl #3]
 	add	x8, x8, #64
@@ -23805,9 +23854,9 @@ LBB29_24:                               ;   in Loop: Header=BB29_19 Depth=1
 	fmul	d8, d0, d10
 LBB29_25:                               ;   in Loop: Header=BB29_19 Depth=1
 Ltmp2171:
-Lloh2791:
+Lloh2803:
 	adrp	x0, _gLock@PAGE
-Lloh2792:
+Lloh2804:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp2172:
@@ -23818,9 +23867,9 @@ Ltmp2174:
 	mov	w0, #3                          ; =0x3
 	mov.16b	v0, v9
 	mov.16b	v1, v8
-Lloh2793:
+Lloh2805:
 	adrp	x1, l__unnamed_cfstring_.168@PAGE
-Lloh2794:
+Lloh2806:
 	add	x1, x1, l__unnamed_cfstring_.168@PAGEOFF
 	mov	x2, x19
 	ldr	x3, [sp, #136]                  ; 8-byte Folded Reload
@@ -23834,9 +23883,9 @@ Ltmp2177:
 	str	x22, [sp, #144]                 ; 8-byte Folded Spill
 	str	x0, [sp, #192]                  ; 8-byte Folded Spill
 	ldr	x1, [sp, #200]                  ; 8-byte Folded Reload
-Lloh2795:
+Lloh2807:
 	adrp	x2, l__unnamed_cfstring_.12@PAGE
-Lloh2796:
+Lloh2808:
 	add	x2, x2, l__unnamed_cfstring_.12@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -23874,9 +23923,9 @@ Ltmp2184:
 	mov	w0, #2                          ; =0x2
 	mov.16b	v0, v9
 	mov.16b	v1, v8
-Lloh2797:
+Lloh2809:
 	adrp	x1, l__unnamed_cfstring_.168@PAGE
-Lloh2798:
+Lloh2810:
 	add	x1, x1, l__unnamed_cfstring_.168@PAGEOFF
 	mov	x2, x19
 	ldr	x3, [sp, #136]                  ; 8-byte Folded Reload
@@ -23890,9 +23939,9 @@ Ltmp2185:
 Ltmp2186:
 	ldr	x0, [sp, #184]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #200]                  ; 8-byte Folded Reload
-Lloh2799:
+Lloh2811:
 	adrp	x2, l__unnamed_cfstring_.12@PAGE
-Lloh2800:
+Lloh2812:
 	add	x2, x2, l__unnamed_cfstring_.12@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -23924,9 +23973,9 @@ Ltmp2192:
 LBB29_39:                               ;   in Loop: Header=BB29_19 Depth=1
 Ltmp2193:
 	ldp	x0, x1, [sp, #192]              ; 16-byte Folded Reload
-Lloh2801:
+Lloh2813:
 	adrp	x2, l__unnamed_cfstring_.177@PAGE
-Lloh2802:
+Lloh2814:
 	add	x2, x2, l__unnamed_cfstring_.177@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -23934,9 +23983,9 @@ Lloh2802:
 Ltmp2194:
 ; %bb.40:                               ;   in Loop: Header=BB29_19 Depth=1
 	mov	x21, x0
-Lloh2803:
+Lloh2815:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh2804:
+Lloh2816:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Ltmp2195:
 	bl	_objc_opt_class
@@ -23953,9 +24002,9 @@ Ltmp2198:
 ; %bb.43:                               ;   in Loop: Header=BB29_19 Depth=1
 Ltmp2199:
 	ldp	x0, x1, [sp, #192]              ; 16-byte Folded Reload
-Lloh2805:
+Lloh2817:
 	adrp	x2, l__unnamed_cfstring_.177@PAGE
-Lloh2806:
+Lloh2818:
 	add	x2, x2, l__unnamed_cfstring_.177@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -23973,9 +24022,9 @@ Ltmp2202:
 ; %bb.46:                               ;   in Loop: Header=BB29_19 Depth=1
 Ltmp2203:
 	ldp	x0, x1, [sp, #192]              ; 16-byte Folded Reload
-Lloh2807:
+Lloh2819:
 	adrp	x2, l__unnamed_cfstring_.177@PAGE
-Lloh2808:
+Lloh2820:
 	add	x2, x2, l__unnamed_cfstring_.177@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -23987,9 +24036,9 @@ LBB29_47:                               ;   in Loop: Header=BB29_19 Depth=1
 Ltmp2205:
 	ldr	x0, [sp, #184]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #200]                  ; 8-byte Folded Reload
-Lloh2809:
+Lloh2821:
 	adrp	x2, l__unnamed_cfstring_.177@PAGE
-Lloh2810:
+Lloh2822:
 	add	x2, x2, l__unnamed_cfstring_.177@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -23997,9 +24046,9 @@ Lloh2810:
 Ltmp2206:
 ; %bb.48:                               ;   in Loop: Header=BB29_19 Depth=1
 	mov	x25, x0
-Lloh2811:
+Lloh2823:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh2812:
+Lloh2824:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Ltmp2207:
 	bl	_objc_opt_class
@@ -24011,9 +24060,9 @@ Ltmp2209:
 	bl	_objc_opt_isKindOfClass
 Ltmp2210:
 ; %bb.50:                               ;   in Loop: Header=BB29_19 Depth=1
-Lloh2813:
+Lloh2825:
 	adrp	x8, l__unnamed_cfstring_.180@PAGE
-Lloh2814:
+Lloh2826:
 	add	x8, x8, l__unnamed_cfstring_.180@PAGEOFF
 	str	x8, [sp, #168]                  ; 8-byte Folded Spill
 	tbz	w0, #0, LBB29_52
@@ -24021,9 +24070,9 @@ Lloh2814:
 Ltmp2211:
 	ldr	x0, [sp, #184]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #200]                  ; 8-byte Folded Reload
-Lloh2815:
+Lloh2827:
 	adrp	x2, l__unnamed_cfstring_.177@PAGE
-Lloh2816:
+Lloh2828:
 	add	x2, x2, l__unnamed_cfstring_.177@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -24048,14 +24097,14 @@ Ltmp2217:
 	bl	_objc_release
 Ltmp2218:
 ; %bb.56:                               ;   in Loop: Header=BB29_19 Depth=1
-Lloh2817:
+Lloh2829:
 	adrp	x8, l__unnamed_cfstring_.83@PAGE
-Lloh2818:
+Lloh2830:
 	add	x8, x8, l__unnamed_cfstring_.83@PAGEOFF
 	str	x8, [sp, #336]
-Lloh2819:
+Lloh2831:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2820:
+Lloh2832:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2219:
 	ldr	x1, [sp, #176]                  ; 8-byte Folded Reload
@@ -24067,14 +24116,14 @@ Ltmp2220:
 ; %bb.57:                               ;   in Loop: Header=BB29_19 Depth=1
 	mov	x25, x0
 	stur	x0, [x29, #-240]
-Lloh2821:
+Lloh2833:
 	adrp	x8, l__unnamed_cfstring_.92@PAGE
-Lloh2822:
+Lloh2834:
 	add	x8, x8, l__unnamed_cfstring_.92@PAGEOFF
 	str	x8, [sp, #344]
-Lloh2823:
+Lloh2835:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2824:
+Lloh2836:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2221:
 	ldr	x1, [sp, #112]                  ; 8-byte Folded Reload
@@ -24086,14 +24135,14 @@ Ltmp2222:
 ; %bb.58:                               ;   in Loop: Header=BB29_19 Depth=1
 	mov	x24, x0
 	stur	x0, [x29, #-232]
-Lloh2825:
+Lloh2837:
 	adrp	x8, l__unnamed_cfstring_.97@PAGE
-Lloh2826:
+Lloh2838:
 	add	x8, x8, l__unnamed_cfstring_.97@PAGEOFF
 	str	x8, [sp, #352]
-Lloh2827:
+Lloh2839:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2828:
+Lloh2840:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2223:
 	ldr	x1, [sp, #112]                  ; 8-byte Folded Reload
@@ -24105,23 +24154,23 @@ Ltmp2224:
 ; %bb.59:                               ;   in Loop: Header=BB29_19 Depth=1
 	mov	x21, x0
 	stur	x0, [x29, #-224]
-Lloh2829:
+Lloh2841:
 	adrp	x8, ___kCFBooleanTrue@GOTPAGE
-Lloh2830:
+Lloh2842:
 	ldr	x8, [x8, ___kCFBooleanTrue@GOTPAGEOFF]
 	stur	x8, [x29, #-216]
-Lloh2831:
+Lloh2843:
 	adrp	x8, l__unnamed_cfstring_.556@PAGE
-Lloh2832:
+Lloh2844:
 	add	x9, x8, l__unnamed_cfstring_.556@PAGEOFF
-Lloh2833:
+Lloh2845:
 	adrp	x8, l__unnamed_cfstring_.559@PAGE
-Lloh2834:
+Lloh2846:
 	add	x8, x8, l__unnamed_cfstring_.559@PAGEOFF
 	stp	x9, x8, [sp, #360]
-Lloh2835:
+Lloh2847:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2836:
+Lloh2848:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2225:
 	ldr	x1, [sp, #176]                  ; 8-byte Folded Reload
@@ -24133,14 +24182,14 @@ Ltmp2226:
 ; %bb.60:                               ;   in Loop: Header=BB29_19 Depth=1
 	mov	x20, x0
 	stur	x0, [x29, #-208]
-Lloh2837:
+Lloh2849:
 	adrp	x8, l__unnamed_cfstring_.562@PAGE
-Lloh2838:
+Lloh2850:
 	add	x8, x8, l__unnamed_cfstring_.562@PAGEOFF
 	str	x8, [sp, #376]
-Lloh2839:
+Lloh2851:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2840:
+Lloh2852:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2227:
 	ldr	x1, [sp, #176]                  ; 8-byte Folded Reload
@@ -24152,14 +24201,14 @@ Ltmp2228:
 ; %bb.61:                               ;   in Loop: Header=BB29_19 Depth=1
 	mov	x22, x0
 	stur	x0, [x29, #-200]
-Lloh2841:
+Lloh2853:
 	adrp	x8, l__unnamed_cfstring_.565@PAGE
-Lloh2842:
+Lloh2854:
 	add	x8, x8, l__unnamed_cfstring_.565@PAGEOFF
 	str	x8, [sp, #384]
-Lloh2843:
+Lloh2855:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2844:
+Lloh2856:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2229:
 	ldr	x1, [sp, #176]                  ; 8-byte Folded Reload
@@ -24171,16 +24220,16 @@ Ltmp2230:
 ; %bb.62:                               ;   in Loop: Header=BB29_19 Depth=1
 	mov	x28, x0
 	stur	x0, [x29, #-192]
-Lloh2845:
+Lloh2857:
 	adrp	x8, l__unnamed_cfstring_.568@PAGE
-Lloh2846:
+Lloh2858:
 	add	x8, x8, l__unnamed_cfstring_.568@PAGEOFF
 	str	x8, [sp, #392]
 Ltmp2231:
 	ldp	x0, x1, [sp, #192]              ; 16-byte Folded Reload
-Lloh2847:
+Lloh2859:
 	adrp	x2, l__unnamed_cfstring_.49@PAGE
-Lloh2848:
+Lloh2860:
 	add	x2, x2, l__unnamed_cfstring_.49@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -24189,23 +24238,23 @@ Ltmp2232:
 ; %bb.63:                               ;   in Loop: Header=BB29_19 Depth=1
 	mov	x26, x0
 	cmp	x0, #0
-Lloh2849:
+Lloh2861:
 	adrp	x8, l__unnamed_cfstring_.180@PAGE
-Lloh2850:
+Lloh2862:
 	add	x8, x8, l__unnamed_cfstring_.180@PAGEOFF
 	csel	x8, x8, x0, eq
 	stur	x8, [x29, #-184]
-Lloh2851:
+Lloh2863:
 	adrp	x8, l__unnamed_cfstring_.571@PAGE
-Lloh2852:
+Lloh2864:
 	add	x8, x8, l__unnamed_cfstring_.571@PAGEOFF
 	str	x8, [sp, #400]
 Ltmp2233:
 	ldr	x0, [sp, #184]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #200]                  ; 8-byte Folded Reload
-Lloh2853:
+Lloh2865:
 	adrp	x2, l__unnamed_cfstring_.49@PAGE
-Lloh2854:
+Lloh2866:
 	add	x2, x2, l__unnamed_cfstring_.49@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -24214,23 +24263,23 @@ Ltmp2234:
 ; %bb.64:                               ;   in Loop: Header=BB29_19 Depth=1
 	mov	x23, x0
 	cmp	x0, #0
-Lloh2855:
+Lloh2867:
 	adrp	x10, l__unnamed_cfstring_.180@PAGE
-Lloh2856:
+Lloh2868:
 	add	x10, x10, l__unnamed_cfstring_.180@PAGEOFF
 	csel	x8, x10, x0, eq
-Lloh2857:
+Lloh2869:
 	adrp	x9, l__unnamed_cfstring_.177@PAGE
-Lloh2858:
+Lloh2870:
 	add	x9, x9, l__unnamed_cfstring_.177@PAGEOFF
 	str	x9, [sp, #408]
 	ldr	x9, [sp, #168]                  ; 8-byte Folded Reload
 	cmp	x9, #0
 	csel	x9, x10, x9, eq
 	stp	x8, x9, [x29, #-176]
-Lloh2859:
+Lloh2871:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh2860:
+Lloh2872:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp2235:
 	sub	x2, x29, #240
@@ -24296,16 +24345,16 @@ Ltmp2255:
 Ltmp2256:
 ; %bb.75:                               ;   in Loop: Header=BB29_19 Depth=1
 Ltmp2257:
-Lloh2861:
+Lloh2873:
 	adrp	x0, _gLock@PAGE
-Lloh2862:
+Lloh2874:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp2258:
 ; %bb.76:                               ;   in Loop: Header=BB29_19 Depth=1
-Lloh2863:
+Lloh2875:
 	adrp	x9, _gState@PAGE+104
-Lloh2864:
+Lloh2876:
 	add	x9, x9, _gState@PAGEOFF+104
 	add	x8, x9, #352
 	str	wzr, [x8, x19, lsl #2]
@@ -24320,9 +24369,9 @@ Lloh2864:
 	mov	w9, #-1                         ; =0xffffffff
 	str	w9, [x8, x19, lsl #2]
 Ltmp2259:
-Lloh2865:
+Lloh2877:
 	adrp	x0, _gLock@PAGE
-Lloh2866:
+Lloh2878:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp2260:
@@ -24353,9 +24402,9 @@ LBB29_81:                               ;   in Loop: Header=BB29_19 Depth=1
 	b	LBB29_19
 LBB29_82:
 Ltmp2410:
-Lloh2867:
+Lloh2879:
 	adrp	x0, l__unnamed_cfstring_.553@PAGE
-Lloh2868:
+Lloh2880:
 	add	x0, x0, l__unnamed_cfstring_.553@PAGEOFF
 	mov	x1, #0                          ; =0x0
 	bl	_ti_error_result
@@ -24371,16 +24420,16 @@ LBB29_84:
 	str	xzr, [sp, #88]                  ; 8-byte Folded Spill
 LBB29_85:
 Ltmp2268:
-Lloh2869:
+Lloh2881:
 	adrp	x0, _gLock@PAGE
-Lloh2870:
+Lloh2882:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp2269:
 ; %bb.86:
-Lloh2871:
+Lloh2883:
 	adrp	x8, _gState@PAGE+48
-Lloh2872:
+Lloh2884:
 	add	x8, x8, _gState@PAGEOFF+48
 	add	x9, x8, #312
 	movi.2d	v0, #0000000000000000
@@ -24404,9 +24453,9 @@ Lloh2872:
 	str	x9, [sp, #152]                  ; 8-byte Folded Spill
 	ldp	x24, x21, [x8]
 Ltmp2270:
-Lloh2873:
+Lloh2885:
 	adrp	x0, _gLock@PAGE
-Lloh2874:
+Lloh2886:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp2271:
@@ -24416,20 +24465,20 @@ Ltmp2271:
 	mov	x20, x22
 	cbz	w22, LBB29_91
 ; %bb.88:
-Lloh2875:
+Lloh2887:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh2876:
+Lloh2888:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh2877:
+Lloh2889:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh2878:
+Lloh2890:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp2273:
 	ldr	x8, [sp, #128]                  ; 8-byte Folded Reload
 	stp	x22, x8, [sp]
-Lloh2879:
+Lloh2891:
 	adrp	x2, l__unnamed_cfstring_.574@PAGE
-Lloh2880:
+Lloh2892:
 	add	x2, x2, l__unnamed_cfstring_.574@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -24437,9 +24486,9 @@ Lloh2880:
 	str	x0, [sp, #192]                  ; 8-byte Folded Spill
 Ltmp2274:
 ; %bb.89:
-Lloh2881:
+Lloh2893:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.808@PAGE
-Lloh2882:
+Lloh2894:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.808@PAGEOFF]
 Ltmp2275:
 	ldr	x0, [sp, #192]                  ; 8-byte Folded Reload
@@ -24455,17 +24504,17 @@ Ltmp2277:
 Ltmp2278:
 	b	LBB29_92
 LBB29_91:
-Lloh2883:
+Lloh2895:
 	adrp	x8, l__unnamed_cfstring_.180@PAGE
-Lloh2884:
+Lloh2896:
 	add	x8, x8, l__unnamed_cfstring_.180@PAGEOFF
 	str	x8, [sp, #192]                  ; 8-byte Folded Spill
 LBB29_92:
 	adrp	x8, _gLastAction@PAGE
 	ldr	x0, [x8, _gLastAction@PAGEOFF]
-Lloh2885:
+Lloh2897:
 	adrp	x9, l__unnamed_cfstring_.577@PAGE
-Lloh2886:
+Lloh2898:
 	add	x9, x9, l__unnamed_cfstring_.577@PAGEOFF
 	str	x9, [x8, _gLastAction@PAGEOFF]
 Ltmp2279:
@@ -24481,16 +24530,16 @@ Ltmp2281:
                                         ; kill: def $w8 killed $w8 killed $x8 def $x8
 	ldr	x9, [sp, #88]                   ; 8-byte Folded Reload
 	stp	x8, x9, [sp]
-Lloh2887:
+Lloh2899:
 	adrp	x0, l__unnamed_cfstring_.580@PAGE
-Lloh2888:
+Lloh2900:
 	add	x0, x0, l__unnamed_cfstring_.580@PAGEOFF
 	bl	_rl_log
 Ltmp2282:
 ; %bb.94:
-Lloh2889:
+Lloh2901:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.582@PAGE
-Lloh2890:
+Lloh2902:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.582@PAGEOFF]
 Ltmp2284:
 	ldr	x0, [sp, #80]                   ; 8-byte Folded Reload
@@ -24500,13 +24549,13 @@ Ltmp2284:
 	str	x0, [sp, #200]                  ; 8-byte Folded Spill
 Ltmp2285:
 ; %bb.95:
-Lloh2891:
+Lloh2903:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGE
-Lloh2892:
+Lloh2904:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGEOFF]
-Lloh2893:
+Lloh2905:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.117@PAGE
-Lloh2894:
+Lloh2906:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.117@PAGEOFF]
 Ltmp2287:
 	bl	_objc_msgSend
@@ -24515,13 +24564,13 @@ Ltmp2287:
 Ltmp2288:
 ; %bb.96:
 	mov	x27, x0
-Lloh2895:
+Lloh2907:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2896:
+Lloh2908:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh2897:
+Lloh2909:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.86@PAGE
-Lloh2898:
+Lloh2910:
 	ldr	x23, [x8, _OBJC_SELECTOR_REFERENCES_.86@PAGEOFF]
 Ltmp2289:
 	mov	x1, x23
@@ -24532,14 +24581,14 @@ Ltmp2289:
 Ltmp2290:
 ; %bb.97:
 	mov	x25, x0
-Lloh2899:
+Lloh2911:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.14@PAGE
-Lloh2900:
+Lloh2912:
 	ldr	x22, [x8, _OBJC_SELECTOR_REFERENCES_.14@PAGEOFF]
 Ltmp2291:
-Lloh2901:
+Lloh2913:
 	adrp	x3, l__unnamed_cfstring_.12@PAGE
-Lloh2902:
+Lloh2914:
 	add	x3, x3, l__unnamed_cfstring_.12@PAGEOFF
 	mov	x0, x27
 	mov	x1, x22
@@ -24555,14 +24604,14 @@ Ltmp2294:
 	ldr	x0, [sp, #200]                  ; 8-byte Folded Reload
 	cbz	x0, LBB29_106
 ; %bb.100:
-Lloh2903:
+Lloh2915:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.119@PAGE
-Lloh2904:
+Lloh2916:
 	ldr	x25, [x8, _OBJC_SELECTOR_REFERENCES_.119@PAGEOFF]
 Ltmp2295:
-Lloh2905:
+Lloh2917:
 	adrp	x2, l__unnamed_cfstring_.177@PAGE
-Lloh2906:
+Lloh2918:
 	add	x2, x2, l__unnamed_cfstring_.177@PAGEOFF
 	mov	x1, x25
 	bl	_objc_msgSend
@@ -24571,9 +24620,9 @@ Lloh2906:
 Ltmp2296:
 ; %bb.101:
 	mov	x26, x0
-Lloh2907:
+Lloh2919:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh2908:
+Lloh2920:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Ltmp2297:
 	bl	_objc_opt_class
@@ -24588,9 +24637,9 @@ Ltmp2300:
 	tbz	w0, #0, LBB29_107
 ; %bb.104:
 Ltmp2301:
-Lloh2909:
+Lloh2921:
 	adrp	x2, l__unnamed_cfstring_.177@PAGE
-Lloh2910:
+Lloh2922:
 	add	x2, x2, l__unnamed_cfstring_.177@PAGEOFF
 	ldr	x0, [sp, #200]                  ; 8-byte Folded Reload
 	mov	x1, x25
@@ -24604,23 +24653,23 @@ Ltmp2302:
 	b	LBB29_108
 LBB29_106:
 	mov	w28, #0                         ; =0x0
-Lloh2911:
+Lloh2923:
 	adrp	x25, l__unnamed_cfstring_.180@PAGE
-Lloh2912:
+Lloh2924:
 	add	x25, x25, l__unnamed_cfstring_.180@PAGEOFF
                                         ; implicit-def: $x26
 	b	LBB29_108
 LBB29_107:
 	mov	w28, #0                         ; =0x0
-Lloh2913:
+Lloh2925:
 	adrp	x25, l__unnamed_cfstring_.180@PAGE
-Lloh2914:
+Lloh2926:
 	add	x25, x25, l__unnamed_cfstring_.180@PAGEOFF
 LBB29_108:
 Ltmp2303:
-Lloh2915:
+Lloh2927:
 	adrp	x3, l__unnamed_cfstring_.177@PAGE
-Lloh2916:
+Lloh2928:
 	add	x3, x3, l__unnamed_cfstring_.177@PAGEOFF
 	mov	x0, x27
 	mov	x1, x22
@@ -24648,17 +24697,17 @@ Ltmp2309:
 	bl	_objc_msgSend
 Ltmp2310:
 ; %bb.114:
-Lloh2917:
+Lloh2929:
 	adrp	x8, l__unnamed_cfstring_.132@PAGE
-Lloh2918:
+Lloh2930:
 	add	x8, x8, l__unnamed_cfstring_.132@PAGEOFF
 	cmp	x0, #0
 	ldr	x9, [sp, #48]                   ; 8-byte Folded Reload
 	csel	x2, x8, x9, eq
 Ltmp2311:
-Lloh2919:
+Lloh2931:
 	adrp	x3, l__unnamed_cfstring_.585@PAGE
-Lloh2920:
+Lloh2932:
 	add	x3, x3, l__unnamed_cfstring_.585@PAGEOFF
 	mov	x0, x27
 	mov	x1, x22
@@ -24666,13 +24715,13 @@ Lloh2920:
 Ltmp2312:
 ; %bb.115:
 Ltmp2313:
-Lloh2921:
+Lloh2933:
 	adrp	x2, l__unnamed_cfstring_.577@PAGE
-Lloh2922:
+Lloh2934:
 	add	x2, x2, l__unnamed_cfstring_.577@PAGEOFF
-Lloh2923:
+Lloh2935:
 	adrp	x3, l__unnamed_cfstring_.481@PAGE
-Lloh2924:
+Lloh2936:
 	add	x3, x3, l__unnamed_cfstring_.481@PAGEOFF
 	mov	x0, x27
 	mov	x1, x22
@@ -24680,13 +24729,13 @@ Lloh2924:
 Ltmp2314:
 ; %bb.116:
 Ltmp2315:
-Lloh2925:
+Lloh2937:
 	adrp	x2, ___NSDictionary0__struct@GOTPAGE
-Lloh2926:
+Lloh2938:
 	ldr	x2, [x2, ___NSDictionary0__struct@GOTPAGEOFF]
-Lloh2927:
+Lloh2939:
 	adrp	x3, l__unnamed_cfstring_.186@PAGE
-Lloh2928:
+Lloh2940:
 	add	x3, x3, l__unnamed_cfstring_.186@PAGEOFF
 	mov	x0, x27
 	mov	x1, x22
@@ -24694,9 +24743,9 @@ Lloh2928:
 Ltmp2316:
 ; %bb.117:
 Ltmp2317:
-Lloh2929:
+Lloh2941:
 	adrp	x3, l__unnamed_cfstring_.288@PAGE
-Lloh2930:
+Lloh2942:
 	add	x3, x3, l__unnamed_cfstring_.288@PAGEOFF
 	mov	x0, x27
 	mov	x1, x22
@@ -24704,9 +24753,9 @@ Lloh2930:
 	bl	_objc_msgSend
 Ltmp2318:
 ; %bb.118:
-Lloh2931:
+Lloh2943:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2932:
+Lloh2944:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2319:
 	mov	x1, x23
@@ -24719,9 +24768,9 @@ Ltmp2320:
 ; %bb.119:
 Ltmp2321:
 	mov	x25, x0
-Lloh2933:
+Lloh2945:
 	adrp	x3, l__unnamed_cfstring_.588@PAGE
-Lloh2934:
+Lloh2946:
 	add	x3, x3, l__unnamed_cfstring_.588@PAGEOFF
 	mov	x0, x27
 	mov	x1, x22
@@ -24734,9 +24783,9 @@ Ltmp2323:
 	bl	_objc_release
 Ltmp2324:
 ; %bb.121:
-Lloh2935:
+Lloh2947:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2936:
+Lloh2948:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2325:
 	mov	x1, x23
@@ -24749,9 +24798,9 @@ Ltmp2326:
 ; %bb.122:
 Ltmp2327:
 	mov	x25, x0
-Lloh2937:
+Lloh2949:
 	adrp	x3, l__unnamed_cfstring_.556@PAGE
-Lloh2938:
+Lloh2950:
 	add	x3, x3, l__unnamed_cfstring_.556@PAGEOFF
 	mov	x0, x27
 	mov	x1, x22
@@ -24764,9 +24813,9 @@ Ltmp2329:
 	bl	_objc_release
 Ltmp2330:
 ; %bb.124:
-Lloh2939:
+Lloh2951:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2940:
+Lloh2952:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2331:
 	mov	x1, x23
@@ -24779,9 +24828,9 @@ Ltmp2332:
 ; %bb.125:
 Ltmp2333:
 	mov	x25, x0
-Lloh2941:
+Lloh2953:
 	adrp	x3, l__unnamed_cfstring_.591@PAGE
-Lloh2942:
+Lloh2954:
 	add	x3, x3, l__unnamed_cfstring_.591@PAGEOFF
 	mov	x0, x27
 	mov	x1, x22
@@ -24795,22 +24844,22 @@ Ltmp2335:
 Ltmp2336:
 ; %bb.127:
 Ltmp2337:
-Lloh2943:
+Lloh2955:
 	adrp	x2, ___kCFBooleanTrue@GOTPAGE
-Lloh2944:
+Lloh2956:
 	ldr	x2, [x2, ___kCFBooleanTrue@GOTPAGEOFF]
-Lloh2945:
+Lloh2957:
 	adrp	x3, l__unnamed_cfstring_.594@PAGE
-Lloh2946:
+Lloh2958:
 	add	x3, x3, l__unnamed_cfstring_.594@PAGEOFF
 	mov	x0, x27
 	mov	x1, x22
 	bl	_objc_msgSend
 Ltmp2338:
 ; %bb.128:
-Lloh2947:
+Lloh2959:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2948:
+Lloh2960:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2339:
 	mov	x1, x23
@@ -24823,9 +24872,9 @@ Ltmp2340:
 ; %bb.129:
 Ltmp2341:
 	mov	x25, x0
-Lloh2949:
+Lloh2961:
 	adrp	x3, l__unnamed_cfstring_.464@PAGE
-Lloh2950:
+Lloh2962:
 	add	x3, x3, l__unnamed_cfstring_.464@PAGEOFF
 	mov	x0, x27
 	mov	x1, x22
@@ -24838,9 +24887,9 @@ Ltmp2343:
 	bl	_objc_release
 Ltmp2344:
 ; %bb.131:
-Lloh2951:
+Lloh2963:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2952:
+Lloh2964:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2345:
 	mov	x1, x23
@@ -24852,9 +24901,9 @@ Ltmp2346:
 ; %bb.132:
 Ltmp2347:
 	mov	x25, x0
-Lloh2953:
+Lloh2965:
 	adrp	x3, l__unnamed_cfstring_.597@PAGE
-Lloh2954:
+Lloh2966:
 	add	x3, x3, l__unnamed_cfstring_.597@PAGEOFF
 	mov	x0, x27
 	mov	x1, x22
@@ -24868,22 +24917,22 @@ Ltmp2349:
 Ltmp2350:
 ; %bb.134:
 Ltmp2351:
-Lloh2955:
+Lloh2967:
 	adrp	x2, ___kCFBooleanTrue@GOTPAGE
-Lloh2956:
+Lloh2968:
 	ldr	x2, [x2, ___kCFBooleanTrue@GOTPAGEOFF]
-Lloh2957:
+Lloh2969:
 	adrp	x3, l__unnamed_cfstring_.600@PAGE
-Lloh2958:
+Lloh2970:
 	add	x3, x3, l__unnamed_cfstring_.600@PAGEOFF
 	mov	x0, x27
 	mov	x1, x22
 	bl	_objc_msgSend
 Ltmp2352:
 ; %bb.135:
-Lloh2959:
+Lloh2971:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2960:
+Lloh2972:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2353:
 	mov	x1, x23
@@ -24895,9 +24944,9 @@ Ltmp2354:
 ; %bb.136:
 Ltmp2355:
 	mov	x19, x0
-Lloh2961:
+Lloh2973:
 	adrp	x3, l__unnamed_cfstring_.505@PAGE
-Lloh2962:
+Lloh2974:
 	add	x3, x3, l__unnamed_cfstring_.505@PAGEOFF
 	mov	x0, x27
 	mov	x1, x22
@@ -24912,9 +24961,9 @@ Ltmp2357:
 	bl	_objc_release
 Ltmp2358:
 ; %bb.138:
-Lloh2963:
+Lloh2975:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2964:
+Lloh2976:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2359:
 	eor	w2, w25, #0x1
@@ -24926,9 +24975,9 @@ Ltmp2360:
 ; %bb.139:
 Ltmp2361:
 	mov	x19, x0
-Lloh2965:
+Lloh2977:
 	adrp	x3, l__unnamed_cfstring_.508@PAGE
-Lloh2966:
+Lloh2978:
 	add	x3, x3, l__unnamed_cfstring_.508@PAGEOFF
 	mov	x0, x27
 	mov	x1, x22
@@ -24941,18 +24990,18 @@ Ltmp2363:
 	bl	_objc_release
 Ltmp2364:
 ; %bb.141:
-Lloh2967:
+Lloh2979:
 	adrp	x8, l__unnamed_cfstring_.270@PAGE
-Lloh2968:
+Lloh2980:
 	add	x8, x8, l__unnamed_cfstring_.270@PAGEOFF
 	str	x8, [sp, #224]
-Lloh2969:
+Lloh2981:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2970:
+Lloh2982:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh2971:
+Lloh2983:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.129@PAGE
-Lloh2972:
+Lloh2984:
 	ldr	x26, [x8, _OBJC_SELECTOR_REFERENCES_.129@PAGEOFF]
 Ltmp2365:
 	mov	x1, x26
@@ -24964,14 +25013,14 @@ Ltmp2366:
 ; %bb.142:
 	mov	x19, x0
 	str	x0, [sp, #280]
-Lloh2973:
+Lloh2985:
 	adrp	x8, l__unnamed_cfstring_.273@PAGE
-Lloh2974:
+Lloh2986:
 	add	x8, x8, l__unnamed_cfstring_.273@PAGEOFF
 	str	x8, [sp, #232]
-Lloh2975:
+Lloh2987:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2976:
+Lloh2988:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2367:
 	mov	x1, x26
@@ -24983,14 +25032,14 @@ Ltmp2368:
 ; %bb.143:
 	mov	x21, x0
 	str	x0, [sp, #288]
-Lloh2977:
+Lloh2989:
 	adrp	x8, l__unnamed_cfstring_.276@PAGE
-Lloh2978:
+Lloh2990:
 	add	x8, x8, l__unnamed_cfstring_.276@PAGEOFF
 	str	x8, [sp, #240]
-Lloh2979:
+Lloh2991:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2980:
+Lloh2992:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2369:
 	mov	x1, x26
@@ -25002,14 +25051,14 @@ Ltmp2370:
 ; %bb.144:
 	mov	x20, x0
 	str	x0, [sp, #296]
-Lloh2981:
+Lloh2993:
 	adrp	x8, l__unnamed_cfstring_.279@PAGE
-Lloh2982:
+Lloh2994:
 	add	x8, x8, l__unnamed_cfstring_.279@PAGEOFF
 	str	x8, [sp, #248]
-Lloh2983:
+Lloh2995:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2984:
+Lloh2996:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2371:
 	mov	x1, x26
@@ -25021,14 +25070,14 @@ Ltmp2372:
 ; %bb.145:
 	mov	x23, x0
 	str	x0, [sp, #304]
-Lloh2985:
+Lloh2997:
 	adrp	x8, l__unnamed_cfstring_.282@PAGE
-Lloh2986:
+Lloh2998:
 	add	x8, x8, l__unnamed_cfstring_.282@PAGEOFF
 	str	x8, [sp, #256]
-Lloh2987:
+Lloh2999:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2988:
+Lloh3000:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2373:
 	mov	x1, x26
@@ -25040,14 +25089,14 @@ Ltmp2374:
 ; %bb.146:
 	mov	x24, x0
 	str	x0, [sp, #312]
-Lloh2989:
+Lloh3001:
 	adrp	x8, l__unnamed_cfstring_.127@PAGE
-Lloh2990:
+Lloh3002:
 	add	x8, x8, l__unnamed_cfstring_.127@PAGEOFF
 	str	x8, [sp, #264]
-Lloh2991:
+Lloh3003:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2992:
+Lloh3004:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2375:
 	mov	x1, x26
@@ -25059,14 +25108,14 @@ Ltmp2376:
 ; %bb.147:
 	mov	x25, x0
 	str	x0, [sp, #320]
-Lloh2993:
+Lloh3005:
 	adrp	x8, l__unnamed_cfstring_.135@PAGE
-Lloh2994:
+Lloh3006:
 	add	x8, x8, l__unnamed_cfstring_.135@PAGEOFF
 	str	x8, [sp, #272]
-Lloh2995:
+Lloh3007:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh2996:
+Lloh3008:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2377:
 	mov	x1, x26
@@ -25078,13 +25127,13 @@ Ltmp2378:
 ; %bb.148:
 	mov	x26, x0
 	str	x0, [sp, #328]
-Lloh2997:
+Lloh3009:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh2998:
+Lloh3010:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
-Lloh2999:
+Lloh3011:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
-Lloh3000:
+Lloh3012:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.100@PAGEOFF]
 Ltmp2379:
 	add	x2, sp, #280
@@ -25097,9 +25146,9 @@ Ltmp2380:
 ; %bb.149:
 Ltmp2381:
 	mov	x28, x0
-Lloh3001:
+Lloh3013:
 	adrp	x3, l__unnamed_cfstring_.285@PAGE
-Lloh3002:
+Lloh3014:
 	add	x3, x3, l__unnamed_cfstring_.285@PAGEOFF
 	mov	x0, x27
 	mov	x1, x22
@@ -25148,9 +25197,9 @@ Ltmp2397:
 Ltmp2398:
 ; %bb.158:
 Ltmp2399:
-Lloh3003:
+Lloh3015:
 	adrp	x3, l__unnamed_cfstring_.49@PAGE
-Lloh3004:
+Lloh3016:
 	add	x3, x3, l__unnamed_cfstring_.49@PAGEOFF
 	mov	x0, x27
 	mov	x1, x22
@@ -25159,13 +25208,13 @@ Lloh3004:
 Ltmp2400:
 ; %bb.159:
 Ltmp2401:
-Lloh3005:
+Lloh3017:
 	adrp	x2, l__unnamed_cfstring_.20@PAGE
-Lloh3006:
+Lloh3018:
 	add	x2, x2, l__unnamed_cfstring_.20@PAGEOFF
-Lloh3007:
+Lloh3019:
 	adrp	x3, l__unnamed_cfstring_.23@PAGE
-Lloh3008:
+Lloh3020:
 	add	x3, x3, l__unnamed_cfstring_.23@PAGEOFF
 	mov	x0, x27
 	mov	x1, x22
@@ -25198,11 +25247,11 @@ Ltmp2435:
 Ltmp2436:
 ; %bb.165:
 	ldur	x8, [x29, #-128]
-Lloh3009:
+Lloh3021:
 	adrp	x9, ___stack_chk_guard@GOTPAGE
-Lloh3010:
+Lloh3022:
 	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
-Lloh3011:
+Lloh3023:
 	ldr	x9, [x9]
 	cmp	x9, x8
 	b.ne	LBB29_168
@@ -25224,25 +25273,25 @@ Lloh3011:
 Ltmp3685:
 	b	_objc_autoreleaseReturnValue
 LBB29_167:
-Lloh3012:
+Lloh3024:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh3013:
+Lloh3025:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh3014:
+Lloh3026:
 	adrp	x8, l__unnamed_cfstring_.180@PAGE
-Lloh3015:
+Lloh3027:
 	add	x8, x8, l__unnamed_cfstring_.180@PAGEOFF
 	ldr	x9, [sp, #136]                  ; 8-byte Folded Reload
 	cmp	x9, #0
 	csel	x8, x8, x9, eq
-Lloh3016:
+Lloh3028:
 	adrp	x9, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh3017:
+Lloh3029:
 	ldr	x1, [x9, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 	str	x8, [sp]
-Lloh3018:
+Lloh3030:
 	adrp	x2, l__unnamed_cfstring_.550@PAGE
-Lloh3019:
+Lloh3031:
 	add	x2, x2, l__unnamed_cfstring_.550@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -25309,16 +25358,16 @@ LBB29_183:
 	mov	x19, x0
 	bl	_objc_retain
 Ltmp2413:
-Lloh3020:
+Lloh3032:
 	adrp	x0, _gLock@PAGE
-Lloh3021:
+Lloh3033:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp2414:
 ; %bb.185:
-Lloh3022:
+Lloh3034:
 	adrp	x8, _gState@PAGE+360
-Lloh3023:
+Lloh3035:
 	add	x8, x8, _gState@PAGEOFF+360
 	movi.2d	v0, #0000000000000000
 	stp	q0, q0, [x8, #64]
@@ -25328,26 +25377,26 @@ Lloh3023:
 	stp	q0, q0, [x8, #96]
 	stp	q1, q1, [x8, #128]
 Ltmp2415:
-Lloh3024:
+Lloh3036:
 	adrp	x0, _gLock@PAGE
-Lloh3025:
+Lloh3037:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp2416:
 ; %bb.186:
-Lloh3026:
+Lloh3038:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh3027:
+Lloh3039:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh3028:
+Lloh3040:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh3029:
+Lloh3041:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp2418:
 	str	x19, [sp]
-Lloh3030:
+Lloh3042:
 	adrp	x2, l__unnamed_cfstring_.603@PAGE
-Lloh3031:
+Lloh3043:
 	add	x2, x2, l__unnamed_cfstring_.603@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -25355,9 +25404,9 @@ Lloh3031:
 Ltmp2419:
 ; %bb.187:
 	mov	x20, x0
-Lloh3032:
+Lloh3044:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.808@PAGE
-Lloh3033:
+Lloh3045:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.808@PAGEOFF]
 Ltmp2420:
 	bl	_objc_msgSend
@@ -25373,9 +25422,9 @@ Ltmp2423:
 ; %bb.189:
 Ltmp2424:
 	str	x19, [sp]
-Lloh3034:
+Lloh3046:
 	adrp	x0, l__unnamed_cfstring_.606@PAGE
-Lloh3035:
+Lloh3047:
 	add	x0, x0, l__unnamed_cfstring_.606@PAGEOFF
 	bl	_rl_log
 Ltmp2425:
@@ -25416,112 +25465,106 @@ Ltmp2437:
 LBB29_198:
 	mov	x0, x19
 	bl	__Unwind_Resume
-	.loh AdrpLdrGotLdr	Lloh2742, Lloh2743, Lloh2744
-	.loh AdrpLdrGotLdr	Lloh2748, Lloh2749, Lloh2750
-	.loh AdrpLdrGotLdr	Lloh2745, Lloh2746, Lloh2747
-	.loh AdrpAdd	Lloh2751, Lloh2752
-	.loh AdrpAdd	Lloh2753, Lloh2754
-	.loh AdrpLdr	Lloh2755, Lloh2756
-	.loh AdrpAdd	Lloh2759, Lloh2760
-	.loh AdrpLdr	Lloh2757, Lloh2758
-	.loh AdrpLdr	Lloh2761, Lloh2762
+	.loh AdrpLdrGotLdr	Lloh2754, Lloh2755, Lloh2756
+	.loh AdrpLdrGotLdr	Lloh2760, Lloh2761, Lloh2762
+	.loh AdrpLdrGotLdr	Lloh2757, Lloh2758, Lloh2759
+	.loh AdrpAdd	Lloh2763, Lloh2764
 	.loh AdrpAdd	Lloh2765, Lloh2766
-	.loh AdrpLdr	Lloh2763, Lloh2764
-	.loh AdrpAdd	Lloh2767, Lloh2768
+	.loh AdrpLdr	Lloh2767, Lloh2768
 	.loh AdrpAdd	Lloh2771, Lloh2772
-	.loh AdrpAdd	Lloh2769, Lloh2770
-	.loh AdrpLdr	Lloh2775, Lloh2776
-	.loh AdrpAdrp	Lloh2773, Lloh2775
+	.loh AdrpLdr	Lloh2769, Lloh2770
 	.loh AdrpLdr	Lloh2773, Lloh2774
-	.loh AdrpLdr	Lloh2781, Lloh2782
-	.loh AdrpLdr	Lloh2779, Lloh2780
-	.loh AdrpLdr	Lloh2777, Lloh2778
+	.loh AdrpAdd	Lloh2777, Lloh2778
+	.loh AdrpLdr	Lloh2775, Lloh2776
+	.loh AdrpAdd	Lloh2779, Lloh2780
 	.loh AdrpAdd	Lloh2783, Lloh2784
-	.loh AdrpAdd	Lloh2785, Lloh2786
-	.loh AdrpAdd	Lloh2787, Lloh2788
-	.loh AdrpAdd	Lloh2789, Lloh2790
-	.loh AdrpAdd	Lloh2791, Lloh2792
-	.loh AdrpAdd	Lloh2793, Lloh2794
+	.loh AdrpAdd	Lloh2781, Lloh2782
+	.loh AdrpLdr	Lloh2787, Lloh2788
+	.loh AdrpAdrp	Lloh2785, Lloh2787
+	.loh AdrpLdr	Lloh2785, Lloh2786
+	.loh AdrpLdr	Lloh2793, Lloh2794
+	.loh AdrpLdr	Lloh2791, Lloh2792
+	.loh AdrpLdr	Lloh2789, Lloh2790
 	.loh AdrpAdd	Lloh2795, Lloh2796
 	.loh AdrpAdd	Lloh2797, Lloh2798
 	.loh AdrpAdd	Lloh2799, Lloh2800
 	.loh AdrpAdd	Lloh2801, Lloh2802
-	.loh AdrpLdr	Lloh2803, Lloh2804
+	.loh AdrpAdd	Lloh2803, Lloh2804
 	.loh AdrpAdd	Lloh2805, Lloh2806
 	.loh AdrpAdd	Lloh2807, Lloh2808
 	.loh AdrpAdd	Lloh2809, Lloh2810
-	.loh AdrpLdr	Lloh2811, Lloh2812
+	.loh AdrpAdd	Lloh2811, Lloh2812
 	.loh AdrpAdd	Lloh2813, Lloh2814
-	.loh AdrpAdd	Lloh2815, Lloh2816
-	.loh AdrpLdr	Lloh2819, Lloh2820
+	.loh AdrpLdr	Lloh2815, Lloh2816
 	.loh AdrpAdd	Lloh2817, Lloh2818
-	.loh AdrpLdr	Lloh2823, Lloh2824
+	.loh AdrpAdd	Lloh2819, Lloh2820
 	.loh AdrpAdd	Lloh2821, Lloh2822
-	.loh AdrpLdr	Lloh2827, Lloh2828
+	.loh AdrpLdr	Lloh2823, Lloh2824
 	.loh AdrpAdd	Lloh2825, Lloh2826
+	.loh AdrpAdd	Lloh2827, Lloh2828
+	.loh AdrpLdr	Lloh2831, Lloh2832
+	.loh AdrpAdd	Lloh2829, Lloh2830
 	.loh AdrpLdr	Lloh2835, Lloh2836
 	.loh AdrpAdd	Lloh2833, Lloh2834
-	.loh AdrpAdrp	Lloh2831, Lloh2833
-	.loh AdrpAdd	Lloh2831, Lloh2832
-	.loh AdrpLdrGot	Lloh2829, Lloh2830
 	.loh AdrpLdr	Lloh2839, Lloh2840
 	.loh AdrpAdd	Lloh2837, Lloh2838
-	.loh AdrpLdr	Lloh2843, Lloh2844
-	.loh AdrpAdd	Lloh2841, Lloh2842
-	.loh AdrpAdd	Lloh2847, Lloh2848
+	.loh AdrpLdr	Lloh2847, Lloh2848
 	.loh AdrpAdd	Lloh2845, Lloh2846
-	.loh AdrpAdd	Lloh2853, Lloh2854
-	.loh AdrpAdd	Lloh2851, Lloh2852
+	.loh AdrpAdrp	Lloh2843, Lloh2845
+	.loh AdrpAdd	Lloh2843, Lloh2844
+	.loh AdrpLdrGot	Lloh2841, Lloh2842
+	.loh AdrpLdr	Lloh2851, Lloh2852
 	.loh AdrpAdd	Lloh2849, Lloh2850
-	.loh AdrpLdr	Lloh2859, Lloh2860
+	.loh AdrpLdr	Lloh2855, Lloh2856
+	.loh AdrpAdd	Lloh2853, Lloh2854
+	.loh AdrpAdd	Lloh2859, Lloh2860
 	.loh AdrpAdd	Lloh2857, Lloh2858
-	.loh AdrpAdd	Lloh2855, Lloh2856
-	.loh AdrpAdd	Lloh2861, Lloh2862
 	.loh AdrpAdd	Lloh2865, Lloh2866
 	.loh AdrpAdd	Lloh2863, Lloh2864
-	.loh AdrpAdd	Lloh2867, Lloh2868
+	.loh AdrpAdd	Lloh2861, Lloh2862
+	.loh AdrpLdr	Lloh2871, Lloh2872
 	.loh AdrpAdd	Lloh2869, Lloh2870
+	.loh AdrpAdd	Lloh2867, Lloh2868
 	.loh AdrpAdd	Lloh2873, Lloh2874
-	.loh AdrpAdd	Lloh2871, Lloh2872
+	.loh AdrpAdd	Lloh2877, Lloh2878
+	.loh AdrpAdd	Lloh2875, Lloh2876
 	.loh AdrpAdd	Lloh2879, Lloh2880
-	.loh AdrpLdr	Lloh2877, Lloh2878
-	.loh AdrpAdrp	Lloh2875, Lloh2877
-	.loh AdrpLdr	Lloh2875, Lloh2876
-	.loh AdrpLdr	Lloh2881, Lloh2882
-	.loh AdrpAdd	Lloh2883, Lloh2884
+	.loh AdrpAdd	Lloh2881, Lloh2882
 	.loh AdrpAdd	Lloh2885, Lloh2886
-	.loh AdrpAdd	Lloh2887, Lloh2888
+	.loh AdrpAdd	Lloh2883, Lloh2884
+	.loh AdrpAdd	Lloh2891, Lloh2892
 	.loh AdrpLdr	Lloh2889, Lloh2890
+	.loh AdrpAdrp	Lloh2887, Lloh2889
+	.loh AdrpLdr	Lloh2887, Lloh2888
 	.loh AdrpLdr	Lloh2893, Lloh2894
-	.loh AdrpAdrp	Lloh2891, Lloh2893
-	.loh AdrpLdr	Lloh2891, Lloh2892
-	.loh AdrpLdr	Lloh2897, Lloh2898
-	.loh AdrpAdrp	Lloh2895, Lloh2897
-	.loh AdrpLdr	Lloh2895, Lloh2896
-	.loh AdrpAdd	Lloh2901, Lloh2902
-	.loh AdrpLdr	Lloh2899, Lloh2900
-	.loh AdrpAdd	Lloh2905, Lloh2906
+	.loh AdrpAdd	Lloh2895, Lloh2896
+	.loh AdrpAdd	Lloh2897, Lloh2898
+	.loh AdrpAdd	Lloh2899, Lloh2900
+	.loh AdrpLdr	Lloh2901, Lloh2902
+	.loh AdrpLdr	Lloh2905, Lloh2906
+	.loh AdrpAdrp	Lloh2903, Lloh2905
 	.loh AdrpLdr	Lloh2903, Lloh2904
+	.loh AdrpLdr	Lloh2909, Lloh2910
+	.loh AdrpAdrp	Lloh2907, Lloh2909
 	.loh AdrpLdr	Lloh2907, Lloh2908
-	.loh AdrpAdd	Lloh2909, Lloh2910
-	.loh AdrpAdd	Lloh2911, Lloh2912
 	.loh AdrpAdd	Lloh2913, Lloh2914
-	.loh AdrpAdd	Lloh2915, Lloh2916
-	.loh AdrpAdd	Lloh2919, Lloh2920
+	.loh AdrpLdr	Lloh2911, Lloh2912
 	.loh AdrpAdd	Lloh2917, Lloh2918
-	.loh AdrpAdd	Lloh2923, Lloh2924
+	.loh AdrpLdr	Lloh2915, Lloh2916
+	.loh AdrpLdr	Lloh2919, Lloh2920
 	.loh AdrpAdd	Lloh2921, Lloh2922
+	.loh AdrpAdd	Lloh2923, Lloh2924
+	.loh AdrpAdd	Lloh2925, Lloh2926
 	.loh AdrpAdd	Lloh2927, Lloh2928
-	.loh AdrpLdrGot	Lloh2925, Lloh2926
+	.loh AdrpAdd	Lloh2931, Lloh2932
 	.loh AdrpAdd	Lloh2929, Lloh2930
-	.loh AdrpLdr	Lloh2931, Lloh2932
+	.loh AdrpAdd	Lloh2935, Lloh2936
 	.loh AdrpAdd	Lloh2933, Lloh2934
-	.loh AdrpLdr	Lloh2935, Lloh2936
-	.loh AdrpAdd	Lloh2937, Lloh2938
-	.loh AdrpLdr	Lloh2939, Lloh2940
+	.loh AdrpAdd	Lloh2939, Lloh2940
+	.loh AdrpLdrGot	Lloh2937, Lloh2938
 	.loh AdrpAdd	Lloh2941, Lloh2942
+	.loh AdrpLdr	Lloh2943, Lloh2944
 	.loh AdrpAdd	Lloh2945, Lloh2946
-	.loh AdrpLdrGot	Lloh2943, Lloh2944
 	.loh AdrpLdr	Lloh2947, Lloh2948
 	.loh AdrpAdd	Lloh2949, Lloh2950
 	.loh AdrpLdr	Lloh2951, Lloh2952
@@ -25532,16 +25575,16 @@ LBB29_198:
 	.loh AdrpAdd	Lloh2961, Lloh2962
 	.loh AdrpLdr	Lloh2963, Lloh2964
 	.loh AdrpAdd	Lloh2965, Lloh2966
+	.loh AdrpAdd	Lloh2969, Lloh2970
+	.loh AdrpLdrGot	Lloh2967, Lloh2968
 	.loh AdrpLdr	Lloh2971, Lloh2972
-	.loh AdrpAdrp	Lloh2969, Lloh2971
-	.loh AdrpLdr	Lloh2969, Lloh2970
-	.loh AdrpAdd	Lloh2967, Lloh2968
-	.loh AdrpLdr	Lloh2975, Lloh2976
 	.loh AdrpAdd	Lloh2973, Lloh2974
-	.loh AdrpLdr	Lloh2979, Lloh2980
+	.loh AdrpLdr	Lloh2975, Lloh2976
 	.loh AdrpAdd	Lloh2977, Lloh2978
 	.loh AdrpLdr	Lloh2983, Lloh2984
-	.loh AdrpAdd	Lloh2981, Lloh2982
+	.loh AdrpAdrp	Lloh2981, Lloh2983
+	.loh AdrpLdr	Lloh2981, Lloh2982
+	.loh AdrpAdd	Lloh2979, Lloh2980
 	.loh AdrpLdr	Lloh2987, Lloh2988
 	.loh AdrpAdd	Lloh2985, Lloh2986
 	.loh AdrpLdr	Lloh2991, Lloh2992
@@ -25549,27 +25592,33 @@ LBB29_198:
 	.loh AdrpLdr	Lloh2995, Lloh2996
 	.loh AdrpAdd	Lloh2993, Lloh2994
 	.loh AdrpLdr	Lloh2999, Lloh3000
-	.loh AdrpAdrp	Lloh2997, Lloh2999
-	.loh AdrpLdr	Lloh2997, Lloh2998
+	.loh AdrpAdd	Lloh2997, Lloh2998
+	.loh AdrpLdr	Lloh3003, Lloh3004
 	.loh AdrpAdd	Lloh3001, Lloh3002
-	.loh AdrpAdd	Lloh3003, Lloh3004
-	.loh AdrpAdd	Lloh3007, Lloh3008
+	.loh AdrpLdr	Lloh3007, Lloh3008
 	.loh AdrpAdd	Lloh3005, Lloh3006
-	.loh AdrpLdrGotLdr	Lloh3009, Lloh3010, Lloh3011
-	.loh AdrpAdd	Lloh3018, Lloh3019
-	.loh AdrpLdr	Lloh3016, Lloh3017
-	.loh AdrpAdd	Lloh3014, Lloh3015
-	.loh AdrpAdrp	Lloh3012, Lloh3014
-	.loh AdrpLdr	Lloh3012, Lloh3013
-	.loh AdrpAdd	Lloh3020, Lloh3021
-	.loh AdrpAdd	Lloh3024, Lloh3025
-	.loh AdrpAdd	Lloh3022, Lloh3023
+	.loh AdrpLdr	Lloh3011, Lloh3012
+	.loh AdrpAdrp	Lloh3009, Lloh3011
+	.loh AdrpLdr	Lloh3009, Lloh3010
+	.loh AdrpAdd	Lloh3013, Lloh3014
+	.loh AdrpAdd	Lloh3015, Lloh3016
+	.loh AdrpAdd	Lloh3019, Lloh3020
+	.loh AdrpAdd	Lloh3017, Lloh3018
+	.loh AdrpLdrGotLdr	Lloh3021, Lloh3022, Lloh3023
 	.loh AdrpAdd	Lloh3030, Lloh3031
 	.loh AdrpLdr	Lloh3028, Lloh3029
-	.loh AdrpAdrp	Lloh3026, Lloh3028
-	.loh AdrpLdr	Lloh3026, Lloh3027
-	.loh AdrpLdr	Lloh3032, Lloh3033
+	.loh AdrpAdd	Lloh3026, Lloh3027
+	.loh AdrpAdrp	Lloh3024, Lloh3026
+	.loh AdrpLdr	Lloh3024, Lloh3025
+	.loh AdrpAdd	Lloh3032, Lloh3033
+	.loh AdrpAdd	Lloh3036, Lloh3037
 	.loh AdrpAdd	Lloh3034, Lloh3035
+	.loh AdrpAdd	Lloh3042, Lloh3043
+	.loh AdrpLdr	Lloh3040, Lloh3041
+	.loh AdrpAdrp	Lloh3038, Lloh3040
+	.loh AdrpLdr	Lloh3038, Lloh3039
+	.loh AdrpLdr	Lloh3044, Lloh3045
+	.loh AdrpAdd	Lloh3046, Lloh3047
 Lfunc_end15:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -25853,14 +25902,14 @@ Ltmp2441:
 ; %bb.2:
 	tbz	w0, #0, LBB30_22
 ; %bb.3:
-Lloh3036:
+Lloh3048:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.119@PAGE
-Lloh3037:
+Lloh3049:
 	ldr	x20, [x8, _OBJC_SELECTOR_REFERENCES_.119@PAGEOFF]
 Ltmp2442:
-Lloh3038:
+Lloh3050:
 	adrp	x2, l__unnamed_cfstring_.200@PAGE
-Lloh3039:
+Lloh3051:
 	add	x2, x2, l__unnamed_cfstring_.200@PAGEOFF
 	mov	x0, x19
 	mov	x1, x20
@@ -25874,9 +25923,9 @@ Ltmp2443:
 	cbz	x21, LBB30_22
 ; %bb.5:
 Ltmp2444:
-Lloh3040:
+Lloh3052:
 	adrp	x2, l__unnamed_cfstring_.200@PAGE
-Lloh3041:
+Lloh3053:
 	add	x2, x2, l__unnamed_cfstring_.200@PAGEOFF
 	mov	x0, x19
 	mov	x1, x20
@@ -25886,9 +25935,9 @@ Lloh3041:
 Ltmp2445:
 ; %bb.6:
 	mov	x20, x0
-Lloh3042:
+Lloh3054:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3043:
+Lloh3055:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2447:
 	bl	_objc_opt_class
@@ -25902,9 +25951,9 @@ Ltmp2450:
 ; %bb.8:
 	tbz	w0, #0, LBB30_11
 ; %bb.9:
-Lloh3044:
+Lloh3056:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.608@PAGE
-Lloh3045:
+Lloh3057:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.608@PAGEOFF]
 Ltmp2474:
 	mov	x0, x20
@@ -25914,9 +25963,9 @@ Ltmp2475:
 	mov	x22, x0
 	b	LBB30_20
 LBB30_11:
-Lloh3046:
+Lloh3058:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh3047:
+Lloh3059:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Ltmp2451:
 	bl	_objc_opt_class
@@ -25930,13 +25979,13 @@ Ltmp2454:
 ; %bb.13:
 	tbz	w0, #0, LBB30_94
 ; %bb.14:
-Lloh3048:
+Lloh3060:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.609@PAGE
-Lloh3049:
+Lloh3061:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.609@PAGEOFF]
-Lloh3050:
+Lloh3062:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.611@PAGE
-Lloh3051:
+Lloh3063:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.611@PAGEOFF]
 Ltmp2455:
 	bl	_objc_msgSend
@@ -25945,9 +25994,9 @@ Ltmp2455:
 Ltmp2456:
 ; %bb.15:
 	mov	x22, x0
-Lloh3052:
+Lloh3064:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.613@PAGE
-Lloh3053:
+Lloh3065:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.613@PAGEOFF]
 Ltmp2457:
 	mov	x0, x20
@@ -25960,9 +26009,9 @@ Ltmp2458:
 	mov	x21, x0
 	mov	x0, x22
 	bl	_objc_release
-Lloh3054:
+Lloh3066:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.510@PAGE
-Lloh3055:
+Lloh3067:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.510@PAGEOFF]
 Ltmp2459:
 	mov	x0, x21
@@ -25973,9 +26022,9 @@ Ltmp2460:
 ; %bb.18:
 	mov	x0, x21
 	bl	_objc_retainAutorelease
-Lloh3056:
+Lloh3068:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.449@PAGE
-Lloh3057:
+Lloh3069:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.449@PAGEOFF]
 Ltmp2461:
 	bl	_objc_msgSend
@@ -25992,9 +26041,9 @@ LBB30_20:
 	str	x22, [x8, _gSenderIdOverride@PAGEOFF]
 Ltmp2476:
 	str	x22, [sp]
-Lloh3058:
+Lloh3070:
 	adrp	x0, l__unnamed_cfstring_.619@PAGE
-Lloh3059:
+Lloh3071:
 	add	x0, x0, l__unnamed_cfstring_.619@PAGEOFF
 	bl	_rl_log
 Ltmp2477:
@@ -26015,14 +26064,14 @@ Ltmp2482:
 ; %bb.24:
 	tbz	w0, #0, LBB30_41
 ; %bb.25:
-Lloh3060:
+Lloh3072:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.119@PAGE
-Lloh3061:
+Lloh3073:
 	ldr	x20, [x8, _OBJC_SELECTOR_REFERENCES_.119@PAGEOFF]
 Ltmp2483:
-Lloh3062:
+Lloh3074:
 	adrp	x2, l__unnamed_cfstring_.355@PAGE
-Lloh3063:
+Lloh3075:
 	add	x2, x2, l__unnamed_cfstring_.355@PAGEOFF
 	mov	x0, x19
 	mov	x1, x20
@@ -26036,9 +26085,9 @@ Ltmp2484:
 	cbz	x21, LBB30_41
 ; %bb.27:
 Ltmp2485:
-Lloh3064:
+Lloh3076:
 	adrp	x2, l__unnamed_cfstring_.355@PAGE
-Lloh3065:
+Lloh3077:
 	add	x2, x2, l__unnamed_cfstring_.355@PAGEOFF
 	mov	x0, x19
 	mov	x1, x20
@@ -26048,9 +26097,9 @@ Lloh3065:
 Ltmp2486:
 ; %bb.28:
 	mov	x20, x0
-Lloh3066:
+Lloh3078:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3067:
+Lloh3079:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2488:
 	bl	_objc_opt_class
@@ -26064,9 +26113,9 @@ Ltmp2491:
 ; %bb.30:
 	tbz	w0, #0, LBB30_33
 ; %bb.31:
-Lloh3068:
+Lloh3080:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.519@PAGE
-Lloh3069:
+Lloh3081:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.519@PAGEOFF]
 Ltmp2492:
 	mov	x0, x20
@@ -26078,9 +26127,9 @@ Ltmp2493:
 LBB30_33:
 	mov	x21, #0                         ; =0x0
 LBB30_34:
-Lloh3070:
+Lloh3082:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh3071:
+Lloh3083:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Ltmp2494:
 	bl	_objc_opt_class
@@ -26096,9 +26145,9 @@ Ltmp2497:
 ; %bb.37:
 	mov	x0, x20
 	bl	_objc_retainAutorelease
-Lloh3072:
+Lloh3084:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.449@PAGE
-Lloh3073:
+Lloh3085:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.449@PAGEOFF]
 Ltmp2498:
 	bl	_objc_msgSend
@@ -26117,9 +26166,9 @@ LBB30_39:
 	str	w8, [x9, _gSyntheticHandIndex@PAGEOFF]
 Ltmp2500:
 	str	x8, [sp]
-Lloh3074:
+Lloh3086:
 	adrp	x0, l__unnamed_cfstring_.622@PAGE
-Lloh3075:
+Lloh3087:
 	add	x0, x0, l__unnamed_cfstring_.622@PAGEOFF
 	bl	_rl_log
 Ltmp2501:
@@ -26140,14 +26189,14 @@ Ltmp2506:
 ; %bb.43:
 	tbz	w0, #0, LBB30_60
 ; %bb.44:
-Lloh3076:
+Lloh3088:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.119@PAGE
-Lloh3077:
+Lloh3089:
 	ldr	x20, [x8, _OBJC_SELECTOR_REFERENCES_.119@PAGEOFF]
 Ltmp2507:
-Lloh3078:
+Lloh3090:
 	adrp	x2, l__unnamed_cfstring_.358@PAGE
-Lloh3079:
+Lloh3091:
 	add	x2, x2, l__unnamed_cfstring_.358@PAGEOFF
 	mov	x0, x19
 	mov	x1, x20
@@ -26161,9 +26210,9 @@ Ltmp2508:
 	cbz	x21, LBB30_60
 ; %bb.46:
 Ltmp2509:
-Lloh3080:
+Lloh3092:
 	adrp	x2, l__unnamed_cfstring_.358@PAGE
-Lloh3081:
+Lloh3093:
 	add	x2, x2, l__unnamed_cfstring_.358@PAGEOFF
 	mov	x0, x19
 	mov	x1, x20
@@ -26173,9 +26222,9 @@ Lloh3081:
 Ltmp2510:
 ; %bb.47:
 	mov	x20, x0
-Lloh3082:
+Lloh3094:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3083:
+Lloh3095:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2512:
 	bl	_objc_opt_class
@@ -26189,9 +26238,9 @@ Ltmp2515:
 ; %bb.49:
 	tbz	w0, #0, LBB30_52
 ; %bb.50:
-Lloh3084:
+Lloh3096:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.608@PAGE
-Lloh3085:
+Lloh3097:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.608@PAGEOFF]
 Ltmp2516:
 	mov	x0, x20
@@ -26203,9 +26252,9 @@ Ltmp2517:
 LBB30_52:
 	mov	x21, #0                         ; =0x0
 LBB30_53:
-Lloh3086:
+Lloh3098:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh3087:
+Lloh3099:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Ltmp2518:
 	bl	_objc_opt_class
@@ -26221,9 +26270,9 @@ Ltmp2521:
 ; %bb.56:
 	mov	x0, x20
 	bl	_objc_retainAutorelease
-Lloh3088:
+Lloh3100:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.449@PAGE
-Lloh3089:
+Lloh3101:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.449@PAGEOFF]
 Ltmp2522:
 	bl	_objc_msgSend
@@ -26241,9 +26290,9 @@ LBB30_58:
 	str	w8, [x9, _gSyntheticHandIdentity@PAGEOFF]
 Ltmp2524:
 	str	x8, [sp]
-Lloh3090:
+Lloh3102:
 	adrp	x0, l__unnamed_cfstring_.625@PAGE
-Lloh3091:
+Lloh3103:
 	add	x0, x0, l__unnamed_cfstring_.625@PAGEOFF
 	bl	_rl_log
 Ltmp2525:
@@ -26264,14 +26313,14 @@ Ltmp2530:
 ; %bb.62:
 	tbz	w0, #0, LBB30_90
 ; %bb.63:
-Lloh3092:
+Lloh3104:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.119@PAGE
-Lloh3093:
+Lloh3105:
 	ldr	x20, [x8, _OBJC_SELECTOR_REFERENCES_.119@PAGEOFF]
 Ltmp2531:
-Lloh3094:
+Lloh3106:
 	adrp	x2, l__unnamed_cfstring_.361@PAGE
-Lloh3095:
+Lloh3107:
 	add	x2, x2, l__unnamed_cfstring_.361@PAGEOFF
 	mov	x0, x19
 	mov	x1, x20
@@ -26286,9 +26335,9 @@ Ltmp2532:
 	b	LBB30_68
 LBB30_66:
 Ltmp2533:
-Lloh3096:
+Lloh3108:
 	adrp	x2, l__unnamed_cfstring_.628@PAGE
-Lloh3097:
+Lloh3109:
 	add	x2, x2, l__unnamed_cfstring_.628@PAGEOFF
 	mov	x0, x19
 	mov	x1, x20
@@ -26302,9 +26351,9 @@ Ltmp2534:
 	cbz	x21, LBB30_90
 LBB30_68:
 Ltmp2535:
-Lloh3098:
+Lloh3110:
 	adrp	x22, l__unnamed_cfstring_.361@PAGE
-Lloh3099:
+Lloh3111:
 	add	x22, x22, l__unnamed_cfstring_.361@PAGEOFF
 	mov	x0, x19
 	mov	x1, x20
@@ -26315,9 +26364,9 @@ Lloh3099:
 Ltmp2536:
 ; %bb.69:
 	mov	x21, x0
-Lloh3100:
+Lloh3112:
 	adrp	x8, l__unnamed_cfstring_.628@PAGE
-Lloh3101:
+Lloh3113:
 	add	x8, x8, l__unnamed_cfstring_.628@PAGEOFF
 	cmp	x0, #0
 	csel	x2, x8, x22, eq
@@ -26332,9 +26381,9 @@ Ltmp2538:
 	mov	x20, x0
 	mov	x0, x21
 	bl	_objc_release
-Lloh3102:
+Lloh3114:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3103:
+Lloh3115:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2540:
 	bl	_objc_opt_class
@@ -26348,9 +26397,9 @@ Ltmp2543:
 ; %bb.72:
 	tbz	w0, #0, LBB30_75
 ; %bb.73:
-Lloh3104:
+Lloh3116:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.124@PAGE
-Lloh3105:
+Lloh3117:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.124@PAGEOFF]
 Ltmp2559:
 	mov	x0, x20
@@ -26360,9 +26409,9 @@ Ltmp2560:
 	mov	x22, x0
 	b	LBB30_88
 LBB30_75:
-Lloh3106:
+Lloh3118:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh3107:
+Lloh3119:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Ltmp2544:
 	bl	_objc_opt_class
@@ -26376,9 +26425,9 @@ Ltmp2547:
 ; %bb.77:
 	tbz	w0, #0, LBB30_87
 ; %bb.78:
-Lloh3108:
+Lloh3120:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.630@PAGE
-Lloh3109:
+Lloh3121:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.630@PAGEOFF]
 Ltmp2548:
 	mov	x0, x20
@@ -26388,14 +26437,14 @@ Ltmp2548:
 Ltmp2549:
 ; %bb.79:
 	mov	x21, x0
-Lloh3110:
+Lloh3122:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.544@PAGE
-Lloh3111:
+Lloh3123:
 	ldr	x22, [x8, _OBJC_SELECTOR_REFERENCES_.544@PAGEOFF]
 Ltmp2550:
-Lloh3112:
+Lloh3124:
 	adrp	x2, l__unnamed_cfstring_.633@PAGE
-Lloh3113:
+Lloh3125:
 	add	x2, x2, l__unnamed_cfstring_.633@PAGEOFF
 	mov	x1, x22
 	bl	_objc_msgSend
@@ -26404,9 +26453,9 @@ Ltmp2551:
 	tbnz	w0, #0, LBB30_85
 ; %bb.81:
 Ltmp2552:
-Lloh3114:
+Lloh3126:
 	adrp	x2, l__unnamed_cfstring_.636@PAGE
-Lloh3115:
+Lloh3127:
 	add	x2, x2, l__unnamed_cfstring_.636@PAGEOFF
 	mov	x0, x21
 	mov	x1, x22
@@ -26416,9 +26465,9 @@ Ltmp2553:
 	tbnz	w0, #0, LBB30_85
 ; %bb.83:
 Ltmp2554:
-Lloh3116:
+Lloh3128:
 	adrp	x2, l__unnamed_cfstring_.639@PAGE
-Lloh3117:
+Lloh3129:
 	add	x2, x2, l__unnamed_cfstring_.639@PAGEOFF
 	mov	x0, x21
 	mov	x1, x22
@@ -26439,9 +26488,9 @@ LBB30_88:
 	str	w22, [x8, _gSyntheticIncludeActive@PAGEOFF]
 Ltmp2561:
 	str	x22, [sp]
-Lloh3118:
+Lloh3130:
 	adrp	x0, l__unnamed_cfstring_.645@PAGE
-Lloh3119:
+Lloh3131:
 	add	x0, x0, l__unnamed_cfstring_.645@PAGEOFF
 	bl	_rl_log
 Ltmp2562:
@@ -26482,40 +26531,40 @@ Ltmp2464:
 Ltmp2465:
 ; %bb.95:
 	mov	x22, x0
-Lloh3120:
+Lloh3132:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_@PAGE
-Lloh3121:
+Lloh3133:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_@PAGEOFF]
 Ltmp2467:
 	bl	_objc_msgSend
 Ltmp2468:
 ; %bb.96:
 	mov	x21, x0
-Lloh3122:
+Lloh3134:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.14@PAGE
-Lloh3123:
+Lloh3135:
 	ldr	x23, [x8, _OBJC_SELECTOR_REFERENCES_.14@PAGEOFF]
 Ltmp2469:
-Lloh3124:
+Lloh3136:
 	adrp	x2, ___kCFBooleanFalse@GOTPAGE
-Lloh3125:
+Lloh3137:
 	ldr	x2, [x2, ___kCFBooleanFalse@GOTPAGEOFF]
-Lloh3126:
+Lloh3138:
 	adrp	x3, l__unnamed_cfstring_.12@PAGE
-Lloh3127:
+Lloh3139:
 	add	x3, x3, l__unnamed_cfstring_.12@PAGEOFF
 	mov	x1, x23
 	bl	_objc_msgSend
 Ltmp2470:
 ; %bb.97:
 Ltmp2471:
-Lloh3128:
+Lloh3140:
 	adrp	x2, l__unnamed_cfstring_.616@PAGE
-Lloh3129:
+Lloh3141:
 	add	x2, x2, l__unnamed_cfstring_.616@PAGEOFF
-Lloh3130:
+Lloh3142:
 	adrp	x3, l__unnamed_cfstring_.49@PAGE
-Lloh3131:
+Lloh3143:
 	add	x3, x3, l__unnamed_cfstring_.49@PAGEOFF
 	mov	x0, x21
 	mov	x1, x23
@@ -26529,9 +26578,9 @@ Ltmp2472:
 	b	LBB30_92
 LBB30_99:
 Ltmp2556:
-Lloh3132:
+Lloh3144:
 	adrp	x2, l__unnamed_cfstring_.642@PAGE
-Lloh3133:
+Lloh3145:
 	add	x2, x2, l__unnamed_cfstring_.642@PAGEOFF
 	mov	x0, x21
 	mov	x1, x22
@@ -26594,45 +26643,45 @@ Ltmp2567:
 Ltmp2568:
 ; %bb.116:
 	mov	x22, x0
-Lloh3134:
+Lloh3146:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_@PAGE
-Lloh3135:
+Lloh3147:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_@PAGEOFF]
 Ltmp2570:
 	bl	_objc_msgSend
 Ltmp2571:
 ; %bb.117:
 	mov	x21, x0
-Lloh3136:
+Lloh3148:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.14@PAGE
-Lloh3137:
+Lloh3149:
 	ldr	x23, [x8, _OBJC_SELECTOR_REFERENCES_.14@PAGEOFF]
 Ltmp2572:
-Lloh3138:
+Lloh3150:
 	adrp	x2, ___kCFBooleanFalse@GOTPAGE
-Lloh3139:
+Lloh3151:
 	ldr	x2, [x2, ___kCFBooleanFalse@GOTPAGEOFF]
-Lloh3140:
+Lloh3152:
 	adrp	x3, l__unnamed_cfstring_.12@PAGE
-Lloh3141:
+Lloh3153:
 	add	x3, x3, l__unnamed_cfstring_.12@PAGEOFF
 	mov	x1, x23
 	bl	_objc_msgSend
 Ltmp2573:
 ; %bb.118:
-Lloh3142:
+Lloh3154:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh3143:
+Lloh3155:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh3144:
+Lloh3156:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh3145:
+Lloh3157:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp2574:
 	str	x20, [sp]
-Lloh3146:
+Lloh3158:
 	adrp	x2, l__unnamed_cfstring_.648@PAGE
-Lloh3147:
+Lloh3159:
 	add	x2, x2, l__unnamed_cfstring_.648@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -26641,9 +26690,9 @@ Ltmp2575:
 ; %bb.119:
 Ltmp2576:
 	mov	x24, x0
-Lloh3148:
+Lloh3160:
 	adrp	x3, l__unnamed_cfstring_.49@PAGE
-Lloh3149:
+Lloh3161:
 	add	x3, x3, l__unnamed_cfstring_.49@PAGEOFF
 	mov	x0, x21
 	mov	x1, x23
@@ -26670,65 +26719,65 @@ LBB30_123:
 LBB30_124:
 	mov	x0, x20
 	bl	__Unwind_Resume
-	.loh AdrpAdd	Lloh3038, Lloh3039
-	.loh AdrpLdr	Lloh3036, Lloh3037
-	.loh AdrpAdd	Lloh3040, Lloh3041
-	.loh AdrpLdr	Lloh3042, Lloh3043
-	.loh AdrpLdr	Lloh3044, Lloh3045
-	.loh AdrpLdr	Lloh3046, Lloh3047
-	.loh AdrpLdr	Lloh3050, Lloh3051
-	.loh AdrpAdrp	Lloh3048, Lloh3050
+	.loh AdrpAdd	Lloh3050, Lloh3051
 	.loh AdrpLdr	Lloh3048, Lloh3049
-	.loh AdrpLdr	Lloh3052, Lloh3053
+	.loh AdrpAdd	Lloh3052, Lloh3053
 	.loh AdrpLdr	Lloh3054, Lloh3055
 	.loh AdrpLdr	Lloh3056, Lloh3057
-	.loh AdrpAdd	Lloh3058, Lloh3059
-	.loh AdrpAdd	Lloh3062, Lloh3063
+	.loh AdrpLdr	Lloh3058, Lloh3059
+	.loh AdrpLdr	Lloh3062, Lloh3063
+	.loh AdrpAdrp	Lloh3060, Lloh3062
 	.loh AdrpLdr	Lloh3060, Lloh3061
-	.loh AdrpAdd	Lloh3064, Lloh3065
+	.loh AdrpLdr	Lloh3064, Lloh3065
 	.loh AdrpLdr	Lloh3066, Lloh3067
 	.loh AdrpLdr	Lloh3068, Lloh3069
-	.loh AdrpLdr	Lloh3070, Lloh3071
-	.loh AdrpLdr	Lloh3072, Lloh3073
+	.loh AdrpAdd	Lloh3070, Lloh3071
 	.loh AdrpAdd	Lloh3074, Lloh3075
-	.loh AdrpAdd	Lloh3078, Lloh3079
-	.loh AdrpLdr	Lloh3076, Lloh3077
-	.loh AdrpAdd	Lloh3080, Lloh3081
+	.loh AdrpLdr	Lloh3072, Lloh3073
+	.loh AdrpAdd	Lloh3076, Lloh3077
+	.loh AdrpLdr	Lloh3078, Lloh3079
+	.loh AdrpLdr	Lloh3080, Lloh3081
 	.loh AdrpLdr	Lloh3082, Lloh3083
 	.loh AdrpLdr	Lloh3084, Lloh3085
-	.loh AdrpLdr	Lloh3086, Lloh3087
-	.loh AdrpLdr	Lloh3088, Lloh3089
+	.loh AdrpAdd	Lloh3086, Lloh3087
 	.loh AdrpAdd	Lloh3090, Lloh3091
-	.loh AdrpAdd	Lloh3094, Lloh3095
-	.loh AdrpLdr	Lloh3092, Lloh3093
-	.loh AdrpAdd	Lloh3096, Lloh3097
-	.loh AdrpAdd	Lloh3098, Lloh3099
-	.loh AdrpAdd	Lloh3100, Lloh3101
-	.loh AdrpLdr	Lloh3102, Lloh3103
+	.loh AdrpLdr	Lloh3088, Lloh3089
+	.loh AdrpAdd	Lloh3092, Lloh3093
+	.loh AdrpLdr	Lloh3094, Lloh3095
+	.loh AdrpLdr	Lloh3096, Lloh3097
+	.loh AdrpLdr	Lloh3098, Lloh3099
+	.loh AdrpLdr	Lloh3100, Lloh3101
+	.loh AdrpAdd	Lloh3102, Lloh3103
+	.loh AdrpAdd	Lloh3106, Lloh3107
 	.loh AdrpLdr	Lloh3104, Lloh3105
-	.loh AdrpLdr	Lloh3106, Lloh3107
-	.loh AdrpLdr	Lloh3108, Lloh3109
+	.loh AdrpAdd	Lloh3108, Lloh3109
+	.loh AdrpAdd	Lloh3110, Lloh3111
 	.loh AdrpAdd	Lloh3112, Lloh3113
-	.loh AdrpLdr	Lloh3110, Lloh3111
-	.loh AdrpAdd	Lloh3114, Lloh3115
-	.loh AdrpAdd	Lloh3116, Lloh3117
-	.loh AdrpAdd	Lloh3118, Lloh3119
+	.loh AdrpLdr	Lloh3114, Lloh3115
+	.loh AdrpLdr	Lloh3116, Lloh3117
+	.loh AdrpLdr	Lloh3118, Lloh3119
 	.loh AdrpLdr	Lloh3120, Lloh3121
-	.loh AdrpAdd	Lloh3126, Lloh3127
-	.loh AdrpLdrGot	Lloh3124, Lloh3125
+	.loh AdrpAdd	Lloh3124, Lloh3125
 	.loh AdrpLdr	Lloh3122, Lloh3123
-	.loh AdrpAdd	Lloh3130, Lloh3131
+	.loh AdrpAdd	Lloh3126, Lloh3127
 	.loh AdrpAdd	Lloh3128, Lloh3129
-	.loh AdrpAdd	Lloh3132, Lloh3133
+	.loh AdrpAdd	Lloh3130, Lloh3131
+	.loh AdrpLdr	Lloh3132, Lloh3133
+	.loh AdrpAdd	Lloh3138, Lloh3139
+	.loh AdrpLdrGot	Lloh3136, Lloh3137
 	.loh AdrpLdr	Lloh3134, Lloh3135
+	.loh AdrpAdd	Lloh3142, Lloh3143
 	.loh AdrpAdd	Lloh3140, Lloh3141
-	.loh AdrpLdrGot	Lloh3138, Lloh3139
-	.loh AdrpLdr	Lloh3136, Lloh3137
-	.loh AdrpAdd	Lloh3146, Lloh3147
-	.loh AdrpLdr	Lloh3144, Lloh3145
-	.loh AdrpAdrp	Lloh3142, Lloh3144
-	.loh AdrpLdr	Lloh3142, Lloh3143
-	.loh AdrpAdd	Lloh3148, Lloh3149
+	.loh AdrpAdd	Lloh3144, Lloh3145
+	.loh AdrpLdr	Lloh3146, Lloh3147
+	.loh AdrpAdd	Lloh3152, Lloh3153
+	.loh AdrpLdrGot	Lloh3150, Lloh3151
+	.loh AdrpLdr	Lloh3148, Lloh3149
+	.loh AdrpAdd	Lloh3158, Lloh3159
+	.loh AdrpLdr	Lloh3156, Lloh3157
+	.loh AdrpAdrp	Lloh3154, Lloh3156
+	.loh AdrpLdr	Lloh3154, Lloh3155
+	.loh AdrpAdd	Lloh3160, Lloh3161
 Lfunc_end16:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -26986,31 +27035,31 @@ Lfunc_begin17:
 	ldrb	w8, [x8, _gInstalled@PAGEOFF]
 	tbz	w8, #0, LBB31_3
 ; %bb.1:
-Lloh3150:
+Lloh3162:
 	adrp	x8, _g_rl_ready@GOTPAGE
-Lloh3151:
+Lloh3163:
 	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
-Lloh3152:
+Lloh3164:
 	ldr	w8, [x8]
-Lloh3153:
+Lloh3165:
 	adrp	x9, _g_inj_ready@GOTPAGE
-Lloh3154:
+Lloh3166:
 	ldr	x9, [x9, _g_inj_ready@GOTPAGEOFF]
-Lloh3155:
+Lloh3167:
 	ldr	w9, [x9]
 	cmp	w8, #0
 	ccmp	w9, #0, #4, ne
 	b.ne	LBB31_5
 ; %bb.2:
-Lloh3156:
+Lloh3168:
 	adrp	x0, l__unnamed_cfstring_.455@PAGE
-Lloh3157:
+Lloh3169:
 	add	x0, x0, l__unnamed_cfstring_.455@PAGEOFF
 	b	LBB31_4
 LBB31_3:
-Lloh3158:
+Lloh3170:
 	adrp	x0, l__unnamed_cfstring_.444@PAGE
-Lloh3159:
+Lloh3171:
 	add	x0, x0, l__unnamed_cfstring_.444@PAGEOFF
 LBB31_4:
 	mov	x1, #0                          ; =0x0
@@ -27030,13 +27079,13 @@ Ltmp2580:
 	ldr	x20, [sp, #8]
 	mov	x0, x20
 	bl	_objc_retain
-Lloh3160:
+Lloh3172:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGE
-Lloh3161:
+Lloh3173:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGEOFF]
-Lloh3162:
+Lloh3174:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.117@PAGE
-Lloh3163:
+Lloh3175:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.117@PAGEOFF]
 Ltmp2582:
 	bl	_objc_msgSend
@@ -27047,9 +27096,9 @@ Ltmp2583:
 	mov	x19, x0
 	adrp	x25, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
 	ldr	x0, [x25, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh3164:
+Lloh3176:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.86@PAGE
-Lloh3165:
+Lloh3177:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.86@PAGEOFF]
 Ltmp2584:
 	mov	x2, x21
@@ -27059,14 +27108,14 @@ Ltmp2584:
 Ltmp2585:
 ; %bb.8:
 	mov	x23, x0
-Lloh3166:
+Lloh3178:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.14@PAGE
-Lloh3167:
+Lloh3179:
 	ldr	x22, [x8, _OBJC_SELECTOR_REFERENCES_.14@PAGEOFF]
 Ltmp2586:
-Lloh3168:
+Lloh3180:
 	adrp	x3, l__unnamed_cfstring_.12@PAGE
-Lloh3169:
+Lloh3181:
 	add	x3, x3, l__unnamed_cfstring_.12@PAGEOFF
 	mov	x0, x19
 	mov	x1, x22
@@ -27076,15 +27125,15 @@ Ltmp2587:
 ; %bb.9:
 	mov	x0, x23
 	bl	_objc_release
-Lloh3170:
+Lloh3182:
 	adrp	x8, _gLastGoodApi@PAGE
-Lloh3171:
+Lloh3183:
 	ldr	w23, [x8, _gLastGoodApi@PAGEOFF]
 	tbnz	w23, #31, LBB31_13
 ; %bb.10:
-Lloh3172:
+Lloh3184:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh3173:
+Lloh3185:
 	ldr	x24, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Ltmp2588:
 	mov	x0, x23
@@ -27092,9 +27141,9 @@ Ltmp2588:
 Ltmp2589:
 ; %bb.11:
 	mov	x2, x0
-Lloh3174:
+Lloh3186:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.122@PAGE
-Lloh3175:
+Lloh3187:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.122@PAGEOFF]
 Ltmp2590:
 	mov	x0, x24
@@ -27106,15 +27155,15 @@ Ltmp2591:
 	mov	x24, x0
 	b	LBB31_14
 LBB31_13:
-Lloh3176:
+Lloh3188:
 	adrp	x24, l__unnamed_cfstring_.132@PAGE
-Lloh3177:
+Lloh3189:
 	add	x24, x24, l__unnamed_cfstring_.132@PAGEOFF
 LBB31_14:
 Ltmp2592:
-Lloh3178:
+Lloh3190:
 	adrp	x3, l__unnamed_cfstring_.177@PAGE
-Lloh3179:
+Lloh3191:
 	add	x3, x3, l__unnamed_cfstring_.177@PAGEOFF
 	mov	x0, x19
 	mov	x1, x22
@@ -27127,20 +27176,20 @@ Ltmp2593:
 	mov	x0, x24
 	bl	_objc_release
 LBB31_17:
-Lloh3180:
+Lloh3192:
 	adrp	x8, _gLastCoords@PAGE
-Lloh3181:
+Lloh3193:
 	ldr	x8, [x8, _gLastCoords@PAGEOFF]
-Lloh3182:
+Lloh3194:
 	adrp	x9, ___NSDictionary0__struct@GOTPAGE
-Lloh3183:
+Lloh3195:
 	ldr	x9, [x9, ___NSDictionary0__struct@GOTPAGEOFF]
 	cmp	x8, #0
 	csel	x2, x9, x8, eq
 Ltmp2594:
-Lloh3184:
+Lloh3196:
 	adrp	x3, l__unnamed_cfstring_.186@PAGE
-Lloh3185:
+Lloh3197:
 	add	x3, x3, l__unnamed_cfstring_.186@PAGEOFF
 	mov	x0, x19
 	mov	x1, x22
@@ -27148,12 +27197,12 @@ Lloh3185:
 Ltmp2595:
 ; %bb.18:
 	ldr	x0, [x25, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh3186:
+Lloh3198:
 	adrp	x8, _gTestShown@PAGE
 	ldrb	w2, [x8, _gTestShown@PAGEOFF]
-Lloh3187:
+Lloh3199:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.159@PAGE
-Lloh3188:
+Lloh3200:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.159@PAGEOFF]
 Ltmp2596:
 	bl	_objc_msgSend
@@ -27163,9 +27212,9 @@ Ltmp2597:
 ; %bb.19:
 Ltmp2598:
 	mov	x23, x0
-Lloh3189:
+Lloh3201:
 	adrp	x3, l__unnamed_cfstring_.651@PAGE
-Lloh3190:
+Lloh3202:
 	add	x3, x3, l__unnamed_cfstring_.651@PAGEOFF
 	mov	x0, x19
 	mov	x1, x22
@@ -27183,9 +27232,9 @@ Ltmp2601:
 ; %bb.21:
 Ltmp2602:
 	mov	x23, x0
-Lloh3191:
+Lloh3203:
 	adrp	x3, l__unnamed_cfstring_.422@PAGE
-Lloh3192:
+Lloh3204:
 	add	x3, x3, l__unnamed_cfstring_.422@PAGEOFF
 	mov	x0, x19
 	mov	x1, x22
@@ -27195,22 +27244,22 @@ Ltmp2603:
 ; %bb.22:
 	mov	x0, x23
 	bl	_objc_release
-Lloh3193:
+Lloh3205:
 	adrp	x8, l__unnamed_cfstring_.654@PAGE
-Lloh3194:
+Lloh3206:
 	add	x8, x8, l__unnamed_cfstring_.654@PAGEOFF
 	cmp	x20, #0
 	csel	x23, x8, x20, eq
-Lloh3195:
+Lloh3207:
 	adrp	x8, l__unnamed_cfstring_.180@PAGE
-Lloh3196:
+Lloh3208:
 	add	x8, x8, l__unnamed_cfstring_.180@PAGEOFF
 	cmp	w21, #0
 	csel	x2, x8, x23, ne
 Ltmp2604:
-Lloh3197:
+Lloh3209:
 	adrp	x3, l__unnamed_cfstring_.49@PAGE
-Lloh3198:
+Lloh3210:
 	add	x3, x3, l__unnamed_cfstring_.49@PAGEOFF
 	mov	x0, x19
 	mov	x1, x22
@@ -27218,13 +27267,13 @@ Lloh3198:
 Ltmp2605:
 ; %bb.23:
 Ltmp2606:
-Lloh3199:
+Lloh3211:
 	adrp	x2, l__unnamed_cfstring_.20@PAGE
-Lloh3200:
+Lloh3212:
 	add	x2, x2, l__unnamed_cfstring_.20@PAGEOFF
-Lloh3201:
+Lloh3213:
 	adrp	x3, l__unnamed_cfstring_.23@PAGE
-Lloh3202:
+Lloh3214:
 	add	x3, x3, l__unnamed_cfstring_.23@PAGEOFF
 	mov	x0, x19
 	mov	x1, x22
@@ -27233,9 +27282,9 @@ Ltmp2607:
 ; %bb.24:
 	tbnz	w21, #0, LBB31_27
 ; %bb.25:
-Lloh3203:
+Lloh3215:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.808@PAGE
-Lloh3204:
+Lloh3216:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.808@PAGEOFF]
 Ltmp2608:
 	mov	x0, x23
@@ -27278,19 +27327,19 @@ LBB31_31:
 	bl	_objc_begin_catch
 	mov	x20, x0
 	bl	_objc_retain
-Lloh3205:
+Lloh3217:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh3206:
+Lloh3218:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh3207:
+Lloh3219:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh3208:
+Lloh3220:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp2611:
 	str	x20, [sp]
-Lloh3209:
+Lloh3221:
 	adrp	x2, l__unnamed_cfstring_.657@PAGE
-Lloh3210:
+Lloh3222:
 	add	x2, x2, l__unnamed_cfstring_.657@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -27298,9 +27347,9 @@ Lloh3210:
 Ltmp2612:
 ; %bb.33:
 	mov	x21, x0
-Lloh3211:
+Lloh3223:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.808@PAGE
-Lloh3212:
+Lloh3224:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.808@PAGEOFF]
 Ltmp2613:
 	bl	_objc_msgSend
@@ -27333,39 +27382,39 @@ Ltmp2617:
 LBB31_37:
 	mov	x0, x19
 	bl	__Unwind_Resume
-	.loh AdrpLdrGotLdr	Lloh3153, Lloh3154, Lloh3155
-	.loh AdrpLdrGotLdr	Lloh3150, Lloh3151, Lloh3152
-	.loh AdrpAdd	Lloh3156, Lloh3157
-	.loh AdrpAdd	Lloh3158, Lloh3159
-	.loh AdrpLdr	Lloh3162, Lloh3163
-	.loh AdrpAdrp	Lloh3160, Lloh3162
-	.loh AdrpLdr	Lloh3160, Lloh3161
-	.loh AdrpLdr	Lloh3164, Lloh3165
+	.loh AdrpLdrGotLdr	Lloh3165, Lloh3166, Lloh3167
+	.loh AdrpLdrGotLdr	Lloh3162, Lloh3163, Lloh3164
 	.loh AdrpAdd	Lloh3168, Lloh3169
-	.loh AdrpLdr	Lloh3166, Lloh3167
-	.loh AdrpLdr	Lloh3170, Lloh3171
-	.loh AdrpLdr	Lloh3172, Lloh3173
+	.loh AdrpAdd	Lloh3170, Lloh3171
 	.loh AdrpLdr	Lloh3174, Lloh3175
-	.loh AdrpAdd	Lloh3176, Lloh3177
-	.loh AdrpAdd	Lloh3178, Lloh3179
-	.loh AdrpAdd	Lloh3184, Lloh3185
-	.loh AdrpLdrGot	Lloh3182, Lloh3183
-	.loh AdrpLdr	Lloh3180, Lloh3181
-	.loh AdrpLdr	Lloh3187, Lloh3188
-	.loh AdrpAdrp	Lloh3186, Lloh3187
-	.loh AdrpAdd	Lloh3189, Lloh3190
-	.loh AdrpAdd	Lloh3191, Lloh3192
-	.loh AdrpAdd	Lloh3197, Lloh3198
-	.loh AdrpAdd	Lloh3195, Lloh3196
-	.loh AdrpAdd	Lloh3193, Lloh3194
+	.loh AdrpAdrp	Lloh3172, Lloh3174
+	.loh AdrpLdr	Lloh3172, Lloh3173
+	.loh AdrpLdr	Lloh3176, Lloh3177
+	.loh AdrpAdd	Lloh3180, Lloh3181
+	.loh AdrpLdr	Lloh3178, Lloh3179
+	.loh AdrpLdr	Lloh3182, Lloh3183
+	.loh AdrpLdr	Lloh3184, Lloh3185
+	.loh AdrpLdr	Lloh3186, Lloh3187
+	.loh AdrpAdd	Lloh3188, Lloh3189
+	.loh AdrpAdd	Lloh3190, Lloh3191
+	.loh AdrpAdd	Lloh3196, Lloh3197
+	.loh AdrpLdrGot	Lloh3194, Lloh3195
+	.loh AdrpLdr	Lloh3192, Lloh3193
+	.loh AdrpLdr	Lloh3199, Lloh3200
+	.loh AdrpAdrp	Lloh3198, Lloh3199
 	.loh AdrpAdd	Lloh3201, Lloh3202
-	.loh AdrpAdd	Lloh3199, Lloh3200
-	.loh AdrpLdr	Lloh3203, Lloh3204
+	.loh AdrpAdd	Lloh3203, Lloh3204
 	.loh AdrpAdd	Lloh3209, Lloh3210
-	.loh AdrpLdr	Lloh3207, Lloh3208
-	.loh AdrpAdrp	Lloh3205, Lloh3207
-	.loh AdrpLdr	Lloh3205, Lloh3206
-	.loh AdrpLdr	Lloh3211, Lloh3212
+	.loh AdrpAdd	Lloh3207, Lloh3208
+	.loh AdrpAdd	Lloh3205, Lloh3206
+	.loh AdrpAdd	Lloh3213, Lloh3214
+	.loh AdrpAdd	Lloh3211, Lloh3212
+	.loh AdrpLdr	Lloh3215, Lloh3216
+	.loh AdrpAdd	Lloh3221, Lloh3222
+	.loh AdrpLdr	Lloh3219, Lloh3220
+	.loh AdrpAdrp	Lloh3217, Lloh3219
+	.loh AdrpLdr	Lloh3217, Lloh3218
+	.loh AdrpLdr	Lloh3223, Lloh3224
 Lfunc_end17:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -27516,14 +27565,14 @@ Lfunc_begin18:
 	ldrb	w8, [x8, _gInstalled@PAGEOFF]
 	tbz	w8, #0, LBB32_3
 ; %bb.1:
-Lloh3213:
+Lloh3225:
 	adrp	x21, _g_rl_ready@GOTPAGE
-Lloh3214:
+Lloh3226:
 	ldr	x21, [x21, _g_rl_ready@GOTPAGEOFF]
 	ldr	w8, [x21]
-Lloh3215:
+Lloh3227:
 	adrp	x22, _g_inj_ready@GOTPAGE
-Lloh3216:
+Lloh3228:
 	ldr	x22, [x22, _g_inj_ready@GOTPAGEOFF]
 	ldr	w9, [x22]
 	cmp	w8, #0
@@ -27531,47 +27580,47 @@ Lloh3216:
 	b.ne	LBB32_5
 LBB32_2:
 	mov	w0, #0                          ; =0x0
-Lloh3217:
+Lloh3229:
 	adrp	x8, l__unnamed_cfstring_.52@PAGE
-Lloh3218:
+Lloh3230:
 	add	x8, x8, l__unnamed_cfstring_.52@PAGEOFF
 	b	LBB32_4
 LBB32_3:
 	mov	w0, #0                          ; =0x0
-Lloh3219:
-	adrp	x8, l__unnamed_cfstring_.1631@PAGE
-Lloh3220:
-	add	x8, x8, l__unnamed_cfstring_.1631@PAGEOFF
+Lloh3231:
+	adrp	x8, l__unnamed_cfstring_.1646@PAGE
+Lloh3232:
+	add	x8, x8, l__unnamed_cfstring_.1646@PAGEOFF
 LBB32_4:
 	str	x8, [x19]
-	b	LBB32_21
+	b	LBB32_76
 LBB32_5:
 	mov	x20, x0
 	bl	_ti_drop_stale_test_window
 	bl	_ti_refresh_geometry
 	adrp	x24, _gTestWin@PAGE
 	ldr	x0, [x24, _gTestWin@PAGEOFF]
-	cbz	w20, LBB32_17
+	cbz	w20, LBB32_16
 ; %bb.6:
 	adrp	x25, _gTestView@PAGE
 	adrp	x23, _gTestLabel@PAGE
-	cbz	x0, LBB32_22
+	cbz	x0, LBB32_19
 ; %bb.7:
 	ldr	x8, [x25, _gTestView@PAGEOFF]
-	cbz	x8, LBB32_22
+	cbz	x8, LBB32_19
 ; %bb.8:
 	ldr	x8, [x23, _gTestLabel@PAGEOFF]
-	cbz	x8, LBB32_22
+	cbz	x8, LBB32_19
 LBB32_9:
 Ltmp2726:
 	bl	_ti_test_layout
 Ltmp2727:
 ; %bb.10:
 	ldr	x0, [x24, _gTestWin@PAGEOFF]
-Lloh3221:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1633@PAGE
-Lloh3222:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1633@PAGEOFF]
+Lloh3233:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1648@PAGE
+Lloh3234:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1648@PAGEOFF]
 Ltmp2728:
 	mov	w2, #0                          ; =0x0
 	bl	_objc_msgSend
@@ -27581,320 +27630,277 @@ Ltmp2729:
 	mov	w9, #1                          ; =0x1
 	strb	w9, [x8, _gTestShown@PAGEOFF]
 Ltmp2731:
-Lloh3223:
+Lloh3235:
 	adrp	x0, _gLock@PAGE
-Lloh3224:
+Lloh3236:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp2732:
 ; %bb.12:
-Lloh3225:
+Lloh3237:
 	adrp	x8, _gState@PAGE+576
-Lloh3226:
-	ldr	x20, [x8, _gState@PAGEOFF+576]
+Lloh3238:
+	ldr	x21, [x8, _gState@PAGEOFF+576]
 Ltmp2733:
-Lloh3227:
+Lloh3239:
 	adrp	x0, _gLock@PAGE
-Lloh3228:
+Lloh3240:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp2734:
 ; %bb.13:
-Lloh3229:
+	cmp	x21, #1
+	b.lt	LBB32_70
+; %bb.14:
+Lloh3241:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh3230:
+Lloh3242:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh3231:
+Lloh3243:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh3232:
+Lloh3244:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp2735:
-	str	x20, [sp]
-Lloh3233:
-	adrp	x2, l__unnamed_cfstring_.1636@PAGE
-Lloh3234:
-	add	x2, x2, l__unnamed_cfstring_.1636@PAGEOFF
+	str	x21, [sp]
+Lloh3245:
+	adrp	x2, l__unnamed_cfstring_.1651@PAGE
+Lloh3246:
+	add	x2, x2, l__unnamed_cfstring_.1651@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 Ltmp2736:
-; %bb.14:
-	mov	x20, x0
-	ldr	x0, [x23, _gTestLabel@PAGEOFF]
-Lloh3235:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.838@PAGE
-Lloh3236:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.838@PAGEOFF]
-Ltmp2737:
-	mov	x2, x20
-	bl	_objc_msgSend
-Ltmp2738:
 ; %bb.15:
-	mov	x0, x20
-	bl	_objc_release
+	mov	x20, x0
+	b	LBB32_71
 LBB32_16:
-Lloh3237:
-	adrp	x8, _UIWindowLevelAlert@GOTPAGE
-Lloh3238:
-	ldr	x8, [x8, _UIWindowLevelAlert@GOTPAGEOFF]
-Lloh3239:
-	ldr	d0, [x8]
-	fmov	d1, #20.00000000
-	fadd	d0, d0, d1
-Lloh3240:
-	adrp	x8, _gState@PAGE+704
-Lloh3241:
-	add	x8, x8, _gState@PAGEOFF+704
-	ldp	d1, d2, [x8]
-Ltmp2740:
-	stp	d1, d2, [sp, #8]
-	str	d0, [sp]
-Lloh3242:
-	adrp	x0, l__unnamed_cfstring_.1639@PAGE
-Lloh3243:
-	add	x0, x0, l__unnamed_cfstring_.1639@PAGEOFF
-	bl	_rl_log
-Ltmp2741:
-	b	LBB32_20
-LBB32_17:
-	cbz	x0, LBB32_20
-; %bb.18:
-Lloh3244:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1633@PAGE
-Lloh3245:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1633@PAGEOFF]
+	cbz	x0, LBB32_75
+; %bb.17:
+Lloh3247:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1648@PAGE
+Lloh3248:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1648@PAGEOFF]
 Ltmp2618:
 	mov	w2, #1                          ; =0x1
 	bl	_objc_msgSend
 Ltmp2619:
-LBB32_19:
+LBB32_18:
 	adrp	x8, _gTestShown@PAGE
 	strb	wzr, [x8, _gTestShown@PAGEOFF]
-Lloh3246:
-	adrp	x0, l__unnamed_cfstring_.1645@PAGE
-Lloh3247:
-	add	x0, x0, l__unnamed_cfstring_.1645@PAGEOFF
+Lloh3249:
+	adrp	x0, l__unnamed_cfstring_.1663@PAGE
+Lloh3250:
+	add	x0, x0, l__unnamed_cfstring_.1663@PAGEOFF
 	bl	_rl_log
-LBB32_20:
-	mov	w0, #1                          ; =0x1
-LBB32_21:
-	ldp	x29, x30, [sp, #144]            ; 16-byte Folded Reload
-	ldp	x20, x19, [sp, #128]            ; 16-byte Folded Reload
-	ldp	x22, x21, [sp, #112]            ; 16-byte Folded Reload
-	ldp	x24, x23, [sp, #96]             ; 16-byte Folded Reload
-	ldp	x26, x25, [sp, #80]             ; 16-byte Folded Reload
-	ldp	x28, x27, [sp, #64]             ; 16-byte Folded Reload
-	ldp	d9, d8, [sp, #48]               ; 16-byte Folded Reload
-	add	sp, sp, #160
-	retab
-LBB32_22:
+	b	LBB32_75
+LBB32_19:
 	ldr	w8, [x21]
 	ldr	w9, [x22]
 	cmp	w8, #0
 	ccmp	w9, #0, #4, ne
 	b.eq	LBB32_2
-; %bb.23:
+; %bb.20:
 Ltmp2621:
 	bl	_ti_active_scene
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 Ltmp2622:
-; %bb.24:
+; %bb.21:
 	mov	x26, x0
-	adrp	x20, _OBJC_CLASSLIST_REFERENCES_$_.1646@PAGE
-	adrp	x23, _OBJC_SELECTOR_REFERENCES_.1650@PAGE
-	cbz	x0, LBB32_28
-; %bb.25:
-	ldr	x0, [x20, _OBJC_CLASSLIST_REFERENCES_$_.1646@PAGEOFF]
+	adrp	x20, _OBJC_CLASSLIST_REFERENCES_$_.1664@PAGE
+	adrp	x23, _OBJC_SELECTOR_REFERENCES_.1668@PAGE
+	cbz	x0, LBB32_25
+; %bb.22:
+	ldr	x0, [x20, _OBJC_CLASSLIST_REFERENCES_$_.1664@PAGEOFF]
 Ltmp2624:
 	bl	_objc_alloc
 Ltmp2625:
-; %bb.26:
-Lloh3248:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1648@PAGE
-Lloh3249:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1648@PAGEOFF]
+; %bb.23:
+Lloh3251:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1666@PAGE
+Lloh3252:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1666@PAGEOFF]
 Ltmp2626:
 	mov	x2, x26
 	bl	_objc_msgSend
 Ltmp2627:
-; %bb.27:
+; %bb.24:
 	mov	x21, x0
-	cbnz	x0, LBB32_33
-LBB32_28:
-	ldr	x0, [x20, _OBJC_CLASSLIST_REFERENCES_$_.1646@PAGEOFF]
+	cbnz	x0, LBB32_30
+LBB32_25:
+	ldr	x0, [x20, _OBJC_CLASSLIST_REFERENCES_$_.1664@PAGEOFF]
 Ltmp2629:
 	bl	_objc_alloc
 Ltmp2630:
-; %bb.29:
+; %bb.26:
 	mov	x21, x0
-Lloh3250:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.1193@PAGE
-Lloh3251:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.1193@PAGEOFF]
-Lloh3252:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1195@PAGE
 Lloh3253:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1195@PAGEOFF]
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.1205@PAGE
+Lloh3254:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.1205@PAGEOFF]
+Lloh3255:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1207@PAGE
+Lloh3256:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1207@PAGEOFF]
 Ltmp2631:
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 Ltmp2632:
-; %bb.30:
+; %bb.27:
 	mov	x22, x0
-Lloh3254:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1197@PAGE
-Lloh3255:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1197@PAGEOFF]
+Lloh3257:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1209@PAGE
+Lloh3258:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1209@PAGEOFF]
 Ltmp2633:
 	bl	_objc_msgSend
 Ltmp2634:
-; %bb.31:
-	ldr	x1, [x23, _OBJC_SELECTOR_REFERENCES_.1650@PAGEOFF]
+; %bb.28:
+	ldr	x1, [x23, _OBJC_SELECTOR_REFERENCES_.1668@PAGEOFF]
 Ltmp2635:
 	mov	x0, x21
 	bl	_objc_msgSend
 Ltmp2636:
-; %bb.32:
+; %bb.29:
 	mov	x21, x0
 	mov	x0, x22
 	bl	_objc_release
-	cbz	x21, LBB32_84
-LBB32_33:
+	cbz	x21, LBB32_88
+LBB32_30:
 	str	x26, [sp, #32]                  ; 8-byte Folded Spill
-Lloh3256:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.1654@PAGE
-Lloh3257:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.1654@PAGEOFF]
-Lloh3258:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1656@PAGE
 Lloh3259:
-	ldr	x22, [x8, _OBJC_SELECTOR_REFERENCES_.1656@PAGEOFF]
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.1672@PAGE
+Lloh3260:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.1672@PAGEOFF]
+Lloh3261:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1674@PAGE
+Lloh3262:
+	ldr	x22, [x8, _OBJC_SELECTOR_REFERENCES_.1674@PAGEOFF]
 Ltmp2638:
 	mov	x1, x22
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 Ltmp2639:
-; %bb.34:
+; %bb.31:
 	mov	x20, x0
-Lloh3260:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1658@PAGE
-Lloh3261:
-	ldr	x26, [x8, _OBJC_SELECTOR_REFERENCES_.1658@PAGEOFF]
+Lloh3263:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1676@PAGE
+Lloh3264:
+	ldr	x26, [x8, _OBJC_SELECTOR_REFERENCES_.1676@PAGEOFF]
 Ltmp2640:
 	mov	x0, x21
 	mov	x1, x26
 	mov	x2, x20
 	bl	_objc_msgSend
 Ltmp2641:
-; %bb.35:
+; %bb.32:
 	mov	x0, x20
 	bl	_objc_release
-Lloh3262:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1660@PAGE
-Lloh3263:
-	ldr	x28, [x8, _OBJC_SELECTOR_REFERENCES_.1660@PAGEOFF]
+Lloh3265:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1678@PAGE
+Lloh3266:
+	ldr	x28, [x8, _OBJC_SELECTOR_REFERENCES_.1678@PAGEOFF]
 Ltmp2642:
 	mov	x0, x21
 	mov	x1, x28
 	mov	w2, #0                          ; =0x0
 	bl	_objc_msgSend
 Ltmp2643:
-; %bb.36:
-Lloh3264:
+; %bb.33:
+Lloh3267:
 	adrp	x8, _UIWindowLevelAlert@GOTPAGE
-Lloh3265:
+Lloh3268:
 	ldr	x8, [x8, _UIWindowLevelAlert@GOTPAGEOFF]
-Lloh3266:
+Lloh3269:
 	ldr	d0, [x8]
 	fmov	d1, #20.00000000
 	fadd	d8, d0, d1
-Lloh3267:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1662@PAGE
-Lloh3268:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1662@PAGEOFF]
+Lloh3270:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1680@PAGE
+Lloh3271:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1680@PAGEOFF]
 Ltmp2644:
 	mov	x0, x21
 	mov.16b	v0, v8
 	bl	_objc_msgSend
 Ltmp2645:
-; %bb.37:
-Lloh3269:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1664@PAGE
-Lloh3270:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1664@PAGEOFF]
+; %bb.34:
+Lloh3272:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1682@PAGE
+Lloh3273:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1682@PAGEOFF]
 Ltmp2646:
 	mov	x0, x21
 	str	x1, [sp, #40]                   ; 8-byte Folded Spill
 	mov	w2, #1                          ; =0x1
 	bl	_objc_msgSend
 Ltmp2647:
-; %bb.38:
-Lloh3271:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1633@PAGE
-Lloh3272:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1633@PAGEOFF]
+; %bb.35:
+Lloh3274:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1648@PAGE
+Lloh3275:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1648@PAGEOFF]
 Ltmp2648:
 	mov	x0, x21
 	str	x1, [sp, #24]                   ; 8-byte Folded Spill
 	mov	w2, #1                          ; =0x1
 	bl	_objc_msgSend
 Ltmp2649:
-; %bb.39:
-Lloh3273:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.1665@PAGE
-Lloh3274:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.1665@PAGEOFF]
+; %bb.36:
+Lloh3276:
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.1683@PAGE
+Lloh3277:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.1683@PAGEOFF]
 Ltmp2651:
 	bl	_objc_alloc
 Ltmp2652:
-; %bb.40:
-	ldr	x27, [x23, _OBJC_SELECTOR_REFERENCES_.1650@PAGEOFF]
+; %bb.37:
+	ldr	x27, [x23, _OBJC_SELECTOR_REFERENCES_.1668@PAGEOFF]
 Ltmp2653:
 	mov	x8, #4641240890982006784        ; =0x4069000000000000
 	fmov	d2, x8
-Lloh3275:
+Lloh3278:
 	adrp	x8, lCPI32_0@PAGE
-Lloh3276:
+Lloh3279:
 	ldr	d3, [x8, lCPI32_0@PAGEOFF]
 	movi.2d	v0, #0000000000000000
 	movi.2d	v1, #0000000000000000
 	mov	x1, x27
 	bl	_objc_msgSend
 Ltmp2654:
-; %bb.41:
+; %bb.38:
 	mov	x23, x0
-	cbz	x0, LBB32_73
-; %bb.42:
-Lloh3277:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.1654@PAGE
-Lloh3278:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.1654@PAGEOFF]
-Lloh3279:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1670@PAGE
+	cbz	x0, LBB32_77
+; %bb.39:
 Lloh3280:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1670@PAGEOFF]
-Ltmp2655:
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.1672@PAGE
 Lloh3281:
-	adrp	x8, lCPI32_1@PAGE
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.1672@PAGEOFF]
 Lloh3282:
-	ldr	d1, [x8, lCPI32_1@PAGEOFF]
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1688@PAGE
 Lloh3283:
-	adrp	x8, lCPI32_2@PAGE
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1688@PAGEOFF]
+Ltmp2655:
 Lloh3284:
-	ldr	d2, [x8, lCPI32_2@PAGEOFF]
+	adrp	x8, lCPI32_1@PAGE
 Lloh3285:
-	adrp	x8, lCPI32_3@PAGE
+	ldr	d1, [x8, lCPI32_1@PAGEOFF]
 Lloh3286:
+	adrp	x8, lCPI32_2@PAGE
+Lloh3287:
+	ldr	d2, [x8, lCPI32_2@PAGEOFF]
+Lloh3288:
+	adrp	x8, lCPI32_3@PAGE
+Lloh3289:
 	ldr	d3, [x8, lCPI32_3@PAGEOFF]
 	fmov	d0, #1.00000000
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 Ltmp2656:
-; %bb.43:
+; %bb.40:
 Ltmp2657:
 	mov	x20, x0
 	mov	x0, x23
@@ -27902,7 +27908,7 @@ Ltmp2657:
 	mov	x2, x20
 	bl	_objc_msgSend
 Ltmp2658:
-; %bb.44:
+; %bb.41:
 	mov	x0, x20
 	bl	_objc_release
 Ltmp2659:
@@ -27911,28 +27917,28 @@ Ltmp2659:
 	mov	w2, #0                          ; =0x0
 	bl	_objc_msgSend
 Ltmp2660:
-; %bb.45:
+; %bb.42:
 Ltmp2661:
 	mov	x0, x23
 	ldr	x1, [sp, #40]                   ; 8-byte Folded Reload
 	mov	w2, #1                          ; =0x1
 	bl	_objc_msgSend
 Ltmp2662:
-; %bb.46:
-Lloh3287:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1672@PAGE
-Lloh3288:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1672@PAGEOFF]
+; %bb.43:
+Lloh3290:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1690@PAGE
+Lloh3291:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1690@PAGEOFF]
 Ltmp2663:
 	mov	x0, x23
 	mov	w2, #0                          ; =0x0
 	bl	_objc_msgSend
 Ltmp2664:
-; %bb.47:
-Lloh3289:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1674@PAGE
-Lloh3290:
-	ldr	x28, [x8, _OBJC_SELECTOR_REFERENCES_.1674@PAGEOFF]
+; %bb.44:
+Lloh3292:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1692@PAGE
+Lloh3293:
+	ldr	x28, [x8, _OBJC_SELECTOR_REFERENCES_.1692@PAGEOFF]
 Ltmp2665:
 	mov	x0, x23
 	mov	x1, x28
@@ -27940,17 +27946,17 @@ Ltmp2665:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 Ltmp2666:
-; %bb.48:
+; %bb.45:
 	mov	x20, x0
-Lloh3291:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1676@PAGE
-Lloh3292:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1676@PAGEOFF]
+Lloh3294:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1694@PAGE
+Lloh3295:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1694@PAGEOFF]
 Ltmp2667:
 	fmov	d0, #18.00000000
 	bl	_objc_msgSend
 Ltmp2668:
-; %bb.49:
+; %bb.46:
 	mov	x0, x20
 	bl	_objc_release
 Ltmp2669:
@@ -27960,65 +27966,65 @@ Ltmp2669:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 Ltmp2670:
-; %bb.50:
+; %bb.47:
 	mov	x20, x0
-Lloh3293:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1678@PAGE
-Lloh3294:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1678@PAGEOFF]
+Lloh3296:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1696@PAGE
+Lloh3297:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1696@PAGEOFF]
 Ltmp2671:
 	mov	w2, #1                          ; =0x1
 	bl	_objc_msgSend
 Ltmp2672:
-; %bb.51:
+; %bb.48:
 	mov	x0, x20
 	bl	_objc_release
-Lloh3295:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1680@PAGE
-Lloh3296:
-	ldr	x28, [x8, _OBJC_SELECTOR_REFERENCES_.1680@PAGEOFF]
+Lloh3298:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1698@PAGE
+Lloh3299:
+	ldr	x28, [x8, _OBJC_SELECTOR_REFERENCES_.1698@PAGEOFF]
 Ltmp2673:
 	mov	x0, x23
 	mov	x1, x28
 	mov	w2, #18                         ; =0x12
 	bl	_objc_msgSend
 Ltmp2674:
-; %bb.52:
-Lloh3297:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.1681@PAGE
-Lloh3298:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.1681@PAGEOFF]
+; %bb.49:
+Lloh3300:
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.1699@PAGE
+Lloh3301:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.1699@PAGEOFF]
 Ltmp2676:
 	bl	_objc_alloc
 Ltmp2677:
-; %bb.53:
+; %bb.50:
 Ltmp2678:
-Lloh3299:
-	adrp	x8, lCPI32_4@PAGE
-Lloh3300:
-	ldr	d2, [x8, lCPI32_4@PAGEOFF]
-Lloh3301:
-	adrp	x8, lCPI32_5@PAGE
 Lloh3302:
+	adrp	x8, lCPI32_4@PAGE
+Lloh3303:
+	ldr	d2, [x8, lCPI32_4@PAGEOFF]
+Lloh3304:
+	adrp	x8, lCPI32_5@PAGE
+Lloh3305:
 	ldr	d3, [x8, lCPI32_5@PAGEOFF]
 	fmov	d0, #10.00000000
 	fmov	d1, #10.00000000
 	mov	x1, x27
 	bl	_objc_msgSend
 Ltmp2679:
-; %bb.54:
+; %bb.51:
 	mov	x27, x0
-Lloh3303:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.1654@PAGE
-Lloh3304:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.1654@PAGEOFF]
+Lloh3306:
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.1672@PAGE
+Lloh3307:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.1672@PAGEOFF]
 Ltmp2680:
 	mov	x1, x22
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 Ltmp2681:
-; %bb.55:
+; %bb.52:
 Ltmp2682:
 	mov	x20, x0
 	mov	x0, x27
@@ -28026,139 +28032,139 @@ Ltmp2682:
 	mov	x2, x20
 	bl	_objc_msgSend
 Ltmp2683:
-; %bb.56:
+; %bb.53:
 	mov	x0, x20
 	bl	_objc_release
-Lloh3305:
+Lloh3308:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.838@PAGE
-Lloh3306:
+Lloh3309:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.838@PAGEOFF]
 Ltmp2684:
-Lloh3307:
-	adrp	x2, l__unnamed_cfstring_.1684@PAGE
-Lloh3308:
-	add	x2, x2, l__unnamed_cfstring_.1684@PAGEOFF
+Lloh3310:
+	adrp	x2, l__unnamed_cfstring_.1654@PAGE
+Lloh3311:
+	add	x2, x2, l__unnamed_cfstring_.1654@PAGEOFF
 	mov	x0, x27
 	bl	_objc_msgSend
 Ltmp2685:
-; %bb.57:
-Lloh3309:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.1654@PAGE
-Lloh3310:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.1654@PAGEOFF]
-Lloh3311:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1686@PAGE
+; %bb.54:
 Lloh3312:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1686@PAGEOFF]
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.1672@PAGE
+Lloh3313:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.1672@PAGEOFF]
+Lloh3314:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1701@PAGE
+Lloh3315:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1701@PAGEOFF]
 Ltmp2686:
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 Ltmp2687:
-; %bb.58:
+; %bb.55:
 	mov	x20, x0
-Lloh3313:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1688@PAGE
-Lloh3314:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1688@PAGEOFF]
+Lloh3316:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1703@PAGE
+Lloh3317:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1703@PAGEOFF]
 Ltmp2688:
 	mov	x0, x27
 	mov	x2, x20
 	bl	_objc_msgSend
 Ltmp2689:
-; %bb.59:
+; %bb.56:
 	mov	x0, x20
 	bl	_objc_release
-Lloh3315:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.1689@PAGE
-Lloh3316:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.1689@PAGEOFF]
-Lloh3317:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1691@PAGE
 Lloh3318:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1691@PAGEOFF]
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.1704@PAGE
+Lloh3319:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.1704@PAGEOFF]
+Lloh3320:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1706@PAGE
+Lloh3321:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1706@PAGEOFF]
 Ltmp2690:
 	fmov	d0, #20.00000000
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 Ltmp2691:
-; %bb.60:
+; %bb.57:
 	mov	x20, x0
-Lloh3319:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1693@PAGE
-Lloh3320:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1693@PAGEOFF]
+Lloh3322:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1708@PAGE
+Lloh3323:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1708@PAGEOFF]
 Ltmp2692:
 	mov	x0, x27
 	mov	x2, x20
 	bl	_objc_msgSend
 Ltmp2693:
-; %bb.61:
+; %bb.58:
 	mov	x0, x20
 	bl	_objc_release
-Lloh3321:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1695@PAGE
-Lloh3322:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1695@PAGEOFF]
+Lloh3324:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1710@PAGE
+Lloh3325:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1710@PAGEOFF]
 Ltmp2694:
 	mov	x0, x27
 	mov	w2, #1                          ; =0x1
 	bl	_objc_msgSend
 Ltmp2695:
-; %bb.62:
-Lloh3323:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1697@PAGE
-Lloh3324:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1697@PAGEOFF]
+; %bb.59:
+Lloh3326:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1712@PAGE
+Lloh3327:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1712@PAGEOFF]
 Ltmp2696:
 	mov	x0, x27
 	mov	x2, #0                          ; =0x0
 	bl	_objc_msgSend
 Ltmp2697:
-; %bb.63:
-Lloh3325:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1699@PAGE
-Lloh3326:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1699@PAGEOFF]
+; %bb.60:
+Lloh3328:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1714@PAGE
+Lloh3329:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1714@PAGEOFF]
 Ltmp2698:
 	mov	x0, x27
 	mov	w2, #1                          ; =0x1
 	bl	_objc_msgSend
 Ltmp2699:
-; %bb.64:
+; %bb.61:
 Ltmp2700:
 	mov	x0, x27
 	ldr	x1, [sp, #40]                   ; 8-byte Folded Reload
 	mov	w2, #0                          ; =0x0
 	bl	_objc_msgSend
 Ltmp2701:
-; %bb.65:
+; %bb.62:
 Ltmp2702:
 	mov	x0, x27
 	mov	x1, x28
 	mov	w2, #18                         ; =0x12
 	bl	_objc_msgSend
 Ltmp2703:
-; %bb.66:
-Lloh3327:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1701@PAGE
-Lloh3328:
-	ldr	x20, [x8, _OBJC_SELECTOR_REFERENCES_.1701@PAGEOFF]
+; %bb.63:
+Lloh3330:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1716@PAGE
+Lloh3331:
+	ldr	x20, [x8, _OBJC_SELECTOR_REFERENCES_.1716@PAGEOFF]
 Ltmp2704:
 	mov	x0, x23
 	mov	x1, x20
 	mov	x2, x27
 	bl	_objc_msgSend
 Ltmp2705:
-; %bb.67:
+; %bb.64:
 Ltmp2706:
 	mov	x0, x21
 	mov	x1, x20
 	mov	x2, x23
 	bl	_objc_msgSend
 Ltmp2707:
-; %bb.68:
+; %bb.65:
 	mov	x0, x21
 	bl	_objc_retain
 	ldr	x0, [x24, _gTestWin@PAGEOFF]
@@ -28170,13 +28176,13 @@ Ltmp2707:
 	str	x23, [x25, _gTestView@PAGEOFF]
 	bl	_objc_release
 Ltmp2708:
-Lloh3329:
+Lloh3332:
 	adrp	x0, _gLock@PAGE
-Lloh3330:
+Lloh3333:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp2709:
-; %bb.69:
+; %bb.66:
 	mov	x0, x27
 	bl	_objc_retain
 	adrp	x8, _gTestLabel@PAGE
@@ -28184,28 +28190,28 @@ Ltmp2709:
 	str	x27, [x8, _gTestLabel@PAGEOFF]
 	bl	_objc_release
 Ltmp2710:
-Lloh3331:
+Lloh3334:
 	adrp	x0, _gLock@PAGE
-Lloh3332:
+Lloh3335:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp2711:
-; %bb.70:
-Lloh3333:
+; %bb.67:
+Lloh3336:
 	adrp	x8, _g_inj_sbpid@GOTPAGE
-Lloh3334:
+Lloh3337:
 	ldr	x8, [x8, _g_inj_sbpid@GOTPAGEOFF]
-Lloh3335:
+Lloh3338:
 	ldr	x8, [x8]
 	adrp	x9, _gTestWindowSBpid@PAGE
 	str	x8, [x9, _gTestWindowSBpid@PAGEOFF]
-Lloh3336:
+Lloh3339:
 	adrp	x8, _gTestWindowModeKnown@PAGE
 	strb	wzr, [x8, _gTestWindowModeKnown@PAGEOFF]
-Lloh3337:
+Lloh3340:
 	adrp	x8, _gTestWindowMode@PAGE
 	str	wzr, [x8, _gTestWindowMode@PAGEOFF]
-Lloh3338:
+Lloh3341:
 	adrp	x8, _gTestShown@PAGE
 	strb	wzr, [x8, _gTestShown@PAGEOFF]
 Ltmp2712:
@@ -28214,16 +28220,16 @@ Ltmp2712:
 	mov	w2, #1                          ; =0x1
 	bl	_rl_when_app_gone
 Ltmp2713:
-LBB32_71:
+LBB32_68:
 Ltmp2715:
 	str	d8, [sp]
-Lloh3339:
-	adrp	x0, l__unnamed_cfstring_.1704@PAGE
-Lloh3340:
-	add	x0, x0, l__unnamed_cfstring_.1704@PAGEOFF
+Lloh3342:
+	adrp	x0, l__unnamed_cfstring_.1719@PAGE
+Lloh3343:
+	add	x0, x0, l__unnamed_cfstring_.1719@PAGEOFF
 	bl	_rl_log
 Ltmp2716:
-; %bb.72:
+; %bb.69:
 	mov	x0, x27
 	bl	_objc_release
 	mov	x0, x23
@@ -28234,277 +28240,334 @@ Ltmp2716:
 	bl	_objc_release
 	adrp	x23, _gTestLabel@PAGE
 	b	LBB32_9
-LBB32_73:
+LBB32_70:
+Lloh3344:
+	adrp	x20, l__unnamed_cfstring_.1654@PAGE
+Lloh3345:
+	add	x20, x20, l__unnamed_cfstring_.1654@PAGEOFF
+LBB32_71:
+	ldr	x0, [x23, _gTestLabel@PAGEOFF]
+Lloh3346:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.838@PAGE
+Lloh3347:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.838@PAGEOFF]
+Ltmp2737:
+	mov	x2, x20
+	bl	_objc_msgSend
+Ltmp2738:
+; %bb.72:
+	cmp	x21, #1
+	b.lt	LBB32_74
+; %bb.73:
+	mov	x0, x20
+	bl	_objc_release
+LBB32_74:
+Lloh3348:
+	adrp	x8, _UIWindowLevelAlert@GOTPAGE
+Lloh3349:
+	ldr	x8, [x8, _UIWindowLevelAlert@GOTPAGEOFF]
+Lloh3350:
+	ldr	d0, [x8]
+	fmov	d1, #20.00000000
+	fadd	d0, d0, d1
+Lloh3351:
+	adrp	x8, _gState@PAGE+704
+Lloh3352:
+	add	x8, x8, _gState@PAGEOFF+704
+	ldp	d1, d2, [x8]
+Ltmp2740:
+	stp	d1, d2, [sp, #8]
+	str	d0, [sp]
+Lloh3353:
+	adrp	x0, l__unnamed_cfstring_.1657@PAGE
+Lloh3354:
+	add	x0, x0, l__unnamed_cfstring_.1657@PAGEOFF
+	bl	_rl_log
+Ltmp2741:
+LBB32_75:
+	mov	w0, #1                          ; =0x1
+LBB32_76:
+	ldp	x29, x30, [sp, #144]            ; 16-byte Folded Reload
+	ldp	x20, x19, [sp, #128]            ; 16-byte Folded Reload
+	ldp	x22, x21, [sp, #112]            ; 16-byte Folded Reload
+	ldp	x24, x23, [sp, #96]             ; 16-byte Folded Reload
+	ldp	x26, x25, [sp, #80]             ; 16-byte Folded Reload
+	ldp	x28, x27, [sp, #64]             ; 16-byte Folded Reload
+	ldp	d9, d8, [sp, #48]               ; 16-byte Folded Reload
+	add	sp, sp, #160
+	retab
+LBB32_77:
 Ltmp2718:
 	mov	x0, x21
 	ldr	x1, [sp, #24]                   ; 8-byte Folded Reload
 	mov	w2, #1                          ; =0x1
 	bl	_objc_msgSend
 Ltmp2719:
-LBB32_74:
-Lloh3341:
-	adrp	x8, l__unnamed_cfstring_.1668@PAGE
-Lloh3342:
-	add	x8, x8, l__unnamed_cfstring_.1668@PAGEOFF
+LBB32_78:
+Lloh3355:
+	adrp	x8, l__unnamed_cfstring_.1686@PAGE
+Lloh3356:
+	add	x8, x8, l__unnamed_cfstring_.1686@PAGEOFF
 	str	x8, [x19]
 	mov	x0, x21
 	bl	_objc_release
 	ldr	x0, [sp, #32]                   ; 8-byte Folded Reload
-	b	LBB32_85
-LBB32_75:
+	b	LBB32_89
+LBB32_79:
 Ltmp2720:
 	mov	x22, x0
 	cmp	w1, #1
-	b.ne	LBB32_102
-; %bb.76:
+	b.ne	LBB32_106
+; %bb.80:
+	mov	x0, x22
+	bl	_objc_begin_catch
+	bl	_objc_end_catch
+	b	LBB32_78
+LBB32_81:
+Ltmp2714:
+	mov	x22, x0
+	cmp	w1, #1
+	b.ne	LBB32_106
+; %bb.82:
+	mov	x0, x22
+	bl	_objc_begin_catch
+	bl	_objc_end_catch
+	b	LBB32_68
+LBB32_83:
+Ltmp2623:
+	b	LBB32_105
+LBB32_84:
+Ltmp2628:
+	mov	x22, x0
+	cmp	w1, #1
+	b.ne	LBB32_106
+; %bb.85:
+	mov	x0, x22
+	bl	_objc_begin_catch
+	bl	_objc_end_catch
+	b	LBB32_25
+LBB32_86:
+Ltmp2637:
+	mov	x22, x0
+	cmp	w1, #1
+	b.ne	LBB32_106
+; %bb.87:
+	mov	x0, x22
+	bl	_objc_begin_catch
+	bl	_objc_end_catch
+LBB32_88:
+Lloh3357:
+	adrp	x8, l__unnamed_cfstring_.1671@PAGE
+Lloh3358:
+	add	x8, x8, l__unnamed_cfstring_.1671@PAGEOFF
+	str	x8, [x19]
+	mov	x0, x26
+LBB32_89:
+	bl	_objc_release
+LBB32_90:
+	mov	w0, #0                          ; =0x0
+	b	LBB32_76
+LBB32_91:
+Ltmp2620:
+	mov	x22, x0
+	cmp	w1, #1
+	b.ne	LBB32_112
+; %bb.92:
+	mov	x0, x22
+	bl	_objc_begin_catch
+	bl	_objc_end_catch
+	b	LBB32_18
+LBB32_93:
+Ltmp2739:
+	mov	x22, x0
+	cmp	w1, #1
+	b.ne	LBB32_100
+; %bb.94:
 	mov	x0, x22
 	bl	_objc_begin_catch
 	bl	_objc_end_catch
 	b	LBB32_74
-LBB32_77:
-Ltmp2714:
-	mov	x22, x0
-	cmp	w1, #1
-	b.ne	LBB32_102
-; %bb.78:
-	mov	x0, x22
-	bl	_objc_begin_catch
-	bl	_objc_end_catch
-	b	LBB32_71
-LBB32_79:
-Ltmp2623:
-	b	LBB32_101
-LBB32_80:
-Ltmp2628:
-	mov	x22, x0
-	cmp	w1, #1
-	b.ne	LBB32_102
-; %bb.81:
-	mov	x0, x22
-	bl	_objc_begin_catch
-	bl	_objc_end_catch
-	b	LBB32_28
-LBB32_82:
-Ltmp2637:
-	mov	x22, x0
-	cmp	w1, #1
-	b.ne	LBB32_102
-; %bb.83:
-	mov	x0, x22
-	bl	_objc_begin_catch
-	bl	_objc_end_catch
-LBB32_84:
-Lloh3343:
-	adrp	x8, l__unnamed_cfstring_.1653@PAGE
-Lloh3344:
-	add	x8, x8, l__unnamed_cfstring_.1653@PAGEOFF
-	str	x8, [x19]
-	mov	x0, x26
-LBB32_85:
-	bl	_objc_release
-LBB32_86:
-	mov	w0, #0                          ; =0x0
-	b	LBB32_21
-LBB32_87:
-Ltmp2620:
-	mov	x22, x0
-	cmp	w1, #1
-	b.ne	LBB32_108
-; %bb.88:
-	mov	x0, x22
-	bl	_objc_begin_catch
-	bl	_objc_end_catch
-	b	LBB32_19
-LBB32_89:
-Ltmp2650:
-	b	LBB32_101
-LBB32_90:
-Ltmp2739:
-	mov	x22, x0
-	cmp	w1, #1
-	b.ne	LBB32_96
-; %bb.91:
-	mov	x0, x22
-	bl	_objc_begin_catch
-	bl	_objc_end_catch
-	b	LBB32_16
-LBB32_92:
-Ltmp2730:
-	b	LBB32_95
-LBB32_93:
-Ltmp2675:
-	b	LBB32_101
-LBB32_94:
-Ltmp2742:
 LBB32_95:
-	mov	x22, x0
+Ltmp2650:
+	b	LBB32_105
 LBB32_96:
+Ltmp2730:
+	b	LBB32_99
+LBB32_97:
+Ltmp2675:
+	b	LBB32_105
+LBB32_98:
+Ltmp2742:
+LBB32_99:
+	mov	x22, x0
+LBB32_100:
 	cmp	w1, #1
-	b.ne	LBB32_108
-; %bb.97:
+	b.ne	LBB32_112
+; %bb.101:
 	mov	x0, x22
 	bl	_objc_begin_catch
 	mov	x20, x0
 	bl	_objc_retain
-Lloh3345:
+Lloh3359:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh3346:
+Lloh3360:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh3347:
+Lloh3361:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh3348:
+Lloh3362:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp2743:
 	str	x20, [sp]
-Lloh3349:
-	adrp	x2, l__unnamed_cfstring_.1642@PAGE
-Lloh3350:
-	add	x2, x2, l__unnamed_cfstring_.1642@PAGEOFF
+Lloh3363:
+	adrp	x2, l__unnamed_cfstring_.1660@PAGE
+Lloh3364:
+	add	x2, x2, l__unnamed_cfstring_.1660@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 Ltmp2744:
-; %bb.98:
+; %bb.102:
 	bl	_objc_autorelease
 	str	x0, [x19]
 	adrp	x8, _gTestShown@PAGE
 	strb	wzr, [x8, _gTestShown@PAGEOFF]
-	b	LBB32_105
-LBB32_99:
+	b	LBB32_109
+LBB32_103:
 Ltmp2745:
-	b	LBB32_107
-LBB32_100:
+	b	LBB32_111
+LBB32_104:
 Ltmp2717:
-LBB32_101:
+LBB32_105:
 	mov	x22, x0
-LBB32_102:
+LBB32_106:
 	cmp	w1, #1
-	b.ne	LBB32_108
-; %bb.103:
+	b.ne	LBB32_112
+; %bb.107:
 	mov	x0, x22
 	bl	_objc_begin_catch
 	mov	x20, x0
 	bl	_objc_retain
-Lloh3351:
+Lloh3365:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh3352:
+Lloh3366:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh3353:
+Lloh3367:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh3354:
+Lloh3368:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp2721:
 	str	x20, [sp]
-Lloh3355:
-	adrp	x2, l__unnamed_cfstring_.1707@PAGE
-Lloh3356:
-	add	x2, x2, l__unnamed_cfstring_.1707@PAGEOFF
+Lloh3369:
+	adrp	x2, l__unnamed_cfstring_.1722@PAGE
+Lloh3370:
+	add	x2, x2, l__unnamed_cfstring_.1722@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 Ltmp2722:
-; %bb.104:
+; %bb.108:
 	bl	_objc_autorelease
 	str	x0, [x19]
 Ltmp2723:
 	bl	_ti_test_window_retire
 Ltmp2724:
-LBB32_105:
+LBB32_109:
 	mov	x0, x20
 	bl	_objc_release
 	bl	_objc_end_catch
-	b	LBB32_86
-LBB32_106:
+	b	LBB32_90
+LBB32_110:
 Ltmp2725:
-LBB32_107:
+LBB32_111:
 	mov	x22, x0
 	bl	_objc_end_catch
-LBB32_108:
+LBB32_112:
 	mov	x0, x22
 	bl	__Unwind_Resume
-	.loh AdrpLdrGot	Lloh3215, Lloh3216
-	.loh AdrpLdrGot	Lloh3213, Lloh3214
-	.loh AdrpAdd	Lloh3217, Lloh3218
-	.loh AdrpAdd	Lloh3219, Lloh3220
-	.loh AdrpLdr	Lloh3221, Lloh3222
-	.loh AdrpAdd	Lloh3223, Lloh3224
-	.loh AdrpAdd	Lloh3227, Lloh3228
-	.loh AdrpLdr	Lloh3225, Lloh3226
-	.loh AdrpAdd	Lloh3233, Lloh3234
-	.loh AdrpLdr	Lloh3231, Lloh3232
-	.loh AdrpAdrp	Lloh3229, Lloh3231
-	.loh AdrpLdr	Lloh3229, Lloh3230
-	.loh AdrpLdr	Lloh3235, Lloh3236
-	.loh AdrpAdd	Lloh3242, Lloh3243
-	.loh AdrpAdd	Lloh3240, Lloh3241
-	.loh AdrpLdrGotLdr	Lloh3237, Lloh3238, Lloh3239
-	.loh AdrpLdr	Lloh3244, Lloh3245
-	.loh AdrpAdd	Lloh3246, Lloh3247
-	.loh AdrpLdr	Lloh3248, Lloh3249
-	.loh AdrpLdr	Lloh3252, Lloh3253
-	.loh AdrpAdrp	Lloh3250, Lloh3252
-	.loh AdrpLdr	Lloh3250, Lloh3251
-	.loh AdrpLdr	Lloh3254, Lloh3255
-	.loh AdrpLdr	Lloh3258, Lloh3259
-	.loh AdrpAdrp	Lloh3256, Lloh3258
-	.loh AdrpLdr	Lloh3256, Lloh3257
-	.loh AdrpLdr	Lloh3260, Lloh3261
-	.loh AdrpLdr	Lloh3262, Lloh3263
-	.loh AdrpLdr	Lloh3267, Lloh3268
-	.loh AdrpLdrGotLdr	Lloh3264, Lloh3265, Lloh3266
-	.loh AdrpLdr	Lloh3269, Lloh3270
-	.loh AdrpLdr	Lloh3271, Lloh3272
-	.loh AdrpLdr	Lloh3273, Lloh3274
-	.loh AdrpLdr	Lloh3275, Lloh3276
-	.loh AdrpLdr	Lloh3285, Lloh3286
-	.loh AdrpAdrp	Lloh3283, Lloh3285
-	.loh AdrpLdr	Lloh3283, Lloh3284
-	.loh AdrpAdrp	Lloh3281, Lloh3283
-	.loh AdrpLdr	Lloh3281, Lloh3282
-	.loh AdrpAdrp	Lloh3279, Lloh3281
-	.loh AdrpLdr	Lloh3279, Lloh3280
-	.loh AdrpAdrp	Lloh3277, Lloh3279
-	.loh AdrpLdr	Lloh3277, Lloh3278
-	.loh AdrpLdr	Lloh3287, Lloh3288
-	.loh AdrpLdr	Lloh3289, Lloh3290
-	.loh AdrpLdr	Lloh3291, Lloh3292
-	.loh AdrpLdr	Lloh3293, Lloh3294
-	.loh AdrpLdr	Lloh3295, Lloh3296
-	.loh AdrpLdr	Lloh3297, Lloh3298
-	.loh AdrpLdr	Lloh3301, Lloh3302
-	.loh AdrpAdrp	Lloh3299, Lloh3301
-	.loh AdrpLdr	Lloh3299, Lloh3300
-	.loh AdrpLdr	Lloh3303, Lloh3304
-	.loh AdrpAdd	Lloh3307, Lloh3308
-	.loh AdrpLdr	Lloh3305, Lloh3306
-	.loh AdrpLdr	Lloh3311, Lloh3312
-	.loh AdrpAdrp	Lloh3309, Lloh3311
-	.loh AdrpLdr	Lloh3309, Lloh3310
-	.loh AdrpLdr	Lloh3313, Lloh3314
-	.loh AdrpLdr	Lloh3317, Lloh3318
-	.loh AdrpAdrp	Lloh3315, Lloh3317
-	.loh AdrpLdr	Lloh3315, Lloh3316
-	.loh AdrpLdr	Lloh3319, Lloh3320
-	.loh AdrpLdr	Lloh3321, Lloh3322
-	.loh AdrpLdr	Lloh3323, Lloh3324
-	.loh AdrpLdr	Lloh3325, Lloh3326
-	.loh AdrpLdr	Lloh3327, Lloh3328
-	.loh AdrpAdd	Lloh3329, Lloh3330
-	.loh AdrpAdd	Lloh3331, Lloh3332
-	.loh AdrpAdrp	Lloh3337, Lloh3338
-	.loh AdrpAdrp	Lloh3336, Lloh3337
-	.loh AdrpLdrGotLdr	Lloh3333, Lloh3334, Lloh3335
-	.loh AdrpAdd	Lloh3339, Lloh3340
-	.loh AdrpAdd	Lloh3341, Lloh3342
-	.loh AdrpAdd	Lloh3343, Lloh3344
-	.loh AdrpAdd	Lloh3349, Lloh3350
-	.loh AdrpLdr	Lloh3347, Lloh3348
-	.loh AdrpAdrp	Lloh3345, Lloh3347
-	.loh AdrpLdr	Lloh3345, Lloh3346
+	.loh AdrpLdrGot	Lloh3227, Lloh3228
+	.loh AdrpLdrGot	Lloh3225, Lloh3226
+	.loh AdrpAdd	Lloh3229, Lloh3230
+	.loh AdrpAdd	Lloh3231, Lloh3232
+	.loh AdrpLdr	Lloh3233, Lloh3234
+	.loh AdrpAdd	Lloh3235, Lloh3236
+	.loh AdrpAdd	Lloh3239, Lloh3240
+	.loh AdrpLdr	Lloh3237, Lloh3238
+	.loh AdrpAdd	Lloh3245, Lloh3246
+	.loh AdrpLdr	Lloh3243, Lloh3244
+	.loh AdrpAdrp	Lloh3241, Lloh3243
+	.loh AdrpLdr	Lloh3241, Lloh3242
+	.loh AdrpLdr	Lloh3247, Lloh3248
+	.loh AdrpAdd	Lloh3249, Lloh3250
+	.loh AdrpLdr	Lloh3251, Lloh3252
+	.loh AdrpLdr	Lloh3255, Lloh3256
+	.loh AdrpAdrp	Lloh3253, Lloh3255
+	.loh AdrpLdr	Lloh3253, Lloh3254
+	.loh AdrpLdr	Lloh3257, Lloh3258
+	.loh AdrpLdr	Lloh3261, Lloh3262
+	.loh AdrpAdrp	Lloh3259, Lloh3261
+	.loh AdrpLdr	Lloh3259, Lloh3260
+	.loh AdrpLdr	Lloh3263, Lloh3264
+	.loh AdrpLdr	Lloh3265, Lloh3266
+	.loh AdrpLdr	Lloh3270, Lloh3271
+	.loh AdrpLdrGotLdr	Lloh3267, Lloh3268, Lloh3269
+	.loh AdrpLdr	Lloh3272, Lloh3273
+	.loh AdrpLdr	Lloh3274, Lloh3275
+	.loh AdrpLdr	Lloh3276, Lloh3277
+	.loh AdrpLdr	Lloh3278, Lloh3279
+	.loh AdrpLdr	Lloh3288, Lloh3289
+	.loh AdrpAdrp	Lloh3286, Lloh3288
+	.loh AdrpLdr	Lloh3286, Lloh3287
+	.loh AdrpAdrp	Lloh3284, Lloh3286
+	.loh AdrpLdr	Lloh3284, Lloh3285
+	.loh AdrpAdrp	Lloh3282, Lloh3284
+	.loh AdrpLdr	Lloh3282, Lloh3283
+	.loh AdrpAdrp	Lloh3280, Lloh3282
+	.loh AdrpLdr	Lloh3280, Lloh3281
+	.loh AdrpLdr	Lloh3290, Lloh3291
+	.loh AdrpLdr	Lloh3292, Lloh3293
+	.loh AdrpLdr	Lloh3294, Lloh3295
+	.loh AdrpLdr	Lloh3296, Lloh3297
+	.loh AdrpLdr	Lloh3298, Lloh3299
+	.loh AdrpLdr	Lloh3300, Lloh3301
+	.loh AdrpLdr	Lloh3304, Lloh3305
+	.loh AdrpAdrp	Lloh3302, Lloh3304
+	.loh AdrpLdr	Lloh3302, Lloh3303
+	.loh AdrpLdr	Lloh3306, Lloh3307
+	.loh AdrpAdd	Lloh3310, Lloh3311
+	.loh AdrpLdr	Lloh3308, Lloh3309
+	.loh AdrpLdr	Lloh3314, Lloh3315
+	.loh AdrpAdrp	Lloh3312, Lloh3314
+	.loh AdrpLdr	Lloh3312, Lloh3313
+	.loh AdrpLdr	Lloh3316, Lloh3317
+	.loh AdrpLdr	Lloh3320, Lloh3321
+	.loh AdrpAdrp	Lloh3318, Lloh3320
+	.loh AdrpLdr	Lloh3318, Lloh3319
+	.loh AdrpLdr	Lloh3322, Lloh3323
+	.loh AdrpLdr	Lloh3324, Lloh3325
+	.loh AdrpLdr	Lloh3326, Lloh3327
+	.loh AdrpLdr	Lloh3328, Lloh3329
+	.loh AdrpLdr	Lloh3330, Lloh3331
+	.loh AdrpAdd	Lloh3332, Lloh3333
+	.loh AdrpAdd	Lloh3334, Lloh3335
+	.loh AdrpAdrp	Lloh3340, Lloh3341
+	.loh AdrpAdrp	Lloh3339, Lloh3340
+	.loh AdrpLdrGotLdr	Lloh3336, Lloh3337, Lloh3338
+	.loh AdrpAdd	Lloh3342, Lloh3343
+	.loh AdrpAdd	Lloh3344, Lloh3345
+	.loh AdrpLdr	Lloh3346, Lloh3347
+	.loh AdrpAdd	Lloh3353, Lloh3354
+	.loh AdrpAdd	Lloh3351, Lloh3352
+	.loh AdrpLdrGotLdr	Lloh3348, Lloh3349, Lloh3350
 	.loh AdrpAdd	Lloh3355, Lloh3356
-	.loh AdrpLdr	Lloh3353, Lloh3354
-	.loh AdrpAdrp	Lloh3351, Lloh3353
-	.loh AdrpLdr	Lloh3351, Lloh3352
+	.loh AdrpAdd	Lloh3357, Lloh3358
+	.loh AdrpAdd	Lloh3363, Lloh3364
+	.loh AdrpLdr	Lloh3361, Lloh3362
+	.loh AdrpAdrp	Lloh3359, Lloh3361
+	.loh AdrpLdr	Lloh3359, Lloh3360
+	.loh AdrpAdd	Lloh3369, Lloh3370
+	.loh AdrpLdr	Lloh3367, Lloh3368
+	.loh AdrpAdrp	Lloh3365, Lloh3367
+	.loh AdrpLdr	Lloh3365, Lloh3366
 Lfunc_end18:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -28531,166 +28594,170 @@ Lcst_begin18:
 	.uleb128 Ltmp2742-Lfunc_begin18         ;     jumps to Ltmp2742
 	.byte	5                               ;   On action: 3
 	.uleb128 Ltmp2735-Lfunc_begin18         ; >> Call Site 4 <<
-	.uleb128 Ltmp2738-Ltmp2735              ;   Call between Ltmp2735 and Ltmp2738
+	.uleb128 Ltmp2736-Ltmp2735              ;   Call between Ltmp2735 and Ltmp2736
 	.uleb128 Ltmp2739-Lfunc_begin18         ;     jumps to Ltmp2739
 	.byte	5                               ;   On action: 3
-	.uleb128 Ltmp2738-Lfunc_begin18         ; >> Call Site 5 <<
-	.uleb128 Ltmp2740-Ltmp2738              ;   Call between Ltmp2738 and Ltmp2740
-	.byte	0                               ;     has no landing pad
-	.byte	0                               ;   On action: cleanup
-	.uleb128 Ltmp2740-Lfunc_begin18         ; >> Call Site 6 <<
-	.uleb128 Ltmp2741-Ltmp2740              ;   Call between Ltmp2740 and Ltmp2741
-	.uleb128 Ltmp2742-Lfunc_begin18         ;     jumps to Ltmp2742
-	.byte	5                               ;   On action: 3
-	.uleb128 Ltmp2618-Lfunc_begin18         ; >> Call Site 7 <<
+	.uleb128 Ltmp2618-Lfunc_begin18         ; >> Call Site 5 <<
 	.uleb128 Ltmp2619-Ltmp2618              ;   Call between Ltmp2618 and Ltmp2619
 	.uleb128 Ltmp2620-Lfunc_begin18         ;     jumps to Ltmp2620
 	.byte	7                               ;   On action: 4
-	.uleb128 Ltmp2619-Lfunc_begin18         ; >> Call Site 8 <<
+	.uleb128 Ltmp2619-Lfunc_begin18         ; >> Call Site 6 <<
 	.uleb128 Ltmp2621-Ltmp2619              ;   Call between Ltmp2619 and Ltmp2621
 	.byte	0                               ;     has no landing pad
 	.byte	0                               ;   On action: cleanup
-	.uleb128 Ltmp2621-Lfunc_begin18         ; >> Call Site 9 <<
+	.uleb128 Ltmp2621-Lfunc_begin18         ; >> Call Site 7 <<
 	.uleb128 Ltmp2622-Ltmp2621              ;   Call between Ltmp2621 and Ltmp2622
 	.uleb128 Ltmp2623-Lfunc_begin18         ;     jumps to Ltmp2623
 	.byte	5                               ;   On action: 3
-	.uleb128 Ltmp2624-Lfunc_begin18         ; >> Call Site 10 <<
+	.uleb128 Ltmp2624-Lfunc_begin18         ; >> Call Site 8 <<
 	.uleb128 Ltmp2627-Ltmp2624              ;   Call between Ltmp2624 and Ltmp2627
 	.uleb128 Ltmp2628-Lfunc_begin18         ;     jumps to Ltmp2628
 	.byte	5                               ;   On action: 3
-	.uleb128 Ltmp2629-Lfunc_begin18         ; >> Call Site 11 <<
+	.uleb128 Ltmp2629-Lfunc_begin18         ; >> Call Site 9 <<
 	.uleb128 Ltmp2636-Ltmp2629              ;   Call between Ltmp2629 and Ltmp2636
 	.uleb128 Ltmp2637-Lfunc_begin18         ;     jumps to Ltmp2637
 	.byte	5                               ;   On action: 3
-	.uleb128 Ltmp2636-Lfunc_begin18         ; >> Call Site 12 <<
+	.uleb128 Ltmp2636-Lfunc_begin18         ; >> Call Site 10 <<
 	.uleb128 Ltmp2638-Ltmp2636              ;   Call between Ltmp2636 and Ltmp2638
 	.byte	0                               ;     has no landing pad
 	.byte	0                               ;   On action: cleanup
-	.uleb128 Ltmp2638-Lfunc_begin18         ; >> Call Site 13 <<
+	.uleb128 Ltmp2638-Lfunc_begin18         ; >> Call Site 11 <<
 	.uleb128 Ltmp2641-Ltmp2638              ;   Call between Ltmp2638 and Ltmp2641
 	.uleb128 Ltmp2650-Lfunc_begin18         ;     jumps to Ltmp2650
 	.byte	5                               ;   On action: 3
-	.uleb128 Ltmp2641-Lfunc_begin18         ; >> Call Site 14 <<
+	.uleb128 Ltmp2641-Lfunc_begin18         ; >> Call Site 12 <<
 	.uleb128 Ltmp2642-Ltmp2641              ;   Call between Ltmp2641 and Ltmp2642
 	.byte	0                               ;     has no landing pad
 	.byte	0                               ;   On action: cleanup
-	.uleb128 Ltmp2642-Lfunc_begin18         ; >> Call Site 15 <<
+	.uleb128 Ltmp2642-Lfunc_begin18         ; >> Call Site 13 <<
 	.uleb128 Ltmp2649-Ltmp2642              ;   Call between Ltmp2642 and Ltmp2649
 	.uleb128 Ltmp2650-Lfunc_begin18         ;     jumps to Ltmp2650
 	.byte	5                               ;   On action: 3
-	.uleb128 Ltmp2651-Lfunc_begin18         ; >> Call Site 16 <<
+	.uleb128 Ltmp2651-Lfunc_begin18         ; >> Call Site 14 <<
 	.uleb128 Ltmp2658-Ltmp2651              ;   Call between Ltmp2651 and Ltmp2658
 	.uleb128 Ltmp2675-Lfunc_begin18         ;     jumps to Ltmp2675
 	.byte	5                               ;   On action: 3
-	.uleb128 Ltmp2658-Lfunc_begin18         ; >> Call Site 17 <<
+	.uleb128 Ltmp2658-Lfunc_begin18         ; >> Call Site 15 <<
 	.uleb128 Ltmp2659-Ltmp2658              ;   Call between Ltmp2658 and Ltmp2659
 	.byte	0                               ;     has no landing pad
 	.byte	0                               ;   On action: cleanup
-	.uleb128 Ltmp2659-Lfunc_begin18         ; >> Call Site 18 <<
+	.uleb128 Ltmp2659-Lfunc_begin18         ; >> Call Site 16 <<
 	.uleb128 Ltmp2668-Ltmp2659              ;   Call between Ltmp2659 and Ltmp2668
 	.uleb128 Ltmp2675-Lfunc_begin18         ;     jumps to Ltmp2675
 	.byte	5                               ;   On action: 3
-	.uleb128 Ltmp2668-Lfunc_begin18         ; >> Call Site 19 <<
+	.uleb128 Ltmp2668-Lfunc_begin18         ; >> Call Site 17 <<
 	.uleb128 Ltmp2669-Ltmp2668              ;   Call between Ltmp2668 and Ltmp2669
 	.byte	0                               ;     has no landing pad
 	.byte	0                               ;   On action: cleanup
-	.uleb128 Ltmp2669-Lfunc_begin18         ; >> Call Site 20 <<
+	.uleb128 Ltmp2669-Lfunc_begin18         ; >> Call Site 18 <<
 	.uleb128 Ltmp2672-Ltmp2669              ;   Call between Ltmp2669 and Ltmp2672
 	.uleb128 Ltmp2675-Lfunc_begin18         ;     jumps to Ltmp2675
 	.byte	5                               ;   On action: 3
-	.uleb128 Ltmp2672-Lfunc_begin18         ; >> Call Site 21 <<
+	.uleb128 Ltmp2672-Lfunc_begin18         ; >> Call Site 19 <<
 	.uleb128 Ltmp2673-Ltmp2672              ;   Call between Ltmp2672 and Ltmp2673
 	.byte	0                               ;     has no landing pad
 	.byte	0                               ;   On action: cleanup
-	.uleb128 Ltmp2673-Lfunc_begin18         ; >> Call Site 22 <<
+	.uleb128 Ltmp2673-Lfunc_begin18         ; >> Call Site 20 <<
 	.uleb128 Ltmp2674-Ltmp2673              ;   Call between Ltmp2673 and Ltmp2674
 	.uleb128 Ltmp2675-Lfunc_begin18         ;     jumps to Ltmp2675
 	.byte	5                               ;   On action: 3
-	.uleb128 Ltmp2676-Lfunc_begin18         ; >> Call Site 23 <<
+	.uleb128 Ltmp2676-Lfunc_begin18         ; >> Call Site 21 <<
 	.uleb128 Ltmp2683-Ltmp2676              ;   Call between Ltmp2676 and Ltmp2683
 	.uleb128 Ltmp2717-Lfunc_begin18         ;     jumps to Ltmp2717
 	.byte	5                               ;   On action: 3
-	.uleb128 Ltmp2683-Lfunc_begin18         ; >> Call Site 24 <<
+	.uleb128 Ltmp2683-Lfunc_begin18         ; >> Call Site 22 <<
 	.uleb128 Ltmp2684-Ltmp2683              ;   Call between Ltmp2683 and Ltmp2684
 	.byte	0                               ;     has no landing pad
 	.byte	0                               ;   On action: cleanup
-	.uleb128 Ltmp2684-Lfunc_begin18         ; >> Call Site 25 <<
+	.uleb128 Ltmp2684-Lfunc_begin18         ; >> Call Site 23 <<
 	.uleb128 Ltmp2689-Ltmp2684              ;   Call between Ltmp2684 and Ltmp2689
 	.uleb128 Ltmp2717-Lfunc_begin18         ;     jumps to Ltmp2717
 	.byte	5                               ;   On action: 3
-	.uleb128 Ltmp2689-Lfunc_begin18         ; >> Call Site 26 <<
+	.uleb128 Ltmp2689-Lfunc_begin18         ; >> Call Site 24 <<
 	.uleb128 Ltmp2690-Ltmp2689              ;   Call between Ltmp2689 and Ltmp2690
 	.byte	0                               ;     has no landing pad
 	.byte	0                               ;   On action: cleanup
-	.uleb128 Ltmp2690-Lfunc_begin18         ; >> Call Site 27 <<
+	.uleb128 Ltmp2690-Lfunc_begin18         ; >> Call Site 25 <<
 	.uleb128 Ltmp2693-Ltmp2690              ;   Call between Ltmp2690 and Ltmp2693
 	.uleb128 Ltmp2717-Lfunc_begin18         ;     jumps to Ltmp2717
 	.byte	5                               ;   On action: 3
-	.uleb128 Ltmp2693-Lfunc_begin18         ; >> Call Site 28 <<
+	.uleb128 Ltmp2693-Lfunc_begin18         ; >> Call Site 26 <<
 	.uleb128 Ltmp2694-Ltmp2693              ;   Call between Ltmp2693 and Ltmp2694
 	.byte	0                               ;     has no landing pad
 	.byte	0                               ;   On action: cleanup
-	.uleb128 Ltmp2694-Lfunc_begin18         ; >> Call Site 29 <<
+	.uleb128 Ltmp2694-Lfunc_begin18         ; >> Call Site 27 <<
 	.uleb128 Ltmp2707-Ltmp2694              ;   Call between Ltmp2694 and Ltmp2707
 	.uleb128 Ltmp2717-Lfunc_begin18         ;     jumps to Ltmp2717
 	.byte	5                               ;   On action: 3
-	.uleb128 Ltmp2707-Lfunc_begin18         ; >> Call Site 30 <<
+	.uleb128 Ltmp2707-Lfunc_begin18         ; >> Call Site 28 <<
 	.uleb128 Ltmp2708-Ltmp2707              ;   Call between Ltmp2707 and Ltmp2708
 	.byte	0                               ;     has no landing pad
 	.byte	0                               ;   On action: cleanup
-	.uleb128 Ltmp2708-Lfunc_begin18         ; >> Call Site 31 <<
+	.uleb128 Ltmp2708-Lfunc_begin18         ; >> Call Site 29 <<
 	.uleb128 Ltmp2709-Ltmp2708              ;   Call between Ltmp2708 and Ltmp2709
 	.uleb128 Ltmp2717-Lfunc_begin18         ;     jumps to Ltmp2717
 	.byte	5                               ;   On action: 3
-	.uleb128 Ltmp2709-Lfunc_begin18         ; >> Call Site 32 <<
+	.uleb128 Ltmp2709-Lfunc_begin18         ; >> Call Site 30 <<
 	.uleb128 Ltmp2710-Ltmp2709              ;   Call between Ltmp2709 and Ltmp2710
 	.byte	0                               ;     has no landing pad
 	.byte	0                               ;   On action: cleanup
-	.uleb128 Ltmp2710-Lfunc_begin18         ; >> Call Site 33 <<
+	.uleb128 Ltmp2710-Lfunc_begin18         ; >> Call Site 31 <<
 	.uleb128 Ltmp2711-Ltmp2710              ;   Call between Ltmp2710 and Ltmp2711
 	.uleb128 Ltmp2717-Lfunc_begin18         ;     jumps to Ltmp2717
 	.byte	5                               ;   On action: 3
-	.uleb128 Ltmp2712-Lfunc_begin18         ; >> Call Site 34 <<
+	.uleb128 Ltmp2712-Lfunc_begin18         ; >> Call Site 32 <<
 	.uleb128 Ltmp2713-Ltmp2712              ;   Call between Ltmp2712 and Ltmp2713
 	.uleb128 Ltmp2714-Lfunc_begin18         ;     jumps to Ltmp2714
 	.byte	5                               ;   On action: 3
-	.uleb128 Ltmp2715-Lfunc_begin18         ; >> Call Site 35 <<
+	.uleb128 Ltmp2715-Lfunc_begin18         ; >> Call Site 33 <<
 	.uleb128 Ltmp2716-Ltmp2715              ;   Call between Ltmp2715 and Ltmp2716
 	.uleb128 Ltmp2717-Lfunc_begin18         ;     jumps to Ltmp2717
 	.byte	5                               ;   On action: 3
-	.uleb128 Ltmp2716-Lfunc_begin18         ; >> Call Site 36 <<
-	.uleb128 Ltmp2718-Ltmp2716              ;   Call between Ltmp2716 and Ltmp2718
+	.uleb128 Ltmp2716-Lfunc_begin18         ; >> Call Site 34 <<
+	.uleb128 Ltmp2737-Ltmp2716              ;   Call between Ltmp2716 and Ltmp2737
 	.byte	0                               ;     has no landing pad
 	.byte	0                               ;   On action: cleanup
-	.uleb128 Ltmp2718-Lfunc_begin18         ; >> Call Site 37 <<
+	.uleb128 Ltmp2737-Lfunc_begin18         ; >> Call Site 35 <<
+	.uleb128 Ltmp2738-Ltmp2737              ;   Call between Ltmp2737 and Ltmp2738
+	.uleb128 Ltmp2739-Lfunc_begin18         ;     jumps to Ltmp2739
+	.byte	5                               ;   On action: 3
+	.uleb128 Ltmp2738-Lfunc_begin18         ; >> Call Site 36 <<
+	.uleb128 Ltmp2740-Ltmp2738              ;   Call between Ltmp2738 and Ltmp2740
+	.byte	0                               ;     has no landing pad
+	.byte	0                               ;   On action: cleanup
+	.uleb128 Ltmp2740-Lfunc_begin18         ; >> Call Site 37 <<
+	.uleb128 Ltmp2741-Ltmp2740              ;   Call between Ltmp2740 and Ltmp2741
+	.uleb128 Ltmp2742-Lfunc_begin18         ;     jumps to Ltmp2742
+	.byte	5                               ;   On action: 3
+	.uleb128 Ltmp2718-Lfunc_begin18         ; >> Call Site 38 <<
 	.uleb128 Ltmp2719-Ltmp2718              ;   Call between Ltmp2718 and Ltmp2719
 	.uleb128 Ltmp2720-Lfunc_begin18         ;     jumps to Ltmp2720
 	.byte	5                               ;   On action: 3
-	.uleb128 Ltmp2719-Lfunc_begin18         ; >> Call Site 38 <<
+	.uleb128 Ltmp2719-Lfunc_begin18         ; >> Call Site 39 <<
 	.uleb128 Ltmp2743-Ltmp2719              ;   Call between Ltmp2719 and Ltmp2743
 	.byte	0                               ;     has no landing pad
 	.byte	0                               ;   On action: cleanup
-	.uleb128 Ltmp2743-Lfunc_begin18         ; >> Call Site 39 <<
+	.uleb128 Ltmp2743-Lfunc_begin18         ; >> Call Site 40 <<
 	.uleb128 Ltmp2744-Ltmp2743              ;   Call between Ltmp2743 and Ltmp2744
 	.uleb128 Ltmp2745-Lfunc_begin18         ;     jumps to Ltmp2745
 	.byte	0                               ;   On action: cleanup
-	.uleb128 Ltmp2744-Lfunc_begin18         ; >> Call Site 40 <<
+	.uleb128 Ltmp2744-Lfunc_begin18         ; >> Call Site 41 <<
 	.uleb128 Ltmp2721-Ltmp2744              ;   Call between Ltmp2744 and Ltmp2721
 	.byte	0                               ;     has no landing pad
 	.byte	0                               ;   On action: cleanup
-	.uleb128 Ltmp2721-Lfunc_begin18         ; >> Call Site 41 <<
+	.uleb128 Ltmp2721-Lfunc_begin18         ; >> Call Site 42 <<
 	.uleb128 Ltmp2722-Ltmp2721              ;   Call between Ltmp2721 and Ltmp2722
 	.uleb128 Ltmp2725-Lfunc_begin18         ;     jumps to Ltmp2725
 	.byte	0                               ;   On action: cleanup
-	.uleb128 Ltmp2722-Lfunc_begin18         ; >> Call Site 42 <<
+	.uleb128 Ltmp2722-Lfunc_begin18         ; >> Call Site 43 <<
 	.uleb128 Ltmp2723-Ltmp2722              ;   Call between Ltmp2722 and Ltmp2723
 	.byte	0                               ;     has no landing pad
 	.byte	0                               ;   On action: cleanup
-	.uleb128 Ltmp2723-Lfunc_begin18         ; >> Call Site 43 <<
+	.uleb128 Ltmp2723-Lfunc_begin18         ; >> Call Site 44 <<
 	.uleb128 Ltmp2724-Ltmp2723              ;   Call between Ltmp2723 and Ltmp2724
 	.uleb128 Ltmp2725-Lfunc_begin18         ;     jumps to Ltmp2725
 	.byte	0                               ;   On action: cleanup
-	.uleb128 Ltmp2724-Lfunc_begin18         ; >> Call Site 44 <<
+	.uleb128 Ltmp2724-Lfunc_begin18         ; >> Call Site 45 <<
 	.uleb128 Lfunc_end18-Ltmp2724           ;   Call between Ltmp2724 and Lfunc_end18
 	.byte	0                               ;     has no landing pad
 	.byte	0                               ;   On action: cleanup
@@ -28774,11 +28841,11 @@ Lfunc_begin19:
 	mov.16b	v8, v1
 	mov.16b	v9, v0
 	mov	x19, x0
-Lloh3357:
+Lloh3371:
 	adrp	x8, ___stack_chk_guard@GOTPAGE
-Lloh3358:
+Lloh3372:
 	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
-Lloh3359:
+Lloh3373:
 	ldr	x8, [x8]
 	stur	x8, [x29, #-160]
 	bl	_objc_retain
@@ -28786,31 +28853,31 @@ Lloh3359:
 	ldrb	w8, [x8, _gInstalled@PAGEOFF]
 	tbz	w8, #0, LBB34_3
 ; %bb.1:
-Lloh3360:
+Lloh3374:
 	adrp	x8, _g_rl_ready@GOTPAGE
-Lloh3361:
+Lloh3375:
 	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
-Lloh3362:
+Lloh3376:
 	ldr	w8, [x8]
-Lloh3363:
+Lloh3377:
 	adrp	x9, _g_inj_ready@GOTPAGE
-Lloh3364:
+Lloh3378:
 	ldr	x9, [x9, _g_inj_ready@GOTPAGEOFF]
-Lloh3365:
+Lloh3379:
 	ldr	w9, [x9]
 	cmp	w8, #0
 	ccmp	w9, #0, #4, ne
 	b.ne	LBB34_5
 ; %bb.2:
-Lloh3366:
+Lloh3380:
 	adrp	x0, l__unnamed_cfstring_.455@PAGE
-Lloh3367:
+Lloh3381:
 	add	x0, x0, l__unnamed_cfstring_.455@PAGEOFF
 	b	LBB34_4
 LBB34_3:
-Lloh3368:
+Lloh3382:
 	adrp	x0, l__unnamed_cfstring_.444@PAGE
-Lloh3369:
+Lloh3383:
 	add	x0, x0, l__unnamed_cfstring_.444@PAGEOFF
 LBB34_4:
 	mov	x1, #0                          ; =0x0
@@ -28846,16 +28913,16 @@ Ltmp2751:
 Ltmp2752:
 ; %bb.10:
 Ltmp2754:
-Lloh3370:
+Lloh3384:
 	adrp	x0, _gLock@PAGE
-Lloh3371:
+Lloh3385:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp2755:
 ; %bb.11:
-Lloh3372:
+Lloh3386:
 	adrp	x8, _gState@PAGE
-Lloh3373:
+Lloh3387:
 	add	x8, x8, _gState@PAGEOFF
 	ldr	w20, [x8, #820]
 	ldr	d11, [x8, #720]
@@ -28873,9 +28940,9 @@ Lloh3373:
 	ldr	x26, [x8, #576]
 	ldr	x27, [x8, #584]
 Ltmp2756:
-Lloh3374:
+Lloh3388:
 	adrp	x0, _gLock@PAGE
-Lloh3375:
+Lloh3389:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp2757:
@@ -28910,24 +28977,24 @@ Ltmp2762:
 ; %bb.15:
 	cbz	w0, LBB34_24
 ; %bb.16:
-Lloh3376:
+Lloh3390:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh3377:
+Lloh3391:
 	ldr	x21, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Ltmp2763:
 	bl	_ti_error_string
 Ltmp2764:
 ; %bb.17:
-Lloh3378:
+Lloh3392:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh3379:
+Lloh3393:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp2765:
 	str	x0, [sp]
-Lloh3380:
-	adrp	x2, l__unnamed_cfstring_.1490@PAGE
-Lloh3381:
-	add	x2, x2, l__unnamed_cfstring_.1490@PAGEOFF
+Lloh3394:
+	adrp	x2, l__unnamed_cfstring_.1505@PAGE
+Lloh3395:
+	add	x2, x2, l__unnamed_cfstring_.1505@PAGEOFF
 	mov	x0, x21
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -28957,9 +29024,9 @@ Ltmp2770:
 	b	LBB34_113
 LBB34_21:
 Ltmp2946:
-Lloh3382:
+Lloh3396:
 	adrp	x0, l__unnamed_cfstring_.663@PAGE
-Lloh3383:
+Lloh3397:
 	add	x0, x0, l__unnamed_cfstring_.663@PAGEOFF
 	mov	x1, #0                          ; =0x0
 	bl	_ti_error_result
@@ -28968,9 +29035,9 @@ Lloh3383:
 Ltmp2947:
 	b	LBB34_23
 LBB34_22:
-Lloh3384:
+Lloh3398:
 	adrp	x8, l__unnamed_cfstring_.660@PAGE
-Lloh3385:
+Lloh3399:
 	add	x8, x8, l__unnamed_cfstring_.660@PAGEOFF
 	cmp	x21, #0
 	csel	x0, x8, x21, eq
@@ -28988,17 +29055,17 @@ LBB34_24:
 	fabd	d0, d0, d9
 	fabd	d1, d1, d8
 	fmaxnm	d0, d0, d1
-Lloh3386:
+Lloh3400:
 	adrp	x8, lCPI34_0@PAGE
-Lloh3387:
+Lloh3401:
 	ldr	d1, [x8, lCPI34_0@PAGEOFF]
 	fcmp	d0, d1
 	cset	w8, gt
 	str	w8, [sp, #24]                   ; 4-byte Folded Spill
 Ltmp2772:
-Lloh3388:
+Lloh3402:
 	adrp	x1, l__unnamed_cfstring_.168@PAGE
-Lloh3389:
+Lloh3403:
 	add	x1, x1, l__unnamed_cfstring_.168@PAGEOFF
 	fmov	d2, #30.00000000
 	mov.16b	v0, v13
@@ -29017,22 +29084,22 @@ Ltmp2774:
 Ltmp2775:
 ; %bb.26:
 Ltmp2777:
-Lloh3390:
+Lloh3404:
 	adrp	x0, _gLock@PAGE
-Lloh3391:
+Lloh3405:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp2778:
 ; %bb.27:
-Lloh3392:
+Lloh3406:
 	adrp	x8, _gState@PAGE+576
-Lloh3393:
+Lloh3407:
 	add	x8, x8, _gState@PAGEOFF+576
 	ldp	x25, x20, [x8]
 Ltmp2779:
-Lloh3394:
+Lloh3408:
 	adrp	x0, _gLock@PAGE
-Lloh3395:
+Lloh3409:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp2780:
@@ -29043,14 +29110,14 @@ Ltmp2782:
 	bl	_objc_retainAutoreleasedReturnValue
 Ltmp2783:
 ; %bb.29:
-Lloh3396:
+Lloh3410:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.119@PAGE
-Lloh3397:
+Lloh3411:
 	ldr	x21, [x8, _OBJC_SELECTOR_REFERENCES_.119@PAGEOFF]
 Ltmp2785:
-Lloh3398:
+Lloh3412:
 	adrp	x2, l__unnamed_cfstring_.681@PAGE
-Lloh3399:
+Lloh3413:
 	add	x2, x2, l__unnamed_cfstring_.681@PAGEOFF
 	str	x0, [sp, #128]                  ; 8-byte Folded Spill
 	mov	x1, x21
@@ -29060,9 +29127,9 @@ Lloh3399:
 Ltmp2786:
 ; %bb.30:
 	mov	x22, x0
-Lloh3400:
+Lloh3414:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh3401:
+Lloh3415:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp2787:
 	bl	_objc_opt_class
@@ -29078,9 +29145,9 @@ Ltmp2790:
 	tbz	w0, #0, LBB34_34
 ; %bb.33:
 Ltmp2791:
-Lloh3402:
+Lloh3416:
 	adrp	x2, l__unnamed_cfstring_.681@PAGE
-Lloh3403:
+Lloh3417:
 	add	x2, x2, l__unnamed_cfstring_.681@PAGEOFF
 	ldr	x0, [sp, #128]                  ; 8-byte Folded Reload
 	mov	x1, x21
@@ -29091,9 +29158,9 @@ Lloh3403:
 Ltmp2792:
 	b	LBB34_35
 LBB34_34:
-Lloh3404:
+Lloh3418:
 	adrp	x8, ___NSDictionary0__struct@GOTPAGE
-Lloh3405:
+Lloh3419:
 	ldr	x8, [x8, ___NSDictionary0__struct@GOTPAGEOFF]
 	str	x8, [sp, #96]                   ; 8-byte Folded Spill
 LBB34_35:
@@ -29103,9 +29170,9 @@ Ltmp2794:
 Ltmp2795:
 ; %bb.36:
 Ltmp2796:
-Lloh3406:
+Lloh3420:
 	adrp	x2, l__unnamed_cfstring_.92@PAGE
-Lloh3407:
+Lloh3421:
 	add	x2, x2, l__unnamed_cfstring_.92@PAGEOFF
 	ldr	x0, [sp, #96]                   ; 8-byte Folded Reload
 	mov	x1, x21
@@ -29130,9 +29197,9 @@ Ltmp2801:
 	tbz	w0, #0, LBB34_55
 ; %bb.40:
 Ltmp2804:
-Lloh3408:
+Lloh3422:
 	adrp	x2, l__unnamed_cfstring_.97@PAGE
-Lloh3409:
+Lloh3423:
 	add	x2, x2, l__unnamed_cfstring_.97@PAGEOFF
 	ldr	x0, [sp, #96]                   ; 8-byte Folded Reload
 	mov	x1, x21
@@ -29167,9 +29234,9 @@ Ltmp2814:
 	tbz	w24, #0, LBB34_56
 ; %bb.46:
 Ltmp2815:
-Lloh3410:
+Lloh3424:
 	adrp	x2, l__unnamed_cfstring_.92@PAGE
-Lloh3411:
+Lloh3425:
 	add	x2, x2, l__unnamed_cfstring_.92@PAGEOFF
 	ldr	x0, [sp, #96]                   ; 8-byte Folded Reload
 	mov	x1, x21
@@ -29179,9 +29246,9 @@ Lloh3411:
 Ltmp2816:
 ; %bb.47:
 	mov	x23, x0
-Lloh3412:
+Lloh3426:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.683@PAGE
-Lloh3413:
+Lloh3427:
 	ldr	x22, [x8, _OBJC_SELECTOR_REFERENCES_.683@PAGEOFF]
 Ltmp2817:
 	mov	x1, x22
@@ -29195,9 +29262,9 @@ Ltmp2820:
 Ltmp2821:
 ; %bb.49:
 Ltmp2822:
-Lloh3414:
+Lloh3428:
 	adrp	x2, l__unnamed_cfstring_.97@PAGE
-Lloh3415:
+Lloh3429:
 	add	x2, x2, l__unnamed_cfstring_.97@PAGEOFF
 	ldr	x0, [sp, #96]                   ; 8-byte Folded Reload
 	mov	x1, x21
@@ -29242,9 +29309,9 @@ LBB34_57:
 	cmp	w8, #1
 	fcsel	d15, d13, d0, eq
 	fcsel	d14, d12, d1, eq
-Lloh3416:
+Lloh3430:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_@PAGE
-Lloh3417:
+Lloh3431:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_@PAGEOFF]
 Ltmp2829:
 	ldr	x0, [sp, #144]                  ; 8-byte Folded Reload
@@ -29252,14 +29319,14 @@ Ltmp2829:
 Ltmp2830:
 ; %bb.58:
 	mov	x24, x0
-Lloh3418:
+Lloh3432:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.14@PAGE
-Lloh3419:
+Lloh3433:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.14@PAGEOFF]
 Ltmp2831:
-Lloh3420:
+Lloh3434:
 	adrp	x3, l__unnamed_cfstring_.422@PAGE
-Lloh3421:
+Lloh3435:
 	add	x3, x3, l__unnamed_cfstring_.422@PAGEOFF
 	str	x1, [sp, #136]                  ; 8-byte Folded Spill
 	ldr	x2, [sp, #128]                  ; 8-byte Folded Reload
@@ -29267,9 +29334,9 @@ Lloh3421:
 Ltmp2832:
 ; %bb.59:
 	ldr	x0, [x28, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh3422:
+Lloh3436:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.129@PAGE
-Lloh3423:
+Lloh3437:
 	ldr	x22, [x8, _OBJC_SELECTOR_REFERENCES_.129@PAGEOFF]
 Ltmp2833:
 	mov	x1, x22
@@ -29281,10 +29348,10 @@ Ltmp2834:
 ; %bb.60:
 Ltmp2835:
 	mov	x23, x0
-Lloh3424:
-	adrp	x3, l__unnamed_cfstring_.1710@PAGE
-Lloh3425:
-	add	x3, x3, l__unnamed_cfstring_.1710@PAGEOFF
+Lloh3438:
+	adrp	x3, l__unnamed_cfstring_.1725@PAGE
+Lloh3439:
+	add	x3, x3, l__unnamed_cfstring_.1725@PAGEOFF
 	mov	x0, x24
 	ldr	x1, [sp, #136]                  ; 8-byte Folded Reload
 	mov	x2, x23
@@ -29307,10 +29374,10 @@ Ltmp2840:
 ; %bb.63:
 Ltmp2841:
 	mov	x23, x0
-Lloh3426:
-	adrp	x3, l__unnamed_cfstring_.1713@PAGE
-Lloh3427:
-	add	x3, x3, l__unnamed_cfstring_.1713@PAGEOFF
+Lloh3440:
+	adrp	x3, l__unnamed_cfstring_.1728@PAGE
+Lloh3441:
+	add	x3, x3, l__unnamed_cfstring_.1728@PAGEOFF
 	mov	x0, x24
 	ldr	x1, [sp, #136]                  ; 8-byte Folded Reload
 	mov	x2, x23
@@ -29325,9 +29392,9 @@ Ltmp2844:
 	ldr	x0, [x28, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	cmp	x25, x26
 	cset	w2, gt
-Lloh3428:
+Lloh3442:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.86@PAGE
-Lloh3429:
+Lloh3443:
 	ldr	x20, [x8, _OBJC_SELECTOR_REFERENCES_.86@PAGEOFF]
 Ltmp2845:
 	mov	x1, x20
@@ -29338,9 +29405,9 @@ Ltmp2846:
 ; %bb.66:
 Ltmp2847:
 	mov	x23, x0
-Lloh3430:
+Lloh3444:
 	adrp	x3, l__unnamed_cfstring_.776@PAGE
-Lloh3431:
+Lloh3445:
 	add	x3, x3, l__unnamed_cfstring_.776@PAGEOFF
 	mov	x0, x24
 	ldr	x1, [sp, #136]                  ; 8-byte Folded Reload
@@ -29364,10 +29431,10 @@ Ltmp2852:
 ; %bb.69:
 Ltmp2853:
 	mov	x23, x0
-Lloh3432:
-	adrp	x3, l__unnamed_cfstring_.1716@PAGE
-Lloh3433:
-	add	x3, x3, l__unnamed_cfstring_.1716@PAGEOFF
+Lloh3446:
+	adrp	x3, l__unnamed_cfstring_.1731@PAGE
+Lloh3447:
+	add	x3, x3, l__unnamed_cfstring_.1731@PAGEOFF
 	mov	x0, x24
 	ldr	x1, [sp, #136]                  ; 8-byte Folded Reload
 	mov	x2, x23
@@ -29390,10 +29457,10 @@ Ltmp2858:
 ; %bb.72:
 Ltmp2859:
 	mov	x22, x0
-Lloh3434:
-	adrp	x3, l__unnamed_cfstring_.1719@PAGE
-Lloh3435:
-	add	x3, x3, l__unnamed_cfstring_.1719@PAGEOFF
+Lloh3448:
+	adrp	x3, l__unnamed_cfstring_.1734@PAGE
+Lloh3449:
+	add	x3, x3, l__unnamed_cfstring_.1734@PAGEOFF
 	mov	x0, x24
 	ldr	x1, [sp, #136]                  ; 8-byte Folded Reload
 	mov	x2, x22
@@ -29416,10 +29483,10 @@ Ltmp2864:
 ; %bb.75:
 Ltmp2865:
 	mov	x21, x0
-Lloh3436:
-	adrp	x3, l__unnamed_cfstring_.1722@PAGE
-Lloh3437:
-	add	x3, x3, l__unnamed_cfstring_.1722@PAGEOFF
+Lloh3450:
+	adrp	x3, l__unnamed_cfstring_.1737@PAGE
+Lloh3451:
+	add	x3, x3, l__unnamed_cfstring_.1737@PAGEOFF
 	mov	x0, x24
 	ldr	x1, [sp, #136]                  ; 8-byte Folded Reload
 	mov	x2, x21
@@ -29431,15 +29498,15 @@ Ltmp2867:
 	bl	_objc_release
 Ltmp2868:
 ; %bb.77:
-Lloh3438:
+Lloh3452:
 	adrp	x8, l__unnamed_cfstring_.92@PAGE
-Lloh3439:
+Lloh3453:
 	add	x8, x8, l__unnamed_cfstring_.92@PAGEOFF
 	str	x8, [sp, #272]
 	ldr	x0, [x28, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh3440:
+Lloh3454:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.94@PAGE
-Lloh3441:
+Lloh3455:
 	ldr	x25, [x8, _OBJC_SELECTOR_REFERENCES_.94@PAGEOFF]
 Ltmp2869:
 	mov	x1, x25
@@ -29452,9 +29519,9 @@ Ltmp2870:
 ; %bb.78:
 	ldr	x8, [sp, #88]                   ; 8-byte Folded Reload
 	str	x8, [sp, #416]
-Lloh3442:
+Lloh3456:
 	adrp	x8, l__unnamed_cfstring_.97@PAGE
-Lloh3443:
+Lloh3457:
 	add	x8, x8, l__unnamed_cfstring_.97@PAGEOFF
 	str	x8, [sp, #280]
 	ldr	x0, [x28, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -29467,20 +29534,20 @@ Ltmp2871:
 	str	x0, [sp, #80]                   ; 8-byte Folded Spill
 Ltmp2872:
 ; %bb.79:
-Lloh3444:
+Lloh3458:
 	adrp	x8, l__unnamed_cfstring_.689@PAGE
-Lloh3445:
+Lloh3459:
 	add	x8, x8, l__unnamed_cfstring_.689@PAGEOFF
 	ldr	x10, [sp, #80]                  ; 8-byte Folded Reload
-Lloh3446:
+Lloh3460:
 	adrp	x9, l__unnamed_cfstring_.168@PAGE
-Lloh3447:
+Lloh3461:
 	add	x9, x9, l__unnamed_cfstring_.168@PAGEOFF
 	stp	x10, x9, [sp, #424]
-Lloh3448:
-	adrp	x9, l__unnamed_cfstring_.1725@PAGE
-Lloh3449:
-	add	x9, x9, l__unnamed_cfstring_.1725@PAGEOFF
+Lloh3462:
+	adrp	x9, l__unnamed_cfstring_.1740@PAGE
+Lloh3463:
+	add	x9, x9, l__unnamed_cfstring_.1740@PAGEOFF
 	stp	x8, x9, [sp, #288]
 	ldr	x0, [x28, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2873:
@@ -29494,10 +29561,10 @@ Ltmp2874:
 ; %bb.80:
 	ldr	x8, [sp, #72]                   ; 8-byte Folded Reload
 	str	x8, [sp, #440]
-Lloh3450:
-	adrp	x8, l__unnamed_cfstring_.1728@PAGE
-Lloh3451:
-	add	x8, x8, l__unnamed_cfstring_.1728@PAGEOFF
+Lloh3464:
+	adrp	x8, l__unnamed_cfstring_.1743@PAGE
+Lloh3465:
+	add	x8, x8, l__unnamed_cfstring_.1743@PAGEOFF
 	str	x8, [sp, #304]
 	ldr	x0, [x28, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2875:
@@ -29511,10 +29578,10 @@ Ltmp2876:
 ; %bb.81:
 	ldr	x8, [sp, #64]                   ; 8-byte Folded Reload
 	str	x8, [sp, #448]
-Lloh3452:
-	adrp	x8, l__unnamed_cfstring_.1731@PAGE
-Lloh3453:
-	add	x8, x8, l__unnamed_cfstring_.1731@PAGEOFF
+Lloh3466:
+	adrp	x8, l__unnamed_cfstring_.1746@PAGE
+Lloh3467:
+	add	x8, x8, l__unnamed_cfstring_.1746@PAGEOFF
 	str	x8, [sp, #312]
 	ldr	x0, [x28, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d0, [sp, #256]
@@ -29528,10 +29595,10 @@ Ltmp2878:
 ; %bb.82:
 	ldr	x8, [sp, #56]                   ; 8-byte Folded Reload
 	str	x8, [sp, #456]
-Lloh3454:
-	adrp	x8, l__unnamed_cfstring_.1734@PAGE
-Lloh3455:
-	add	x8, x8, l__unnamed_cfstring_.1734@PAGEOFF
+Lloh3468:
+	adrp	x8, l__unnamed_cfstring_.1749@PAGE
+Lloh3469:
+	add	x8, x8, l__unnamed_cfstring_.1749@PAGEOFF
 	str	x8, [sp, #320]
 	ldr	x0, [x28, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d0, [sp, #248]
@@ -29545,10 +29612,10 @@ Ltmp2880:
 ; %bb.83:
 	ldr	x8, [sp, #48]                   ; 8-byte Folded Reload
 	str	x8, [sp, #464]
-Lloh3456:
-	adrp	x8, l__unnamed_cfstring_.1737@PAGE
-Lloh3457:
-	add	x8, x8, l__unnamed_cfstring_.1737@PAGEOFF
+Lloh3470:
+	adrp	x8, l__unnamed_cfstring_.1752@PAGE
+Lloh3471:
+	add	x8, x8, l__unnamed_cfstring_.1752@PAGEOFF
 	str	x8, [sp, #328]
 	ldr	x0, [x28, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2881:
@@ -29562,10 +29629,10 @@ Ltmp2882:
 ; %bb.84:
 	ldr	x8, [sp, #40]                   ; 8-byte Folded Reload
 	str	x8, [sp, #472]
-Lloh3458:
-	adrp	x8, l__unnamed_cfstring_.1740@PAGE
-Lloh3459:
-	add	x8, x8, l__unnamed_cfstring_.1740@PAGEOFF
+Lloh3472:
+	adrp	x8, l__unnamed_cfstring_.1755@PAGE
+Lloh3473:
+	add	x8, x8, l__unnamed_cfstring_.1755@PAGEOFF
 	str	x8, [sp, #336]
 	ldr	x0, [x28, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2883:
@@ -29579,15 +29646,15 @@ Ltmp2884:
 ; %bb.85:
 	ldr	x8, [sp, #32]                   ; 8-byte Folded Reload
 	str	x8, [sp, #480]
-Lloh3460:
-	adrp	x8, l__unnamed_cfstring_.1743@PAGE
-Lloh3461:
-	add	x8, x8, l__unnamed_cfstring_.1743@PAGEOFF
+Lloh3474:
+	adrp	x8, l__unnamed_cfstring_.1758@PAGE
+Lloh3475:
+	add	x8, x8, l__unnamed_cfstring_.1758@PAGEOFF
 	str	x8, [sp, #344]
 	ldr	x0, [x28, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh3462:
+Lloh3476:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.159@PAGE
-Lloh3463:
+Lloh3477:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.159@PAGEOFF]
 Ltmp2885:
 	ldr	w2, [sp, #24]                   ; 4-byte Folded Reload
@@ -29599,10 +29666,10 @@ Ltmp2886:
 ; %bb.86:
 	ldr	x8, [sp, #24]                   ; 8-byte Folded Reload
 	str	x8, [sp, #488]
-Lloh3464:
-	adrp	x8, l__unnamed_cfstring_.1457@PAGE
-Lloh3465:
-	add	x8, x8, l__unnamed_cfstring_.1457@PAGEOFF
+Lloh3478:
+	adrp	x8, l__unnamed_cfstring_.1469@PAGE
+Lloh3479:
+	add	x8, x8, l__unnamed_cfstring_.1469@PAGEOFF
 	str	x8, [sp, #352]
 	ldr	x0, [x28, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d0, [sp, #192]
@@ -29616,10 +29683,10 @@ Ltmp2888:
 ; %bb.87:
 	ldr	x8, [sp, #16]                   ; 8-byte Folded Reload
 	str	x8, [sp, #496]
-Lloh3466:
-	adrp	x8, l__unnamed_cfstring_.1460@PAGE
-Lloh3467:
-	add	x8, x8, l__unnamed_cfstring_.1460@PAGEOFF
+Lloh3480:
+	adrp	x8, l__unnamed_cfstring_.1472@PAGE
+Lloh3481:
+	add	x8, x8, l__unnamed_cfstring_.1472@PAGEOFF
 	str	x8, [sp, #360]
 	ldr	x0, [x28, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d0, [sp, #200]
@@ -29632,9 +29699,9 @@ Ltmp2890:
 ; %bb.88:
 	mov	x21, x0
 	str	x0, [sp, #504]
-Lloh3468:
+Lloh3482:
 	adrp	x8, l__unnamed_cfstring_.349@PAGE
-Lloh3469:
+Lloh3483:
 	add	x8, x8, l__unnamed_cfstring_.349@PAGEOFF
 	str	x8, [sp, #368]
 	ldr	x0, [x28, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -29648,9 +29715,9 @@ Ltmp2892:
 ; %bb.89:
 	mov	x23, x0
 	str	x0, [sp, #512]
-Lloh3470:
+Lloh3484:
 	adrp	x8, l__unnamed_cfstring_.352@PAGE
-Lloh3471:
+Lloh3485:
 	add	x8, x8, l__unnamed_cfstring_.352@PAGEOFF
 	str	x8, [sp, #376]
 	ldr	x0, [x28, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -29663,25 +29730,25 @@ Ltmp2893:
 Ltmp2894:
 ; %bb.90:
 	mov	x26, x0
-Lloh3472:
-	adrp	x8, l__unnamed_cfstring_.1442@PAGE
-Lloh3473:
-	add	x8, x8, l__unnamed_cfstring_.1442@PAGEOFF
-Lloh3474:
-	adrp	x9, l__unnamed_cfstring_.1439@PAGE
-Lloh3475:
-	add	x9, x9, l__unnamed_cfstring_.1439@PAGEOFF
-Lloh3476:
-	adrp	x10, l__unnamed_cfstring_.1436@PAGE
-Lloh3477:
-	add	x10, x10, l__unnamed_cfstring_.1436@PAGEOFF
+Lloh3486:
+	adrp	x8, l__unnamed_cfstring_.1454@PAGE
+Lloh3487:
+	add	x8, x8, l__unnamed_cfstring_.1454@PAGEOFF
+Lloh3488:
+	adrp	x9, l__unnamed_cfstring_.1451@PAGE
+Lloh3489:
+	add	x9, x9, l__unnamed_cfstring_.1451@PAGEOFF
+Lloh3490:
+	adrp	x10, l__unnamed_cfstring_.1448@PAGE
+Lloh3491:
+	add	x10, x10, l__unnamed_cfstring_.1448@PAGEOFF
 	ldr	w11, [sp, #124]                 ; 4-byte Folded Reload
 	cmp	w11, #1
 	csel	x9, x10, x9, eq
-Lloh3478:
-	adrp	x10, l__unnamed_cfstring_.1454@PAGE
-Lloh3479:
-	add	x10, x10, l__unnamed_cfstring_.1454@PAGEOFF
+Lloh3492:
+	adrp	x10, l__unnamed_cfstring_.1466@PAGE
+Lloh3493:
+	add	x10, x10, l__unnamed_cfstring_.1466@PAGEOFF
 	str	x0, [sp, #520]
 	str	x9, [sp, #528]
 	stp	x8, x10, [sp, #384]
@@ -29700,10 +29767,10 @@ Ltmp2896:
 	ldr	d0, [sp, #112]                  ; 8-byte Folded Reload
 	fsub	d0, d15, d0
 	str	x0, [sp, #536]
-Lloh3480:
-	adrp	x8, l__unnamed_cfstring_.1746@PAGE
-Lloh3481:
-	add	x8, x8, l__unnamed_cfstring_.1746@PAGEOFF
+Lloh3494:
+	adrp	x8, l__unnamed_cfstring_.1761@PAGE
+Lloh3495:
+	add	x8, x8, l__unnamed_cfstring_.1761@PAGEOFF
 	str	x8, [sp, #400]
 	ldr	x0, [x28, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2897:
@@ -29717,10 +29784,10 @@ Ltmp2898:
 	ldr	d0, [sp, #104]                  ; 8-byte Folded Reload
 	fsub	d0, d14, d0
 	str	x0, [sp, #544]
-Lloh3482:
-	adrp	x8, l__unnamed_cfstring_.1749@PAGE
-Lloh3483:
-	add	x8, x8, l__unnamed_cfstring_.1749@PAGEOFF
+Lloh3496:
+	adrp	x8, l__unnamed_cfstring_.1764@PAGE
+Lloh3497:
+	add	x8, x8, l__unnamed_cfstring_.1764@PAGEOFF
 	str	x8, [sp, #408]
 	ldr	x0, [x28, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp2899:
@@ -29732,13 +29799,13 @@ Ltmp2900:
 ; %bb.93:
 	mov	x25, x0
 	str	x0, [sp, #552]
-Lloh3484:
+Lloh3498:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh3485:
+Lloh3499:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
-Lloh3486:
+Lloh3500:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
-Lloh3487:
+Lloh3501:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.100@PAGEOFF]
 Ltmp2901:
 	add	x2, sp, #416
@@ -29751,9 +29818,9 @@ Ltmp2902:
 ; %bb.94:
 Ltmp2903:
 	mov	x20, x0
-Lloh3488:
+Lloh3502:
 	adrp	x3, l__unnamed_cfstring_.740@PAGE
-Lloh3489:
+Lloh3503:
 	add	x3, x3, l__unnamed_cfstring_.740@PAGEOFF
 	mov	x0, x24
 	ldr	x1, [sp, #136]                  ; 8-byte Folded Reload
@@ -29872,11 +29939,11 @@ Ltmp2964:
 Ltmp2965:
 ; %bb.117:
 	ldur	x8, [x29, #-160]
-Lloh3490:
+Lloh3504:
 	adrp	x9, ___stack_chk_guard@GOTPAGE
-Lloh3491:
+Lloh3505:
 	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
-Lloh3492:
+Lloh3506:
 	ldr	x9, [x9]
 	cmp	x9, x8
 	b.ne	LBB34_119
@@ -29948,29 +30015,29 @@ LBB34_133:
 	bl	_objc_begin_catch
 	mov	x20, x0
 	bl	_objc_retain
-Lloh3493:
+Lloh3507:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh3494:
+Lloh3508:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh3495:
+Lloh3509:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh3496:
+Lloh3510:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp2949:
 	str	x20, [sp]
-Lloh3497:
-	adrp	x2, l__unnamed_cfstring_.1752@PAGE
-Lloh3498:
-	add	x2, x2, l__unnamed_cfstring_.1752@PAGEOFF
+Lloh3511:
+	adrp	x2, l__unnamed_cfstring_.1767@PAGE
+Lloh3512:
+	add	x2, x2, l__unnamed_cfstring_.1767@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 Ltmp2950:
 ; %bb.135:
 	mov	x21, x0
-Lloh3499:
+Lloh3513:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.808@PAGE
-Lloh3500:
+Lloh3514:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.808@PAGEOFF]
 Ltmp2951:
 	bl	_objc_msgSend
@@ -30016,78 +30083,78 @@ Ltmp2966:
 LBB34_143:
 	mov	x0, x20
 	bl	__Unwind_Resume
-	.loh AdrpLdrGotLdr	Lloh3357, Lloh3358, Lloh3359
-	.loh AdrpLdrGotLdr	Lloh3363, Lloh3364, Lloh3365
-	.loh AdrpLdrGotLdr	Lloh3360, Lloh3361, Lloh3362
-	.loh AdrpAdd	Lloh3366, Lloh3367
-	.loh AdrpAdd	Lloh3368, Lloh3369
-	.loh AdrpAdd	Lloh3370, Lloh3371
-	.loh AdrpAdd	Lloh3374, Lloh3375
-	.loh AdrpAdd	Lloh3372, Lloh3373
-	.loh AdrpLdr	Lloh3376, Lloh3377
+	.loh AdrpLdrGotLdr	Lloh3371, Lloh3372, Lloh3373
+	.loh AdrpLdrGotLdr	Lloh3377, Lloh3378, Lloh3379
+	.loh AdrpLdrGotLdr	Lloh3374, Lloh3375, Lloh3376
 	.loh AdrpAdd	Lloh3380, Lloh3381
-	.loh AdrpLdr	Lloh3378, Lloh3379
 	.loh AdrpAdd	Lloh3382, Lloh3383
 	.loh AdrpAdd	Lloh3384, Lloh3385
 	.loh AdrpAdd	Lloh3388, Lloh3389
-	.loh AdrpLdr	Lloh3386, Lloh3387
-	.loh AdrpAdd	Lloh3390, Lloh3391
+	.loh AdrpAdd	Lloh3386, Lloh3387
+	.loh AdrpLdr	Lloh3390, Lloh3391
 	.loh AdrpAdd	Lloh3394, Lloh3395
-	.loh AdrpAdd	Lloh3392, Lloh3393
+	.loh AdrpLdr	Lloh3392, Lloh3393
+	.loh AdrpAdd	Lloh3396, Lloh3397
 	.loh AdrpAdd	Lloh3398, Lloh3399
-	.loh AdrpLdr	Lloh3396, Lloh3397
-	.loh AdrpLdr	Lloh3400, Lloh3401
 	.loh AdrpAdd	Lloh3402, Lloh3403
-	.loh AdrpLdrGot	Lloh3404, Lloh3405
-	.loh AdrpAdd	Lloh3406, Lloh3407
+	.loh AdrpLdr	Lloh3400, Lloh3401
+	.loh AdrpAdd	Lloh3404, Lloh3405
 	.loh AdrpAdd	Lloh3408, Lloh3409
-	.loh AdrpAdd	Lloh3410, Lloh3411
-	.loh AdrpLdr	Lloh3412, Lloh3413
-	.loh AdrpAdd	Lloh3414, Lloh3415
-	.loh AdrpLdr	Lloh3416, Lloh3417
+	.loh AdrpAdd	Lloh3406, Lloh3407
+	.loh AdrpAdd	Lloh3412, Lloh3413
+	.loh AdrpLdr	Lloh3410, Lloh3411
+	.loh AdrpLdr	Lloh3414, Lloh3415
+	.loh AdrpAdd	Lloh3416, Lloh3417
+	.loh AdrpLdrGot	Lloh3418, Lloh3419
 	.loh AdrpAdd	Lloh3420, Lloh3421
-	.loh AdrpLdr	Lloh3418, Lloh3419
-	.loh AdrpLdr	Lloh3422, Lloh3423
+	.loh AdrpAdd	Lloh3422, Lloh3423
 	.loh AdrpAdd	Lloh3424, Lloh3425
-	.loh AdrpAdd	Lloh3426, Lloh3427
-	.loh AdrpLdr	Lloh3428, Lloh3429
-	.loh AdrpAdd	Lloh3430, Lloh3431
-	.loh AdrpAdd	Lloh3432, Lloh3433
+	.loh AdrpLdr	Lloh3426, Lloh3427
+	.loh AdrpAdd	Lloh3428, Lloh3429
+	.loh AdrpLdr	Lloh3430, Lloh3431
 	.loh AdrpAdd	Lloh3434, Lloh3435
-	.loh AdrpAdd	Lloh3436, Lloh3437
-	.loh AdrpLdr	Lloh3440, Lloh3441
+	.loh AdrpLdr	Lloh3432, Lloh3433
+	.loh AdrpLdr	Lloh3436, Lloh3437
 	.loh AdrpAdd	Lloh3438, Lloh3439
-	.loh AdrpAdd	Lloh3442, Lloh3443
-	.loh AdrpAdd	Lloh3448, Lloh3449
-	.loh AdrpAdd	Lloh3446, Lloh3447
+	.loh AdrpAdd	Lloh3440, Lloh3441
+	.loh AdrpLdr	Lloh3442, Lloh3443
 	.loh AdrpAdd	Lloh3444, Lloh3445
+	.loh AdrpAdd	Lloh3446, Lloh3447
+	.loh AdrpAdd	Lloh3448, Lloh3449
 	.loh AdrpAdd	Lloh3450, Lloh3451
+	.loh AdrpLdr	Lloh3454, Lloh3455
 	.loh AdrpAdd	Lloh3452, Lloh3453
-	.loh AdrpAdd	Lloh3454, Lloh3455
 	.loh AdrpAdd	Lloh3456, Lloh3457
-	.loh AdrpAdd	Lloh3458, Lloh3459
-	.loh AdrpLdr	Lloh3462, Lloh3463
+	.loh AdrpAdd	Lloh3462, Lloh3463
 	.loh AdrpAdd	Lloh3460, Lloh3461
+	.loh AdrpAdd	Lloh3458, Lloh3459
 	.loh AdrpAdd	Lloh3464, Lloh3465
 	.loh AdrpAdd	Lloh3466, Lloh3467
 	.loh AdrpAdd	Lloh3468, Lloh3469
 	.loh AdrpAdd	Lloh3470, Lloh3471
-	.loh AdrpAdd	Lloh3478, Lloh3479
-	.loh AdrpAdd	Lloh3476, Lloh3477
-	.loh AdrpAdd	Lloh3474, Lloh3475
 	.loh AdrpAdd	Lloh3472, Lloh3473
+	.loh AdrpLdr	Lloh3476, Lloh3477
+	.loh AdrpAdd	Lloh3474, Lloh3475
+	.loh AdrpAdd	Lloh3478, Lloh3479
 	.loh AdrpAdd	Lloh3480, Lloh3481
 	.loh AdrpAdd	Lloh3482, Lloh3483
-	.loh AdrpLdr	Lloh3486, Lloh3487
-	.loh AdrpAdrp	Lloh3484, Lloh3486
-	.loh AdrpLdr	Lloh3484, Lloh3485
+	.loh AdrpAdd	Lloh3484, Lloh3485
+	.loh AdrpAdd	Lloh3492, Lloh3493
+	.loh AdrpAdd	Lloh3490, Lloh3491
 	.loh AdrpAdd	Lloh3488, Lloh3489
-	.loh AdrpLdrGotLdr	Lloh3490, Lloh3491, Lloh3492
-	.loh AdrpAdd	Lloh3497, Lloh3498
-	.loh AdrpLdr	Lloh3495, Lloh3496
-	.loh AdrpAdrp	Lloh3493, Lloh3495
-	.loh AdrpLdr	Lloh3493, Lloh3494
-	.loh AdrpLdr	Lloh3499, Lloh3500
+	.loh AdrpAdd	Lloh3486, Lloh3487
+	.loh AdrpAdd	Lloh3494, Lloh3495
+	.loh AdrpAdd	Lloh3496, Lloh3497
+	.loh AdrpLdr	Lloh3500, Lloh3501
+	.loh AdrpAdrp	Lloh3498, Lloh3500
+	.loh AdrpLdr	Lloh3498, Lloh3499
+	.loh AdrpAdd	Lloh3502, Lloh3503
+	.loh AdrpLdrGotLdr	Lloh3504, Lloh3505, Lloh3506
+	.loh AdrpAdd	Lloh3511, Lloh3512
+	.loh AdrpLdr	Lloh3509, Lloh3510
+	.loh AdrpAdrp	Lloh3507, Lloh3509
+	.loh AdrpLdr	Lloh3507, Lloh3508
+	.loh AdrpLdr	Lloh3513, Lloh3514
 Lfunc_end19:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -30342,11 +30409,11 @@ Lfunc_begin20:
 	mov.16b	v10, v2
 	mov.16b	v11, v1
 	mov.16b	v12, v0
-Lloh3501:
+Lloh3515:
 	adrp	x8, ___stack_chk_guard@GOTPAGE
-Lloh3502:
+Lloh3516:
 	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
-Lloh3503:
+Lloh3517:
 	ldr	x8, [x8]
 	stur	x8, [x29, #-160]
 	str	x0, [sp, #272]                  ; 8-byte Folded Spill
@@ -30355,31 +30422,31 @@ Lloh3503:
 	ldrb	w8, [x8, _gInstalled@PAGEOFF]
 	tbz	w8, #0, LBB36_3
 ; %bb.1:
-Lloh3504:
+Lloh3518:
 	adrp	x8, _g_rl_ready@GOTPAGE
-Lloh3505:
+Lloh3519:
 	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
-Lloh3506:
+Lloh3520:
 	ldr	w8, [x8]
-Lloh3507:
+Lloh3521:
 	adrp	x9, _g_inj_ready@GOTPAGE
-Lloh3508:
+Lloh3522:
 	ldr	x9, [x9, _g_inj_ready@GOTPAGEOFF]
-Lloh3509:
+Lloh3523:
 	ldr	w9, [x9]
 	cmp	w8, #0
 	ccmp	w9, #0, #4, ne
 	b.ne	LBB36_5
 ; %bb.2:
-Lloh3510:
+Lloh3524:
 	adrp	x0, l__unnamed_cfstring_.455@PAGE
-Lloh3511:
+Lloh3525:
 	add	x0, x0, l__unnamed_cfstring_.455@PAGEOFF
 	b	LBB36_4
 LBB36_3:
-Lloh3512:
+Lloh3526:
 	adrp	x0, l__unnamed_cfstring_.444@PAGE
-Lloh3513:
+Lloh3527:
 	add	x0, x0, l__unnamed_cfstring_.444@PAGEOFF
 LBB36_4:
 	mov	x1, #0                          ; =0x0
@@ -30416,9 +30483,9 @@ LBB36_5:
 	fmov	d1, #5.00000000
 	fcmp	d0, d1
 	fcsel	d0, d1, d0, mi
-Lloh3514:
+Lloh3528:
 	adrp	x8, lCPI36_0@PAGE
-Lloh3515:
+Lloh3529:
 	ldr	d13, [x8, lCPI36_0@PAGEOFF]
 	fcmp	d0, d13
 	fcsel	d0, d13, d0, gt
@@ -30456,16 +30523,16 @@ Ltmp2971:
 Ltmp2972:
 ; %bb.10:
 Ltmp2974:
-Lloh3516:
+Lloh3530:
 	adrp	x0, _gLock@PAGE
-Lloh3517:
+Lloh3531:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp2975:
 ; %bb.11:
-Lloh3518:
+Lloh3532:
 	adrp	x8, _gState@PAGE
-Lloh3519:
+Lloh3533:
 	add	x8, x8, _gState@PAGEOFF
 	ldr	w19, [x8, #820]
 	ldr	d14, [x8, #720]
@@ -30485,9 +30552,9 @@ Lloh3519:
 	ldr	x8, [x8, #576]
 	stp	x8, x9, [sp, #128]              ; 16-byte Folded Spill
 Ltmp2976:
-Lloh3520:
+Lloh3534:
 	adrp	x0, _gLock@PAGE
-Lloh3521:
+Lloh3535:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp2977:
@@ -30520,13 +30587,13 @@ Ltmp2981:
 ; %bb.15:
 	ldp	d12, d9, [sp, #504]
 	ldp	d11, d8, [sp, #488]
-Lloh3522:
+Lloh3536:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGE
-Lloh3523:
+Lloh3537:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGEOFF]
-Lloh3524:
+Lloh3538:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.80@PAGE
-Lloh3525:
+Lloh3539:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.80@PAGEOFF]
 Ltmp2983:
 	bl	_objc_msgSend
@@ -30540,9 +30607,9 @@ Ltmp2984:
 	fadd	d9, d0, d12
 	strb	wzr, [sp, #487]
 Ltmp2986:
-Lloh3526:
+Lloh3540:
 	adrp	x1, l__unnamed_cfstring_.168@PAGE
-Lloh3527:
+Lloh3541:
 	add	x1, x1, l__unnamed_cfstring_.168@PAGEOFF
 	mov	w0, #0                          ; =0x0
 	mov.16b	v0, v10
@@ -30557,9 +30624,9 @@ Lloh3527:
 Ltmp2987:
 LBB36_17:
 	str	w20, [sp, #88]                  ; 4-byte Folded Spill
-Lloh3528:
+Lloh3542:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.102@PAGE
-Lloh3529:
+Lloh3543:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.102@PAGEOFF]
 Ltmp2998:
 	ldr	x0, [sp, #248]                  ; 8-byte Folded Reload
@@ -30568,14 +30635,14 @@ Ltmp2998:
 	bl	_objc_msgSend
 Ltmp2999:
 ; %bb.18:
-Lloh3530:
+Lloh3544:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.119@PAGE
-Lloh3531:
+Lloh3545:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.119@PAGEOFF]
 Ltmp3000:
-Lloh3532:
+Lloh3546:
 	adrp	x2, l__unnamed_cfstring_.12@PAGE
-Lloh3533:
+Lloh3547:
 	add	x2, x2, l__unnamed_cfstring_.12@PAGEOFF
 	ldr	x0, [sp, #232]                  ; 8-byte Folded Reload
 	str	x1, [sp, #256]                  ; 8-byte Folded Spill
@@ -30585,9 +30652,9 @@ Lloh3533:
 Ltmp3001:
 ; %bb.19:
 	mov	x19, x0
-Lloh3534:
+Lloh3548:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.124@PAGE
-Lloh3535:
+Lloh3549:
 	ldr	x26, [x8, _OBJC_SELECTOR_REFERENCES_.124@PAGEOFF]
 Ltmp3002:
 	mov	x1, x26
@@ -30601,9 +30668,9 @@ Ltmp3005:
 Ltmp3006:
 ; %bb.21:
 Ltmp3007:
-Lloh3536:
+Lloh3550:
 	adrp	x2, l__unnamed_cfstring_.461@PAGE
-Lloh3537:
+Lloh3551:
 	add	x2, x2, l__unnamed_cfstring_.461@PAGEOFF
 	ldr	x0, [sp, #232]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #256]                  ; 8-byte Folded Reload
@@ -30631,9 +30698,9 @@ Ltmp3012:
 	tbz	w8, #0, LBB36_33
 ; %bb.25:
 Ltmp3023:
-Lloh3538:
+Lloh3552:
 	adrp	x2, l__unnamed_cfstring_.177@PAGE
-Lloh3539:
+Lloh3553:
 	add	x2, x2, l__unnamed_cfstring_.177@PAGEOFF
 	ldr	x0, [sp, #232]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #256]                  ; 8-byte Folded Reload
@@ -30643,9 +30710,9 @@ Lloh3539:
 Ltmp3024:
 ; %bb.26:
 	mov	x19, x0
-Lloh3540:
+Lloh3554:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh3541:
+Lloh3555:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
 Ltmp3025:
 	bl	_objc_opt_class
@@ -30660,9 +30727,9 @@ Ltmp3028:
 	tbz	w0, #0, LBB36_40
 ; %bb.29:
 Ltmp3029:
-Lloh3542:
+Lloh3556:
 	adrp	x2, l__unnamed_cfstring_.177@PAGE
-Lloh3543:
+Lloh3557:
 	add	x2, x2, l__unnamed_cfstring_.177@PAGEOFF
 	ldr	x0, [sp, #232]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #256]                  ; 8-byte Folded Reload
@@ -30674,9 +30741,9 @@ Ltmp3030:
 	b	LBB36_41
 LBB36_30:
 Ltmp3447:
-Lloh3544:
+Lloh3558:
 	adrp	x0, l__unnamed_cfstring_.663@PAGE
-Lloh3545:
+Lloh3559:
 	add	x0, x0, l__unnamed_cfstring_.663@PAGEOFF
 	mov	x1, #0                          ; =0x0
 	bl	_ti_error_result
@@ -30685,9 +30752,9 @@ Lloh3545:
 Ltmp3448:
 	b	LBB36_32
 LBB36_31:
-Lloh3546:
+Lloh3560:
 	adrp	x8, l__unnamed_cfstring_.660@PAGE
-Lloh3547:
+Lloh3561:
 	add	x8, x8, l__unnamed_cfstring_.660@PAGEOFF
 	cmp	x20, #0
 	csel	x0, x8, x20, eq
@@ -30702,9 +30769,9 @@ LBB36_32:
 	b	LBB36_271
 LBB36_33:
 Ltmp3013:
-Lloh3548:
+Lloh3562:
 	adrp	x2, l__unnamed_cfstring_.49@PAGE
-Lloh3549:
+Lloh3563:
 	add	x2, x2, l__unnamed_cfstring_.49@PAGEOFF
 	ldr	x0, [sp, #232]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #256]                  ; 8-byte Folded Reload
@@ -30714,9 +30781,9 @@ Lloh3549:
 Ltmp3014:
 ; %bb.34:
 	mov	x21, x0
-Lloh3550:
+Lloh3564:
 	adrp	x8, l__unnamed_cfstring_.669@PAGE
-Lloh3551:
+Lloh3565:
 	add	x8, x8, l__unnamed_cfstring_.669@PAGEOFF
 	cmp	x0, #0
 	csel	x0, x8, x0, eq
@@ -30738,9 +30805,9 @@ Ltmp3018:
 ; %bb.37:
 	str	xzr, [sp, #472]
 Ltmp3019:
-Lloh3552:
+Lloh3566:
 	adrp	x0, l__unnamed_cfstring_.168@PAGE
-Lloh3553:
+Lloh3567:
 	add	x0, x0, l__unnamed_cfstring_.168@PAGEOFF
 	add	x2, sp, #487
 	add	x3, sp, #472
@@ -30772,9 +30839,9 @@ Ltmp3032:
 	bl	_objc_release
 Ltmp3033:
 ; %bb.42:
-Lloh3554:
+Lloh3568:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.510@PAGE
-Lloh3555:
+Lloh3569:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.510@PAGEOFF]
 Ltmp3034:
 	ldr	x0, [sp, #184]                  ; 8-byte Folded Reload
@@ -30794,9 +30861,9 @@ Ltmp3035:
 	fcvtzs	d0, d0
 	scvtf	d0, d0
 	fmsub	d0, d0, d13, d1
-Lloh3556:
+Lloh3570:
 	adrp	x8, lCPI36_1@PAGE
-Lloh3557:
+Lloh3571:
 	ldr	d1, [x8, lCPI36_1@PAGEOFF]
 	fmul	d0, d0, d1
 	fcvtzs	x8, d0
@@ -30809,13 +30876,13 @@ Lloh3557:
 	movk	w9, #15258, lsl #16
 	cmp	x8, x9
 	csel	x24, x8, x9, lt
-Lloh3558:
+Lloh3572:
 	adrp	x19, l__unnamed_cfstring_.168@PAGE
-Lloh3559:
+Lloh3573:
 	add	x19, x19, l__unnamed_cfstring_.168@PAGEOFF
-Lloh3560:
+Lloh3574:
 	adrp	x21, l__unnamed_cfstring_.12@PAGE
-Lloh3561:
+Lloh3575:
 	add	x21, x21, l__unnamed_cfstring_.12@PAGEOFF
 LBB36_45:                               ; =>This Inner Loop Header: Depth=1
 	stp	x20, x24, [sp, #368]
@@ -30898,9 +30965,9 @@ LBB36_55:
 LBB36_56:
 	str	xzr, [sp, #184]                 ; 8-byte Folded Spill
 	eor	w8, w19, #0x1
-Lloh3562:
+Lloh3576:
 	adrp	x9, _OBJC_SELECTOR_REFERENCES_.510@PAGE
-Lloh3563:
+Lloh3577:
 	ldr	x1, [x9, _OBJC_SELECTOR_REFERENCES_.510@PAGEOFF]
 	b	LBB36_79
 LBB36_57:
@@ -30918,9 +30985,9 @@ Ltmp3062:
 Ltmp3063:
 ; %bb.59:
 Ltmp3065:
-Lloh3564:
+Lloh3578:
 	adrp	x1, l__unnamed_cfstring_.168@PAGE
-Lloh3565:
+Lloh3579:
 	add	x1, x1, l__unnamed_cfstring_.168@PAGEOFF
 	mov	w0, #2                          ; =0x2
 	mov.16b	v0, v12
@@ -30943,9 +31010,9 @@ Ltmp3067:
 Ltmp3068:
 LBB36_62:
 Ltmp3069:
-Lloh3566:
+Lloh3580:
 	adrp	x2, l__unnamed_cfstring_.12@PAGE
-Lloh3567:
+Lloh3581:
 	add	x2, x2, l__unnamed_cfstring_.12@PAGEOFF
 	mov	x0, x19
 	ldr	x1, [sp, #256]                  ; 8-byte Folded Reload
@@ -30984,9 +31051,9 @@ Ltmp3099:
 	b	LBB36_83
 LBB36_68:
 Ltmp3075:
-Lloh3568:
+Lloh3582:
 	adrp	x2, l__unnamed_cfstring_.49@PAGE
-Lloh3569:
+Lloh3583:
 	add	x2, x2, l__unnamed_cfstring_.49@PAGEOFF
 	mov	x0, x19
 	ldr	x1, [sp, #256]                  ; 8-byte Folded Reload
@@ -30996,9 +31063,9 @@ Lloh3569:
 Ltmp3076:
 ; %bb.69:
 	mov	x21, x0
-Lloh3570:
+Lloh3584:
 	adrp	x8, l__unnamed_cfstring_.675@PAGE
-Lloh3571:
+Lloh3585:
 	add	x8, x8, l__unnamed_cfstring_.675@PAGEOFF
 	cmp	x0, #0
 	csel	x0, x8, x0, eq
@@ -31016,9 +31083,9 @@ Ltmp3086:
 	b	LBB36_74
 LBB36_71:
 Ltmp3053:
-Lloh3572:
+Lloh3586:
 	adrp	x2, l__unnamed_cfstring_.49@PAGE
-Lloh3573:
+Lloh3587:
 	add	x2, x2, l__unnamed_cfstring_.49@PAGEOFF
 	mov	x0, x27
 	ldr	x1, [sp, #256]                  ; 8-byte Folded Reload
@@ -31028,9 +31095,9 @@ Lloh3573:
 Ltmp3054:
 ; %bb.72:
 	mov	x19, x0
-Lloh3574:
+Lloh3588:
 	adrp	x8, l__unnamed_cfstring_.672@PAGE
-Lloh3575:
+Lloh3589:
 	add	x8, x8, l__unnamed_cfstring_.672@PAGEOFF
 	cmp	x0, #0
 	csel	x0, x8, x0, eq
@@ -31048,9 +31115,9 @@ Ltmp3059:
 LBB36_74:
 	str	xzr, [sp, #456]
 Ltmp3087:
-Lloh3576:
+Lloh3590:
 	adrp	x0, l__unnamed_cfstring_.168@PAGE
-Lloh3577:
+Lloh3591:
 	add	x0, x0, l__unnamed_cfstring_.168@PAGEOFF
 	add	x2, sp, #487
 	add	x3, sp, #456
@@ -31095,9 +31162,9 @@ Ltmp3095:
 ; %bb.80:
 	cbz	x0, LBB36_84
 ; %bb.81:
-Lloh3578:
+Lloh3592:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.808@PAGE
-Lloh3579:
+Lloh3593:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.808@PAGEOFF]
 Ltmp3096:
 	ldr	x0, [sp, #200]                  ; 8-byte Folded Reload
@@ -31124,16 +31191,16 @@ Ltmp3102:
 Ltmp3103:
 ; %bb.86:
 Ltmp3105:
-Lloh3580:
+Lloh3594:
 	adrp	x0, _gLock@PAGE
-Lloh3581:
+Lloh3595:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp3106:
 ; %bb.87:
-Lloh3582:
+Lloh3596:
 	adrp	x8, _gState@PAGE+576
-Lloh3583:
+Lloh3597:
 	add	x8, x8, _gState@PAGEOFF+576
 	ldp	x10, x9, [x8, #16]
 	stp	x9, x10, [sp, #152]             ; 16-byte Folded Spill
@@ -31143,9 +31210,9 @@ Lloh3583:
 	str	x9, [sp, #168]                  ; 8-byte Folded Spill
 	str	x8, [sp, #64]                   ; 8-byte Folded Spill
 Ltmp3107:
-Lloh3584:
+Lloh3598:
 	adrp	x0, _gLock@PAGE
-Lloh3585:
+Lloh3599:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp3108:
@@ -31158,9 +31225,9 @@ Ltmp3111:
 ; %bb.89:
 Ltmp3113:
 	mov	x21, x0
-Lloh3586:
+Lloh3600:
 	adrp	x2, l__unnamed_cfstring_.681@PAGE
-Lloh3587:
+Lloh3601:
 	add	x2, x2, l__unnamed_cfstring_.681@PAGEOFF
 	ldr	x1, [sp, #256]                  ; 8-byte Folded Reload
 	bl	_objc_msgSend
@@ -31169,9 +31236,9 @@ Lloh3587:
 Ltmp3114:
 ; %bb.90:
 	mov	x19, x0
-Lloh3588:
+Lloh3602:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh3589:
+Lloh3603:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp3115:
 	bl	_objc_opt_class
@@ -31188,9 +31255,9 @@ Ltmp3118:
 	tbz	w0, #0, LBB36_94
 ; %bb.93:
 Ltmp3119:
-Lloh3590:
+Lloh3604:
 	adrp	x2, l__unnamed_cfstring_.681@PAGE
-Lloh3591:
+Lloh3605:
 	add	x2, x2, l__unnamed_cfstring_.681@PAGEOFF
 	mov	x0, x21
 	ldr	x1, [sp, #256]                  ; 8-byte Folded Reload
@@ -31201,9 +31268,9 @@ Lloh3591:
 Ltmp3120:
 	b	LBB36_95
 LBB36_94:
-Lloh3592:
+Lloh3606:
 	adrp	x8, ___NSDictionary0__struct@GOTPAGE
-Lloh3593:
+Lloh3607:
 	ldr	x8, [x8, ___NSDictionary0__struct@GOTPAGEOFF]
 	str	x8, [sp, #176]                  ; 8-byte Folded Spill
 LBB36_95:
@@ -31213,9 +31280,9 @@ Ltmp3122:
 Ltmp3123:
 ; %bb.96:
 Ltmp3124:
-Lloh3594:
+Lloh3608:
 	adrp	x2, l__unnamed_cfstring_.92@PAGE
-Lloh3595:
+Lloh3609:
 	add	x2, x2, l__unnamed_cfstring_.92@PAGEOFF
 	ldr	x0, [sp, #176]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #256]                  ; 8-byte Folded Reload
@@ -31225,9 +31292,9 @@ Lloh3595:
 Ltmp3125:
 ; %bb.97:
 	mov	x19, x0
-Lloh3596:
+Lloh3610:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3597:
+Lloh3611:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp3126:
 	bl	_objc_opt_class
@@ -31242,9 +31309,9 @@ Ltmp3129:
 	tbz	w0, #0, LBB36_115
 ; %bb.100:
 Ltmp3132:
-Lloh3598:
+Lloh3612:
 	adrp	x2, l__unnamed_cfstring_.97@PAGE
-Lloh3599:
+Lloh3613:
 	add	x2, x2, l__unnamed_cfstring_.97@PAGEOFF
 	ldr	x0, [sp, #176]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #256]                  ; 8-byte Folded Reload
@@ -31254,9 +31321,9 @@ Lloh3599:
 Ltmp3133:
 ; %bb.101:
 	mov	x21, x0
-Lloh3600:
+Lloh3614:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3601:
+Lloh3615:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp3134:
 	bl	_objc_opt_class
@@ -31282,9 +31349,9 @@ Ltmp3142:
 	tbz	w24, #0, LBB36_116
 ; %bb.106:
 Ltmp3143:
-Lloh3602:
+Lloh3616:
 	adrp	x2, l__unnamed_cfstring_.92@PAGE
-Lloh3603:
+Lloh3617:
 	add	x2, x2, l__unnamed_cfstring_.92@PAGEOFF
 	ldr	x0, [sp, #176]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #256]                  ; 8-byte Folded Reload
@@ -31294,9 +31361,9 @@ Lloh3603:
 Ltmp3144:
 ; %bb.107:
 	mov	x21, x0
-Lloh3604:
+Lloh3618:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.683@PAGE
-Lloh3605:
+Lloh3619:
 	ldr	x19, [x8, _OBJC_SELECTOR_REFERENCES_.683@PAGEOFF]
 Ltmp3145:
 	mov	x1, x19
@@ -31310,9 +31377,9 @@ Ltmp3148:
 Ltmp3149:
 ; %bb.109:
 Ltmp3150:
-Lloh3606:
+Lloh3620:
 	adrp	x2, l__unnamed_cfstring_.97@PAGE
-Lloh3607:
+Lloh3621:
 	add	x2, x2, l__unnamed_cfstring_.97@PAGEOFF
 	ldr	x0, [sp, #176]                  ; 8-byte Folded Reload
 	ldr	x1, [sp, #256]                  ; 8-byte Folded Reload
@@ -31377,9 +31444,9 @@ Ltmp3159:
 	bl	_ti_convert_point
 Ltmp3160:
 ; %bb.119:
-Lloh3608:
+Lloh3622:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.530@PAGE
-Lloh3609:
+Lloh3623:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.530@PAGEOFF]
 Ltmp3162:
 	ldr	x0, [sp, #248]                  ; 8-byte Folded Reload
@@ -31389,18 +31456,18 @@ Ltmp3162:
 Ltmp3163:
 ; %bb.120:
 	mov	x20, x0
-Lloh3610:
+Lloh3624:
 	adrp	x8, ___NSDictionary0__struct@GOTPAGE
-Lloh3611:
+Lloh3625:
 	ldr	x8, [x8, ___NSDictionary0__struct@GOTPAGEOFF]
 	str	x0, [sp, #8]                    ; 8-byte Folded Spill
 	str	w21, [sp, #20]                  ; 4-byte Folded Spill
 	cbz	x0, LBB36_126
 ; %bb.121:
 Ltmp3165:
-Lloh3612:
+Lloh3626:
 	adrp	x2, l__unnamed_cfstring_.186@PAGE
-Lloh3613:
+Lloh3627:
 	add	x2, x2, l__unnamed_cfstring_.186@PAGEOFF
 	mov	x0, x20
 	ldr	x1, [sp, #256]                  ; 8-byte Folded Reload
@@ -31410,9 +31477,9 @@ Lloh3613:
 Ltmp3166:
 ; %bb.122:
 	mov	x19, x0
-Lloh3614:
+Lloh3628:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh3615:
+Lloh3629:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp3167:
 	bl	_objc_opt_class
@@ -31427,9 +31494,9 @@ Ltmp3170:
 	tbz	w0, #0, LBB36_127
 ; %bb.125:
 Ltmp3171:
-Lloh3616:
+Lloh3630:
 	adrp	x2, l__unnamed_cfstring_.186@PAGE
-Lloh3617:
+Lloh3631:
 	add	x2, x2, l__unnamed_cfstring_.186@PAGEOFF
 	mov	x0, x20
 	ldr	x1, [sp, #256]                  ; 8-byte Folded Reload
@@ -31443,9 +31510,9 @@ LBB36_126:
 	str	x8, [sp, #72]                   ; 8-byte Folded Spill
 	b	LBB36_129
 LBB36_127:
-Lloh3618:
+Lloh3632:
 	adrp	x8, ___NSDictionary0__struct@GOTPAGE
-Lloh3619:
+Lloh3633:
 	ldr	x8, [x8, ___NSDictionary0__struct@GOTPAGEOFF]
 	str	x8, [sp, #72]                   ; 8-byte Folded Spill
 LBB36_128:
@@ -31454,13 +31521,13 @@ Ltmp3174:
 	bl	_objc_release
 Ltmp3175:
 LBB36_129:
-Lloh3620:
+Lloh3634:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGE
-Lloh3621:
+Lloh3635:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGEOFF]
-Lloh3622:
+Lloh3636:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.117@PAGE
-Lloh3623:
+Lloh3637:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.117@PAGEOFF]
 Ltmp3176:
 	bl	_objc_msgSend
@@ -31469,13 +31536,13 @@ Ltmp3176:
 Ltmp3177:
 ; %bb.130:
 	mov	x27, x0
-Lloh3624:
+Lloh3638:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3625:
+Lloh3639:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh3626:
+Lloh3640:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.86@PAGE
-Lloh3627:
+Lloh3641:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.86@PAGEOFF]
 Ltmp3178:
 	str	x1, [sp, #256]                  ; 8-byte Folded Spill
@@ -31486,14 +31553,14 @@ Ltmp3178:
 Ltmp3179:
 ; %bb.131:
 	mov	x19, x0
-Lloh3628:
+Lloh3642:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.14@PAGE
-Lloh3629:
+Lloh3643:
 	ldr	x23, [x8, _OBJC_SELECTOR_REFERENCES_.14@PAGEOFF]
 Ltmp3180:
-Lloh3630:
+Lloh3644:
 	adrp	x3, l__unnamed_cfstring_.12@PAGE
-Lloh3631:
+Lloh3645:
 	add	x3, x3, l__unnamed_cfstring_.12@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -31506,17 +31573,17 @@ Ltmp3182:
 	bl	_objc_release
 Ltmp3183:
 ; %bb.133:
-Lloh3632:
+Lloh3646:
 	adrp	x9, l__unnamed_cfstring_.180@PAGE
-Lloh3633:
+Lloh3647:
 	add	x9, x9, l__unnamed_cfstring_.180@PAGEOFF
 	ldr	x8, [sp, #184]                  ; 8-byte Folded Reload
 	cmp	x8, #0
 	csel	x2, x9, x8, eq
 Ltmp3184:
-Lloh3634:
+Lloh3648:
 	adrp	x3, l__unnamed_cfstring_.177@PAGE
-Lloh3635:
+Lloh3649:
 	add	x3, x3, l__unnamed_cfstring_.177@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -31542,15 +31609,15 @@ Ltmp3189:
 	mov	x21, x0
 	b	LBB36_139
 LBB36_138:
-Lloh3636:
+Lloh3650:
 	adrp	x21, l__unnamed_cfstring_.132@PAGE
-Lloh3637:
+Lloh3651:
 	add	x21, x21, l__unnamed_cfstring_.132@PAGEOFF
 LBB36_139:
 Ltmp3190:
-Lloh3638:
+Lloh3652:
 	adrp	x3, l__unnamed_cfstring_.585@PAGE
-Lloh3639:
+Lloh3653:
 	add	x3, x3, l__unnamed_cfstring_.585@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -31566,13 +31633,13 @@ Ltmp3192:
 Ltmp3193:
 LBB36_142:
 Ltmp3194:
-Lloh3640:
+Lloh3654:
 	adrp	x2, l__unnamed_cfstring_.686@PAGE
-Lloh3641:
+Lloh3655:
 	add	x2, x2, l__unnamed_cfstring_.686@PAGEOFF
-Lloh3642:
+Lloh3656:
 	adrp	x3, l__unnamed_cfstring_.481@PAGE
-Lloh3643:
+Lloh3657:
 	add	x3, x3, l__unnamed_cfstring_.481@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -31580,13 +31647,13 @@ Lloh3643:
 Ltmp3195:
 ; %bb.143:
 Ltmp3196:
-Lloh3644:
+Lloh3658:
 	adrp	x2, l__unnamed_cfstring_.168@PAGE
-Lloh3645:
+Lloh3659:
 	add	x2, x2, l__unnamed_cfstring_.168@PAGEOFF
-Lloh3646:
+Lloh3660:
 	adrp	x3, l__unnamed_cfstring_.689@PAGE
-Lloh3647:
+Lloh3661:
 	add	x3, x3, l__unnamed_cfstring_.689@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -31596,15 +31663,15 @@ Ltmp3197:
 	ldr	w8, [sp, #240]                  ; 4-byte Folded Reload
 	cmp	w8, #0
 	ldr	x8, [sp, #72]                   ; 8-byte Folded Reload
-Lloh3648:
+Lloh3662:
 	adrp	x9, ___NSDictionary0__struct@GOTPAGE
-Lloh3649:
+Lloh3663:
 	ldr	x9, [x9, ___NSDictionary0__struct@GOTPAGEOFF]
 	csel	x2, x8, x9, ne
 Ltmp3198:
-Lloh3650:
+Lloh3664:
 	adrp	x3, l__unnamed_cfstring_.186@PAGE
-Lloh3651:
+Lloh3665:
 	add	x3, x3, l__unnamed_cfstring_.186@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -31612,9 +31679,9 @@ Lloh3651:
 Ltmp3199:
 ; %bb.145:
 Ltmp3200:
-Lloh3652:
+Lloh3666:
 	adrp	x3, l__unnamed_cfstring_.490@PAGE
-Lloh3653:
+Lloh3667:
 	add	x3, x3, l__unnamed_cfstring_.490@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -31622,13 +31689,13 @@ Lloh3653:
 	bl	_objc_msgSend
 Ltmp3201:
 ; %bb.146:
-Lloh3654:
+Lloh3668:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3655:
+Lloh3669:
 	ldr	x19, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh3656:
+Lloh3670:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.293@PAGE
-Lloh3657:
+Lloh3671:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.293@PAGEOFF]
 Ltmp3202:
 	ldr	x0, [sp, #248]                  ; 8-byte Folded Reload
@@ -31636,9 +31703,9 @@ Ltmp3202:
 Ltmp3203:
 ; %bb.147:
 	mov	x2, x0
-Lloh3658:
+Lloh3672:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.295@PAGE
-Lloh3659:
+Lloh3673:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.295@PAGEOFF]
 Ltmp3204:
 	mov	x0, x19
@@ -31649,9 +31716,9 @@ Ltmp3205:
 ; %bb.148:
 Ltmp3206:
 	mov	x19, x0
-Lloh3660:
+Lloh3674:
 	adrp	x3, l__unnamed_cfstring_.692@PAGE
-Lloh3661:
+Lloh3675:
 	add	x3, x3, l__unnamed_cfstring_.692@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -31664,9 +31731,9 @@ Ltmp3208:
 	bl	_objc_release
 Ltmp3209:
 ; %bb.150:
-Lloh3662:
+Lloh3676:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3663:
+Lloh3677:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp3210:
 	ldr	x1, [sp, #256]                  ; 8-byte Folded Reload
@@ -31678,9 +31745,9 @@ Ltmp3211:
 ; %bb.151:
 Ltmp3212:
 	mov	x19, x0
-Lloh3664:
+Lloh3678:
 	adrp	x3, l__unnamed_cfstring_.695@PAGE
-Lloh3665:
+Lloh3679:
 	add	x3, x3, l__unnamed_cfstring_.695@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -31693,13 +31760,13 @@ Ltmp3214:
 	bl	_objc_release
 Ltmp3215:
 ; %bb.153:
-Lloh3666:
+Lloh3680:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3667:
+Lloh3681:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh3668:
+Lloh3682:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.94@PAGE
-Lloh3669:
+Lloh3683:
 	ldr	x26, [x8, _OBJC_SELECTOR_REFERENCES_.94@PAGEOFF]
 Ltmp3216:
 	mov	x1, x26
@@ -31711,9 +31778,9 @@ Ltmp3217:
 ; %bb.154:
 Ltmp3218:
 	mov	x19, x0
-Lloh3670:
+Lloh3684:
 	adrp	x3, l__unnamed_cfstring_.698@PAGE
-Lloh3671:
+Lloh3685:
 	add	x3, x3, l__unnamed_cfstring_.698@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -31727,27 +31794,27 @@ Ltmp3220:
 Ltmp3221:
 ; %bb.156:
 Ltmp3222:
-Lloh3672:
+Lloh3686:
 	adrp	x2, l__unnamed_nsconstantintegernumber_@PAGE
-Lloh3673:
+Lloh3687:
 	add	x2, x2, l__unnamed_nsconstantintegernumber_@PAGEOFF
-Lloh3674:
+Lloh3688:
 	adrp	x3, l__unnamed_cfstring_.701@PAGE
-Lloh3675:
+Lloh3689:
 	add	x3, x3, l__unnamed_cfstring_.701@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
 	bl	_objc_msgSend
 Ltmp3223:
 ; %bb.157:
-Lloh3676:
+Lloh3690:
 	adrp	x8, l__unnamed_cfstring_.704@PAGE
-Lloh3677:
+Lloh3691:
 	add	x8, x8, l__unnamed_cfstring_.704@PAGEOFF
 	str	x8, [sp, #688]
-Lloh3678:
+Lloh3692:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3679:
+Lloh3693:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp3224:
 	mov	x1, x26
@@ -31760,14 +31827,14 @@ Ltmp3225:
 ; %bb.158:
 	ldr	x8, [sp, #264]                  ; 8-byte Folded Reload
 	str	x8, [sp, #784]
-Lloh3680:
+Lloh3694:
 	adrp	x8, l__unnamed_cfstring_.707@PAGE
-Lloh3681:
+Lloh3695:
 	add	x8, x8, l__unnamed_cfstring_.707@PAGEOFF
 	str	x8, [sp, #696]
-Lloh3682:
+Lloh3696:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3683:
+Lloh3697:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp3226:
 	mov	x1, x26
@@ -31780,14 +31847,14 @@ Ltmp3227:
 ; %bb.159:
 	ldr	x8, [sp, #144]                  ; 8-byte Folded Reload
 	str	x8, [sp, #792]
-Lloh3684:
+Lloh3698:
 	adrp	x8, l__unnamed_cfstring_.710@PAGE
-Lloh3685:
+Lloh3699:
 	add	x8, x8, l__unnamed_cfstring_.710@PAGEOFF
 	str	x8, [sp, #704]
-Lloh3686:
+Lloh3700:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3687:
+Lloh3701:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp3228:
 	mov	x1, x26
@@ -31800,14 +31867,14 @@ Ltmp3229:
 ; %bb.160:
 	ldr	x8, [sp, #104]                  ; 8-byte Folded Reload
 	str	x8, [sp, #800]
-Lloh3688:
+Lloh3702:
 	adrp	x8, l__unnamed_cfstring_.713@PAGE
-Lloh3689:
+Lloh3703:
 	add	x8, x8, l__unnamed_cfstring_.713@PAGEOFF
 	str	x8, [sp, #712]
-Lloh3690:
+Lloh3704:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3691:
+Lloh3705:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp3230:
 	mov	x1, x26
@@ -31820,14 +31887,14 @@ Ltmp3231:
 ; %bb.161:
 	ldr	x8, [sp, #96]                   ; 8-byte Folded Reload
 	str	x8, [sp, #808]
-Lloh3692:
+Lloh3706:
 	adrp	x8, l__unnamed_cfstring_.716@PAGE
-Lloh3693:
+Lloh3707:
 	add	x8, x8, l__unnamed_cfstring_.716@PAGEOFF
 	str	x8, [sp, #720]
-Lloh3694:
+Lloh3708:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3695:
+Lloh3709:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d0, [sp, #512]
 Ltmp3232:
@@ -31840,14 +31907,14 @@ Ltmp3233:
 ; %bb.162:
 	ldr	x8, [sp, #88]                   ; 8-byte Folded Reload
 	str	x8, [sp, #816]
-Lloh3696:
+Lloh3710:
 	adrp	x8, l__unnamed_cfstring_.719@PAGE
-Lloh3697:
+Lloh3711:
 	add	x8, x8, l__unnamed_cfstring_.719@PAGEOFF
 	str	x8, [sp, #728]
-Lloh3698:
+Lloh3712:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3699:
+Lloh3713:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d0, [sp, #504]
 Ltmp3234:
@@ -31859,14 +31926,14 @@ Ltmp3235:
 ; %bb.163:
 	mov	x19, x0
 	str	x0, [sp, #824]
-Lloh3700:
+Lloh3714:
 	adrp	x8, l__unnamed_cfstring_.722@PAGE
-Lloh3701:
+Lloh3715:
 	add	x8, x8, l__unnamed_cfstring_.722@PAGEOFF
 	str	x8, [sp, #736]
-Lloh3702:
+Lloh3716:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3703:
+Lloh3717:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d0, [sp, #496]
 Ltmp3236:
@@ -31878,14 +31945,14 @@ Ltmp3237:
 ; %bb.164:
 	mov	x22, x0
 	str	x0, [sp, #832]
-Lloh3704:
+Lloh3718:
 	adrp	x8, l__unnamed_cfstring_.725@PAGE
-Lloh3705:
+Lloh3719:
 	add	x8, x8, l__unnamed_cfstring_.725@PAGEOFF
 	str	x8, [sp, #744]
-Lloh3706:
+Lloh3720:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3707:
+Lloh3721:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d0, [sp, #488]
 Ltmp3238:
@@ -31897,14 +31964,14 @@ Ltmp3239:
 ; %bb.165:
 	mov	x20, x0
 	str	x0, [sp, #840]
-Lloh3708:
+Lloh3722:
 	adrp	x8, l__unnamed_cfstring_.728@PAGE
-Lloh3709:
+Lloh3723:
 	add	x8, x8, l__unnamed_cfstring_.728@PAGEOFF
 	str	x8, [sp, #752]
-Lloh3710:
+Lloh3724:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3711:
+Lloh3725:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d0, [sp, #400]
 Ltmp3240:
@@ -31916,14 +31983,14 @@ Ltmp3241:
 ; %bb.166:
 	mov	x28, x0
 	str	x0, [sp, #848]
-Lloh3712:
+Lloh3726:
 	adrp	x8, l__unnamed_cfstring_.731@PAGE
-Lloh3713:
+Lloh3727:
 	add	x8, x8, l__unnamed_cfstring_.731@PAGEOFF
 	str	x8, [sp, #760]
-Lloh3714:
+Lloh3728:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3715:
+Lloh3729:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d0, [sp, #408]
 Ltmp3242:
@@ -31935,14 +32002,14 @@ Ltmp3243:
 ; %bb.167:
 	mov	x24, x0
 	str	x0, [sp, #856]
-Lloh3716:
+Lloh3730:
 	adrp	x8, l__unnamed_cfstring_.734@PAGE
-Lloh3717:
+Lloh3731:
 	add	x8, x8, l__unnamed_cfstring_.734@PAGEOFF
 	str	x8, [sp, #768]
-Lloh3718:
+Lloh3732:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3719:
+Lloh3733:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d0, [sp, #312]
 Ltmp3244:
@@ -31954,14 +32021,14 @@ Ltmp3245:
 ; %bb.168:
 	mov	x25, x0
 	str	x0, [sp, #864]
-Lloh3720:
+Lloh3734:
 	adrp	x8, l__unnamed_cfstring_.737@PAGE
-Lloh3721:
+Lloh3735:
 	add	x8, x8, l__unnamed_cfstring_.737@PAGEOFF
 	str	x8, [sp, #776]
-Lloh3722:
+Lloh3736:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3723:
+Lloh3737:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d0, [sp, #320]
 Ltmp3246:
@@ -31973,13 +32040,13 @@ Ltmp3247:
 ; %bb.169:
 	mov	x26, x0
 	str	x0, [sp, #872]
-Lloh3724:
+Lloh3738:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh3725:
+Lloh3739:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
-Lloh3726:
+Lloh3740:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
-Lloh3727:
+Lloh3741:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.100@PAGEOFF]
 Ltmp3248:
 	add	x2, sp, #784
@@ -31993,9 +32060,9 @@ Ltmp3249:
 ; %bb.170:
 Ltmp3250:
 	mov	x21, x0
-Lloh3728:
+Lloh3742:
 	adrp	x3, l__unnamed_cfstring_.740@PAGE
-Lloh3729:
+Lloh3743:
 	add	x3, x3, l__unnamed_cfstring_.740@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -32068,18 +32135,18 @@ Ltmp3276:
 	bl	_objc_release
 Ltmp3277:
 ; %bb.184:
-Lloh3730:
+Lloh3744:
 	adrp	x8, l__unnamed_cfstring_.743@PAGE
-Lloh3731:
+Lloh3745:
 	add	x8, x8, l__unnamed_cfstring_.743@PAGEOFF
 	str	x8, [sp, #608]
-Lloh3732:
+Lloh3746:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3733:
+Lloh3747:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh3734:
+Lloh3748:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.129@PAGE
-Lloh3735:
+Lloh3749:
 	ldr	x20, [x8, _OBJC_SELECTOR_REFERENCES_.129@PAGEOFF]
 Ltmp3278:
 	mov	x1, x20
@@ -32091,14 +32158,14 @@ Ltmp3279:
 ; %bb.185:
 	mov	x19, x0
 	str	x0, [sp, #648]
-Lloh3736:
+Lloh3750:
 	adrp	x8, l__unnamed_cfstring_.746@PAGE
-Lloh3737:
+Lloh3751:
 	add	x8, x8, l__unnamed_cfstring_.746@PAGEOFF
 	str	x8, [sp, #616]
-Lloh3738:
+Lloh3752:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3739:
+Lloh3753:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp3280:
 	mov	x1, x20
@@ -32110,14 +32177,14 @@ Ltmp3281:
 ; %bb.186:
 	mov	x21, x0
 	str	x0, [sp, #656]
-Lloh3740:
+Lloh3754:
 	adrp	x8, l__unnamed_cfstring_.749@PAGE
-Lloh3741:
+Lloh3755:
 	add	x8, x8, l__unnamed_cfstring_.749@PAGEOFF
 	str	x8, [sp, #624]
-Lloh3742:
+Lloh3756:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3743:
+Lloh3757:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp3282:
 	mov	x1, x20
@@ -32129,14 +32196,14 @@ Ltmp3283:
 ; %bb.187:
 	mov	x22, x0
 	str	x0, [sp, #664]
-Lloh3744:
+Lloh3758:
 	adrp	x8, l__unnamed_cfstring_.752@PAGE
-Lloh3745:
+Lloh3759:
 	add	x8, x8, l__unnamed_cfstring_.752@PAGEOFF
 	str	x8, [sp, #632]
-Lloh3746:
+Lloh3760:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3747:
+Lloh3761:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp3284:
 	mov	x1, x20
@@ -32148,14 +32215,14 @@ Ltmp3285:
 ; %bb.188:
 	mov	x24, x0
 	str	x0, [sp, #672]
-Lloh3748:
+Lloh3762:
 	adrp	x28, l__unnamed_cfstring_.270@PAGE
-Lloh3749:
+Lloh3763:
 	add	x28, x28, l__unnamed_cfstring_.270@PAGEOFF
 	str	x28, [sp, #640]
-Lloh3750:
+Lloh3764:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3751:
+Lloh3765:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp3286:
 	mov	x1, x20
@@ -32167,9 +32234,9 @@ Ltmp3287:
 ; %bb.189:
 	mov	x25, x0
 	str	x0, [sp, #680]
-Lloh3752:
+Lloh3766:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh3753:
+Lloh3767:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp3288:
 	add	x2, sp, #648
@@ -32183,9 +32250,9 @@ Ltmp3289:
 ; %bb.190:
 Ltmp3290:
 	mov	x26, x0
-Lloh3754:
+Lloh3768:
 	adrp	x3, l__unnamed_cfstring_.755@PAGE
-Lloh3755:
+Lloh3769:
 	add	x3, x3, l__unnamed_cfstring_.755@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -32223,14 +32290,14 @@ Ltmp3302:
 	bl	_objc_release
 Ltmp3303:
 ; %bb.197:
-Lloh3756:
+Lloh3770:
 	adrp	x8, l__unnamed_cfstring_.743@PAGE
-Lloh3757:
+Lloh3771:
 	add	x8, x8, l__unnamed_cfstring_.743@PAGEOFF
 	str	x8, [sp, #528]
-Lloh3758:
+Lloh3772:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3759:
+Lloh3773:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp3304:
 	mov	x1, x20
@@ -32242,14 +32309,14 @@ Ltmp3305:
 ; %bb.198:
 	mov	x19, x0
 	str	x0, [sp, #568]
-Lloh3760:
+Lloh3774:
 	adrp	x8, l__unnamed_cfstring_.746@PAGE
-Lloh3761:
+Lloh3775:
 	add	x8, x8, l__unnamed_cfstring_.746@PAGEOFF
 	str	x8, [sp, #536]
-Lloh3762:
+Lloh3776:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3763:
+Lloh3777:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp3306:
 	mov	x1, x20
@@ -32261,14 +32328,14 @@ Ltmp3307:
 ; %bb.199:
 	mov	x21, x0
 	str	x0, [sp, #576]
-Lloh3764:
+Lloh3778:
 	adrp	x8, l__unnamed_cfstring_.749@PAGE
-Lloh3765:
+Lloh3779:
 	add	x8, x8, l__unnamed_cfstring_.749@PAGEOFF
 	str	x8, [sp, #544]
-Lloh3766:
+Lloh3780:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3767:
+Lloh3781:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp3308:
 	mov	x1, x20
@@ -32280,14 +32347,14 @@ Ltmp3309:
 ; %bb.200:
 	mov	x22, x0
 	str	x0, [sp, #584]
-Lloh3768:
+Lloh3782:
 	adrp	x8, l__unnamed_cfstring_.752@PAGE
-Lloh3769:
+Lloh3783:
 	add	x8, x8, l__unnamed_cfstring_.752@PAGEOFF
 	str	x8, [sp, #552]
-Lloh3770:
+Lloh3784:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3771:
+Lloh3785:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp3310:
 	mov	x1, x20
@@ -32300,9 +32367,9 @@ Ltmp3311:
 	mov	x24, x0
 	str	x0, [sp, #592]
 	str	x28, [sp, #560]
-Lloh3772:
+Lloh3786:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3773:
+Lloh3787:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp3312:
 	mov	x1, x20
@@ -32314,9 +32381,9 @@ Ltmp3313:
 ; %bb.202:
 	mov	x25, x0
 	str	x0, [sp, #600]
-Lloh3774:
+Lloh3788:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh3775:
+Lloh3789:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
 Ltmp3314:
 	add	x2, sp, #568
@@ -32330,9 +32397,9 @@ Ltmp3315:
 ; %bb.203:
 Ltmp3316:
 	mov	x26, x0
-Lloh3776:
+Lloh3790:
 	adrp	x3, l__unnamed_cfstring_.758@PAGE
-Lloh3777:
+Lloh3791:
 	add	x3, x3, l__unnamed_cfstring_.758@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -32370,9 +32437,9 @@ Ltmp3328:
 	bl	_objc_release
 Ltmp3329:
 ; %bb.210:
-Lloh3778:
+Lloh3792:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3779:
+Lloh3793:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x8, [sp, #224]                  ; 8-byte Folded Reload
 	ldr	x9, [sp, #168]                  ; 8-byte Folded Reload
@@ -32386,9 +32453,9 @@ Ltmp3331:
 ; %bb.211:
 Ltmp3332:
 	mov	x19, x0
-Lloh3780:
+Lloh3794:
 	adrp	x3, l__unnamed_cfstring_.761@PAGE
-Lloh3781:
+Lloh3795:
 	add	x3, x3, l__unnamed_cfstring_.761@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -32401,9 +32468,9 @@ Ltmp3334:
 	bl	_objc_release
 Ltmp3335:
 ; %bb.213:
-Lloh3782:
+Lloh3796:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3783:
+Lloh3797:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x8, [sp, #216]                  ; 8-byte Folded Reload
 	ldr	x9, [sp, #160]                  ; 8-byte Folded Reload
@@ -32417,9 +32484,9 @@ Ltmp3337:
 ; %bb.214:
 Ltmp3338:
 	mov	x19, x0
-Lloh3784:
+Lloh3798:
 	adrp	x3, l__unnamed_cfstring_.764@PAGE
-Lloh3785:
+Lloh3799:
 	add	x3, x3, l__unnamed_cfstring_.764@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -32432,9 +32499,9 @@ Ltmp3340:
 	bl	_objc_release
 Ltmp3341:
 ; %bb.216:
-Lloh3786:
+Lloh3800:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3787:
+Lloh3801:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x8, [sp, #208]                  ; 8-byte Folded Reload
 	ldr	x9, [sp, #152]                  ; 8-byte Folded Reload
@@ -32448,9 +32515,9 @@ Ltmp3343:
 ; %bb.217:
 Ltmp3344:
 	mov	x19, x0
-Lloh3788:
+Lloh3802:
 	adrp	x3, l__unnamed_cfstring_.767@PAGE
-Lloh3789:
+Lloh3803:
 	add	x3, x3, l__unnamed_cfstring_.767@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -32463,9 +32530,9 @@ Ltmp3346:
 	bl	_objc_release
 Ltmp3347:
 ; %bb.219:
-Lloh3790:
+Lloh3804:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3791:
+Lloh3805:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x8, [sp, #136]                  ; 8-byte Folded Reload
 	ldr	x9, [sp, #80]                   ; 8-byte Folded Reload
@@ -32479,9 +32546,9 @@ Ltmp3349:
 ; %bb.220:
 Ltmp3350:
 	mov	x19, x0
-Lloh3792:
+Lloh3806:
 	adrp	x3, l__unnamed_cfstring_.770@PAGE
-Lloh3793:
+Lloh3807:
 	add	x3, x3, l__unnamed_cfstring_.770@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -32494,9 +32561,9 @@ Ltmp3352:
 	bl	_objc_release
 Ltmp3353:
 ; %bb.222:
-Lloh3794:
+Lloh3808:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3795:
+Lloh3809:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x8, [sp, #128]                  ; 8-byte Folded Reload
 	ldr	x9, [sp, #64]                   ; 8-byte Folded Reload
@@ -32510,9 +32577,9 @@ Ltmp3355:
 ; %bb.223:
 Ltmp3356:
 	mov	x19, x0
-Lloh3796:
+Lloh3810:
 	adrp	x3, l__unnamed_cfstring_.773@PAGE
-Lloh3797:
+Lloh3811:
 	add	x3, x3, l__unnamed_cfstring_.773@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -32525,9 +32592,9 @@ Ltmp3358:
 	bl	_objc_release
 Ltmp3359:
 ; %bb.225:
-Lloh3798:
+Lloh3812:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3799:
+Lloh3813:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x8, [sp, #224]                  ; 8-byte Folded Reload
 	ldr	x9, [sp, #168]                  ; 8-byte Folded Reload
@@ -32542,9 +32609,9 @@ Ltmp3361:
 ; %bb.226:
 Ltmp3362:
 	mov	x19, x0
-Lloh3800:
+Lloh3814:
 	adrp	x3, l__unnamed_cfstring_.776@PAGE
-Lloh3801:
+Lloh3815:
 	add	x3, x3, l__unnamed_cfstring_.776@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -32557,9 +32624,9 @@ Ltmp3364:
 	bl	_objc_release
 Ltmp3365:
 ; %bb.228:
-Lloh3802:
+Lloh3816:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3803:
+Lloh3817:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x8, [sp, #216]                  ; 8-byte Folded Reload
 	ldr	x9, [sp, #160]                  ; 8-byte Folded Reload
@@ -32574,9 +32641,9 @@ Ltmp3367:
 ; %bb.229:
 Ltmp3368:
 	mov	x19, x0
-Lloh3804:
+Lloh3818:
 	adrp	x3, l__unnamed_cfstring_.779@PAGE
-Lloh3805:
+Lloh3819:
 	add	x3, x3, l__unnamed_cfstring_.779@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -32589,9 +32656,9 @@ Ltmp3370:
 	bl	_objc_release
 Ltmp3371:
 ; %bb.231:
-Lloh3806:
+Lloh3820:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3807:
+Lloh3821:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	x8, [sp, #208]                  ; 8-byte Folded Reload
 	ldr	x9, [sp, #152]                  ; 8-byte Folded Reload
@@ -32606,9 +32673,9 @@ Ltmp3373:
 ; %bb.232:
 Ltmp3374:
 	mov	x19, x0
-Lloh3808:
+Lloh3822:
 	adrp	x3, l__unnamed_cfstring_.782@PAGE
-Lloh3809:
+Lloh3823:
 	add	x3, x3, l__unnamed_cfstring_.782@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -32621,9 +32688,9 @@ Ltmp3376:
 	bl	_objc_release
 Ltmp3377:
 ; %bb.234:
-Lloh3810:
+Lloh3824:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3811:
+Lloh3825:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp3378:
 	ldr	x1, [sp, #256]                  ; 8-byte Folded Reload
@@ -32635,9 +32702,9 @@ Ltmp3379:
 ; %bb.235:
 Ltmp3380:
 	mov	x19, x0
-Lloh3812:
+Lloh3826:
 	adrp	x3, l__unnamed_cfstring_.785@PAGE
-Lloh3813:
+Lloh3827:
 	add	x3, x3, l__unnamed_cfstring_.785@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -32651,9 +32718,9 @@ Ltmp3382:
 Ltmp3383:
 ; %bb.237:
 Ltmp3384:
-Lloh3814:
+Lloh3828:
 	adrp	x3, l__unnamed_cfstring_.422@PAGE
-Lloh3815:
+Lloh3829:
 	add	x3, x3, l__unnamed_cfstring_.422@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -32661,9 +32728,9 @@ Lloh3815:
 	bl	_objc_msgSend
 Ltmp3385:
 ; %bb.238:
-Lloh3816:
+Lloh3830:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3817:
+Lloh3831:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp3386:
 	ldr	x1, [sp, #256]                  ; 8-byte Folded Reload
@@ -32675,9 +32742,9 @@ Ltmp3387:
 ; %bb.239:
 Ltmp3388:
 	mov	x19, x0
-Lloh3818:
+Lloh3832:
 	adrp	x3, l__unnamed_cfstring_.788@PAGE
-Lloh3819:
+Lloh3833:
 	add	x3, x3, l__unnamed_cfstring_.788@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -32690,9 +32757,9 @@ Ltmp3390:
 	bl	_objc_release
 Ltmp3391:
 ; %bb.241:
-Lloh3820:
+Lloh3834:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3821:
+Lloh3835:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp3392:
 	ldr	x1, [sp, #256]                  ; 8-byte Folded Reload
@@ -32704,9 +32771,9 @@ Ltmp3393:
 ; %bb.242:
 Ltmp3394:
 	mov	x19, x0
-Lloh3822:
+Lloh3836:
 	adrp	x3, l__unnamed_cfstring_.565@PAGE
-Lloh3823:
+Lloh3837:
 	add	x3, x3, l__unnamed_cfstring_.565@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -32722,24 +32789,24 @@ Ltmp3397:
 	ldr	x8, [sp, #24]                   ; 8-byte Folded Reload
 	cmp	x8, #0
 	mov	x20, x8
-Lloh3824:
+Lloh3838:
 	adrp	x9, ___NSDictionary0__struct@GOTPAGE
-Lloh3825:
+Lloh3839:
 	ldr	x9, [x9, ___NSDictionary0__struct@GOTPAGEOFF]
 	csel	x2, x9, x8, eq
 Ltmp3398:
-Lloh3826:
+Lloh3840:
 	adrp	x3, l__unnamed_cfstring_.499@PAGE
-Lloh3827:
+Lloh3841:
 	add	x3, x3, l__unnamed_cfstring_.499@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
 	bl	_objc_msgSend
 Ltmp3399:
 ; %bb.245:
-Lloh3828:
+Lloh3842:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3829:
+Lloh3843:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldrb	w2, [sp, #487]
 Ltmp3400:
@@ -32751,9 +32818,9 @@ Ltmp3401:
 ; %bb.246:
 Ltmp3402:
 	mov	x19, x0
-Lloh3830:
+Lloh3844:
 	adrp	x3, l__unnamed_cfstring_.502@PAGE
-Lloh3831:
+Lloh3845:
 	add	x3, x3, l__unnamed_cfstring_.502@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -32768,24 +32835,24 @@ Ltmp3405:
 ; %bb.248:
 	ldr	x8, [sp, #32]                   ; 8-byte Folded Reload
 	cmp	x8, #0
-Lloh3832:
+Lloh3846:
 	adrp	x9, l__unnamed_cfstring_.180@PAGE
-Lloh3833:
+Lloh3847:
 	add	x9, x9, l__unnamed_cfstring_.180@PAGEOFF
 	csel	x2, x9, x8, eq
 Ltmp3406:
-Lloh3834:
+Lloh3848:
 	adrp	x3, l__unnamed_cfstring_.522@PAGE
-Lloh3835:
+Lloh3849:
 	add	x3, x3, l__unnamed_cfstring_.522@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
 	bl	_objc_msgSend
 Ltmp3407:
 ; %bb.249:
-Lloh3836:
+Lloh3850:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3837:
+Lloh3851:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp3408:
 	ldr	x1, [sp, #256]                  ; 8-byte Folded Reload
@@ -32797,9 +32864,9 @@ Ltmp3409:
 ; %bb.250:
 Ltmp3410:
 	mov	x19, x0
-Lloh3838:
+Lloh3852:
 	adrp	x3, l__unnamed_cfstring_.505@PAGE
-Lloh3839:
+Lloh3853:
 	add	x3, x3, l__unnamed_cfstring_.505@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -32812,9 +32879,9 @@ Ltmp3412:
 	bl	_objc_release
 Ltmp3413:
 ; %bb.252:
-Lloh3840:
+Lloh3854:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh3841:
+Lloh3855:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 Ltmp3414:
 	ldr	w8, [sp, #52]                   ; 4-byte Folded Reload
@@ -32827,9 +32894,9 @@ Ltmp3415:
 ; %bb.253:
 Ltmp3416:
 	mov	x19, x0
-Lloh3842:
+Lloh3856:
 	adrp	x3, l__unnamed_cfstring_.508@PAGE
-Lloh3843:
+Lloh3857:
 	add	x3, x3, l__unnamed_cfstring_.508@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -32845,9 +32912,9 @@ Ltmp3419:
 	ldr	w8, [sp, #240]                  ; 4-byte Folded Reload
 	tbz	w8, #0, LBB36_257
 ; %bb.256:
-Lloh3844:
+Lloh3858:
 	adrp	x2, l__unnamed_cfstring_.180@PAGE
-Lloh3845:
+Lloh3859:
 	add	x2, x2, l__unnamed_cfstring_.180@PAGEOFF
 	b	LBB36_259
 LBB36_257:
@@ -32857,18 +32924,18 @@ Ltmp3420:
 	bl	_objc_msgSend
 Ltmp3421:
 ; %bb.258:
-Lloh3846:
+Lloh3860:
 	adrp	x8, l__unnamed_cfstring_.791@PAGE
-Lloh3847:
+Lloh3861:
 	add	x8, x8, l__unnamed_cfstring_.791@PAGEOFF
 	cmp	x0, #0
 	ldr	x9, [sp, #200]                  ; 8-byte Folded Reload
 	csel	x2, x8, x9, eq
 LBB36_259:
 Ltmp3422:
-Lloh3848:
+Lloh3862:
 	adrp	x3, l__unnamed_cfstring_.49@PAGE
-Lloh3849:
+Lloh3863:
 	add	x3, x3, l__unnamed_cfstring_.49@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -32876,13 +32943,13 @@ Lloh3849:
 Ltmp3423:
 ; %bb.260:
 Ltmp3424:
-Lloh3850:
+Lloh3864:
 	adrp	x2, l__unnamed_cfstring_.20@PAGE
-Lloh3851:
+Lloh3865:
 	add	x2, x2, l__unnamed_cfstring_.20@PAGEOFF
-Lloh3852:
+Lloh3866:
 	adrp	x3, l__unnamed_cfstring_.23@PAGE
-Lloh3853:
+Lloh3867:
 	add	x3, x3, l__unnamed_cfstring_.23@PAGEOFF
 	mov	x0, x27
 	mov	x1, x23
@@ -32950,11 +33017,11 @@ Ltmp3465:
 Ltmp3466:
 ; %bb.273:
 	ldur	x8, [x29, #-160]
-Lloh3854:
+Lloh3868:
 	adrp	x9, ___stack_chk_guard@GOTPAGE
-Lloh3855:
+Lloh3869:
 	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
-Lloh3856:
+Lloh3870:
 	ldr	x9, [x9]
 	cmp	x9, x8
 	b.ne	LBB36_277
@@ -33013,19 +33080,19 @@ Ltmp2988:
 	bl	_objc_begin_catch
 	mov	x19, x0
 	bl	_objc_retain
-Lloh3857:
+Lloh3871:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh3858:
+Lloh3872:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh3859:
+Lloh3873:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh3860:
+Lloh3874:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp2989:
 	str	x19, [sp]
-Lloh3861:
+Lloh3875:
 	adrp	x2, l__unnamed_cfstring_.666@PAGE
-Lloh3862:
+Lloh3876:
 	add	x2, x2, l__unnamed_cfstring_.666@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -33033,85 +33100,85 @@ Lloh3862:
 Ltmp2990:
 ; %bb.286:
 	mov	x21, x0
-Lloh3863:
+Lloh3877:
 	adrp	x8, ___kCFBooleanFalse@GOTPAGE
-Lloh3864:
+Lloh3878:
 	ldr	x8, [x8, ___kCFBooleanFalse@GOTPAGEOFF]
-Lloh3865:
+Lloh3879:
 	adrp	x9, l__unnamed_cfstring_.12@PAGE
-Lloh3866:
+Lloh3880:
 	add	x9, x9, l__unnamed_cfstring_.12@PAGEOFF
-Lloh3867:
+Lloh3881:
 	adrp	x10, l__unnamed_cfstring_.177@PAGE
-Lloh3868:
+Lloh3882:
 	add	x10, x10, l__unnamed_cfstring_.177@PAGEOFF
 	str	x9, [sp, #880]
 	str	x10, [sp, #888]
-Lloh3869:
+Lloh3883:
 	adrp	x9, l__unnamed_cfstring_.180@PAGE
-Lloh3870:
+Lloh3884:
 	add	x9, x9, l__unnamed_cfstring_.180@PAGEOFF
 	stp	x8, x9, [x29, #-224]
-Lloh3871:
+Lloh3885:
 	adrp	x8, l__unnamed_cfstring_.186@PAGE
-Lloh3872:
+Lloh3886:
 	add	x8, x8, l__unnamed_cfstring_.186@PAGEOFF
-Lloh3873:
+Lloh3887:
 	adrp	x9, ___NSDictionary0__struct@GOTPAGE
-Lloh3874:
+Lloh3888:
 	ldr	x9, [x9, ___NSDictionary0__struct@GOTPAGEOFF]
-Lloh3875:
+Lloh3889:
 	adrp	x10, l__unnamed_cfstring_.49@PAGE
-Lloh3876:
+Lloh3890:
 	add	x10, x10, l__unnamed_cfstring_.49@PAGEOFF
 	str	x8, [sp, #896]
 	str	x10, [sp, #904]
 	stp	x9, x0, [x29, #-208]
-Lloh3877:
+Lloh3891:
 	adrp	x8, l__unnamed_cfstring_.461@PAGE
-Lloh3878:
+Lloh3892:
 	add	x8, x8, l__unnamed_cfstring_.461@PAGEOFF
-Lloh3879:
+Lloh3893:
 	adrp	x9, ___kCFBooleanTrue@GOTPAGE
-Lloh3880:
+Lloh3894:
 	ldr	x9, [x9, ___kCFBooleanTrue@GOTPAGEOFF]
-Lloh3881:
+Lloh3895:
 	adrp	x10, l__unnamed_cfstring_.464@PAGE
-Lloh3882:
+Lloh3896:
 	add	x10, x10, l__unnamed_cfstring_.464@PAGEOFF
 	str	x8, [sp, #912]
 	str	x10, [sp, #920]
-Lloh3883:
+Lloh3897:
 	adrp	x8, l__unnamed_nsconstantintegernumber_@PAGE
-Lloh3884:
+Lloh3898:
 	add	x8, x8, l__unnamed_nsconstantintegernumber_@PAGEOFF
 	stp	x9, x8, [x29, #-192]
-Lloh3885:
+Lloh3899:
 	adrp	x8, l__unnamed_cfstring_.467@PAGE
-Lloh3886:
+Lloh3900:
 	add	x8, x8, l__unnamed_cfstring_.467@PAGEOFF
-Lloh3887:
+Lloh3901:
 	adrp	x9, ___NSArray0__struct@GOTPAGE
-Lloh3888:
+Lloh3902:
 	ldr	x9, [x9, ___NSArray0__struct@GOTPAGEOFF]
-Lloh3889:
+Lloh3903:
 	adrp	x10, l__unnamed_cfstring_.23@PAGE
-Lloh3890:
+Lloh3904:
 	add	x10, x10, l__unnamed_cfstring_.23@PAGEOFF
 	str	x8, [sp, #928]
 	str	x10, [sp, #936]
-Lloh3891:
+Lloh3905:
 	adrp	x8, l__unnamed_cfstring_.20@PAGE
-Lloh3892:
+Lloh3906:
 	add	x8, x8, l__unnamed_cfstring_.20@PAGEOFF
 	stp	x9, x8, [x29, #-176]
-Lloh3893:
+Lloh3907:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
-Lloh3894:
+Lloh3908:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
-Lloh3895:
+Lloh3909:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
-Lloh3896:
+Lloh3910:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.100@PAGEOFF]
 Ltmp2991:
 	sub	x2, x29, #224
@@ -33198,19 +33265,19 @@ LBB36_308:
 	bl	_objc_begin_catch
 	mov	x19, x0
 	bl	_objc_retain
-Lloh3897:
+Lloh3911:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh3898:
+Lloh3912:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh3899:
+Lloh3913:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh3900:
+Lloh3914:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp3078:
 	str	x19, [sp]
-Lloh3901:
+Lloh3915:
 	adrp	x2, l__unnamed_cfstring_.678@PAGE
-Lloh3902:
+Lloh3916:
 	add	x2, x2, l__unnamed_cfstring_.678@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -33245,19 +33312,19 @@ LBB36_316:
 	bl	_objc_begin_catch
 	mov	x19, x0
 	bl	_objc_retain
-Lloh3903:
+Lloh3917:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh3904:
+Lloh3918:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh3905:
+Lloh3919:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh3906:
+Lloh3920:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp3450:
 	str	x19, [sp]
-Lloh3907:
+Lloh3921:
 	adrp	x2, l__unnamed_cfstring_.794@PAGE
-Lloh3908:
+Lloh3922:
 	add	x2, x2, l__unnamed_cfstring_.794@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -33265,9 +33332,9 @@ Lloh3908:
 Ltmp3451:
 ; %bb.318:
 	mov	x20, x0
-Lloh3909:
+Lloh3923:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.808@PAGE
-Lloh3910:
+Lloh3924:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.808@PAGEOFF]
 Ltmp3452:
 	bl	_objc_msgSend
@@ -33313,220 +33380,220 @@ Ltmp3467:
 LBB36_326:
 	mov	x0, x26
 	bl	__Unwind_Resume
-	.loh AdrpLdrGotLdr	Lloh3501, Lloh3502, Lloh3503
-	.loh AdrpLdrGotLdr	Lloh3507, Lloh3508, Lloh3509
-	.loh AdrpLdrGotLdr	Lloh3504, Lloh3505, Lloh3506
-	.loh AdrpAdd	Lloh3510, Lloh3511
-	.loh AdrpAdd	Lloh3512, Lloh3513
-	.loh AdrpLdr	Lloh3514, Lloh3515
-	.loh AdrpAdd	Lloh3516, Lloh3517
-	.loh AdrpAdd	Lloh3520, Lloh3521
-	.loh AdrpAdd	Lloh3518, Lloh3519
-	.loh AdrpLdr	Lloh3524, Lloh3525
-	.loh AdrpAdrp	Lloh3522, Lloh3524
-	.loh AdrpLdr	Lloh3522, Lloh3523
+	.loh AdrpLdrGotLdr	Lloh3515, Lloh3516, Lloh3517
+	.loh AdrpLdrGotLdr	Lloh3521, Lloh3522, Lloh3523
+	.loh AdrpLdrGotLdr	Lloh3518, Lloh3519, Lloh3520
+	.loh AdrpAdd	Lloh3524, Lloh3525
 	.loh AdrpAdd	Lloh3526, Lloh3527
 	.loh AdrpLdr	Lloh3528, Lloh3529
+	.loh AdrpAdd	Lloh3530, Lloh3531
+	.loh AdrpAdd	Lloh3534, Lloh3535
 	.loh AdrpAdd	Lloh3532, Lloh3533
-	.loh AdrpLdr	Lloh3530, Lloh3531
-	.loh AdrpLdr	Lloh3534, Lloh3535
-	.loh AdrpAdd	Lloh3536, Lloh3537
-	.loh AdrpAdd	Lloh3538, Lloh3539
-	.loh AdrpLdr	Lloh3540, Lloh3541
-	.loh AdrpAdd	Lloh3542, Lloh3543
-	.loh AdrpAdd	Lloh3544, Lloh3545
+	.loh AdrpLdr	Lloh3538, Lloh3539
+	.loh AdrpAdrp	Lloh3536, Lloh3538
+	.loh AdrpLdr	Lloh3536, Lloh3537
+	.loh AdrpAdd	Lloh3540, Lloh3541
+	.loh AdrpLdr	Lloh3542, Lloh3543
 	.loh AdrpAdd	Lloh3546, Lloh3547
-	.loh AdrpAdd	Lloh3548, Lloh3549
+	.loh AdrpLdr	Lloh3544, Lloh3545
+	.loh AdrpLdr	Lloh3548, Lloh3549
 	.loh AdrpAdd	Lloh3550, Lloh3551
 	.loh AdrpAdd	Lloh3552, Lloh3553
 	.loh AdrpLdr	Lloh3554, Lloh3555
-	.loh AdrpLdr	Lloh3556, Lloh3557
-	.loh AdrpAdd	Lloh3560, Lloh3561
+	.loh AdrpAdd	Lloh3556, Lloh3557
 	.loh AdrpAdd	Lloh3558, Lloh3559
-	.loh AdrpLdr	Lloh3562, Lloh3563
+	.loh AdrpAdd	Lloh3560, Lloh3561
+	.loh AdrpAdd	Lloh3562, Lloh3563
 	.loh AdrpAdd	Lloh3564, Lloh3565
 	.loh AdrpAdd	Lloh3566, Lloh3567
-	.loh AdrpAdd	Lloh3568, Lloh3569
-	.loh AdrpAdd	Lloh3570, Lloh3571
-	.loh AdrpAdd	Lloh3572, Lloh3573
+	.loh AdrpLdr	Lloh3568, Lloh3569
+	.loh AdrpLdr	Lloh3570, Lloh3571
 	.loh AdrpAdd	Lloh3574, Lloh3575
-	.loh AdrpAdd	Lloh3576, Lloh3577
-	.loh AdrpLdr	Lloh3578, Lloh3579
+	.loh AdrpAdd	Lloh3572, Lloh3573
+	.loh AdrpLdr	Lloh3576, Lloh3577
+	.loh AdrpAdd	Lloh3578, Lloh3579
 	.loh AdrpAdd	Lloh3580, Lloh3581
-	.loh AdrpAdd	Lloh3584, Lloh3585
 	.loh AdrpAdd	Lloh3582, Lloh3583
+	.loh AdrpAdd	Lloh3584, Lloh3585
 	.loh AdrpAdd	Lloh3586, Lloh3587
-	.loh AdrpLdr	Lloh3588, Lloh3589
+	.loh AdrpAdd	Lloh3588, Lloh3589
 	.loh AdrpAdd	Lloh3590, Lloh3591
-	.loh AdrpLdrGot	Lloh3592, Lloh3593
+	.loh AdrpLdr	Lloh3592, Lloh3593
 	.loh AdrpAdd	Lloh3594, Lloh3595
-	.loh AdrpLdr	Lloh3596, Lloh3597
 	.loh AdrpAdd	Lloh3598, Lloh3599
-	.loh AdrpLdr	Lloh3600, Lloh3601
-	.loh AdrpAdd	Lloh3602, Lloh3603
-	.loh AdrpLdr	Lloh3604, Lloh3605
-	.loh AdrpAdd	Lloh3606, Lloh3607
-	.loh AdrpLdr	Lloh3608, Lloh3609
-	.loh AdrpLdrGot	Lloh3610, Lloh3611
+	.loh AdrpAdd	Lloh3596, Lloh3597
+	.loh AdrpAdd	Lloh3600, Lloh3601
+	.loh AdrpLdr	Lloh3602, Lloh3603
+	.loh AdrpAdd	Lloh3604, Lloh3605
+	.loh AdrpLdrGot	Lloh3606, Lloh3607
+	.loh AdrpAdd	Lloh3608, Lloh3609
+	.loh AdrpLdr	Lloh3610, Lloh3611
 	.loh AdrpAdd	Lloh3612, Lloh3613
 	.loh AdrpLdr	Lloh3614, Lloh3615
 	.loh AdrpAdd	Lloh3616, Lloh3617
-	.loh AdrpLdrGot	Lloh3618, Lloh3619
+	.loh AdrpLdr	Lloh3618, Lloh3619
+	.loh AdrpAdd	Lloh3620, Lloh3621
 	.loh AdrpLdr	Lloh3622, Lloh3623
-	.loh AdrpAdrp	Lloh3620, Lloh3622
-	.loh AdrpLdr	Lloh3620, Lloh3621
-	.loh AdrpLdr	Lloh3626, Lloh3627
-	.loh AdrpAdrp	Lloh3624, Lloh3626
-	.loh AdrpLdr	Lloh3624, Lloh3625
-	.loh AdrpAdd	Lloh3630, Lloh3631
+	.loh AdrpLdrGot	Lloh3624, Lloh3625
+	.loh AdrpAdd	Lloh3626, Lloh3627
 	.loh AdrpLdr	Lloh3628, Lloh3629
-	.loh AdrpAdd	Lloh3634, Lloh3635
-	.loh AdrpAdd	Lloh3632, Lloh3633
-	.loh AdrpAdd	Lloh3636, Lloh3637
-	.loh AdrpAdd	Lloh3638, Lloh3639
-	.loh AdrpAdd	Lloh3642, Lloh3643
-	.loh AdrpAdd	Lloh3640, Lloh3641
-	.loh AdrpAdd	Lloh3646, Lloh3647
+	.loh AdrpAdd	Lloh3630, Lloh3631
+	.loh AdrpLdrGot	Lloh3632, Lloh3633
+	.loh AdrpLdr	Lloh3636, Lloh3637
+	.loh AdrpAdrp	Lloh3634, Lloh3636
+	.loh AdrpLdr	Lloh3634, Lloh3635
+	.loh AdrpLdr	Lloh3640, Lloh3641
+	.loh AdrpAdrp	Lloh3638, Lloh3640
+	.loh AdrpLdr	Lloh3638, Lloh3639
 	.loh AdrpAdd	Lloh3644, Lloh3645
+	.loh AdrpLdr	Lloh3642, Lloh3643
+	.loh AdrpAdd	Lloh3648, Lloh3649
+	.loh AdrpAdd	Lloh3646, Lloh3647
 	.loh AdrpAdd	Lloh3650, Lloh3651
-	.loh AdrpLdrGot	Lloh3648, Lloh3649
 	.loh AdrpAdd	Lloh3652, Lloh3653
-	.loh AdrpLdr	Lloh3656, Lloh3657
-	.loh AdrpAdrp	Lloh3654, Lloh3656
-	.loh AdrpLdr	Lloh3654, Lloh3655
-	.loh AdrpLdr	Lloh3658, Lloh3659
+	.loh AdrpAdd	Lloh3656, Lloh3657
+	.loh AdrpAdd	Lloh3654, Lloh3655
 	.loh AdrpAdd	Lloh3660, Lloh3661
-	.loh AdrpLdr	Lloh3662, Lloh3663
+	.loh AdrpAdd	Lloh3658, Lloh3659
 	.loh AdrpAdd	Lloh3664, Lloh3665
+	.loh AdrpLdrGot	Lloh3662, Lloh3663
+	.loh AdrpAdd	Lloh3666, Lloh3667
+	.loh AdrpLdr	Lloh3670, Lloh3671
+	.loh AdrpAdrp	Lloh3668, Lloh3670
 	.loh AdrpLdr	Lloh3668, Lloh3669
-	.loh AdrpAdrp	Lloh3666, Lloh3668
-	.loh AdrpLdr	Lloh3666, Lloh3667
-	.loh AdrpAdd	Lloh3670, Lloh3671
+	.loh AdrpLdr	Lloh3672, Lloh3673
 	.loh AdrpAdd	Lloh3674, Lloh3675
-	.loh AdrpAdd	Lloh3672, Lloh3673
-	.loh AdrpLdr	Lloh3678, Lloh3679
-	.loh AdrpAdd	Lloh3676, Lloh3677
+	.loh AdrpLdr	Lloh3676, Lloh3677
+	.loh AdrpAdd	Lloh3678, Lloh3679
 	.loh AdrpLdr	Lloh3682, Lloh3683
-	.loh AdrpAdd	Lloh3680, Lloh3681
-	.loh AdrpLdr	Lloh3686, Lloh3687
+	.loh AdrpAdrp	Lloh3680, Lloh3682
+	.loh AdrpLdr	Lloh3680, Lloh3681
 	.loh AdrpAdd	Lloh3684, Lloh3685
-	.loh AdrpLdr	Lloh3690, Lloh3691
 	.loh AdrpAdd	Lloh3688, Lloh3689
-	.loh AdrpLdr	Lloh3694, Lloh3695
-	.loh AdrpAdd	Lloh3692, Lloh3693
-	.loh AdrpLdr	Lloh3698, Lloh3699
-	.loh AdrpAdd	Lloh3696, Lloh3697
-	.loh AdrpLdr	Lloh3702, Lloh3703
-	.loh AdrpAdd	Lloh3700, Lloh3701
-	.loh AdrpLdr	Lloh3706, Lloh3707
-	.loh AdrpAdd	Lloh3704, Lloh3705
-	.loh AdrpLdr	Lloh3710, Lloh3711
-	.loh AdrpAdd	Lloh3708, Lloh3709
-	.loh AdrpLdr	Lloh3714, Lloh3715
-	.loh AdrpAdd	Lloh3712, Lloh3713
-	.loh AdrpLdr	Lloh3718, Lloh3719
-	.loh AdrpAdd	Lloh3716, Lloh3717
-	.loh AdrpLdr	Lloh3722, Lloh3723
-	.loh AdrpAdd	Lloh3720, Lloh3721
-	.loh AdrpLdr	Lloh3726, Lloh3727
-	.loh AdrpAdrp	Lloh3724, Lloh3726
+	.loh AdrpAdd	Lloh3686, Lloh3687
+	.loh AdrpLdr	Lloh3692, Lloh3693
+	.loh AdrpAdd	Lloh3690, Lloh3691
+	.loh AdrpLdr	Lloh3696, Lloh3697
+	.loh AdrpAdd	Lloh3694, Lloh3695
+	.loh AdrpLdr	Lloh3700, Lloh3701
+	.loh AdrpAdd	Lloh3698, Lloh3699
+	.loh AdrpLdr	Lloh3704, Lloh3705
+	.loh AdrpAdd	Lloh3702, Lloh3703
+	.loh AdrpLdr	Lloh3708, Lloh3709
+	.loh AdrpAdd	Lloh3706, Lloh3707
+	.loh AdrpLdr	Lloh3712, Lloh3713
+	.loh AdrpAdd	Lloh3710, Lloh3711
+	.loh AdrpLdr	Lloh3716, Lloh3717
+	.loh AdrpAdd	Lloh3714, Lloh3715
+	.loh AdrpLdr	Lloh3720, Lloh3721
+	.loh AdrpAdd	Lloh3718, Lloh3719
 	.loh AdrpLdr	Lloh3724, Lloh3725
-	.loh AdrpAdd	Lloh3728, Lloh3729
-	.loh AdrpLdr	Lloh3734, Lloh3735
-	.loh AdrpAdrp	Lloh3732, Lloh3734
+	.loh AdrpAdd	Lloh3722, Lloh3723
+	.loh AdrpLdr	Lloh3728, Lloh3729
+	.loh AdrpAdd	Lloh3726, Lloh3727
 	.loh AdrpLdr	Lloh3732, Lloh3733
 	.loh AdrpAdd	Lloh3730, Lloh3731
+	.loh AdrpLdr	Lloh3736, Lloh3737
+	.loh AdrpAdd	Lloh3734, Lloh3735
+	.loh AdrpLdr	Lloh3740, Lloh3741
+	.loh AdrpAdrp	Lloh3738, Lloh3740
 	.loh AdrpLdr	Lloh3738, Lloh3739
-	.loh AdrpAdd	Lloh3736, Lloh3737
-	.loh AdrpLdr	Lloh3742, Lloh3743
-	.loh AdrpAdd	Lloh3740, Lloh3741
+	.loh AdrpAdd	Lloh3742, Lloh3743
+	.loh AdrpLdr	Lloh3748, Lloh3749
+	.loh AdrpAdrp	Lloh3746, Lloh3748
 	.loh AdrpLdr	Lloh3746, Lloh3747
 	.loh AdrpAdd	Lloh3744, Lloh3745
-	.loh AdrpLdr	Lloh3750, Lloh3751
-	.loh AdrpAdd	Lloh3748, Lloh3749
 	.loh AdrpLdr	Lloh3752, Lloh3753
+	.loh AdrpAdd	Lloh3750, Lloh3751
+	.loh AdrpLdr	Lloh3756, Lloh3757
 	.loh AdrpAdd	Lloh3754, Lloh3755
-	.loh AdrpLdr	Lloh3758, Lloh3759
-	.loh AdrpAdd	Lloh3756, Lloh3757
-	.loh AdrpLdr	Lloh3762, Lloh3763
-	.loh AdrpAdd	Lloh3760, Lloh3761
+	.loh AdrpLdr	Lloh3760, Lloh3761
+	.loh AdrpAdd	Lloh3758, Lloh3759
+	.loh AdrpLdr	Lloh3764, Lloh3765
+	.loh AdrpAdd	Lloh3762, Lloh3763
 	.loh AdrpLdr	Lloh3766, Lloh3767
-	.loh AdrpAdd	Lloh3764, Lloh3765
-	.loh AdrpLdr	Lloh3770, Lloh3771
 	.loh AdrpAdd	Lloh3768, Lloh3769
 	.loh AdrpLdr	Lloh3772, Lloh3773
-	.loh AdrpLdr	Lloh3774, Lloh3775
-	.loh AdrpAdd	Lloh3776, Lloh3777
-	.loh AdrpLdr	Lloh3778, Lloh3779
-	.loh AdrpAdd	Lloh3780, Lloh3781
-	.loh AdrpLdr	Lloh3782, Lloh3783
-	.loh AdrpAdd	Lloh3784, Lloh3785
+	.loh AdrpAdd	Lloh3770, Lloh3771
+	.loh AdrpLdr	Lloh3776, Lloh3777
+	.loh AdrpAdd	Lloh3774, Lloh3775
+	.loh AdrpLdr	Lloh3780, Lloh3781
+	.loh AdrpAdd	Lloh3778, Lloh3779
+	.loh AdrpLdr	Lloh3784, Lloh3785
+	.loh AdrpAdd	Lloh3782, Lloh3783
 	.loh AdrpLdr	Lloh3786, Lloh3787
-	.loh AdrpAdd	Lloh3788, Lloh3789
-	.loh AdrpLdr	Lloh3790, Lloh3791
-	.loh AdrpAdd	Lloh3792, Lloh3793
-	.loh AdrpLdr	Lloh3794, Lloh3795
-	.loh AdrpAdd	Lloh3796, Lloh3797
-	.loh AdrpLdr	Lloh3798, Lloh3799
-	.loh AdrpAdd	Lloh3800, Lloh3801
-	.loh AdrpLdr	Lloh3802, Lloh3803
-	.loh AdrpAdd	Lloh3804, Lloh3805
-	.loh AdrpLdr	Lloh3806, Lloh3807
-	.loh AdrpAdd	Lloh3808, Lloh3809
-	.loh AdrpLdr	Lloh3810, Lloh3811
-	.loh AdrpAdd	Lloh3812, Lloh3813
+	.loh AdrpLdr	Lloh3788, Lloh3789
+	.loh AdrpAdd	Lloh3790, Lloh3791
+	.loh AdrpLdr	Lloh3792, Lloh3793
+	.loh AdrpAdd	Lloh3794, Lloh3795
+	.loh AdrpLdr	Lloh3796, Lloh3797
+	.loh AdrpAdd	Lloh3798, Lloh3799
+	.loh AdrpLdr	Lloh3800, Lloh3801
+	.loh AdrpAdd	Lloh3802, Lloh3803
+	.loh AdrpLdr	Lloh3804, Lloh3805
+	.loh AdrpAdd	Lloh3806, Lloh3807
+	.loh AdrpLdr	Lloh3808, Lloh3809
+	.loh AdrpAdd	Lloh3810, Lloh3811
+	.loh AdrpLdr	Lloh3812, Lloh3813
 	.loh AdrpAdd	Lloh3814, Lloh3815
 	.loh AdrpLdr	Lloh3816, Lloh3817
 	.loh AdrpAdd	Lloh3818, Lloh3819
 	.loh AdrpLdr	Lloh3820, Lloh3821
 	.loh AdrpAdd	Lloh3822, Lloh3823
+	.loh AdrpLdr	Lloh3824, Lloh3825
 	.loh AdrpAdd	Lloh3826, Lloh3827
-	.loh AdrpLdrGot	Lloh3824, Lloh3825
-	.loh AdrpLdr	Lloh3828, Lloh3829
-	.loh AdrpAdd	Lloh3830, Lloh3831
-	.loh AdrpAdd	Lloh3834, Lloh3835
+	.loh AdrpAdd	Lloh3828, Lloh3829
+	.loh AdrpLdr	Lloh3830, Lloh3831
 	.loh AdrpAdd	Lloh3832, Lloh3833
-	.loh AdrpLdr	Lloh3836, Lloh3837
-	.loh AdrpAdd	Lloh3838, Lloh3839
-	.loh AdrpLdr	Lloh3840, Lloh3841
-	.loh AdrpAdd	Lloh3842, Lloh3843
+	.loh AdrpLdr	Lloh3834, Lloh3835
+	.loh AdrpAdd	Lloh3836, Lloh3837
+	.loh AdrpAdd	Lloh3840, Lloh3841
+	.loh AdrpLdrGot	Lloh3838, Lloh3839
+	.loh AdrpLdr	Lloh3842, Lloh3843
 	.loh AdrpAdd	Lloh3844, Lloh3845
-	.loh AdrpAdd	Lloh3846, Lloh3847
 	.loh AdrpAdd	Lloh3848, Lloh3849
+	.loh AdrpAdd	Lloh3846, Lloh3847
+	.loh AdrpLdr	Lloh3850, Lloh3851
 	.loh AdrpAdd	Lloh3852, Lloh3853
-	.loh AdrpAdd	Lloh3850, Lloh3851
-	.loh AdrpLdrGotLdr	Lloh3854, Lloh3855, Lloh3856
-	.loh AdrpAdd	Lloh3861, Lloh3862
-	.loh AdrpLdr	Lloh3859, Lloh3860
-	.loh AdrpAdrp	Lloh3857, Lloh3859
-	.loh AdrpLdr	Lloh3857, Lloh3858
-	.loh AdrpLdr	Lloh3895, Lloh3896
-	.loh AdrpAdrp	Lloh3893, Lloh3895
-	.loh AdrpLdr	Lloh3893, Lloh3894
+	.loh AdrpLdr	Lloh3854, Lloh3855
+	.loh AdrpAdd	Lloh3856, Lloh3857
+	.loh AdrpAdd	Lloh3858, Lloh3859
+	.loh AdrpAdd	Lloh3860, Lloh3861
+	.loh AdrpAdd	Lloh3862, Lloh3863
+	.loh AdrpAdd	Lloh3866, Lloh3867
+	.loh AdrpAdd	Lloh3864, Lloh3865
+	.loh AdrpLdrGotLdr	Lloh3868, Lloh3869, Lloh3870
+	.loh AdrpAdd	Lloh3875, Lloh3876
+	.loh AdrpLdr	Lloh3873, Lloh3874
+	.loh AdrpAdrp	Lloh3871, Lloh3873
+	.loh AdrpLdr	Lloh3871, Lloh3872
+	.loh AdrpLdr	Lloh3909, Lloh3910
+	.loh AdrpAdrp	Lloh3907, Lloh3909
+	.loh AdrpLdr	Lloh3907, Lloh3908
+	.loh AdrpAdd	Lloh3905, Lloh3906
+	.loh AdrpAdd	Lloh3903, Lloh3904
+	.loh AdrpLdrGot	Lloh3901, Lloh3902
+	.loh AdrpAdd	Lloh3899, Lloh3900
+	.loh AdrpAdd	Lloh3897, Lloh3898
+	.loh AdrpAdd	Lloh3895, Lloh3896
+	.loh AdrpLdrGot	Lloh3893, Lloh3894
 	.loh AdrpAdd	Lloh3891, Lloh3892
 	.loh AdrpAdd	Lloh3889, Lloh3890
 	.loh AdrpLdrGot	Lloh3887, Lloh3888
 	.loh AdrpAdd	Lloh3885, Lloh3886
 	.loh AdrpAdd	Lloh3883, Lloh3884
 	.loh AdrpAdd	Lloh3881, Lloh3882
-	.loh AdrpLdrGot	Lloh3879, Lloh3880
-	.loh AdrpAdd	Lloh3877, Lloh3878
-	.loh AdrpAdd	Lloh3875, Lloh3876
-	.loh AdrpLdrGot	Lloh3873, Lloh3874
-	.loh AdrpAdd	Lloh3871, Lloh3872
-	.loh AdrpAdd	Lloh3869, Lloh3870
-	.loh AdrpAdd	Lloh3867, Lloh3868
-	.loh AdrpAdd	Lloh3865, Lloh3866
-	.loh AdrpLdrGot	Lloh3863, Lloh3864
-	.loh AdrpAdd	Lloh3901, Lloh3902
-	.loh AdrpLdr	Lloh3899, Lloh3900
-	.loh AdrpAdrp	Lloh3897, Lloh3899
-	.loh AdrpLdr	Lloh3897, Lloh3898
-	.loh AdrpAdd	Lloh3907, Lloh3908
-	.loh AdrpLdr	Lloh3905, Lloh3906
-	.loh AdrpAdrp	Lloh3903, Lloh3905
-	.loh AdrpLdr	Lloh3903, Lloh3904
-	.loh AdrpLdr	Lloh3909, Lloh3910
+	.loh AdrpAdd	Lloh3879, Lloh3880
+	.loh AdrpLdrGot	Lloh3877, Lloh3878
+	.loh AdrpAdd	Lloh3915, Lloh3916
+	.loh AdrpLdr	Lloh3913, Lloh3914
+	.loh AdrpAdrp	Lloh3911, Lloh3913
+	.loh AdrpLdr	Lloh3911, Lloh3912
+	.loh AdrpAdd	Lloh3921, Lloh3922
+	.loh AdrpLdr	Lloh3919, Lloh3920
+	.loh AdrpAdrp	Lloh3917, Lloh3919
+	.loh AdrpLdr	Lloh3917, Lloh3918
+	.loh AdrpLdr	Lloh3923, Lloh3924
 Lfunc_end20:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -34048,21 +34115,21 @@ Lfunc_begin21:
 	.cfi_offset w24, -64
 	.cfi_offset b8, -72
 	.cfi_offset b9, -80
-Lloh3911:
+Lloh3925:
 	adrp	x8, _gInstalled@PAGE
 	mov	w19, #1                         ; =0x1
 	strb	w19, [x8, _gInstalled@PAGEOFF]
-Lloh3912:
+Lloh3926:
 	adrp	x8, _gTestWin@PAGE
-Lloh3913:
+Lloh3927:
 	ldr	x8, [x8, _gTestWin@PAGEOFF]
-Lloh3914:
+Lloh3928:
 	adrp	x9, _gTestView@PAGE
-Lloh3915:
+Lloh3929:
 	ldr	x9, [x9, _gTestView@PAGEOFF]
-Lloh3916:
+Lloh3930:
 	adrp	x10, _gTestLabel@PAGE
-Lloh3917:
+Lloh3931:
 	ldr	x10, [x10, _gTestLabel@PAGEOFF]
 	cmp	x8, #0
 	ccmp	x9, #0, #0, eq
@@ -34085,32 +34152,32 @@ LBB37_2:
 	ldr	x0, [x8, _gLastCoords@PAGEOFF]
 	str	xzr, [x8, _gLastCoords@PAGEOFF]
 	bl	_objc_release
-Lloh3918:
+Lloh3932:
 	adrp	x8, _gLastGoodApi@PAGE
 	mov	w9, #-1                         ; =0xffffffff
 	str	w9, [x8, _gLastGoodApi@PAGEOFF]
-Lloh3919:
+Lloh3933:
 	adrp	x8, _gInitCleanup@PAGE
 	ldr	x0, [x8, _gInitCleanup@PAGEOFF]
 	str	xzr, [x8, _gInitCleanup@PAGEOFF]
 	bl	_objc_release
-Lloh3920:
+Lloh3934:
 	adrp	x8, _gSenderIdOverride@PAGE
 	str	xzr, [x8, _gSenderIdOverride@PAGEOFF]
-Lloh3921:
+Lloh3935:
 	adrp	x8, _gSyntheticHandIndex@PAGE
 	mov	w9, #99                         ; =0x63
 	str	w9, [x8, _gSyntheticHandIndex@PAGEOFF]
-Lloh3922:
+Lloh3936:
 	adrp	x8, _gSyntheticHandIdentity@PAGE
 	mov	w9, #256                        ; =0x100
 	str	w9, [x8, _gSyntheticHandIdentity@PAGEOFF]
-Lloh3923:
+Lloh3937:
 	adrp	x8, _gSyntheticIncludeActive@PAGE
 	str	w19, [x8, _gSyntheticIncludeActive@PAGEOFF]
-Lloh3924:
+Lloh3938:
 	adrp	x8, _gDispatchDiag@PAGE
-Lloh3925:
+Lloh3939:
 	add	x8, x8, _gDispatchDiag@PAGEOFF
 	movi.2d	v0, #0000000000000000
 	stp	q0, q0, [x8]
@@ -34125,146 +34192,146 @@ Lloh3925:
 	stp	q0, q0, [x8, #288]
 	stp	q0, q0, [x8, #320]
 	str	q0, [x8, #352]
-Lloh3926:
+Lloh3940:
 	adrp	x8, _gApiSends@PAGE
-Lloh3927:
+Lloh3941:
 	add	x8, x8, _gApiSends@PAGEOFF
 	stp	xzr, xzr, [x8]
 	str	xzr, [x8, #16]
-Lloh3928:
+Lloh3942:
 	adrp	x8, _gApiFails@PAGE
-Lloh3929:
+Lloh3943:
 	add	x8, x8, _gApiFails@PAGEOFF
 	stp	xzr, xzr, [x8, #8]
 	str	xzr, [x8]
-Lloh3930:
+Lloh3944:
 	adrp	x8, _gApiLastAt@PAGE
-Lloh3931:
+Lloh3945:
 	add	x8, x8, _gApiLastAt@PAGEOFF
 	stp	xzr, xzr, [x8, #8]
 	str	xzr, [x8]
-Lloh3932:
+Lloh3946:
 	adrp	x8, _gOrientNotifStarted@PAGE
 	strb	wzr, [x8, _gOrientNotifStarted@PAGEOFF]
-Lloh3933:
+Lloh3947:
 	adrp	x8, _gHaveRotation@PAGE
 	strb	wzr, [x8, _gHaveRotation@PAGEOFF]
-Lloh3934:
+Lloh3948:
 	adrp	x8, _gLastOrientPoll@PAGE
 	str	xzr, [x8, _gLastOrientPoll@PAGEOFF]
-Lloh3935:
+Lloh3949:
 	adrp	x8, _gDetectedRotation@PAGE
 	str	wzr, [x8, _gDetectedRotation@PAGEOFF]
-Lloh3936:
+Lloh3950:
 	adrp	x8, _gRotationSource@PAGE
 	ldr	x0, [x8, _gRotationSource@PAGEOFF]
-Lloh3937:
+Lloh3951:
 	adrp	x9, l__unnamed_cfstring_.8@PAGE
-Lloh3938:
+Lloh3952:
 	add	x9, x9, l__unnamed_cfstring_.8@PAGEOFF
 	str	x9, [x8, _gRotationSource@PAGEOFF]
 	bl	_objc_release
-Lloh3939:
+Lloh3953:
 	adrp	x8, _gDetectRawFBS@PAGE
 	str	wzr, [x8, _gDetectRawFBS@PAGEOFF]
-Lloh3940:
+Lloh3954:
 	adrp	x8, _gDetectRawActive@PAGE
 	str	wzr, [x8, _gDetectRawActive@PAGEOFF]
-Lloh3941:
+Lloh3955:
 	adrp	x8, _gDetectRawScene@PAGE
 	str	wzr, [x8, _gDetectRawScene@PAGEOFF]
-Lloh3942:
+Lloh3956:
 	adrp	x8, _gDetectRawUI@PAGE
 	str	wzr, [x8, _gDetectRawUI@PAGEOFF]
-Lloh3943:
+Lloh3957:
 	adrp	x8, _gDetectRawDevice@PAGE
 	str	wzr, [x8, _gDetectRawDevice@PAGEOFF]
-Lloh3944:
+Lloh3958:
 	adrp	x8, _gSBCache@PAGE
-Lloh3945:
+Lloh3959:
 	ldr	x0, [x8, _gSBCache@PAGEOFF]
 	cbz	x0, LBB37_4
 ; %bb.3:
-Lloh3946:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1754@PAGE
-Lloh3947:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1754@PAGEOFF]
+Lloh3960:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1769@PAGE
+Lloh3961:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1769@PAGEOFF]
 Ltmp3470:
 	bl	_objc_msgSend
 Ltmp3471:
 LBB37_4:
-Lloh3948:
+Lloh3962:
 	adrp	x8, _gSBCacheSBpid@PAGE
 	str	xzr, [x8, _gSBCacheSBpid@PAGEOFF]
-Lloh3949:
+Lloh3963:
 	adrp	x8, _gSBHandleIOKit@PAGE
 	str	xzr, [x8, _gSBHandleIOKit@PAGEOFF]
-Lloh3950:
+Lloh3964:
 	adrp	x8, _gSBClient@PAGE
 	str	xzr, [x8, _gSBClient@PAGEOFF]
-Lloh3951:
+Lloh3965:
 	adrp	x8, _gSBClientPid@PAGE
 	str	xzr, [x8, _gSBClientPid@PAGEOFF]
-Lloh3952:
+Lloh3966:
 	adrp	x8, _gSenderId@PAGE
 	str	xzr, [x8, _gSenderId@PAGEOFF]
-Lloh3953:
+Lloh3967:
 	adrp	x8, _gSenderIdSource@PAGE
 	ldr	x0, [x8, _gSenderIdSource@PAGEOFF]
 	str	xzr, [x8, _gSenderIdSource@PAGEOFF]
 	bl	_objc_release
-Lloh3954:
+Lloh3968:
 	adrp	x8, _gSenderIdPid@PAGE
 	str	xzr, [x8, _gSenderIdPid@PAGEOFF]
-Lloh3955:
+Lloh3969:
 	adrp	x8, _gProbeResult@PAGE
 	ldr	x0, [x8, _gProbeResult@PAGEOFF]
 	str	xzr, [x8, _gProbeResult@PAGEOFF]
 	bl	_objc_release
-Lloh3956:
+Lloh3970:
 	adrp	x8, _gProbeSBpid@PAGE
 	str	xzr, [x8, _gProbeSBpid@PAGEOFF]
-Lloh3957:
+Lloh3971:
 	adrp	x8, _gApiAvailable@PAGE
-Lloh3958:
+Lloh3972:
 	add	x8, x8, _gApiAvailable@PAGEOFF
 	strh	wzr, [x8]
 	strb	wzr, [x8, #2]
 Ltmp3472:
-Lloh3959:
+Lloh3973:
 	adrp	x0, _gLock@PAGE
-Lloh3960:
+Lloh3974:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp3473:
 ; %bb.5:
-Lloh3961:
+Lloh3975:
 	adrp	x0, _gState@PAGE
-Lloh3962:
+Lloh3976:
 	add	x0, x0, _gState@PAGEOFF
 	mov	w1, #824                        ; =0x338
 	bl	_bzero
 Ltmp3474:
-Lloh3963:
+Lloh3977:
 	adrp	x0, _gPhysTrack@PAGE
-Lloh3964:
+Lloh3978:
 	add	x0, x0, _gPhysTrack@PAGEOFF
 	bl	_ti_physical_init
 Ltmp3475:
 ; %bb.6:
-Lloh3965:
+Lloh3979:
 	adrp	x8, _gPhysActive@PAGE
-Lloh3966:
+Lloh3980:
 	add	x8, x8, _gPhysActive@PAGEOFF
 	stlr	wzr, [x8]
-Lloh3967:
+Lloh3981:
 	adrp	x8, _gPhysSeq@PAGE
-Lloh3968:
+Lloh3982:
 	add	x8, x8, _gPhysSeq@PAGEOFF
 	stlr	xzr, [x8]
-Lloh3969:
+Lloh3983:
 	adrp	x19, _gPhysMon@PAGE
-Lloh3970:
+Lloh3984:
 	add	x19, x19, _gPhysMon@PAGEOFF
 	ldr	d8, [x19]
 	ldp	w22, w23, [x19, #8]
@@ -34272,9 +34339,9 @@ Lloh3970:
 	mov	x0, x19
 	mov	w1, #664                        ; =0x298
 	bl	_bzero
-Lloh3971:
+Lloh3985:
 	adrp	x0, _gPhysPoll@PAGE
-Lloh3972:
+Lloh3986:
 	add	x0, x0, _gPhysPoll@PAGEOFF
 	mov	w1, #592                        ; =0x250
 	bl	_bzero
@@ -34285,46 +34352,46 @@ Lloh3972:
 	stp	w22, w8, [x19, #8]
 	str	x20, [x19, #56]
 LBB37_8:
-Lloh3973:
+Lloh3987:
 	adrp	x8, _gEnqFnGetType@PAGE
 	str	xzr, [x8, _gEnqFnGetType@PAGEOFF]
-Lloh3974:
+Lloh3988:
 	adrp	x8, _gEnqFnCreateData@PAGE
 	str	xzr, [x8, _gEnqFnCreateData@PAGEOFF]
-Lloh3975:
+Lloh3989:
 	adrp	x8, _gEnqFnDataLen@PAGE
 	str	xzr, [x8, _gEnqFnDataLen@PAGEOFF]
-Lloh3976:
+Lloh3990:
 	adrp	x8, _gEnqFnDataPtr@PAGE
 	str	xzr, [x8, _gEnqFnDataPtr@PAGEOFF]
-Lloh3977:
+Lloh3991:
 	adrp	x8, _gEnqFnMemcpy@PAGE
 	str	xzr, [x8, _gEnqFnMemcpy@PAGEOFF]
-Lloh3978:
+Lloh3992:
 	adrp	x8, _gEnqFnRelease@PAGE
 	str	xzr, [x8, _gEnqFnRelease@PAGEOFF]
-Lloh3979:
+Lloh3993:
 	adrp	x8, _gEnqOrigFn@PAGE
 	str	xzr, [x8, _gEnqOrigFn@PAGEOFF]
 Ltmp3476:
-Lloh3980:
+Lloh3994:
 	adrp	x0, _gLock@PAGE
-Lloh3981:
+Lloh3995:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp3477:
 ; %bb.9:
-Lloh3982:
+Lloh3996:
 	adrp	x8, _g_rl_ready@GOTPAGE
-Lloh3983:
+Lloh3997:
 	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
-Lloh3984:
+Lloh3998:
 	ldr	w8, [x8]
 Ltmp3478:
 	str	x8, [sp]
-Lloh3985:
+Lloh3999:
 	adrp	x0, l__unnamed_cfstring_.797@PAGE
-Lloh3986:
+Lloh4000:
 	add	x0, x0, l__unnamed_cfstring_.797@PAGEOFF
 	bl	_rl_log
 Ltmp3479:
@@ -34337,9 +34404,9 @@ Ltmp3481:
 ; %bb.11:
 Ltmp3482:
 	mov	x19, x0
-Lloh3987:
+Lloh4001:
 	adrp	x0, ___block_literal_global@PAGE
-Lloh3988:
+Lloh4002:
 	add	x0, x0, ___block_literal_global@PAGEOFF
 	bl	_rl_guard
 	mov	x29, x29
@@ -34375,19 +34442,19 @@ Ltmp3484:
 	bl	_objc_begin_catch
 	mov	x19, x0
 	bl	_objc_retain
-Lloh3989:
+Lloh4003:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh3990:
+Lloh4004:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh3991:
+Lloh4005:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh3992:
+Lloh4006:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp3485:
 	str	x19, [sp]
-Lloh3993:
+Lloh4007:
 	adrp	x2, l__unnamed_cfstring_.825@PAGE
-Lloh3994:
+Lloh4008:
 	add	x2, x2, l__unnamed_cfstring_.825@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -34400,9 +34467,9 @@ Ltmp3486:
 	bl	_objc_release
 Ltmp3487:
 	str	x19, [sp]
-Lloh3995:
+Lloh4009:
 	adrp	x0, l__unnamed_cfstring_.828@PAGE
-Lloh3996:
+Lloh4010:
 	add	x0, x0, l__unnamed_cfstring_.828@PAGEOFF
 	bl	_rl_log
 Ltmp3488:
@@ -34428,61 +34495,61 @@ Ltmp3489:
 LBB37_18:
 	mov	x0, x19
 	bl	__Unwind_Resume
-	.loh AdrpLdr	Lloh3916, Lloh3917
-	.loh AdrpLdr	Lloh3914, Lloh3915
-	.loh AdrpLdr	Lloh3912, Lloh3913
-	.loh AdrpAdrp	Lloh3911, Lloh3912
-	.loh AdrpLdr	Lloh3944, Lloh3945
-	.loh AdrpAdrp	Lloh3943, Lloh3944
-	.loh AdrpAdrp	Lloh3942, Lloh3943
-	.loh AdrpAdrp	Lloh3941, Lloh3942
-	.loh AdrpAdrp	Lloh3940, Lloh3941
-	.loh AdrpAdrp	Lloh3939, Lloh3940
-	.loh AdrpAdd	Lloh3937, Lloh3938
-	.loh AdrpAdrp	Lloh3935, Lloh3936
-	.loh AdrpAdrp	Lloh3934, Lloh3935
-	.loh AdrpAdrp	Lloh3933, Lloh3934
-	.loh AdrpAdrp	Lloh3932, Lloh3933
-	.loh AdrpAdd	Lloh3930, Lloh3931
-	.loh AdrpAdd	Lloh3928, Lloh3929
-	.loh AdrpAdd	Lloh3926, Lloh3927
-	.loh AdrpAdd	Lloh3924, Lloh3925
-	.loh AdrpAdrp	Lloh3923, Lloh3924
-	.loh AdrpAdrp	Lloh3922, Lloh3923
-	.loh AdrpAdrp	Lloh3921, Lloh3922
-	.loh AdrpAdrp	Lloh3920, Lloh3921
-	.loh AdrpAdrp	Lloh3918, Lloh3919
-	.loh AdrpLdr	Lloh3946, Lloh3947
-	.loh AdrpAdd	Lloh3959, Lloh3960
-	.loh AdrpAdd	Lloh3957, Lloh3958
+	.loh AdrpLdr	Lloh3930, Lloh3931
+	.loh AdrpLdr	Lloh3928, Lloh3929
+	.loh AdrpLdr	Lloh3926, Lloh3927
+	.loh AdrpAdrp	Lloh3925, Lloh3926
+	.loh AdrpLdr	Lloh3958, Lloh3959
+	.loh AdrpAdrp	Lloh3957, Lloh3958
 	.loh AdrpAdrp	Lloh3956, Lloh3957
+	.loh AdrpAdrp	Lloh3955, Lloh3956
 	.loh AdrpAdrp	Lloh3954, Lloh3955
-	.loh AdrpAdrp	Lloh3952, Lloh3953
-	.loh AdrpAdrp	Lloh3951, Lloh3952
-	.loh AdrpAdrp	Lloh3950, Lloh3951
+	.loh AdrpAdrp	Lloh3953, Lloh3954
+	.loh AdrpAdd	Lloh3951, Lloh3952
 	.loh AdrpAdrp	Lloh3949, Lloh3950
 	.loh AdrpAdrp	Lloh3948, Lloh3949
-	.loh AdrpAdd	Lloh3963, Lloh3964
-	.loh AdrpAdd	Lloh3961, Lloh3962
+	.loh AdrpAdrp	Lloh3947, Lloh3948
+	.loh AdrpAdrp	Lloh3946, Lloh3947
+	.loh AdrpAdd	Lloh3944, Lloh3945
+	.loh AdrpAdd	Lloh3942, Lloh3943
+	.loh AdrpAdd	Lloh3940, Lloh3941
+	.loh AdrpAdd	Lloh3938, Lloh3939
+	.loh AdrpAdrp	Lloh3937, Lloh3938
+	.loh AdrpAdrp	Lloh3936, Lloh3937
+	.loh AdrpAdrp	Lloh3935, Lloh3936
+	.loh AdrpAdrp	Lloh3934, Lloh3935
+	.loh AdrpAdrp	Lloh3932, Lloh3933
+	.loh AdrpLdr	Lloh3960, Lloh3961
+	.loh AdrpAdd	Lloh3973, Lloh3974
 	.loh AdrpAdd	Lloh3971, Lloh3972
-	.loh AdrpAdd	Lloh3969, Lloh3970
-	.loh AdrpAdd	Lloh3967, Lloh3968
-	.loh AdrpAdd	Lloh3965, Lloh3966
-	.loh AdrpAdd	Lloh3980, Lloh3981
-	.loh AdrpAdrp	Lloh3978, Lloh3979
-	.loh AdrpAdrp	Lloh3977, Lloh3978
-	.loh AdrpAdrp	Lloh3976, Lloh3977
-	.loh AdrpAdrp	Lloh3975, Lloh3976
-	.loh AdrpAdrp	Lloh3974, Lloh3975
-	.loh AdrpAdrp	Lloh3973, Lloh3974
+	.loh AdrpAdrp	Lloh3970, Lloh3971
+	.loh AdrpAdrp	Lloh3968, Lloh3969
+	.loh AdrpAdrp	Lloh3966, Lloh3967
+	.loh AdrpAdrp	Lloh3965, Lloh3966
+	.loh AdrpAdrp	Lloh3964, Lloh3965
+	.loh AdrpAdrp	Lloh3963, Lloh3964
+	.loh AdrpAdrp	Lloh3962, Lloh3963
+	.loh AdrpAdd	Lloh3977, Lloh3978
+	.loh AdrpAdd	Lloh3975, Lloh3976
 	.loh AdrpAdd	Lloh3985, Lloh3986
-	.loh AdrpLdrGotLdr	Lloh3982, Lloh3983, Lloh3984
-	.loh AdrpAdd	Lloh3987, Lloh3988
-	.loh AdrpAdd	Lloh3993, Lloh3994
-	.loh AdrpLdr	Lloh3991, Lloh3992
-	.loh AdrpAdrp	Lloh3989, Lloh3991
-	.loh AdrpLdr	Lloh3989, Lloh3990
-	.loh AdrpAdd	Lloh3995, Lloh3996
+	.loh AdrpAdd	Lloh3983, Lloh3984
+	.loh AdrpAdd	Lloh3981, Lloh3982
+	.loh AdrpAdd	Lloh3979, Lloh3980
+	.loh AdrpAdd	Lloh3994, Lloh3995
+	.loh AdrpAdrp	Lloh3992, Lloh3993
+	.loh AdrpAdrp	Lloh3991, Lloh3992
+	.loh AdrpAdrp	Lloh3990, Lloh3991
+	.loh AdrpAdrp	Lloh3989, Lloh3990
+	.loh AdrpAdrp	Lloh3988, Lloh3989
+	.loh AdrpAdrp	Lloh3987, Lloh3988
+	.loh AdrpAdd	Lloh3999, Lloh4000
+	.loh AdrpLdrGotLdr	Lloh3996, Lloh3997, Lloh3998
+	.loh AdrpAdd	Lloh4001, Lloh4002
+	.loh AdrpAdd	Lloh4007, Lloh4008
+	.loh AdrpLdr	Lloh4005, Lloh4006
+	.loh AdrpAdrp	Lloh4003, Lloh4005
+	.loh AdrpLdr	Lloh4003, Lloh4004
+	.loh AdrpAdd	Lloh4009, Lloh4010
 Lfunc_end21:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -34610,14 +34677,14 @@ Ltmp3493:
 Ltmp3494:
 ; %bb.3:
 	mov	x19, x0
-Lloh3997:
+Lloh4011:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.119@PAGE
-Lloh3998:
+Lloh4012:
 	ldr	x21, [x8, _OBJC_SELECTOR_REFERENCES_.119@PAGEOFF]
 Ltmp3496:
-Lloh3999:
+Lloh4013:
 	adrp	x2, l__unnamed_cfstring_.58@PAGE
-Lloh4000:
+Lloh4014:
 	add	x2, x2, l__unnamed_cfstring_.58@PAGEOFF
 	mov	x1, x21
 	bl	_objc_msgSend
@@ -34626,9 +34693,9 @@ Lloh4000:
 Ltmp3497:
 ; %bb.4:
 	mov	x22, x0
-Lloh4001:
+Lloh4015:
 	adrp	x8, ___NSArray0__struct@GOTPAGE
-Lloh4002:
+Lloh4016:
 	ldr	x8, [x8, ___NSArray0__struct@GOTPAGEOFF]
 	cmp	x0, #0
 	csel	x20, x8, x0, eq
@@ -34636,17 +34703,17 @@ Lloh4002:
 	bl	_objc_retain
 	mov	x0, x22
 	bl	_objc_release
-Lloh4003:
+Lloh4017:
 	adrp	x8, _g_rl_ready@GOTPAGE
-Lloh4004:
+Lloh4018:
 	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
-Lloh4005:
+Lloh4019:
 	ldr	w8, [x8]
-Lloh4006:
+Lloh4020:
 	adrp	x9, _g_inj_ready@GOTPAGE
-Lloh4007:
+Lloh4021:
 	ldr	x9, [x9, _g_inj_ready@GOTPAGEOFF]
-Lloh4008:
+Lloh4022:
 	ldr	w9, [x9]
 	cmp	w8, #0
 	ccmp	w9, #0, #4, ne
@@ -34662,16 +34729,16 @@ Ltmp3500:
 ; %bb.6:
 Ltmp3501:
 	mov	x22, x0
-Lloh4009:
+Lloh4023:
 	adrp	x0, _gLock@PAGE
-Lloh4010:
+Lloh4024:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 Ltmp3502:
 ; %bb.7:
-Lloh4011:
+Lloh4025:
 	adrp	x8, _gState@PAGE+48
-Lloh4012:
+Lloh4026:
 	add	x8, x8, _gState@PAGEOFF+48
 	str	wzr, [x8, #520]
 	movi.2d	v0, #0000000000000000
@@ -34679,36 +34746,36 @@ Lloh4012:
 	str	q0, [x8, #32]
 	str	xzr, [x8, #48]
 Ltmp3503:
-Lloh4013:
+Lloh4027:
 	adrp	x0, _gLock@PAGE
-Lloh4014:
+Lloh4028:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 Ltmp3504:
 ; %bb.8:
-Lloh4015:
+Lloh4029:
 	adrp	x8, _gApiSends@PAGE
-Lloh4016:
+Lloh4030:
 	add	x8, x8, _gApiSends@PAGEOFF
 	stp	xzr, xzr, [x8]
 	str	xzr, [x8, #16]
-Lloh4017:
+Lloh4031:
 	adrp	x8, _gApiFails@PAGE
-Lloh4018:
+Lloh4032:
 	add	x8, x8, _gApiFails@PAGEOFF
 	stp	xzr, xzr, [x8, #8]
 	str	xzr, [x8]
-Lloh4019:
+Lloh4033:
 	adrp	x8, _gApiLastAt@PAGE
-Lloh4020:
+Lloh4034:
 	add	x8, x8, _gApiLastAt@PAGEOFF
 	stp	xzr, xzr, [x8, #8]
 	str	xzr, [x8]
-Lloh4021:
+Lloh4035:
 	adrp	x8, _gLastGoodApi@PAGE
 	mov	w9, #-1                         ; =0xffffffff
 	str	w9, [x8, _gLastGoodApi@PAGEOFF]
-Lloh4022:
+Lloh4036:
 	adrp	x8, _gLastError@PAGE
 	ldr	x0, [x8, _gLastError@PAGEOFF]
 	str	xzr, [x8, _gLastError@PAGEOFF]
@@ -34723,9 +34790,9 @@ Lloh4022:
 	bl	_objc_release
 	cbz	x22, LBB38_12
 ; %bb.9:
-Lloh4023:
+Lloh4037:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_@PAGE
-Lloh4024:
+Lloh4038:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_@PAGEOFF]
 Ltmp3506:
 	str	x22, [sp, #64]                  ; 8-byte Folded Spill
@@ -34746,13 +34813,13 @@ LBB38_11:
 	add	sp, sp, #176
 	retab
 LBB38_12:
-Lloh4025:
+Lloh4039:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGE
-Lloh4026:
+Lloh4040:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGEOFF]
-Lloh4027:
+Lloh4041:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.117@PAGE
-Lloh4028:
+Lloh4042:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.117@PAGEOFF]
 Ltmp3508:
 	bl	_objc_msgSend
@@ -34766,9 +34833,9 @@ Ltmp3509:
 LBB38_14:
 	adrp	x19, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
 	ldr	x0, [x19, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh4029:
+Lloh4043:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.86@PAGE
-Lloh4030:
+Lloh4044:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.86@PAGEOFF]
 Ltmp3510:
 	mov	x2, x24
@@ -34778,14 +34845,14 @@ Ltmp3510:
 Ltmp3511:
 ; %bb.15:
 	mov	x26, x0
-Lloh4031:
+Lloh4045:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.14@PAGE
-Lloh4032:
+Lloh4046:
 	ldr	x25, [x8, _OBJC_SELECTOR_REFERENCES_.14@PAGEOFF]
 Ltmp3512:
-Lloh4033:
+Lloh4047:
 	adrp	x3, l__unnamed_cfstring_.412@PAGE
-Lloh4034:
+Lloh4048:
 	add	x3, x3, l__unnamed_cfstring_.412@PAGEOFF
 	mov	x0, x23
 	mov	x1, x25
@@ -34796,13 +34863,13 @@ Ltmp3513:
 	mov	x0, x26
 	bl	_objc_release
 	ldr	x27, [x19, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh4035:
+Lloh4049:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.799@PAGE
-Lloh4036:
+Lloh4050:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.799@PAGEOFF]
-Lloh4037:
+Lloh4051:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.801@PAGE
-Lloh4038:
+Lloh4052:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.801@PAGEOFF]
 Ltmp3514:
 	bl	_objc_msgSend
@@ -34811,17 +34878,17 @@ Ltmp3514:
 Ltmp3515:
 ; %bb.17:
 	mov	x26, x0
-Lloh4039:
+Lloh4053:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.803@PAGE
-Lloh4040:
+Lloh4054:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.803@PAGEOFF]
 Ltmp3516:
 	bl	_objc_msgSend
 Ltmp3517:
 ; %bb.18:
-Lloh4041:
+Lloh4055:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.94@PAGE
-Lloh4042:
+Lloh4056:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.94@PAGEOFF]
 Ltmp3518:
 	mov	x0, x27
@@ -34832,9 +34899,9 @@ Ltmp3519:
 ; %bb.19:
 Ltmp3520:
 	mov	x27, x0
-Lloh4043:
+Lloh4057:
 	adrp	x3, l__unnamed_cfstring_.391@PAGE
-Lloh4044:
+Lloh4058:
 	add	x3, x3, l__unnamed_cfstring_.391@PAGEOFF
 	mov	x0, x23
 	mov	x1, x25
@@ -34849,22 +34916,22 @@ Ltmp3521:
 	tbnz	w24, #0, LBB38_22
 ; %bb.21:
 Ltmp3522:
-Lloh4045:
+Lloh4059:
 	adrp	x2, l__unnamed_cfstring_.806@PAGE
-Lloh4046:
+Lloh4060:
 	add	x2, x2, l__unnamed_cfstring_.806@PAGEOFF
-Lloh4047:
+Lloh4061:
 	adrp	x3, l__unnamed_cfstring_.49@PAGE
-Lloh4048:
+Lloh4062:
 	add	x3, x3, l__unnamed_cfstring_.49@PAGEOFF
 	mov	x0, x23
 	mov	x1, x25
 	bl	_objc_msgSend
 Ltmp3523:
 LBB38_22:
-Lloh4049:
+Lloh4063:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.808@PAGE
-Lloh4050:
+Lloh4064:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.808@PAGEOFF]
 Ltmp3524:
 	mov	x0, x23
@@ -34876,14 +34943,14 @@ Ltmp3525:
 	str	x0, [x9, _gInitCleanup@PAGEOFF]
 	mov	x0, x8
 	bl	_objc_release
-Lloh4051:
+Lloh4065:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.816@PAGE
-Lloh4052:
+Lloh4066:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.816@PAGEOFF]
 Ltmp3526:
-Lloh4053:
+Lloh4067:
 	adrp	x2, l__unnamed_cfstring_.814@PAGE
-Lloh4054:
+Lloh4068:
 	add	x2, x2, l__unnamed_cfstring_.814@PAGEOFF
 	mov	x0, x20
 	bl	_objc_msgSend
@@ -34893,25 +34960,25 @@ Ltmp3527:
 ; %bb.24:
 	mov	x25, x0
 	ldrb	w28, [x28, _gInstalled@PAGEOFF]
-Lloh4055:
+Lloh4069:
 	adrp	x8, _g_rl_ready@GOTPAGE
-Lloh4056:
+Lloh4070:
 	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
-Lloh4057:
+Lloh4071:
 	ldr	w8, [x8]
 	cmp	w8, #0
-Lloh4058:
+Lloh4072:
 	adrp	x8, _g_inj_ready@GOTPAGE
-Lloh4059:
+Lloh4073:
 	ldr	x8, [x8, _g_inj_ready@GOTPAGEOFF]
-Lloh4060:
+Lloh4074:
 	ldr	w8, [x8]
 	ccmp	w8, #0, #4, ne
 	cset	w19, ne
 Ltmp3528:
-Lloh4061:
+Lloh4075:
 	adrp	x2, l__unnamed_cfstring_.12@PAGE
-Lloh4062:
+Lloh4076:
 	add	x2, x2, l__unnamed_cfstring_.12@PAGEOFF
 	mov	x0, x23
 	mov	x1, x21
@@ -34921,16 +34988,16 @@ Lloh4062:
 Ltmp3529:
 ; %bb.25:
 	mov	x26, x0
-Lloh4063:
+Lloh4077:
 	adrp	x8, ___kCFBooleanFalse@GOTPAGE
-Lloh4064:
+Lloh4078:
 	ldr	x8, [x8, ___kCFBooleanFalse@GOTPAGEOFF]
 	cmp	x0, #0
 	csel	x22, x8, x0, eq
 Ltmp3530:
-Lloh4065:
+Lloh4079:
 	adrp	x2, l__unnamed_cfstring_.464@PAGE
-Lloh4066:
+Lloh4080:
 	add	x2, x2, l__unnamed_cfstring_.464@PAGEOFF
 	mov	x0, x23
 	mov	x1, x21
@@ -34941,9 +35008,9 @@ Ltmp3531:
 ; %bb.26:
 Ltmp3532:
 	mov	x27, x0
-Lloh4067:
+Lloh4081:
 	adrp	x2, l__unnamed_cfstring_.597@PAGE
-Lloh4068:
+Lloh4082:
 	add	x2, x2, l__unnamed_cfstring_.597@PAGEOFF
 	mov	x0, x23
 	mov	x1, x21
@@ -34953,9 +35020,9 @@ Lloh4068:
 Ltmp3533:
 ; %bb.27:
 	mov	x21, x0
-Lloh4069:
+Lloh4083:
 	adrp	x8, l__unnamed_nsconstantintegernumber_@PAGE
-Lloh4070:
+Lloh4084:
 	add	x8, x8, l__unnamed_nsconstantintegernumber_@PAGEOFF
 	cmp	x27, #0
 	csel	x9, x8, x27, eq
@@ -34965,9 +35032,9 @@ Ltmp3534:
 	stp	x9, x8, [sp, #40]
 	stp	x24, x22, [sp, #24]
 	stp	x28, x19, [sp, #8]
-Lloh4071:
+Lloh4085:
 	adrp	x0, l__unnamed_cfstring_.811@PAGE
-Lloh4072:
+Lloh4086:
 	add	x0, x0, l__unnamed_cfstring_.811@PAGEOFF
 	str	x25, [sp]
 	bl	_rl_log
@@ -35024,19 +35091,19 @@ LBB38_34:
 	bl	_objc_begin_catch
 	mov	x19, x0
 	bl	_objc_retain
-Lloh4073:
+Lloh4087:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh4074:
+Lloh4088:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh4075:
+Lloh4089:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh4076:
+Lloh4090:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 Ltmp3537:
 	str	x19, [sp]
-Lloh4077:
+Lloh4091:
 	adrp	x2, l__unnamed_cfstring_.819@PAGE
-Lloh4078:
+Lloh4092:
 	add	x2, x2, l__unnamed_cfstring_.819@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -35050,9 +35117,9 @@ Ltmp3538:
 	bl	_objc_release
 Ltmp3539:
 	str	x19, [sp]
-Lloh4079:
+Lloh4093:
 	adrp	x0, l__unnamed_cfstring_.822@PAGE
-Lloh4080:
+Lloh4094:
 	add	x0, x0, l__unnamed_cfstring_.822@PAGEOFF
 	bl	_rl_log
 Ltmp3540:
@@ -35079,49 +35146,49 @@ Ltmp3541:
 LBB38_39:
 	mov	x0, x19
 	bl	__Unwind_Resume
-	.loh AdrpAdd	Lloh3999, Lloh4000
-	.loh AdrpLdr	Lloh3997, Lloh3998
-	.loh AdrpLdrGotLdr	Lloh4006, Lloh4007, Lloh4008
-	.loh AdrpLdrGotLdr	Lloh4003, Lloh4004, Lloh4005
-	.loh AdrpLdrGot	Lloh4001, Lloh4002
-	.loh AdrpAdd	Lloh4009, Lloh4010
 	.loh AdrpAdd	Lloh4013, Lloh4014
-	.loh AdrpAdd	Lloh4011, Lloh4012
-	.loh AdrpAdrp	Lloh4021, Lloh4022
-	.loh AdrpAdd	Lloh4019, Lloh4020
-	.loh AdrpAdd	Lloh4017, Lloh4018
-	.loh AdrpAdd	Lloh4015, Lloh4016
-	.loh AdrpLdr	Lloh4023, Lloh4024
-	.loh AdrpLdr	Lloh4027, Lloh4028
-	.loh AdrpAdrp	Lloh4025, Lloh4027
-	.loh AdrpLdr	Lloh4025, Lloh4026
-	.loh AdrpLdr	Lloh4029, Lloh4030
+	.loh AdrpLdr	Lloh4011, Lloh4012
+	.loh AdrpLdrGotLdr	Lloh4020, Lloh4021, Lloh4022
+	.loh AdrpLdrGotLdr	Lloh4017, Lloh4018, Lloh4019
+	.loh AdrpLdrGot	Lloh4015, Lloh4016
+	.loh AdrpAdd	Lloh4023, Lloh4024
+	.loh AdrpAdd	Lloh4027, Lloh4028
+	.loh AdrpAdd	Lloh4025, Lloh4026
+	.loh AdrpAdrp	Lloh4035, Lloh4036
 	.loh AdrpAdd	Lloh4033, Lloh4034
-	.loh AdrpLdr	Lloh4031, Lloh4032
+	.loh AdrpAdd	Lloh4031, Lloh4032
+	.loh AdrpAdd	Lloh4029, Lloh4030
 	.loh AdrpLdr	Lloh4037, Lloh4038
-	.loh AdrpAdrp	Lloh4035, Lloh4037
-	.loh AdrpLdr	Lloh4035, Lloh4036
-	.loh AdrpLdr	Lloh4039, Lloh4040
 	.loh AdrpLdr	Lloh4041, Lloh4042
-	.loh AdrpAdd	Lloh4043, Lloh4044
+	.loh AdrpAdrp	Lloh4039, Lloh4041
+	.loh AdrpLdr	Lloh4039, Lloh4040
+	.loh AdrpLdr	Lloh4043, Lloh4044
 	.loh AdrpAdd	Lloh4047, Lloh4048
-	.loh AdrpAdd	Lloh4045, Lloh4046
-	.loh AdrpLdr	Lloh4049, Lloh4050
-	.loh AdrpAdd	Lloh4053, Lloh4054
+	.loh AdrpLdr	Lloh4045, Lloh4046
 	.loh AdrpLdr	Lloh4051, Lloh4052
+	.loh AdrpAdrp	Lloh4049, Lloh4051
+	.loh AdrpLdr	Lloh4049, Lloh4050
+	.loh AdrpLdr	Lloh4053, Lloh4054
+	.loh AdrpLdr	Lloh4055, Lloh4056
+	.loh AdrpAdd	Lloh4057, Lloh4058
 	.loh AdrpAdd	Lloh4061, Lloh4062
-	.loh AdrpLdrGotLdr	Lloh4058, Lloh4059, Lloh4060
-	.loh AdrpLdrGotLdr	Lloh4055, Lloh4056, Lloh4057
-	.loh AdrpAdd	Lloh4065, Lloh4066
-	.loh AdrpLdrGot	Lloh4063, Lloh4064
+	.loh AdrpAdd	Lloh4059, Lloh4060
+	.loh AdrpLdr	Lloh4063, Lloh4064
 	.loh AdrpAdd	Lloh4067, Lloh4068
-	.loh AdrpAdd	Lloh4071, Lloh4072
-	.loh AdrpAdd	Lloh4069, Lloh4070
-	.loh AdrpAdd	Lloh4077, Lloh4078
-	.loh AdrpLdr	Lloh4075, Lloh4076
-	.loh AdrpAdrp	Lloh4073, Lloh4075
-	.loh AdrpLdr	Lloh4073, Lloh4074
+	.loh AdrpLdr	Lloh4065, Lloh4066
+	.loh AdrpAdd	Lloh4075, Lloh4076
+	.loh AdrpLdrGotLdr	Lloh4072, Lloh4073, Lloh4074
+	.loh AdrpLdrGotLdr	Lloh4069, Lloh4070, Lloh4071
 	.loh AdrpAdd	Lloh4079, Lloh4080
+	.loh AdrpLdrGot	Lloh4077, Lloh4078
+	.loh AdrpAdd	Lloh4081, Lloh4082
+	.loh AdrpAdd	Lloh4085, Lloh4086
+	.loh AdrpAdd	Lloh4083, Lloh4084
+	.loh AdrpAdd	Lloh4091, Lloh4092
+	.loh AdrpLdr	Lloh4089, Lloh4090
+	.loh AdrpAdrp	Lloh4087, Lloh4089
+	.loh AdrpLdr	Lloh4087, Lloh4088
+	.loh AdrpAdd	Lloh4093, Lloh4094
 Lfunc_end22:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -35248,13 +35315,13 @@ _ti_sb_cache_check:                     ; @ti_sb_cache_check
 	ldr	x8, [x19, _gSBCache@PAGEOFF]
 	cbnz	x8, LBB39_2
 ; %bb.1:
-Lloh4081:
+Lloh4095:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGE
-Lloh4082:
+Lloh4096:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.115@PAGEOFF]
-Lloh4083:
+Lloh4097:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.117@PAGE
-Lloh4084:
+Lloh4098:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.117@PAGEOFF]
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -35266,43 +35333,43 @@ Lloh4084:
 LBB39_2:
 	adrp	x20, _gSBCacheSBpid@PAGE
 	ldr	x8, [x20, _gSBCacheSBpid@PAGEOFF]
-Lloh4085:
+Lloh4099:
 	adrp	x21, _g_inj_sbpid@GOTPAGE
-Lloh4086:
+Lloh4100:
 	ldr	x21, [x21, _g_inj_sbpid@GOTPAGEOFF]
 	ldr	x9, [x21]
 	cmp	x8, x9
 	b.eq	LBB39_4
 ; %bb.3:
 	ldr	x0, [x19, _gSBCache@PAGEOFF]
-Lloh4087:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1754@PAGE
-Lloh4088:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1754@PAGEOFF]
+Lloh4101:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1769@PAGE
+Lloh4102:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1769@PAGEOFF]
 	bl	_objc_msgSend
 	ldr	x8, [x21]
 	str	x8, [x20, _gSBCacheSBpid@PAGEOFF]
-Lloh4089:
+Lloh4103:
 	adrp	x8, _gSBHandleIOKit@PAGE
 	str	xzr, [x8, _gSBHandleIOKit@PAGEOFF]
-Lloh4090:
+Lloh4104:
 	adrp	x8, _gSBClient@PAGE
 	str	xzr, [x8, _gSBClient@PAGEOFF]
-Lloh4091:
+Lloh4105:
 	adrp	x8, _gSBClientPid@PAGE
 	str	xzr, [x8, _gSBClientPid@PAGEOFF]
-Lloh4092:
+Lloh4106:
 	adrp	x8, _gSenderId@PAGE
 	str	xzr, [x8, _gSenderId@PAGEOFF]
-Lloh4093:
+Lloh4107:
 	adrp	x8, _gSenderIdSource@PAGE
 	ldr	x0, [x8, _gSenderIdSource@PAGEOFF]
 	str	xzr, [x8, _gSenderIdSource@PAGEOFF]
 	bl	_objc_release
-Lloh4094:
+Lloh4108:
 	adrp	x8, _gSenderIdPid@PAGE
 	str	xzr, [x8, _gSenderIdPid@PAGEOFF]
-Lloh4095:
+Lloh4109:
 	adrp	x8, _gSBDefaultTried@PAGE
 	strb	wzr, [x8, _gSBDefaultTried@PAGEOFF]
 LBB39_4:
@@ -35310,16 +35377,16 @@ LBB39_4:
 	ldp	x20, x19, [sp, #16]             ; 16-byte Folded Reload
 	ldp	x22, x21, [sp], #48             ; 16-byte Folded Reload
 	retab
-	.loh AdrpLdr	Lloh4083, Lloh4084
-	.loh AdrpAdrp	Lloh4081, Lloh4083
-	.loh AdrpLdr	Lloh4081, Lloh4082
-	.loh AdrpLdrGot	Lloh4085, Lloh4086
-	.loh AdrpAdrp	Lloh4094, Lloh4095
-	.loh AdrpAdrp	Lloh4092, Lloh4093
-	.loh AdrpAdrp	Lloh4091, Lloh4092
-	.loh AdrpAdrp	Lloh4090, Lloh4091
-	.loh AdrpAdrp	Lloh4089, Lloh4090
-	.loh AdrpLdr	Lloh4087, Lloh4088
+	.loh AdrpLdr	Lloh4097, Lloh4098
+	.loh AdrpAdrp	Lloh4095, Lloh4097
+	.loh AdrpLdr	Lloh4095, Lloh4096
+	.loh AdrpLdrGot	Lloh4099, Lloh4100
+	.loh AdrpAdrp	Lloh4108, Lloh4109
+	.loh AdrpAdrp	Lloh4106, Lloh4107
+	.loh AdrpAdrp	Lloh4105, Lloh4106
+	.loh AdrpAdrp	Lloh4104, Lloh4105
+	.loh AdrpAdrp	Lloh4103, Lloh4104
+	.loh AdrpLdr	Lloh4101, Lloh4102
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function ti_load_local_hid
@@ -35349,9 +35416,9 @@ Lfunc_begin23:
 	mov	x8, #0                          ; =0x0
 	mov	w9, #1                          ; =0x1
 	str	w9, [x10, _gLocalHID@PAGEOFF]
-Lloh4096:
+Lloh4110:
 	adrp	x20, l___const.ti_load_local_hid.paths@PAGE
-Lloh4097:
+Lloh4111:
 	add	x20, x20, l___const.ti_load_local_hid.paths@PAGEOFF
 LBB40_2:                                ; =>This Inner Loop Header: Depth=1
 	mov	x21, x9
@@ -35378,9 +35445,9 @@ Ltmp3544:
 	bl	_objc_end_catch
 	b	LBB40_4
 LBB40_7:
-Lloh4098:
+Lloh4112:
 	adrp	x8, _gLocalHID@PAGE+16
-Lloh4099:
+Lloh4113:
 	add	x8, x8, _gLocalHID@PAGEOFF+16
 	str	x0, [x8], #8
 	mov	x0, x8
@@ -35389,292 +35456,292 @@ Lloh4099:
 	mov	w3, #192                        ; =0xc0
 	bl	___strlcpy_chk
 LBB40_8:
-Lloh4100:
+Lloh4114:
 	adrp	x8, _gLocalHID@PAGE+16
-Lloh4101:
+Lloh4115:
 	ldr	x19, [x8, _gLocalHID@PAGEOFF+16]
 	cbz	x19, LBB40_10
 ; %bb.9:
-Lloh4102:
-	adrp	x1, l_.str.846@PAGE
-Lloh4103:
-	add	x1, x1, l_.str.846@PAGEOFF
-	mov	x0, x19
-	bl	_dlsym
-Lloh4104:
-	adrp	x21, _gLocalHID@PAGE+12
-Lloh4105:
-	add	x21, x21, _gLocalHID@PAGEOFF+12
-	stur	x0, [x21, #204]
-	sub	x20, x21, #12
-Lloh4106:
-	adrp	x1, l_.str.847@PAGE
-Lloh4107:
-	add	x1, x1, l_.str.847@PAGEOFF
-	mov	x0, x19
-	bl	_dlsym
-	stur	x0, [x21, #212]
-Lloh4108:
-	adrp	x1, l_.str.848@PAGE
-Lloh4109:
-	add	x1, x1, l_.str.848@PAGEOFF
-	mov	x0, x19
-	bl	_dlsym
-	stur	x0, [x21, #220]
-Lloh4110:
-	adrp	x1, l_.str.849@PAGE
-Lloh4111:
-	add	x1, x1, l_.str.849@PAGEOFF
-	mov	x0, x19
-	bl	_dlsym
-	stur	x0, [x21, #228]
-Lloh4112:
-	adrp	x1, l_.str.850@PAGE
-Lloh4113:
-	add	x1, x1, l_.str.850@PAGEOFF
-	mov	x0, x19
-	bl	_dlsym
-	stur	x0, [x21, #236]
-Lloh4114:
-	adrp	x1, l_.str.851@PAGE
-Lloh4115:
-	add	x1, x1, l_.str.851@PAGEOFF
-	mov	x0, x19
-	bl	_dlsym
-	stur	x0, [x21, #244]
 Lloh4116:
-	adrp	x1, l_.str.852@PAGE
-Lloh4117:
-	add	x1, x1, l_.str.852@PAGEOFF
-	mov	x0, x19
-	bl	_dlsym
-	stur	x0, [x21, #252]
-Lloh4118:
-	adrp	x1, l_.str.853@PAGE
-Lloh4119:
-	add	x1, x1, l_.str.853@PAGEOFF
-	mov	x0, x19
-	bl	_dlsym
-	str	x0, [x20, #272]
-Lloh4120:
-	adrp	x1, l_.str.854@PAGE
-Lloh4121:
-	add	x1, x1, l_.str.854@PAGEOFF
-	mov	x0, x19
-	bl	_dlsym
-	str	x0, [x20, #280]
-Lloh4122:
-	adrp	x1, l_.str.855@PAGE
-Lloh4123:
-	add	x1, x1, l_.str.855@PAGEOFF
-	mov	x0, x19
-	bl	_dlsym
-	str	x0, [x20, #288]
-Lloh4124:
-	adrp	x1, l_.str.856@PAGE
-Lloh4125:
-	add	x1, x1, l_.str.856@PAGEOFF
-	mov	x0, x19
-	bl	_dlsym
-	str	x0, [x20, #296]
-Lloh4126:
-	adrp	x1, l_.str.857@PAGE
-Lloh4127:
-	add	x1, x1, l_.str.857@PAGEOFF
-	mov	x0, x19
-	bl	_dlsym
-	str	x0, [x20, #304]
-Lloh4128:
 	adrp	x1, l_.str.858@PAGE
-Lloh4129:
+Lloh4117:
 	add	x1, x1, l_.str.858@PAGEOFF
 	mov	x0, x19
 	bl	_dlsym
-	str	x0, [x20, #312]
-Lloh4130:
+Lloh4118:
+	adrp	x21, _gLocalHID@PAGE+12
+Lloh4119:
+	add	x21, x21, _gLocalHID@PAGEOFF+12
+	stur	x0, [x21, #204]
+	sub	x20, x21, #12
+Lloh4120:
 	adrp	x1, l_.str.859@PAGE
-Lloh4131:
+Lloh4121:
 	add	x1, x1, l_.str.859@PAGEOFF
+	mov	x0, x19
+	bl	_dlsym
+	stur	x0, [x21, #212]
+Lloh4122:
+	adrp	x1, l_.str.860@PAGE
+Lloh4123:
+	add	x1, x1, l_.str.860@PAGEOFF
+	mov	x0, x19
+	bl	_dlsym
+	stur	x0, [x21, #220]
+Lloh4124:
+	adrp	x1, l_.str.861@PAGE
+Lloh4125:
+	add	x1, x1, l_.str.861@PAGEOFF
+	mov	x0, x19
+	bl	_dlsym
+	stur	x0, [x21, #228]
+Lloh4126:
+	adrp	x1, l_.str.862@PAGE
+Lloh4127:
+	add	x1, x1, l_.str.862@PAGEOFF
+	mov	x0, x19
+	bl	_dlsym
+	stur	x0, [x21, #236]
+Lloh4128:
+	adrp	x1, l_.str.863@PAGE
+Lloh4129:
+	add	x1, x1, l_.str.863@PAGEOFF
+	mov	x0, x19
+	bl	_dlsym
+	stur	x0, [x21, #244]
+Lloh4130:
+	adrp	x1, l_.str.864@PAGE
+Lloh4131:
+	add	x1, x1, l_.str.864@PAGEOFF
+	mov	x0, x19
+	bl	_dlsym
+	stur	x0, [x21, #252]
+Lloh4132:
+	adrp	x1, l_.str.865@PAGE
+Lloh4133:
+	add	x1, x1, l_.str.865@PAGEOFF
+	mov	x0, x19
+	bl	_dlsym
+	str	x0, [x20, #272]
+Lloh4134:
+	adrp	x1, l_.str.866@PAGE
+Lloh4135:
+	add	x1, x1, l_.str.866@PAGEOFF
+	mov	x0, x19
+	bl	_dlsym
+	str	x0, [x20, #280]
+Lloh4136:
+	adrp	x1, l_.str.867@PAGE
+Lloh4137:
+	add	x1, x1, l_.str.867@PAGEOFF
+	mov	x0, x19
+	bl	_dlsym
+	str	x0, [x20, #288]
+Lloh4138:
+	adrp	x1, l_.str.868@PAGE
+Lloh4139:
+	add	x1, x1, l_.str.868@PAGEOFF
+	mov	x0, x19
+	bl	_dlsym
+	str	x0, [x20, #296]
+Lloh4140:
+	adrp	x1, l_.str.869@PAGE
+Lloh4141:
+	add	x1, x1, l_.str.869@PAGEOFF
+	mov	x0, x19
+	bl	_dlsym
+	str	x0, [x20, #304]
+Lloh4142:
+	adrp	x1, l_.str.870@PAGE
+Lloh4143:
+	add	x1, x1, l_.str.870@PAGEOFF
+	mov	x0, x19
+	bl	_dlsym
+	str	x0, [x20, #312]
+Lloh4144:
+	adrp	x1, l_.str.871@PAGE
+Lloh4145:
+	add	x1, x1, l_.str.871@PAGEOFF
 	mov	x0, x19
 	bl	_dlsym
 	cmp	x0, #0
 	cset	w8, ne
 	str	w8, [x21]
-Lloh4132:
-	adrp	x1, l_.str.860@PAGE
-Lloh4133:
-	add	x1, x1, l_.str.860@PAGEOFF
+Lloh4146:
+	adrp	x1, l_.str.872@PAGE
+Lloh4147:
+	add	x1, x1, l_.str.872@PAGEOFF
 	mov	x0, x19
 	bl	_dlsym
 	str	x0, [x20, #320]
-Lloh4134:
-	adrp	x1, l_.str.861@PAGE
-Lloh4135:
-	add	x1, x1, l_.str.861@PAGEOFF
+Lloh4148:
+	adrp	x1, l_.str.873@PAGE
+Lloh4149:
+	add	x1, x1, l_.str.873@PAGEOFF
 	mov	x0, x19
 	bl	_dlsym
 	str	x0, [x20, #328]
-Lloh4136:
-	adrp	x1, l_.str.862@PAGE
-Lloh4137:
-	add	x1, x1, l_.str.862@PAGEOFF
+Lloh4150:
+	adrp	x1, l_.str.874@PAGE
+Lloh4151:
+	add	x1, x1, l_.str.874@PAGEOFF
 	mov	x0, x19
 	bl	_dlsym
 	str	x0, [x20, #336]
-Lloh4138:
-	adrp	x1, l_.str.863@PAGE
-Lloh4139:
-	add	x1, x1, l_.str.863@PAGEOFF
+Lloh4152:
+	adrp	x1, l_.str.875@PAGE
+Lloh4153:
+	add	x1, x1, l_.str.875@PAGEOFF
 	mov	x0, x19
 	bl	_dlsym
 	str	x0, [x20, #344]
 	b	LBB40_11
 LBB40_10:
-Lloh4140:
-	adrp	x1, l_.str.846@PAGE
-Lloh4141:
-	add	x1, x1, l_.str.846@PAGEOFF
-	mov	x0, #-2                         ; =0xfffffffffffffffe
-	bl	_dlsym
-Lloh4142:
-	adrp	x19, _gLocalHID@PAGE+12
-Lloh4143:
-	add	x19, x19, _gLocalHID@PAGEOFF+12
-	stur	x0, [x19, #204]
-	sub	x20, x19, #12
-Lloh4144:
-	adrp	x1, l_.str.847@PAGE
-Lloh4145:
-	add	x1, x1, l_.str.847@PAGEOFF
-	mov	x0, #-2                         ; =0xfffffffffffffffe
-	bl	_dlsym
-	stur	x0, [x19, #212]
-Lloh4146:
-	adrp	x1, l_.str.848@PAGE
-Lloh4147:
-	add	x1, x1, l_.str.848@PAGEOFF
-	mov	x0, #-2                         ; =0xfffffffffffffffe
-	bl	_dlsym
-	stur	x0, [x19, #220]
-Lloh4148:
-	adrp	x1, l_.str.849@PAGE
-Lloh4149:
-	add	x1, x1, l_.str.849@PAGEOFF
-	mov	x0, #-2                         ; =0xfffffffffffffffe
-	bl	_dlsym
-	stur	x0, [x19, #228]
-Lloh4150:
-	adrp	x1, l_.str.850@PAGE
-Lloh4151:
-	add	x1, x1, l_.str.850@PAGEOFF
-	mov	x0, #-2                         ; =0xfffffffffffffffe
-	bl	_dlsym
-	stur	x0, [x19, #236]
-Lloh4152:
-	adrp	x1, l_.str.851@PAGE
-Lloh4153:
-	add	x1, x1, l_.str.851@PAGEOFF
-	mov	x0, #-2                         ; =0xfffffffffffffffe
-	bl	_dlsym
-	stur	x0, [x19, #244]
 Lloh4154:
-	adrp	x1, l_.str.852@PAGE
-Lloh4155:
-	add	x1, x1, l_.str.852@PAGEOFF
-	mov	x0, #-2                         ; =0xfffffffffffffffe
-	bl	_dlsym
-	stur	x0, [x19, #252]
-Lloh4156:
-	adrp	x1, l_.str.853@PAGE
-Lloh4157:
-	add	x1, x1, l_.str.853@PAGEOFF
-	mov	x0, #-2                         ; =0xfffffffffffffffe
-	bl	_dlsym
-	str	x0, [x20, #272]
-Lloh4158:
-	adrp	x1, l_.str.854@PAGE
-Lloh4159:
-	add	x1, x1, l_.str.854@PAGEOFF
-	mov	x0, #-2                         ; =0xfffffffffffffffe
-	bl	_dlsym
-	str	x0, [x20, #280]
-Lloh4160:
-	adrp	x1, l_.str.855@PAGE
-Lloh4161:
-	add	x1, x1, l_.str.855@PAGEOFF
-	mov	x0, #-2                         ; =0xfffffffffffffffe
-	bl	_dlsym
-	str	x0, [x20, #288]
-Lloh4162:
-	adrp	x1, l_.str.856@PAGE
-Lloh4163:
-	add	x1, x1, l_.str.856@PAGEOFF
-	mov	x0, #-2                         ; =0xfffffffffffffffe
-	bl	_dlsym
-	str	x0, [x20, #296]
-Lloh4164:
-	adrp	x1, l_.str.857@PAGE
-Lloh4165:
-	add	x1, x1, l_.str.857@PAGEOFF
-	mov	x0, #-2                         ; =0xfffffffffffffffe
-	bl	_dlsym
-	str	x0, [x20, #304]
-Lloh4166:
 	adrp	x1, l_.str.858@PAGE
-Lloh4167:
+Lloh4155:
 	add	x1, x1, l_.str.858@PAGEOFF
 	mov	x0, #-2                         ; =0xfffffffffffffffe
 	bl	_dlsym
-	str	x0, [x20, #312]
-Lloh4168:
+Lloh4156:
+	adrp	x19, _gLocalHID@PAGE+12
+Lloh4157:
+	add	x19, x19, _gLocalHID@PAGEOFF+12
+	stur	x0, [x19, #204]
+	sub	x20, x19, #12
+Lloh4158:
 	adrp	x1, l_.str.859@PAGE
-Lloh4169:
+Lloh4159:
 	add	x1, x1, l_.str.859@PAGEOFF
+	mov	x0, #-2                         ; =0xfffffffffffffffe
+	bl	_dlsym
+	stur	x0, [x19, #212]
+Lloh4160:
+	adrp	x1, l_.str.860@PAGE
+Lloh4161:
+	add	x1, x1, l_.str.860@PAGEOFF
+	mov	x0, #-2                         ; =0xfffffffffffffffe
+	bl	_dlsym
+	stur	x0, [x19, #220]
+Lloh4162:
+	adrp	x1, l_.str.861@PAGE
+Lloh4163:
+	add	x1, x1, l_.str.861@PAGEOFF
+	mov	x0, #-2                         ; =0xfffffffffffffffe
+	bl	_dlsym
+	stur	x0, [x19, #228]
+Lloh4164:
+	adrp	x1, l_.str.862@PAGE
+Lloh4165:
+	add	x1, x1, l_.str.862@PAGEOFF
+	mov	x0, #-2                         ; =0xfffffffffffffffe
+	bl	_dlsym
+	stur	x0, [x19, #236]
+Lloh4166:
+	adrp	x1, l_.str.863@PAGE
+Lloh4167:
+	add	x1, x1, l_.str.863@PAGEOFF
+	mov	x0, #-2                         ; =0xfffffffffffffffe
+	bl	_dlsym
+	stur	x0, [x19, #244]
+Lloh4168:
+	adrp	x1, l_.str.864@PAGE
+Lloh4169:
+	add	x1, x1, l_.str.864@PAGEOFF
+	mov	x0, #-2                         ; =0xfffffffffffffffe
+	bl	_dlsym
+	stur	x0, [x19, #252]
+Lloh4170:
+	adrp	x1, l_.str.865@PAGE
+Lloh4171:
+	add	x1, x1, l_.str.865@PAGEOFF
+	mov	x0, #-2                         ; =0xfffffffffffffffe
+	bl	_dlsym
+	str	x0, [x20, #272]
+Lloh4172:
+	adrp	x1, l_.str.866@PAGE
+Lloh4173:
+	add	x1, x1, l_.str.866@PAGEOFF
+	mov	x0, #-2                         ; =0xfffffffffffffffe
+	bl	_dlsym
+	str	x0, [x20, #280]
+Lloh4174:
+	adrp	x1, l_.str.867@PAGE
+Lloh4175:
+	add	x1, x1, l_.str.867@PAGEOFF
+	mov	x0, #-2                         ; =0xfffffffffffffffe
+	bl	_dlsym
+	str	x0, [x20, #288]
+Lloh4176:
+	adrp	x1, l_.str.868@PAGE
+Lloh4177:
+	add	x1, x1, l_.str.868@PAGEOFF
+	mov	x0, #-2                         ; =0xfffffffffffffffe
+	bl	_dlsym
+	str	x0, [x20, #296]
+Lloh4178:
+	adrp	x1, l_.str.869@PAGE
+Lloh4179:
+	add	x1, x1, l_.str.869@PAGEOFF
+	mov	x0, #-2                         ; =0xfffffffffffffffe
+	bl	_dlsym
+	str	x0, [x20, #304]
+Lloh4180:
+	adrp	x1, l_.str.870@PAGE
+Lloh4181:
+	add	x1, x1, l_.str.870@PAGEOFF
+	mov	x0, #-2                         ; =0xfffffffffffffffe
+	bl	_dlsym
+	str	x0, [x20, #312]
+Lloh4182:
+	adrp	x1, l_.str.871@PAGE
+Lloh4183:
+	add	x1, x1, l_.str.871@PAGEOFF
 	mov	x0, #-2                         ; =0xfffffffffffffffe
 	bl	_dlsym
 	cmp	x0, #0
 	cset	w8, ne
 	str	w8, [x19]
-Lloh4170:
-	adrp	x1, l_.str.860@PAGE
-Lloh4171:
-	add	x1, x1, l_.str.860@PAGEOFF
+Lloh4184:
+	adrp	x1, l_.str.872@PAGE
+Lloh4185:
+	add	x1, x1, l_.str.872@PAGEOFF
 	mov	x0, #-2                         ; =0xfffffffffffffffe
 	bl	_dlsym
 	str	x0, [x20, #320]
-Lloh4172:
-	adrp	x1, l_.str.861@PAGE
-Lloh4173:
-	add	x1, x1, l_.str.861@PAGEOFF
+Lloh4186:
+	adrp	x1, l_.str.873@PAGE
+Lloh4187:
+	add	x1, x1, l_.str.873@PAGEOFF
 	mov	x0, #-2                         ; =0xfffffffffffffffe
 	bl	_dlsym
 	str	x0, [x20, #328]
-Lloh4174:
-	adrp	x1, l_.str.862@PAGE
-Lloh4175:
-	add	x1, x1, l_.str.862@PAGEOFF
+Lloh4188:
+	adrp	x1, l_.str.874@PAGE
+Lloh4189:
+	add	x1, x1, l_.str.874@PAGEOFF
 	mov	x0, #-2                         ; =0xfffffffffffffffe
 	bl	_dlsym
 	str	x0, [x20, #336]
-Lloh4176:
-	adrp	x1, l_.str.863@PAGE
-Lloh4177:
-	add	x1, x1, l_.str.863@PAGEOFF
+Lloh4190:
+	adrp	x1, l_.str.875@PAGE
+Lloh4191:
+	add	x1, x1, l_.str.875@PAGEOFF
 	mov	x0, #-2                         ; =0xfffffffffffffffe
 	bl	_dlsym
 	str	x0, [x20, #344]
-Lloh4178:
-	adrp	x1, l_.str.864@PAGE
-Lloh4179:
-	add	x1, x1, l_.str.864@PAGEOFF
+Lloh4192:
+	adrp	x1, l_.str.876@PAGE
+Lloh4193:
+	add	x1, x1, l_.str.876@PAGEOFF
 	add	x0, x19, #12
 	mov	w2, #192                        ; =0xc0
 	mov	w3, #192                        ; =0xc0
 	bl	___strlcpy_chk
 LBB40_11:
-Lloh4180:
+Lloh4194:
 	adrp	x19, _gLocalHID@PAGE+4
-Lloh4181:
+Lloh4195:
 	add	x19, x19, _gLocalHID@PAGEOFF+4
 	sub	x8, x19, #4
 	ldur	x9, [x19, #212]
@@ -35703,36 +35770,36 @@ Lloh4181:
 	ldur	x8, [x19, #12]
 	cbz	x8, LBB40_17
 ; %bb.12:
-Lloh4182:
+Lloh4196:
 	adrp	x8, _g_rl_ready@GOTPAGE
-Lloh4183:
+Lloh4197:
 	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
-Lloh4184:
+Lloh4198:
 	ldr	w8, [x8]
 	cbz	w8, LBB40_17
 ; %bb.13:
-Lloh4185:
+Lloh4199:
 	adrp	x8, _g_inj_ready@GOTPAGE
-Lloh4186:
+Lloh4200:
 	ldr	x8, [x8, _g_inj_ready@GOTPAGEOFF]
-Lloh4187:
+Lloh4201:
 	ldr	w8, [x8]
 	cbz	w8, LBB40_17
 ; %bb.14:
 Ltmp3545:
-Lloh4188:
-	adrp	x0, l_.str.853@PAGE
-Lloh4189:
-	add	x0, x0, l_.str.853@PAGEOFF
+Lloh4202:
+	adrp	x0, l_.str.865@PAGE
+Lloh4203:
+	add	x0, x0, l_.str.865@PAGEOFF
 	bl	_rl_fn
 Ltmp3546:
 ; %bb.15:
 	cbnz	x0, LBB40_17
 LBB40_16:
 Ltmp3548:
-Lloh4190:
+Lloh4204:
 	adrp	x0, _gLocalHID@PAGE+24
-Lloh4191:
+Lloh4205:
 	add	x0, x0, _gLocalHID@PAGEOFF+24
 	mov	w1, #10                         ; =0xa
 	bl	_dlopen
@@ -35765,10 +35832,10 @@ LBB40_17:
 	stp	x11, x12, [sp, #40]
 	stp	x9, x10, [sp, #24]
 	stp	x8, x15, [sp, #8]
-Lloh4192:
-	adrp	x0, l__unnamed_cfstring_.867@PAGE
-Lloh4193:
-	add	x0, x0, l__unnamed_cfstring_.867@PAGEOFF
+Lloh4206:
+	adrp	x0, l__unnamed_cfstring_.879@PAGE
+Lloh4207:
+	add	x0, x0, l__unnamed_cfstring_.879@PAGEOFF
 	str	x16, [sp]
 	bl	_rl_log
 LBB40_18:
@@ -35795,9 +35862,16 @@ Ltmp3547:
 	b	LBB40_16
 LBB40_23:
 	bl	__Unwind_Resume
-	.loh AdrpAdd	Lloh4096, Lloh4097
-	.loh AdrpAdd	Lloh4098, Lloh4099
-	.loh AdrpLdr	Lloh4100, Lloh4101
+	.loh AdrpAdd	Lloh4110, Lloh4111
+	.loh AdrpAdd	Lloh4112, Lloh4113
+	.loh AdrpLdr	Lloh4114, Lloh4115
+	.loh AdrpAdd	Lloh4152, Lloh4153
+	.loh AdrpAdd	Lloh4150, Lloh4151
+	.loh AdrpAdd	Lloh4148, Lloh4149
+	.loh AdrpAdd	Lloh4146, Lloh4147
+	.loh AdrpAdd	Lloh4144, Lloh4145
+	.loh AdrpAdd	Lloh4142, Lloh4143
+	.loh AdrpAdd	Lloh4140, Lloh4141
 	.loh AdrpAdd	Lloh4138, Lloh4139
 	.loh AdrpAdd	Lloh4136, Lloh4137
 	.loh AdrpAdd	Lloh4134, Lloh4135
@@ -35810,13 +35884,13 @@ LBB40_23:
 	.loh AdrpAdd	Lloh4120, Lloh4121
 	.loh AdrpAdd	Lloh4118, Lloh4119
 	.loh AdrpAdd	Lloh4116, Lloh4117
-	.loh AdrpAdd	Lloh4114, Lloh4115
-	.loh AdrpAdd	Lloh4112, Lloh4113
-	.loh AdrpAdd	Lloh4110, Lloh4111
-	.loh AdrpAdd	Lloh4108, Lloh4109
-	.loh AdrpAdd	Lloh4106, Lloh4107
-	.loh AdrpAdd	Lloh4104, Lloh4105
-	.loh AdrpAdd	Lloh4102, Lloh4103
+	.loh AdrpAdd	Lloh4192, Lloh4193
+	.loh AdrpAdd	Lloh4190, Lloh4191
+	.loh AdrpAdd	Lloh4188, Lloh4189
+	.loh AdrpAdd	Lloh4186, Lloh4187
+	.loh AdrpAdd	Lloh4184, Lloh4185
+	.loh AdrpAdd	Lloh4182, Lloh4183
+	.loh AdrpAdd	Lloh4180, Lloh4181
 	.loh AdrpAdd	Lloh4178, Lloh4179
 	.loh AdrpAdd	Lloh4176, Lloh4177
 	.loh AdrpAdd	Lloh4174, Lloh4175
@@ -35830,19 +35904,12 @@ LBB40_23:
 	.loh AdrpAdd	Lloh4158, Lloh4159
 	.loh AdrpAdd	Lloh4156, Lloh4157
 	.loh AdrpAdd	Lloh4154, Lloh4155
-	.loh AdrpAdd	Lloh4152, Lloh4153
-	.loh AdrpAdd	Lloh4150, Lloh4151
-	.loh AdrpAdd	Lloh4148, Lloh4149
-	.loh AdrpAdd	Lloh4146, Lloh4147
-	.loh AdrpAdd	Lloh4144, Lloh4145
-	.loh AdrpAdd	Lloh4142, Lloh4143
-	.loh AdrpAdd	Lloh4140, Lloh4141
-	.loh AdrpAdd	Lloh4180, Lloh4181
-	.loh AdrpLdrGotLdr	Lloh4182, Lloh4183, Lloh4184
-	.loh AdrpLdrGotLdr	Lloh4185, Lloh4186, Lloh4187
-	.loh AdrpAdd	Lloh4188, Lloh4189
-	.loh AdrpAdd	Lloh4190, Lloh4191
-	.loh AdrpAdd	Lloh4192, Lloh4193
+	.loh AdrpAdd	Lloh4194, Lloh4195
+	.loh AdrpLdrGotLdr	Lloh4196, Lloh4197, Lloh4198
+	.loh AdrpLdrGotLdr	Lloh4199, Lloh4200, Lloh4201
+	.loh AdrpAdd	Lloh4202, Lloh4203
+	.loh AdrpAdd	Lloh4204, Lloh4205
+	.loh AdrpAdd	Lloh4206, Lloh4207
 Lfunc_end23:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -35920,11 +35987,11 @@ _ti_phys_monitor_thread:                ; @ti_phys_monitor_thread
 	.cfi_offset w26, -80
 	.cfi_offset w27, -88
 	.cfi_offset w28, -96
-Lloh4194:
+Lloh4208:
 	adrp	x8, ___stack_chk_guard@GOTPAGE
-Lloh4195:
+Lloh4209:
 	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
-Lloh4196:
+Lloh4210:
 	ldr	x8, [x8]
 	str	x8, [sp, #24]
 	stp	xzr, xzr, [sp, #8]
@@ -35966,9 +36033,9 @@ LBB41_7:
 	str	x19, [sp, #8]
 	mov	w21, #1                         ; =0x1
 LBB41_8:
-Lloh4197:
+Lloh4211:
 	adrp	x8, _gLocalHID@PAGE+280
-Lloh4198:
+Lloh4212:
 	ldr	x8, [x8, _gLocalHID@PAGEOFF+280]
 	str	w24, [sp, #4]                   ; 4-byte Folded Spill
 	cbz	x8, LBB41_12
@@ -36014,21 +36081,21 @@ LBB41_17:
 	mov	w23, #1                         ; =0x1
 	tbz	w20, #0, LBB41_19
 ; %bb.18:
-Lloh4199:
+Lloh4213:
 	adrp	x19, _gLock@PAGE
-Lloh4200:
+Lloh4214:
 	add	x19, x19, _gLock@PAGEOFF
 	mov	x0, x19
 	bl	_pthread_mutex_lock
-Lloh4201:
+Lloh4215:
 	adrp	x8, _gPhysMon@PAGE+16
-Lloh4202:
+Lloh4216:
 	add	x8, x8, _gPhysMon@PAGEOFF+16
 	str	w23, [x8]
-Lloh4203:
-	adrp	x9, l_.str.868@PAGE
-Lloh4204:
-	add	x9, x9, l_.str.868@PAGEOFF
+Lloh4217:
+	adrp	x9, l_.str.880@PAGE
+Lloh4218:
+	add	x9, x9, l_.str.880@PAGEOFF
 	ldp	q0, q1, [x9]
 	stur	q0, [x8, #56]
 	stur	q1, [x8, #72]
@@ -36041,16 +36108,16 @@ Lloh4204:
 	b	LBB41_26
 LBB41_19:
 	mov	x24, #0                         ; =0x0
-Lloh4205:
+Lloh4219:
 	adrp	x8, _kCFRunLoopDefaultMode@GOTPAGE
-Lloh4206:
+Lloh4220:
 	ldr	x8, [x8, _kCFRunLoopDefaultMode@GOTPAGEOFF]
-Lloh4207:
+Lloh4221:
 	ldr	x19, [x8]
 	ubfiz	x25, x23, #3, #32
-Lloh4208:
+Lloh4222:
 	adrp	x26, _gLocalHID@PAGE+288
-Lloh4209:
+Lloh4223:
 	add	x26, x26, _gLocalHID@PAGEOFF+288
 	add	x27, sp, #8
 	adrp	x28, _gLocalHID@PAGE+312
@@ -36095,15 +36162,15 @@ LBB41_24:                               ;   in Loop: Header=BB41_20 Depth=1
 	cmp	x25, x24
 	b.ne	LBB41_20
 ; %bb.25:
-Lloh4210:
+Lloh4224:
 	adrp	x19, _gLock@PAGE
-Lloh4211:
+Lloh4225:
 	add	x19, x19, _gLock@PAGEOFF
 	mov	x0, x19
 	bl	_pthread_mutex_lock
-Lloh4212:
+Lloh4226:
 	adrp	x8, _gPhysMon@PAGE+4
-Lloh4213:
+Lloh4227:
 	add	x8, x8, _gPhysMon@PAGEOFF+4
 	ldp	x9, x10, [sp, #8]
 	stur	x9, [x8, #52]
@@ -36120,11 +36187,11 @@ Lloh4213:
 	bl	_CFRunLoopRun
 LBB41_26:
 	ldr	x8, [sp, #24]
-Lloh4214:
+Lloh4228:
 	adrp	x9, ___stack_chk_guard@GOTPAGE
-Lloh4215:
+Lloh4229:
 	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
-Lloh4216:
+Lloh4230:
 	ldr	x9, [x9]
 	cmp	x9, x8
 	b.ne	LBB41_28
@@ -36140,16 +36207,16 @@ Lloh4216:
 	retab
 LBB41_28:
 	bl	___stack_chk_fail
-	.loh AdrpLdrGotLdr	Lloh4194, Lloh4195, Lloh4196
-	.loh AdrpLdr	Lloh4197, Lloh4198
-	.loh AdrpAdd	Lloh4203, Lloh4204
-	.loh AdrpAdd	Lloh4201, Lloh4202
-	.loh AdrpAdd	Lloh4199, Lloh4200
-	.loh AdrpAdd	Lloh4208, Lloh4209
-	.loh AdrpLdrGotLdr	Lloh4205, Lloh4206, Lloh4207
-	.loh AdrpAdd	Lloh4212, Lloh4213
-	.loh AdrpAdd	Lloh4210, Lloh4211
-	.loh AdrpLdrGotLdr	Lloh4214, Lloh4215, Lloh4216
+	.loh AdrpLdrGotLdr	Lloh4208, Lloh4209, Lloh4210
+	.loh AdrpLdr	Lloh4211, Lloh4212
+	.loh AdrpAdd	Lloh4217, Lloh4218
+	.loh AdrpAdd	Lloh4215, Lloh4216
+	.loh AdrpAdd	Lloh4213, Lloh4214
+	.loh AdrpAdd	Lloh4222, Lloh4223
+	.loh AdrpLdrGotLdr	Lloh4219, Lloh4220, Lloh4221
+	.loh AdrpAdd	Lloh4226, Lloh4227
+	.loh AdrpAdd	Lloh4224, Lloh4225
+	.loh AdrpLdrGotLdr	Lloh4228, Lloh4229, Lloh4230
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function ti_phys_make_matching
@@ -36170,19 +36237,19 @@ _ti_phys_make_matching:                 ; @ti_phys_make_matching
 	.cfi_offset w21, -40
 	.cfi_offset w22, -48
 	mov	x21, x0
-Lloh4217:
+Lloh4231:
 	adrp	x8, _kCFAllocatorDefault@GOTPAGE
-Lloh4218:
+Lloh4232:
 	ldr	x8, [x8, _kCFAllocatorDefault@GOTPAGEOFF]
-Lloh4219:
+Lloh4233:
 	ldr	x20, [x8]
-Lloh4220:
+Lloh4234:
 	adrp	x2, _kCFTypeDictionaryKeyCallBacks@GOTPAGE
-Lloh4221:
+Lloh4235:
 	ldr	x2, [x2, _kCFTypeDictionaryKeyCallBacks@GOTPAGEOFF]
-Lloh4222:
+Lloh4236:
 	adrp	x3, _kCFTypeDictionaryValueCallBacks@GOTPAGE
-Lloh4223:
+Lloh4237:
 	ldr	x3, [x3, _kCFTypeDictionaryValueCallBacks@GOTPAGEOFF]
 	mov	x0, x20
 	mov	x1, #0                          ; =0x0
@@ -36199,10 +36266,10 @@ Lloh4223:
 	cbz	x0, LBB42_3
 ; %bb.2:
 	mov	x22, x0
-Lloh4224:
-	adrp	x1, l__unnamed_cfstring_.871@PAGE
-Lloh4225:
-	add	x1, x1, l__unnamed_cfstring_.871@PAGEOFF
+Lloh4238:
+	adrp	x1, l__unnamed_cfstring_.883@PAGE
+Lloh4239:
+	add	x1, x1, l__unnamed_cfstring_.883@PAGEOFF
 	mov	x0, x19
 	mov	x2, x22
 	bl	_CFDictionarySetValue
@@ -36220,10 +36287,10 @@ LBB42_3:
 	cbz	x0, LBB42_6
 ; %bb.5:
 	mov	x20, x0
-Lloh4226:
-	adrp	x1, l__unnamed_cfstring_.874@PAGE
-Lloh4227:
-	add	x1, x1, l__unnamed_cfstring_.874@PAGEOFF
+Lloh4240:
+	adrp	x1, l__unnamed_cfstring_.886@PAGE
+Lloh4241:
+	add	x1, x1, l__unnamed_cfstring_.886@PAGEOFF
 	mov	x0, x19
 	mov	x2, x20
 	bl	_CFDictionarySetValue
@@ -36236,11 +36303,11 @@ LBB42_6:
 	ldp	x22, x21, [sp, #16]             ; 16-byte Folded Reload
 	add	sp, sp, #64
 	retab
-	.loh AdrpLdrGot	Lloh4222, Lloh4223
-	.loh AdrpLdrGot	Lloh4220, Lloh4221
-	.loh AdrpLdrGotLdr	Lloh4217, Lloh4218, Lloh4219
-	.loh AdrpAdd	Lloh4224, Lloh4225
-	.loh AdrpAdd	Lloh4226, Lloh4227
+	.loh AdrpLdrGot	Lloh4236, Lloh4237
+	.loh AdrpLdrGot	Lloh4234, Lloh4235
+	.loh AdrpLdrGotLdr	Lloh4231, Lloh4232, Lloh4233
+	.loh AdrpAdd	Lloh4238, Lloh4239
+	.loh AdrpAdd	Lloh4240, Lloh4241
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function ti_phys_hid_callback
@@ -36265,9 +36332,9 @@ _ti_phys_hid_callback:                  ; @ti_phys_hid_callback
 	.cfi_offset w24, -64
 	cbz	x3, LBB43_9
 ; %bb.1:
-Lloh4228:
+Lloh4242:
 	adrp	x8, _gLocalHID@PAGE+320
-Lloh4229:
+Lloh4243:
 	ldr	x8, [x8, _gLocalHID@PAGEOFF+320]
 	cbz	x8, LBB43_9
 ; %bb.2:
@@ -36275,9 +36342,9 @@ Lloh4229:
 	mov	x0, x3
 	blraaz	x8
 	mov	x20, x0
-Lloh4230:
+Lloh4244:
 	adrp	x8, _gLocalHID@PAGE+344
-Lloh4231:
+Lloh4245:
 	ldr	x8, [x8, _gLocalHID@PAGEOFF+344]
 	cbz	x8, LBB43_4
 ; %bb.3:
@@ -36288,15 +36355,15 @@ Lloh4231:
 LBB43_4:
 	mov	x21, #0                         ; =0x0
 LBB43_5:
-Lloh4232:
+Lloh4246:
 	adrp	x22, _gLock@PAGE
-Lloh4233:
+Lloh4247:
 	add	x22, x22, _gLock@PAGEOFF
 	mov	x0, x22
 	bl	_pthread_mutex_lock
-Lloh4234:
+Lloh4248:
 	adrp	x23, _gPhysMon@PAGE+32
-Lloh4235:
+Lloh4249:
 	add	x23, x23, _gPhysMon@PAGEOFF+32
 	ldr	x8, [x23]
 	add	x8, x8, #1
@@ -36313,18 +36380,18 @@ Lloh4235:
 	cbnz	x24, LBB43_7
 ; %bb.6:
 	str	x20, [sp]
-Lloh4236:
-	adrp	x0, l__unnamed_cfstring_.877@PAGE
-Lloh4237:
-	add	x0, x0, l__unnamed_cfstring_.877@PAGEOFF
+Lloh4250:
+	adrp	x0, l__unnamed_cfstring_.889@PAGE
+Lloh4251:
+	add	x0, x0, l__unnamed_cfstring_.889@PAGEOFF
 	bl	_rl_log
 LBB43_7:
 	cmp	w20, #11
 	b.ne	LBB43_9
 ; %bb.8:
-Lloh4238:
+Lloh4252:
 	adrp	x20, _gLock@PAGE
-Lloh4239:
+Lloh4253:
 	add	x20, x20, _gLock@PAGEOFF
 	mov	x0, x20
 	bl	_pthread_mutex_lock
@@ -36354,12 +36421,12 @@ LBB43_9:
 	ldp	x24, x23, [sp, #16]             ; 16-byte Folded Reload
 	add	sp, sp, #80
 	retab
-	.loh AdrpLdr	Lloh4228, Lloh4229
-	.loh AdrpLdr	Lloh4230, Lloh4231
-	.loh AdrpAdd	Lloh4234, Lloh4235
-	.loh AdrpAdd	Lloh4232, Lloh4233
-	.loh AdrpAdd	Lloh4236, Lloh4237
-	.loh AdrpAdd	Lloh4238, Lloh4239
+	.loh AdrpLdr	Lloh4242, Lloh4243
+	.loh AdrpLdr	Lloh4244, Lloh4245
+	.loh AdrpAdd	Lloh4248, Lloh4249
+	.loh AdrpAdd	Lloh4246, Lloh4247
+	.loh AdrpAdd	Lloh4250, Lloh4251
+	.loh AdrpAdd	Lloh4252, Lloh4253
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function ti_phys_parse_digitizer_local
@@ -36392,9 +36459,9 @@ _ti_phys_parse_digitizer_local:         ; @ti_phys_parse_digitizer_local
 	.cfi_offset b8, -104
 	.cfi_offset b9, -112
 	str	w1, [sp, #84]                   ; 4-byte Folded Spill
-Lloh4240:
+Lloh4254:
 	adrp	x8, _gLocalHID@PAGE+320
-Lloh4241:
+Lloh4255:
 	add	x8, x8, _gLocalHID@PAGEOFF+320
 	ldp	x9, x8, [x8]
 	cmp	x9, #0
@@ -36402,9 +36469,9 @@ Lloh4241:
 	b.eq	LBB44_26
 ; %bb.1:
 	mov	x20, x0
-Lloh4242:
+Lloh4256:
 	adrp	x8, _gLocalHID@PAGE+336
-Lloh4243:
+Lloh4257:
 	ldr	x8, [x8, _gLocalHID@PAGEOFF+336]
 	cbz	x8, LBB44_5
 ; %bb.2:
@@ -36472,18 +36539,18 @@ LBB44_8:
 	mov	x27, x0
 	bl	_CACurrentMediaTime
 	mov.16b	v8, v0
-Lloh4244:
+Lloh4258:
 	adrp	x0, _gLock@PAGE
-Lloh4245:
+Lloh4259:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 	ldr	w8, [sp, #84]                   ; 4-byte Folded Reload
 	cmp	w8, #2
 	b.ne	LBB44_11
 ; %bb.9:
-Lloh4246:
+Lloh4260:
 	adrp	x8, _gPhysPoll@PAGE+156
-Lloh4247:
+Lloh4261:
 	add	x8, x8, _gPhysPoll@PAGEOFF+156
 	str	w23, [x8]
 	ldur	d9, [x8, #52]
@@ -36492,23 +36559,23 @@ Lloh4247:
 	stp	w26, w27, [x8, #40]
 	str	w23, [x8, #48]
 	stur	d8, [x8, #52]
-Lloh4248:
+Lloh4262:
 	adrp	x0, _gLock@PAGE
-Lloh4249:
+Lloh4263:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 	fcmp	d9, #0.0
 	b.ne	LBB44_14
 ; %bb.10:
-Lloh4250:
-	adrp	x8, l_.str.881@PAGE
-Lloh4251:
-	add	x8, x8, l_.str.881@PAGEOFF
+Lloh4264:
+	adrp	x8, l_.str.893@PAGE
+Lloh4265:
+	add	x8, x8, l_.str.893@PAGEOFF
 	b	LBB44_13
 LBB44_11:
-Lloh4252:
+Lloh4266:
 	adrp	x8, _gPhysMon@PAGE+352
-Lloh4253:
+Lloh4267:
 	add	x8, x8, _gPhysMon@PAGEOFF+352
 	ldr	d9, [x8, #32]
 	stp	w28, w22, [x8]
@@ -36516,18 +36583,18 @@ Lloh4253:
 	stp	w26, w27, [x8, #16]
 	str	w23, [x8, #24]
 	str	d8, [x8, #32]
-Lloh4254:
+Lloh4268:
 	adrp	x0, _gLock@PAGE
-Lloh4255:
+Lloh4269:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 	fcmp	d9, #0.0
 	b.ne	LBB44_14
 ; %bb.12:
-Lloh4256:
-	adrp	x8, l_.str.882@PAGE
-Lloh4257:
-	add	x8, x8, l_.str.882@PAGEOFF
+Lloh4270:
+	adrp	x8, l_.str.894@PAGE
+Lloh4271:
+	add	x8, x8, l_.str.894@PAGEOFF
 LBB44_13:
                                         ; kill: def $w27 killed $w27 killed $x27 def $x27
 	stp	x27, x23, [sp, #48]
@@ -36538,10 +36605,10 @@ LBB44_13:
                                         ; kill: def $w22 killed $w22 killed $x22 def $x22
 	stp	x22, x24, [sp, #16]
 	mov	x9, x28
-Lloh4258:
-	adrp	x0, l__unnamed_cfstring_.880@PAGE
-Lloh4259:
-	add	x0, x0, l__unnamed_cfstring_.880@PAGEOFF
+Lloh4272:
+	adrp	x0, l__unnamed_cfstring_.892@PAGE
+Lloh4273:
+	add	x0, x0, l__unnamed_cfstring_.892@PAGEOFF
 	stp	x8, x9, [sp]
 	bl	_rl_log
 LBB44_14:
@@ -36596,17 +36663,17 @@ LBB44_16:                               ; =>This Inner Loop Header: Depth=1
 	mov	x0, x23
 	blraaz	x8
 	mov	x26, x0
-Lloh4260:
+Lloh4274:
 	adrp	x8, _gLocalHID@PAGE+328
-Lloh4261:
+Lloh4275:
 	ldr	x8, [x8, _gLocalHID@PAGEOFF+328]
 	add	w1, w19, #4
 	mov	x0, x23
 	blraaz	x8
 	mov	x27, x0
-Lloh4262:
+Lloh4276:
 	adrp	x8, _gLocalHID@PAGE+328
-Lloh4263:
+Lloh4277:
 	ldr	x8, [x8, _gLocalHID@PAGEOFF+328]
 	add	w1, w19, #5
 	mov	x19, x20
@@ -36710,39 +36777,39 @@ LBB44_30:
 ; %bb.32:
 	tbnz	w21, #1, LBB44_26
 ; %bb.33:
-Lloh4264:
+Lloh4278:
 	adrp	x0, _gLock@PAGE
-Lloh4265:
+Lloh4279:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
-Lloh4266:
+Lloh4280:
 	adrp	x0, _gPhysTrack@PAGE
-Lloh4267:
+Lloh4281:
 	add	x0, x0, _gPhysTrack@PAGEOFF
 	ldrsw	x19, [x0, #128]
 	bl	_ti_physical_init
-Lloh4268:
+Lloh4282:
 	adrp	x8, _gPhysMon@PAGE+304
 	ldr	x9, [x8, _gPhysMon@PAGEOFF+304]
 	add	x9, x9, x19
 	str	x9, [x8, _gPhysMon@PAGEOFF+304]
-Lloh4269:
+Lloh4283:
 	adrp	x8, _gPhysActive@PAGE
-Lloh4270:
+Lloh4284:
 	add	x8, x8, _gPhysActive@PAGEOFF
 	stlr	wzr, [x8]
 	cbz	w19, LBB44_35
 ; %bb.34:
-Lloh4271:
+Lloh4285:
 	adrp	x8, _gPhysSeq@PAGE
-Lloh4272:
+Lloh4286:
 	add	x8, x8, _gPhysSeq@PAGEOFF
 	mov	w9, #1                          ; =0x1
 	ldaddal	x9, x8, [x8]
 LBB44_35:
-Lloh4273:
+Lloh4287:
 	adrp	x0, _gLock@PAGE
-Lloh4274:
+Lloh4288:
 	add	x0, x0, _gLock@PAGEOFF
 	ldp	x29, x30, [sp, #192]            ; 16-byte Folded Reload
 	ldp	x20, x19, [sp, #176]            ; 16-byte Folded Reload
@@ -36790,24 +36857,24 @@ LBB44_36:
 	brk	#0xc471
 Ltmp3705:
 	b	_ti_phys_note_sample
-	.loh AdrpAdd	Lloh4240, Lloh4241
-	.loh AdrpLdr	Lloh4242, Lloh4243
-	.loh AdrpAdd	Lloh4244, Lloh4245
-	.loh AdrpAdd	Lloh4248, Lloh4249
-	.loh AdrpAdd	Lloh4246, Lloh4247
-	.loh AdrpAdd	Lloh4250, Lloh4251
 	.loh AdrpAdd	Lloh4254, Lloh4255
-	.loh AdrpAdd	Lloh4252, Lloh4253
-	.loh AdrpAdd	Lloh4256, Lloh4257
+	.loh AdrpLdr	Lloh4256, Lloh4257
 	.loh AdrpAdd	Lloh4258, Lloh4259
-	.loh AdrpLdr	Lloh4262, Lloh4263
-	.loh AdrpLdr	Lloh4260, Lloh4261
-	.loh AdrpAdd	Lloh4269, Lloh4270
-	.loh AdrpAdrp	Lloh4268, Lloh4269
-	.loh AdrpAdd	Lloh4266, Lloh4267
+	.loh AdrpAdd	Lloh4262, Lloh4263
+	.loh AdrpAdd	Lloh4260, Lloh4261
 	.loh AdrpAdd	Lloh4264, Lloh4265
-	.loh AdrpAdd	Lloh4271, Lloh4272
-	.loh AdrpAdd	Lloh4273, Lloh4274
+	.loh AdrpAdd	Lloh4268, Lloh4269
+	.loh AdrpAdd	Lloh4266, Lloh4267
+	.loh AdrpAdd	Lloh4270, Lloh4271
+	.loh AdrpAdd	Lloh4272, Lloh4273
+	.loh AdrpLdr	Lloh4276, Lloh4277
+	.loh AdrpLdr	Lloh4274, Lloh4275
+	.loh AdrpAdd	Lloh4283, Lloh4284
+	.loh AdrpAdrp	Lloh4282, Lloh4283
+	.loh AdrpAdd	Lloh4280, Lloh4281
+	.loh AdrpAdd	Lloh4278, Lloh4279
+	.loh AdrpAdd	Lloh4285, Lloh4286
+	.loh AdrpAdd	Lloh4287, Lloh4288
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function ti_phys_note_sample
@@ -36843,19 +36910,19 @@ _ti_phys_note_sample:                   ; @ti_phys_note_sample
 	mov	x22, x2
 	mov	x21, x1
 	mov	x20, x0
-Lloh4275:
+Lloh4289:
 	adrp	x8, _gPhysActive@PAGE
-Lloh4276:
+Lloh4290:
 	add	x8, x8, _gPhysActive@PAGEOFF
 	ldar	w28, [x8]
-Lloh4277:
+Lloh4291:
 	adrp	x0, _gLock@PAGE
-Lloh4278:
+Lloh4292:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
-Lloh4279:
+Lloh4293:
 	adrp	x0, _gPhysTrack@PAGE
-Lloh4280:
+Lloh4294:
 	add	x0, x0, _gPhysTrack@PAGEOFF
 	mov	x1, x20
 	mov	x2, x21
@@ -36898,9 +36965,9 @@ LBB45_4:
 	add	x9, x9, #1
 	str	x9, [x8, _gPhysPoll@PAGEOFF+112]
 LBB45_7:
-Lloh4281:
+Lloh4295:
 	adrp	x8, _gPhysPoll@PAGE+160
-Lloh4282:
+Lloh4296:
 	add	x8, x8, _gPhysPoll@PAGEOFF+160
 	b	LBB45_13
 LBB45_8:
@@ -36923,9 +36990,9 @@ LBB45_10:
 	add	x9, x9, #1
 	str	x9, [x8, _gPhysMon@PAGEOFF+288]
 LBB45_12:
-Lloh4283:
+Lloh4297:
 	adrp	x8, _gPhysMon@PAGE+332
-Lloh4284:
+Lloh4298:
 	add	x8, x8, _gPhysMon@PAGEOFF+332
 LBB45_13:
 	stp	w20, w21, [x8]
@@ -36957,9 +37024,9 @@ LBB45_18:
 	add	x9, x9, #1
 	str	x9, [x8, _gPhysMon@PAGEOFF+312]
 LBB45_19:
-Lloh4285:
+Lloh4299:
 	adrp	x26, _gPhysTrack@PAGE
-Lloh4286:
+Lloh4300:
 	add	x26, x26, _gPhysTrack@PAGEOFF
 	mov	x0, x26
 	bl	_ti_physical_active
@@ -36967,14 +37034,14 @@ Lloh4286:
 	mov	x0, x26
 	bl	_ti_physical_count
 	mov	x26, x0
-Lloh4287:
+Lloh4301:
 	adrp	x8, _gPhysActive@PAGE
-Lloh4288:
+Lloh4302:
 	add	x8, x8, _gPhysActive@PAGEOFF
 	stlr	w27, [x8]
-Lloh4289:
+Lloh4303:
 	adrp	x8, _gPhysSeq@PAGE
-Lloh4290:
+Lloh4304:
 	add	x8, x8, _gPhysSeq@PAGEOFF
 	mov	w9, #1                          ; =0x1
 	ldaddal	x9, x8, [x8]
@@ -36990,9 +37057,9 @@ LBB45_21:
 	cmp	w8, #3
 	b.hs	LBB45_24
 ; %bb.23:
-Lloh4291:
+Lloh4305:
 	adrp	x8, _gPhysMon@PAGE+40
-Lloh4292:
+Lloh4306:
 	add	x8, x8, _gPhysMon@PAGEOFF+40
 	ldr	x9, [x8]
 	add	x9, x9, #1
@@ -37025,9 +37092,9 @@ LBB45_30:
 	cmp	w19, #2
 	b.eq	LBB45_27
 LBB45_31:
-Lloh4293:
+Lloh4307:
 	adrp	x0, _gLock@PAGE
-Lloh4294:
+Lloh4308:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 	cmp	w28, w27
@@ -37041,10 +37108,10 @@ Lloh4294:
 	stp	x21, x22, [sp, #40]
 	stp	x19, x20, [sp, #24]
 	stp	x8, x26, [sp, #8]
-Lloh4295:
-	adrp	x0, l__unnamed_cfstring_.885@PAGE
-Lloh4296:
-	add	x0, x0, l__unnamed_cfstring_.885@PAGEOFF
+Lloh4309:
+	adrp	x0, l__unnamed_cfstring_.897@PAGE
+Lloh4310:
+	add	x0, x0, l__unnamed_cfstring_.897@PAGEOFF
 	str	x9, [sp]
 	bl	_rl_log
 LBB45_33:
@@ -37056,17 +37123,17 @@ LBB45_33:
 	ldp	x28, x27, [sp, #80]             ; 16-byte Folded Reload
 	add	sp, sp, #176
 	retab
-	.loh AdrpAdd	Lloh4279, Lloh4280
-	.loh AdrpAdd	Lloh4277, Lloh4278
-	.loh AdrpAdd	Lloh4275, Lloh4276
-	.loh AdrpAdd	Lloh4281, Lloh4282
-	.loh AdrpAdd	Lloh4283, Lloh4284
-	.loh AdrpAdd	Lloh4289, Lloh4290
-	.loh AdrpAdd	Lloh4287, Lloh4288
-	.loh AdrpAdd	Lloh4285, Lloh4286
-	.loh AdrpAdd	Lloh4291, Lloh4292
 	.loh AdrpAdd	Lloh4293, Lloh4294
+	.loh AdrpAdd	Lloh4291, Lloh4292
+	.loh AdrpAdd	Lloh4289, Lloh4290
 	.loh AdrpAdd	Lloh4295, Lloh4296
+	.loh AdrpAdd	Lloh4297, Lloh4298
+	.loh AdrpAdd	Lloh4303, Lloh4304
+	.loh AdrpAdd	Lloh4301, Lloh4302
+	.loh AdrpAdd	Lloh4299, Lloh4300
+	.loh AdrpAdd	Lloh4305, Lloh4306
+	.loh AdrpAdd	Lloh4307, Lloh4308
+	.loh AdrpAdd	Lloh4309, Lloh4310
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function ti_phys_resolve_remote_parse_symbols
@@ -37092,10 +37159,10 @@ _ti_phys_resolve_remote_parse_symbols:  ; @ti_phys_resolve_remote_parse_symbols
 	ldr	x8, [x19, _gEnqFnGetType@PAGEOFF]
 	cbnz	x8, LBB46_2
 ; %bb.1:
-Lloh4297:
-	adrp	x0, l_.str.860@PAGE
-Lloh4298:
-	add	x0, x0, l_.str.860@PAGEOFF
+Lloh4311:
+	adrp	x0, l_.str.872@PAGE
+Lloh4312:
+	add	x0, x0, l_.str.872@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
 	str	x0, [x19, _gEnqFnGetType@PAGEOFF]
@@ -37104,10 +37171,10 @@ LBB46_2:
 	ldr	x8, [x20, _gEnqFnGetSenderID@PAGEOFF]
 	cbnz	x8, LBB46_4
 ; %bb.3:
-Lloh4299:
-	adrp	x0, l_.str.863@PAGE
-Lloh4300:
-	add	x0, x0, l_.str.863@PAGEOFF
+Lloh4313:
+	adrp	x0, l_.str.875@PAGE
+Lloh4314:
+	add	x0, x0, l_.str.875@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
 	str	x0, [x20, _gEnqFnGetSenderID@PAGEOFF]
@@ -37116,10 +37183,10 @@ LBB46_4:
 	ldr	x8, [x20, _gEnqFnCreateData@PAGEOFF]
 	cbnz	x8, LBB46_6
 ; %bb.5:
-Lloh4301:
-	adrp	x0, l_.str.851@PAGE
-Lloh4302:
-	add	x0, x0, l_.str.851@PAGEOFF
+Lloh4315:
+	adrp	x0, l_.str.863@PAGE
+Lloh4316:
+	add	x0, x0, l_.str.863@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
 	str	x0, [x20, _gEnqFnCreateData@PAGEOFF]
@@ -37128,10 +37195,10 @@ LBB46_6:
 	ldr	x8, [x21, _gEnqFnDataLen@PAGEOFF]
 	cbnz	x8, LBB46_8
 ; %bb.7:
-Lloh4303:
-	adrp	x0, l_.str.902@PAGE
-Lloh4304:
-	add	x0, x0, l_.str.902@PAGEOFF
+Lloh4317:
+	adrp	x0, l_.str.914@PAGE
+Lloh4318:
+	add	x0, x0, l_.str.914@PAGEOFF
 	mov	w1, #1                          ; =0x1
 	bl	_ti_sb_sym
 	str	x0, [x21, _gEnqFnDataLen@PAGEOFF]
@@ -37140,10 +37207,10 @@ LBB46_8:
 	ldr	x8, [x22, _gEnqFnDataPtr@PAGEOFF]
 	cbnz	x8, LBB46_10
 ; %bb.9:
-Lloh4305:
-	adrp	x0, l_.str.903@PAGE
-Lloh4306:
-	add	x0, x0, l_.str.903@PAGEOFF
+Lloh4319:
+	adrp	x0, l_.str.915@PAGE
+Lloh4320:
+	add	x0, x0, l_.str.915@PAGEOFF
 	mov	w1, #1                          ; =0x1
 	bl	_ti_sb_sym
 	str	x0, [x22, _gEnqFnDataPtr@PAGEOFF]
@@ -37152,10 +37219,10 @@ LBB46_10:
 	ldr	x0, [x23, _gEnqFnMemcpy@PAGEOFF]
 	cbnz	x0, LBB46_12
 ; %bb.11:
-Lloh4307:
-	adrp	x0, l_.str.904@PAGE
-Lloh4308:
-	add	x0, x0, l_.str.904@PAGEOFF
+Lloh4321:
+	adrp	x0, l_.str.916@PAGE
+Lloh4322:
+	add	x0, x0, l_.str.916@PAGEOFF
 	mov	w1, #1                          ; =0x1
 	bl	_ti_sb_sym
 	str	x0, [x23, _gEnqFnMemcpy@PAGEOFF]
@@ -37167,10 +37234,10 @@ LBB46_12:
 	mov	w8, #1                          ; =0x1
 	b	LBB46_15
 LBB46_14:
-Lloh4309:
-	adrp	x0, l_.str.905@PAGE
-Lloh4310:
-	add	x0, x0, l_.str.905@PAGEOFF
+Lloh4323:
+	adrp	x0, l_.str.917@PAGE
+Lloh4324:
+	add	x0, x0, l_.str.917@PAGEOFF
 	mov	w1, #1                          ; =0x1
 	bl	_ti_sb_sym
 	mov	x8, x0
@@ -37195,13 +37262,13 @@ LBB46_15:
 	ldp	x22, x21, [sp, #16]             ; 16-byte Folded Reload
 	ldp	x24, x23, [sp], #64             ; 16-byte Folded Reload
 	retab
-	.loh AdrpAdd	Lloh4297, Lloh4298
-	.loh AdrpAdd	Lloh4299, Lloh4300
-	.loh AdrpAdd	Lloh4301, Lloh4302
-	.loh AdrpAdd	Lloh4303, Lloh4304
-	.loh AdrpAdd	Lloh4305, Lloh4306
-	.loh AdrpAdd	Lloh4307, Lloh4308
-	.loh AdrpAdd	Lloh4309, Lloh4310
+	.loh AdrpAdd	Lloh4311, Lloh4312
+	.loh AdrpAdd	Lloh4313, Lloh4314
+	.loh AdrpAdd	Lloh4315, Lloh4316
+	.loh AdrpAdd	Lloh4317, Lloh4318
+	.loh AdrpAdd	Lloh4319, Lloh4320
+	.loh AdrpAdd	Lloh4321, Lloh4322
+	.loh AdrpAdd	Lloh4323, Lloh4324
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function ti_enqueue_hid_hook
@@ -37227,9 +37294,9 @@ Lfunc_begin24:
 	mov	x21, x1
 	mov	x19, x0
 	bl	_objc_retain
-Lloh4311:
+Lloh4325:
 	adrp	x8, _gEnqOrigFn@PAGE
-Lloh4312:
+Lloh4326:
 	ldr	x8, [x8, _gEnqOrigFn@PAGEOFF]
 	cbz	x8, LBB47_2
 ; %bb.1:
@@ -37259,7 +37326,7 @@ Ltmp3553:
 	bl	_objc_begin_catch
 	bl	_objc_end_catch
 	b	LBB47_3
-	.loh AdrpLdr	Lloh4311, Lloh4312
+	.loh AdrpLdr	Lloh4325, Lloh4326
 Lfunc_end24:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -37326,17 +37393,17 @@ Lfunc_begin25:
 	mov	x23, #0                         ; =0x0
 	cbz	x0, LBB48_25
 ; %bb.1:
-Lloh4313:
+Lloh4327:
 	adrp	x8, _g_rl_ready@GOTPAGE
-Lloh4314:
+Lloh4328:
 	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
-Lloh4315:
+Lloh4329:
 	ldr	w8, [x8]
-Lloh4316:
+Lloh4330:
 	adrp	x9, _g_inj_ready@GOTPAGE
-Lloh4317:
+Lloh4331:
 	ldr	x9, [x9, _g_inj_ready@GOTPAGEOFF]
-Lloh4318:
+Lloh4332:
 	ldr	w9, [x9]
 	cmp	w8, #0
 	ccmp	w9, #0, #4, ne
@@ -37345,28 +37412,28 @@ Lloh4318:
 	mov	x22, x1
 	mov	x21, x0
 	bl	_ti_sb_cache_check
-Lloh4319:
+Lloh4333:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh4320:
+Lloh4334:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh4321:
+Lloh4335:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh4322:
+Lloh4336:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 	stp	x22, x21, [sp]
-Lloh4323:
-	adrp	x2, l__unnamed_cfstring_.908@PAGE
-Lloh4324:
-	add	x2, x2, l__unnamed_cfstring_.908@PAGEOFF
+Lloh4337:
+	adrp	x2, l__unnamed_cfstring_.920@PAGE
+Lloh4338:
+	add	x2, x2, l__unnamed_cfstring_.920@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x19, x0
 	adrp	x24, _gSBCache@PAGE
 	ldr	x0, [x24, _gSBCache@PAGEOFF]
-Lloh4325:
+Lloh4339:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.119@PAGE
-Lloh4326:
+Lloh4340:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.119@PAGEOFF]
 	mov	x2, x19
 	bl	_objc_msgSend
@@ -37375,9 +37442,9 @@ Lloh4326:
 	mov	x20, x0
 	cbz	x0, LBB48_4
 ; %bb.3:
-Lloh4327:
+Lloh4341:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.608@PAGE
-Lloh4328:
+Lloh4342:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.608@PAGEOFF]
 	mov	x0, x20
 	bl	_objc_msgSend
@@ -37399,20 +37466,20 @@ Ltmp3555:
 	cbnz	x25, LBB48_12
 ; %bb.8:
 Ltmp3556:
-Lloh4329:
-	adrp	x0, l_.str.844@PAGE
-Lloh4330:
-	add	x0, x0, l_.str.844@PAGEOFF
+Lloh4343:
+	adrp	x0, l_.str.856@PAGE
+Lloh4344:
+	add	x0, x0, l_.str.856@PAGEOFF
 	bl	_rl_cstr
 Ltmp3557:
 ; %bb.9:
 Ltmp3558:
 	mov	w8, #2                          ; =0x2
 	stp	x0, x8, [sp]
-Lloh4331:
-	adrp	x0, l_.str.909@PAGE
-Lloh4332:
-	add	x0, x0, l_.str.909@PAGEOFF
+Lloh4345:
+	adrp	x0, l_.str.921@PAGE
+Lloh4346:
+	add	x0, x0, l_.str.921@PAGEOFF
 	mov	w1, #2                          ; =0x2
 	bl	_rl_c
 Ltmp3559:
@@ -37420,10 +37487,10 @@ Ltmp3559:
 	str	x0, [x23, _gSBHandleIOKit@PAGEOFF]
 Ltmp3560:
 	str	x0, [sp]
-Lloh4333:
-	adrp	x0, l__unnamed_cfstring_.912@PAGE
-Lloh4334:
-	add	x0, x0, l__unnamed_cfstring_.912@PAGEOFF
+Lloh4347:
+	adrp	x0, l__unnamed_cfstring_.924@PAGE
+Lloh4348:
+	add	x0, x0, l__unnamed_cfstring_.924@PAGEOFF
 	bl	_rl_log
 Ltmp3561:
 ; %bb.11:
@@ -37437,10 +37504,10 @@ Ltmp3563:
 ; %bb.13:
 Ltmp3564:
 	stp	x25, x0, [sp]
-Lloh4335:
-	adrp	x0, l_.str.913@PAGE
-Lloh4336:
-	add	x0, x0, l_.str.913@PAGEOFF
+Lloh4349:
+	adrp	x0, l_.str.925@PAGE
+Lloh4350:
+	add	x0, x0, l_.str.925@PAGEOFF
 	mov	w1, #2                          ; =0x2
 	bl	_rl_c
 Ltmp3565:
@@ -37466,10 +37533,10 @@ Ltmp3568:
 Ltmp3569:
 	mov	x8, #-2                         ; =0xfffffffffffffffe
 	stp	x8, x0, [sp]
-Lloh4337:
-	adrp	x0, l_.str.913@PAGE
-Lloh4338:
-	add	x0, x0, l_.str.913@PAGEOFF
+Lloh4351:
+	adrp	x0, l_.str.925@PAGE
+Lloh4352:
+	add	x0, x0, l_.str.925@PAGEOFF
 	mov	w1, #2                          ; =0x2
 	bl	_rl_c
 Ltmp3570:
@@ -37481,23 +37548,23 @@ Ltmp3570:
 	mov	w9, #1                          ; =0x1
 	strb	w9, [x8, _gSBDefaultTried@PAGEOFF]
 LBB48_23:
-Lloh4339:
+Lloh4353:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
-Lloh4340:
+Lloh4354:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
-Lloh4341:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.915@PAGE
-Lloh4342:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.915@PAGEOFF]
+Lloh4355:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.927@PAGE
+Lloh4356:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.927@PAGEOFF]
 	mov	x2, x23
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x21, x0
 	ldr	x0, [x24, _gSBCache@PAGEOFF]
-Lloh4343:
+Lloh4357:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.14@PAGE
-Lloh4344:
+Lloh4358:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.14@PAGEOFF]
 	mov	x2, x21
 	mov	x3, x19
@@ -37532,23 +37599,23 @@ LBB48_28:
 	b	LBB48_18
 LBB48_30:
 	bl	__Unwind_Resume
-	.loh AdrpLdrGotLdr	Lloh4316, Lloh4317, Lloh4318
-	.loh AdrpLdrGotLdr	Lloh4313, Lloh4314, Lloh4315
-	.loh AdrpLdr	Lloh4325, Lloh4326
-	.loh AdrpAdd	Lloh4323, Lloh4324
-	.loh AdrpLdr	Lloh4321, Lloh4322
-	.loh AdrpAdrp	Lloh4319, Lloh4321
-	.loh AdrpLdr	Lloh4319, Lloh4320
-	.loh AdrpLdr	Lloh4327, Lloh4328
-	.loh AdrpAdd	Lloh4329, Lloh4330
-	.loh AdrpAdd	Lloh4331, Lloh4332
-	.loh AdrpAdd	Lloh4333, Lloh4334
-	.loh AdrpAdd	Lloh4335, Lloh4336
-	.loh AdrpAdd	Lloh4337, Lloh4338
-	.loh AdrpLdr	Lloh4343, Lloh4344
-	.loh AdrpLdr	Lloh4341, Lloh4342
-	.loh AdrpAdrp	Lloh4339, Lloh4341
+	.loh AdrpLdrGotLdr	Lloh4330, Lloh4331, Lloh4332
+	.loh AdrpLdrGotLdr	Lloh4327, Lloh4328, Lloh4329
 	.loh AdrpLdr	Lloh4339, Lloh4340
+	.loh AdrpAdd	Lloh4337, Lloh4338
+	.loh AdrpLdr	Lloh4335, Lloh4336
+	.loh AdrpAdrp	Lloh4333, Lloh4335
+	.loh AdrpLdr	Lloh4333, Lloh4334
+	.loh AdrpLdr	Lloh4341, Lloh4342
+	.loh AdrpAdd	Lloh4343, Lloh4344
+	.loh AdrpAdd	Lloh4345, Lloh4346
+	.loh AdrpAdd	Lloh4347, Lloh4348
+	.loh AdrpAdd	Lloh4349, Lloh4350
+	.loh AdrpAdd	Lloh4351, Lloh4352
+	.loh AdrpLdr	Lloh4357, Lloh4358
+	.loh AdrpLdr	Lloh4355, Lloh4356
+	.loh AdrpAdrp	Lloh4353, Lloh4355
+	.loh AdrpLdr	Lloh4353, Lloh4354
 Lfunc_end25:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -37624,9 +37691,9 @@ _ti_phys_parse_remote_event:            ; @ti_phys_parse_remote_event
 	mov	x19, x1
 	mov	x20, x0
 	bl	_ti_phys_resolve_remote_parse_symbols
-Lloh4345:
+Lloh4359:
 	adrp	x8, _gEnqFnGetType@PAGE
-Lloh4346:
+Lloh4360:
 	ldr	x0, [x8, _gEnqFnGetType@PAGEOFF]
 	cbz	x0, LBB49_17
 ; %bb.2:
@@ -37638,9 +37705,9 @@ Lloh4346:
 	mov	w4, #1                          ; =0x1
 	bl	_ti_sb_call
 	mov	x21, x0
-Lloh4347:
+Lloh4361:
 	adrp	x8, _gEnqFnGetSenderID@PAGE
-Lloh4348:
+Lloh4362:
 	ldr	x0, [x8, _gEnqFnGetSenderID@PAGEOFF]
 	cbz	x0, LBB49_4
 ; %bb.3:
@@ -37655,17 +37722,17 @@ Lloh4348:
 LBB49_4:
 	mov	x22, #0                         ; =0x0
 LBB49_5:
-Lloh4349:
+Lloh4363:
 	adrp	x0, _gLock@PAGE
-Lloh4350:
+Lloh4364:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 	cmp	w19, #2
 	b.ne	LBB49_7
 ; %bb.6:
-Lloh4351:
+Lloh4365:
 	adrp	x8, _gPhysPoll@PAGE+72
-Lloh4352:
+Lloh4366:
 	add	x8, x8, _gPhysPoll@PAGEOFF+72
 	ldr	x9, [x8]
 	add	x23, x9, #1
@@ -37673,48 +37740,48 @@ Lloh4352:
 	str	x22, [x8, #144]
 	b	LBB49_8
 LBB49_7:
-Lloh4353:
+Lloh4367:
 	adrp	x8, _gPhysMon@PAGE+392
-Lloh4354:
+Lloh4368:
 	add	x8, x8, _gPhysMon@PAGEOFF+392
 	ldr	x9, [x8, #64]
 	add	x23, x9, #1
 	str	x23, [x8, #64]
 	str	x22, [x8]
 LBB49_8:
-Lloh4355:
+Lloh4369:
 	adrp	x0, _gLock@PAGE
-Lloh4356:
+Lloh4370:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 	ldrb	w22, [sp, #47]
 	cmp	x23, #1
 	b.ne	LBB49_10
 ; %bb.9:
-Lloh4357:
-	adrp	x8, l_.str.919@PAGE
-Lloh4358:
-	add	x8, x8, l_.str.919@PAGEOFF
-Lloh4359:
-	adrp	x9, l_.str.881@PAGE
-Lloh4360:
-	add	x9, x9, l_.str.881@PAGEOFF
+Lloh4371:
+	adrp	x8, l_.str.931@PAGE
+Lloh4372:
+	add	x8, x8, l_.str.931@PAGEOFF
+Lloh4373:
+	adrp	x9, l_.str.893@PAGE
+Lloh4374:
+	add	x9, x9, l_.str.893@PAGEOFF
 	cmp	w19, #2
 	csel	x8, x9, x8, eq
 	mov	x9, x21
 	stp	x9, x22, [sp, #8]
 	str	x8, [sp]
-Lloh4361:
-	adrp	x0, l__unnamed_cfstring_.918@PAGE
-Lloh4362:
-	add	x0, x0, l__unnamed_cfstring_.918@PAGEOFF
+Lloh4375:
+	adrp	x0, l__unnamed_cfstring_.930@PAGE
+Lloh4376:
+	add	x0, x0, l__unnamed_cfstring_.930@PAGEOFF
 	bl	_rl_log
 LBB49_10:
 	cbz	w22, LBB49_17
 ; %bb.11:
-Lloh4363:
+Lloh4377:
 	adrp	x0, _gLock@PAGE
-Lloh4364:
+Lloh4378:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 	cmp	w21, #11
@@ -37723,9 +37790,9 @@ Lloh4364:
 	cmp	w19, #2
 	b.ne	LBB49_19
 ; %bb.13:
-Lloh4365:
+Lloh4379:
 	adrp	x8, _gPhysPoll@PAGE+96
-Lloh4366:
+Lloh4380:
 	add	x8, x8, _gPhysPoll@PAGEOFF+96
 	mov	w9, #11                         ; =0xb
 	str	w9, [x8, #56]
@@ -37740,9 +37807,9 @@ LBB49_14:
 	adrp	x8, _gPhysPoll@PAGE+152
 	str	w21, [x8, _gPhysPoll@PAGEOFF+152]
 LBB49_16:
-Lloh4367:
+Lloh4381:
 	adrp	x0, _gLock@PAGE
-Lloh4368:
+Lloh4382:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 LBB49_17:
@@ -37761,14 +37828,14 @@ LBB49_19:
 	add	x9, x9, #1
 	str	x9, [x8, _gPhysMon@PAGEOFF+464]
 LBB49_20:
-Lloh4369:
+Lloh4383:
 	adrp	x0, _gLock@PAGE
-Lloh4370:
+Lloh4384:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
-Lloh4371:
+Lloh4385:
 	adrp	x8, _gEnqFnCreateData@PAGE
-Lloh4372:
+Lloh4386:
 	ldr	x0, [x8, _gEnqFnCreateData@PAGEOFF]
 	cbz	x0, LBB49_17
 ; %bb.21:
@@ -37866,28 +37933,28 @@ LBB49_34:
 	cmp	w19, #2
 	b.ne	LBB49_36
 ; %bb.35:
-Lloh4373:
+Lloh4387:
 	adrp	x0, _gPhysPoll@PAGE+296
-Lloh4374:
+Lloh4388:
 	add	x0, x0, _gPhysPoll@PAGEOFF+296
-Lloh4375:
-	adrp	x1, l_.str.920@PAGE
-Lloh4376:
-	add	x1, x1, l_.str.920@PAGEOFF
+Lloh4389:
+	adrp	x1, l_.str.932@PAGE
+Lloh4390:
+	add	x1, x1, l_.str.932@PAGEOFF
 	mov	w2, #192                        ; =0xc0
 	mov	w3, #192                        ; =0xc0
 	b	LBB49_37
 LBB49_36:
-Lloh4377:
+Lloh4391:
 	adrp	x0, _gPhysMon@PAGE+496
-Lloh4378:
+Lloh4392:
 	add	x0, x0, _gPhysMon@PAGEOFF+496
 	mov	w8, #1                          ; =0x1
 	str	w8, [x0], #4
-Lloh4379:
-	adrp	x1, l_.str.920@PAGE
-Lloh4380:
-	add	x1, x1, l_.str.920@PAGEOFF
+Lloh4393:
+	adrp	x1, l_.str.932@PAGE
+Lloh4394:
+	add	x1, x1, l_.str.932@PAGEOFF
 	mov	w2, #160                        ; =0xa0
 	mov	w3, #160                        ; =0xa0
 LBB49_37:
@@ -37906,9 +37973,9 @@ LBB49_39:
 	cmp	w19, #2
 	b.ne	LBB49_17
 ; %bb.40:
-Lloh4381:
+Lloh4395:
 	adrp	x0, _gLock@PAGE
-Lloh4382:
+Lloh4396:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 	tbnz	w22, #0, LBB49_16
@@ -37918,25 +37985,25 @@ Lloh4382:
 	add	x9, x9, #1
 	str	x9, [x8, _gPhysPoll@PAGEOFF+88]
 	b	LBB49_16
-	.loh AdrpLdr	Lloh4345, Lloh4346
-	.loh AdrpLdr	Lloh4347, Lloh4348
-	.loh AdrpAdd	Lloh4349, Lloh4350
-	.loh AdrpAdd	Lloh4351, Lloh4352
-	.loh AdrpAdd	Lloh4353, Lloh4354
-	.loh AdrpAdd	Lloh4355, Lloh4356
-	.loh AdrpAdd	Lloh4361, Lloh4362
-	.loh AdrpAdd	Lloh4359, Lloh4360
-	.loh AdrpAdd	Lloh4357, Lloh4358
+	.loh AdrpLdr	Lloh4359, Lloh4360
+	.loh AdrpLdr	Lloh4361, Lloh4362
 	.loh AdrpAdd	Lloh4363, Lloh4364
 	.loh AdrpAdd	Lloh4365, Lloh4366
 	.loh AdrpAdd	Lloh4367, Lloh4368
-	.loh AdrpLdr	Lloh4371, Lloh4372
 	.loh AdrpAdd	Lloh4369, Lloh4370
 	.loh AdrpAdd	Lloh4375, Lloh4376
 	.loh AdrpAdd	Lloh4373, Lloh4374
-	.loh AdrpAdd	Lloh4379, Lloh4380
+	.loh AdrpAdd	Lloh4371, Lloh4372
 	.loh AdrpAdd	Lloh4377, Lloh4378
+	.loh AdrpAdd	Lloh4379, Lloh4380
 	.loh AdrpAdd	Lloh4381, Lloh4382
+	.loh AdrpLdr	Lloh4385, Lloh4386
+	.loh AdrpAdd	Lloh4383, Lloh4384
+	.loh AdrpAdd	Lloh4389, Lloh4390
+	.loh AdrpAdd	Lloh4387, Lloh4388
+	.loh AdrpAdd	Lloh4393, Lloh4394
+	.loh AdrpAdd	Lloh4391, Lloh4392
+	.loh AdrpAdd	Lloh4395, Lloh4396
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function ti_sb_call
@@ -37967,11 +38034,11 @@ Lfunc_begin26:
 	mov	x21, x3
 	mov	x22, x2
 	mov	x23, x1
-Lloh4383:
+Lloh4397:
 	adrp	x8, ___stack_chk_guard@GOTPAGE
-Lloh4384:
+Lloh4398:
 	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
-Lloh4385:
+Lloh4399:
 	ldr	x8, [x8]
 	stur	x8, [x29, #-56]
 	cbz	x5, LBB50_2
@@ -37980,11 +38047,11 @@ Lloh4385:
 LBB50_2:
 	cbz	x0, LBB50_13
 ; %bb.3:
-Lloh4386:
+Lloh4400:
 	adrp	x8, _g_pump_sign@GOTPAGE
-Lloh4387:
+Lloh4401:
 	ldr	x8, [x8, _g_pump_sign@GOTPAGEOFF]
-Lloh4388:
+Lloh4402:
 	ldr	x8, [x8]
 	cbz	x8, LBB50_5
 ; %bb.4:
@@ -38043,11 +38110,11 @@ LBB50_12:
 	ldr	x0, [sp]
 LBB50_13:
 	ldur	x8, [x29, #-56]
-Lloh4389:
+Lloh4403:
 	adrp	x9, ___stack_chk_guard@GOTPAGE
-Lloh4390:
+Lloh4404:
 	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
-Lloh4391:
+Lloh4405:
 	ldr	x9, [x9]
 	cmp	x9, x8
 	b.ne	LBB50_15
@@ -38070,9 +38137,9 @@ Ltmp3574:
 	b	LBB50_9
 LBB50_18:
 	bl	__Unwind_Resume
-	.loh AdrpLdrGotLdr	Lloh4383, Lloh4384, Lloh4385
-	.loh AdrpLdrGotLdr	Lloh4386, Lloh4387, Lloh4388
-	.loh AdrpLdrGotLdr	Lloh4389, Lloh4390, Lloh4391
+	.loh AdrpLdrGotLdr	Lloh4397, Lloh4398, Lloh4399
+	.loh AdrpLdrGotLdr	Lloh4400, Lloh4401, Lloh4402
+	.loh AdrpLdrGotLdr	Lloh4403, Lloh4404, Lloh4405
 Lfunc_end26:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -38137,15 +38204,15 @@ _ti_sb_client:                          ; @ti_sb_client
 	ldr	x0, [x20, _gSBClient@PAGEOFF]
 	cbz	x0, LBB51_3
 ; %bb.1:
-Lloh4392:
+Lloh4406:
 	adrp	x8, _gSBClientPid@PAGE
-Lloh4393:
+Lloh4407:
 	ldr	x8, [x8, _gSBClientPid@PAGEOFF]
-Lloh4394:
+Lloh4408:
 	adrp	x9, _g_inj_sbpid@GOTPAGE
-Lloh4395:
+Lloh4409:
 	ldr	x9, [x9, _g_inj_sbpid@GOTPAGEOFF]
-Lloh4396:
+Lloh4410:
 	ldr	x9, [x9]
 	cmp	x8, x9
 	b.ne	LBB51_3
@@ -38154,10 +38221,10 @@ Lloh4396:
 	strb	w8, [x19]
 	b	LBB51_7
 LBB51_3:
-Lloh4397:
-	adrp	x0, l_.str.853@PAGE
-Lloh4398:
-	add	x0, x0, l_.str.853@PAGEOFF
+Lloh4411:
+	adrp	x0, l_.str.865@PAGE
+Lloh4412:
+	add	x0, x0, l_.str.865@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
 	cbz	x0, LBB51_7
@@ -38178,11 +38245,11 @@ Lloh4398:
 	cbz	x8, LBB51_7
 ; %bb.6:
 	str	x8, [x20, _gSBClient@PAGEOFF]
-Lloh4399:
+Lloh4413:
 	adrp	x9, _g_inj_sbpid@GOTPAGE
-Lloh4400:
+Lloh4414:
 	ldr	x9, [x9, _g_inj_sbpid@GOTPAGEOFF]
-Lloh4401:
+Lloh4415:
 	ldr	x9, [x9]
 	adrp	x10, _gSBClientPid@PAGE
 	str	x9, [x10, _gSBClientPid@PAGEOFF]
@@ -38194,10 +38261,10 @@ LBB51_7:
 	ldp	x20, x19, [sp, #16]             ; 16-byte Folded Reload
 	add	sp, sp, #48
 	retab
-	.loh AdrpLdrGotLdr	Lloh4394, Lloh4395, Lloh4396
-	.loh AdrpLdr	Lloh4392, Lloh4393
-	.loh AdrpAdd	Lloh4397, Lloh4398
-	.loh AdrpLdrGotLdr	Lloh4399, Lloh4400, Lloh4401
+	.loh AdrpLdrGotLdr	Lloh4408, Lloh4409, Lloh4410
+	.loh AdrpLdr	Lloh4406, Lloh4407
+	.loh AdrpAdd	Lloh4411, Lloh4412
+	.loh AdrpLdrGotLdr	Lloh4413, Lloh4414, Lloh4415
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function ti_test_window_retire
@@ -38243,27 +38310,27 @@ LBB52_6:
 	ldr	x0, [x21, _gTestLabel@PAGEOFF]
 	str	xzr, [x21, _gTestLabel@PAGEOFF]
 	bl	_objc_release
-Lloh4402:
+Lloh4416:
 	adrp	x8, _gTestShown@PAGE
 	strb	wzr, [x8, _gTestShown@PAGEOFF]
-Lloh4403:
+Lloh4417:
 	adrp	x8, _gTestWindowSBpid@PAGE
 	str	xzr, [x8, _gTestWindowSBpid@PAGEOFF]
-Lloh4404:
+Lloh4418:
 	adrp	x8, _gTestWindowModeKnown@PAGE
 	strb	wzr, [x8, _gTestWindowModeKnown@PAGEOFF]
-Lloh4405:
+Lloh4419:
 	adrp	x8, _gTestWindowMode@PAGE
 	str	wzr, [x8, _gTestWindowMode@PAGEOFF]
-Lloh4406:
+Lloh4420:
 	adrp	x19, _gLock@PAGE
-Lloh4407:
+Lloh4421:
 	add	x19, x19, _gLock@PAGEOFF
 	mov	x0, x19
 	bl	_pthread_mutex_lock
-Lloh4408:
+Lloh4422:
 	adrp	x8, _gState@PAGE+44
-Lloh4409:
+Lloh4423:
 	add	x8, x8, _gState@PAGEOFF+44
 	str	wzr, [x8]
 	str	wzr, [x8, #772]
@@ -38277,11 +38344,11 @@ Lloh4409:
 	brk	#0xc471
 Ltmp3710:
 	b	_pthread_mutex_unlock
-	.loh AdrpAdd	Lloh4408, Lloh4409
-	.loh AdrpAdd	Lloh4406, Lloh4407
-	.loh AdrpAdrp	Lloh4404, Lloh4405
-	.loh AdrpAdrp	Lloh4403, Lloh4404
-	.loh AdrpAdrp	Lloh4402, Lloh4403
+	.loh AdrpAdd	Lloh4422, Lloh4423
+	.loh AdrpAdd	Lloh4420, Lloh4421
+	.loh AdrpAdrp	Lloh4418, Lloh4419
+	.loh AdrpAdrp	Lloh4417, Lloh4418
+	.loh AdrpAdrp	Lloh4416, Lloh4417
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function ti_retire_object
@@ -38303,13 +38370,13 @@ _ti_retire_object:                      ; @ti_retire_object
 	ldr	x0, [x20, _gRetiredProxies@PAGEOFF]
 	cbnz	x0, LBB53_2
 ; %bb.1:
-Lloh4410:
+Lloh4424:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGE
-Lloh4411:
+Lloh4425:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGEOFF]
-Lloh4412:
+Lloh4426:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.80@PAGE
-Lloh4413:
+Lloh4427:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.80@PAGEOFF]
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -38320,9 +38387,9 @@ Lloh4413:
 	bl	_objc_release
 	ldr	x0, [x20, _gRetiredProxies@PAGEOFF]
 LBB53_2:
-Lloh4414:
+Lloh4428:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.102@PAGE
-Lloh4415:
+Lloh4429:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.102@PAGEOFF]
 	mov	x2, x19
 	bl	_objc_msgSend
@@ -38335,10 +38402,10 @@ Lloh4415:
 	brk	#0xc471
 Ltmp3711:
 	b	_objc_release
-	.loh AdrpLdr	Lloh4412, Lloh4413
-	.loh AdrpAdrp	Lloh4410, Lloh4412
-	.loh AdrpLdr	Lloh4410, Lloh4411
-	.loh AdrpLdr	Lloh4414, Lloh4415
+	.loh AdrpLdr	Lloh4426, Lloh4427
+	.loh AdrpAdrp	Lloh4424, Lloh4426
+	.loh AdrpLdr	Lloh4424, Lloh4425
+	.loh AdrpLdr	Lloh4428, Lloh4429
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function ti_active_scene
@@ -38370,21 +38437,21 @@ Lfunc_begin27:
 	.cfi_offset w26, -80
 	.cfi_offset w27, -88
 	.cfi_offset w28, -96
-Lloh4416:
+Lloh4430:
 	adrp	x8, ___stack_chk_guard@GOTPAGE
-Lloh4417:
+Lloh4431:
 	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
-Lloh4418:
+Lloh4432:
 	ldr	x8, [x8]
 	stur	x8, [x29, #-96]
-Lloh4419:
-	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.1205@PAGE
-Lloh4420:
-	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.1205@PAGEOFF]
-Lloh4421:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1207@PAGE
-Lloh4422:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1207@PAGEOFF]
+Lloh4433:
+	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.1217@PAGE
+Lloh4434:
+	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.1217@PAGEOFF]
+Lloh4435:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1219@PAGE
+Lloh4436:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1219@PAGEOFF]
 Ltmp3575:
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -38393,10 +38460,10 @@ Ltmp3576:
 ; %bb.1:
 Ltmp3577:
 	mov	x19, x0
-Lloh4423:
-	adrp	x0, l__unnamed_cfstring_.1219@PAGE
-Lloh4424:
-	add	x0, x0, l__unnamed_cfstring_.1219@PAGEOFF
+Lloh4437:
+	adrp	x0, l__unnamed_cfstring_.1231@PAGE
+Lloh4438:
+	add	x0, x0, l__unnamed_cfstring_.1231@PAGEOFF
 	bl	_NSSelectorFromString
 	mov	x1, x0
 Ltmp3578:
@@ -38411,18 +38478,18 @@ Ltmp3580:
 	tbz	w0, #0, LBB54_26
 ; %bb.4:
 Ltmp3582:
-Lloh4425:
-	adrp	x0, l__unnamed_cfstring_.1219@PAGE
-Lloh4426:
-	add	x0, x0, l__unnamed_cfstring_.1219@PAGEOFF
+Lloh4439:
+	adrp	x0, l__unnamed_cfstring_.1231@PAGE
+Lloh4440:
+	add	x0, x0, l__unnamed_cfstring_.1231@PAGEOFF
 	bl	_NSSelectorFromString
 Ltmp3583:
 ; %bb.5:
 	mov	x2, x0
-Lloh4427:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1221@PAGE
-Lloh4428:
-	ldr	x22, [x8, _OBJC_SELECTOR_REFERENCES_.1221@PAGEOFF]
+Lloh4441:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1233@PAGE
+Lloh4442:
+	ldr	x22, [x8, _OBJC_SELECTOR_REFERENCES_.1233@PAGEOFF]
 Ltmp3584:
 	mov	x0, x19
 	mov	x1, x22
@@ -38437,10 +38504,10 @@ Ltmp3585:
 	stp	q0, q0, [sp, #96]
 	ldr	x23, [x26, _OBJC_SELECTOR_REFERENCES_.517@PAGEOFF]
 Ltmp3587:
-Lloh4429:
-	adrp	x0, l__unnamed_nsarray_.1230@PAGE
-Lloh4430:
-	add	x0, x0, l__unnamed_nsarray_.1230@PAGEOFF
+Lloh4443:
+	adrp	x0, l__unnamed_nsarray_.1242@PAGE
+Lloh4444:
+	add	x0, x0, l__unnamed_nsarray_.1242@PAGEOFF
 	add	x2, sp, #96
 	sub	x3, x29, #224
 	mov	x1, x23
@@ -38453,11 +38520,11 @@ Ltmp3588:
 ; %bb.8:
 	ldr	x8, [sp, #112]
 	ldr	x19, [x8]
-Lloh4431:
-	adrp	x25, l__unnamed_nsarray_.1230@PAGE
-Lloh4432:
-	add	x25, x25, l__unnamed_nsarray_.1230@PAGEOFF
-	adrp	x20, _OBJC_CLASSLIST_REFERENCES_$_.1231@PAGE
+Lloh4445:
+	adrp	x25, l__unnamed_nsarray_.1242@PAGE
+Lloh4446:
+	add	x25, x25, l__unnamed_nsarray_.1242@PAGEOFF
+	adrp	x20, _OBJC_CLASSLIST_REFERENCES_$_.1243@PAGE
 LBB54_9:                                ; =>This Loop Header: Depth=1
                                         ;     Child Loop BB54_10 Depth 2
 	mov	x27, #0                         ; =0x0
@@ -38501,7 +38568,7 @@ Ltmp3598:
 Ltmp3599:
 ; %bb.17:                               ;   in Loop: Header=BB54_10 Depth=2
 	mov	x21, x0
-	ldr	x0, [x20, _OBJC_CLASSLIST_REFERENCES_$_.1231@PAGEOFF]
+	ldr	x0, [x20, _OBJC_CLASSLIST_REFERENCES_$_.1243@PAGEOFF]
 Ltmp3600:
 	bl	_objc_opt_class
 	mov	x1, x0
@@ -38543,10 +38610,10 @@ Ltmp3611:
 	ldr	x19, [sp, #8]                   ; 8-byte Folded Reload
 LBB54_26:
 Ltmp3612:
-Lloh4433:
-	adrp	x0, l__unnamed_cfstring_.1234@PAGE
-Lloh4434:
-	add	x0, x0, l__unnamed_cfstring_.1234@PAGEOFF
+Lloh4447:
+	adrp	x0, l__unnamed_cfstring_.1246@PAGE
+Lloh4448:
+	add	x0, x0, l__unnamed_cfstring_.1246@PAGEOFF
 	bl	_rl_NSClassFromString
 Ltmp3613:
 ; %bb.27:
@@ -38554,10 +38621,10 @@ Ltmp3613:
 	movi.2d	v0, #0000000000000000
 	stp	q0, q0, [sp, #64]
 	stp	q0, q0, [sp, #32]
-Lloh4435:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1236@PAGE
-Lloh4436:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1236@PAGEOFF]
+Lloh4449:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1248@PAGE
+Lloh4450:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1248@PAGEOFF]
 Ltmp3615:
 	mov	x0, x19
 	bl	_objc_msgSend
@@ -38583,14 +38650,14 @@ Ltmp3618:
 	ldr	x8, [sp, #48]
 	ldr	x28, [x8]
 	mov	x23, #-1                        ; =0xffffffffffffffff
-	adrp	x19, _OBJC_CLASSLIST_REFERENCES_$_.1231@PAGE
+	adrp	x19, _OBJC_CLASSLIST_REFERENCES_$_.1243@PAGE
 LBB54_31:                               ; =>This Loop Header: Depth=1
                                         ;     Child Loop BB54_32 Depth 2
 	mov	x20, #0                         ; =0x0
-Lloh4437:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1238@PAGE
-Lloh4438:
-	ldr	x25, [x8, _OBJC_SELECTOR_REFERENCES_.1238@PAGEOFF]
+Lloh4451:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1250@PAGE
+Lloh4452:
+	ldr	x25, [x8, _OBJC_SELECTOR_REFERENCES_.1250@PAGEOFF]
 LBB54_32:                               ;   Parent Loop BB54_31 Depth=1
                                         ; =>  This Inner Loop Header: Depth=2
 	ldr	x8, [sp, #48]
@@ -38606,7 +38673,7 @@ LBB54_34:                               ;   in Loop: Header=BB54_32 Depth=2
 	ldr	x8, [sp, #40]
 	add	x8, x8, x20, lsl #3
 	ldr	x26, [x8]
-	ldr	x0, [x19, _OBJC_CLASSLIST_REFERENCES_$_.1231@PAGEOFF]
+	ldr	x0, [x19, _OBJC_CLASSLIST_REFERENCES_$_.1243@PAGEOFF]
 Ltmp3622:
 	bl	_objc_opt_class
 	mov	x1, x0
@@ -38689,11 +38756,11 @@ Ltmp3639:
 Ltmp3640:
 LBB54_52:
 	ldur	x8, [x29, #-96]
-Lloh4439:
+Lloh4453:
 	adrp	x9, ___stack_chk_guard@GOTPAGE
-Lloh4440:
+Lloh4454:
 	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
-Lloh4441:
+Lloh4455:
 	ldr	x9, [x9]
 	cmp	x9, x8
 	b.ne	LBB54_54
@@ -38761,19 +38828,19 @@ LBB54_69:
 	bl	_objc_end_catch
 	mov	x21, #0                         ; =0x0
 	b	LBB54_52
-	.loh AdrpLdr	Lloh4421, Lloh4422
-	.loh AdrpAdrp	Lloh4419, Lloh4421
-	.loh AdrpLdr	Lloh4419, Lloh4420
-	.loh AdrpLdrGotLdr	Lloh4416, Lloh4417, Lloh4418
-	.loh AdrpAdd	Lloh4423, Lloh4424
-	.loh AdrpAdd	Lloh4425, Lloh4426
-	.loh AdrpLdr	Lloh4427, Lloh4428
-	.loh AdrpAdd	Lloh4429, Lloh4430
-	.loh AdrpAdd	Lloh4431, Lloh4432
-	.loh AdrpAdd	Lloh4433, Lloh4434
 	.loh AdrpLdr	Lloh4435, Lloh4436
-	.loh AdrpLdr	Lloh4437, Lloh4438
-	.loh AdrpLdrGotLdr	Lloh4439, Lloh4440, Lloh4441
+	.loh AdrpAdrp	Lloh4433, Lloh4435
+	.loh AdrpLdr	Lloh4433, Lloh4434
+	.loh AdrpLdrGotLdr	Lloh4430, Lloh4431, Lloh4432
+	.loh AdrpAdd	Lloh4437, Lloh4438
+	.loh AdrpAdd	Lloh4439, Lloh4440
+	.loh AdrpLdr	Lloh4441, Lloh4442
+	.loh AdrpAdd	Lloh4443, Lloh4444
+	.loh AdrpAdd	Lloh4445, Lloh4446
+	.loh AdrpAdd	Lloh4447, Lloh4448
+	.loh AdrpLdr	Lloh4449, Lloh4450
+	.loh AdrpLdr	Lloh4451, Lloh4452
+	.loh AdrpLdrGotLdr	Lloh4453, Lloh4454, Lloh4455
 Lfunc_end27:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -38894,17 +38961,17 @@ Lfunc_begin28:
 	.cfi_offset w29, -16
 	.cfi_offset w19, -24
 	.cfi_offset w20, -32
-Lloh4442:
+Lloh4456:
 	adrp	x8, _g_rl_ready@GOTPAGE
-Lloh4443:
+Lloh4457:
 	ldr	x8, [x8, _g_rl_ready@GOTPAGEOFF]
-Lloh4444:
+Lloh4458:
 	ldr	w8, [x8]
-Lloh4445:
+Lloh4459:
 	adrp	x9, _g_inj_ready@GOTPAGE
-Lloh4446:
+Lloh4460:
 	ldr	x9, [x9, _g_inj_ready@GOTPAGEOFF]
-Lloh4447:
+Lloh4461:
 	ldr	w9, [x9]
 	cmp	w8, #0
 	ccmp	w9, #0, #4, ne
@@ -38912,10 +38979,10 @@ Lloh4447:
 ; %bb.1:
 Ltmp3642:
 	mov	x19, x0
-Lloh4448:
-	adrp	x0, l_.str.890@PAGE
-Lloh4449:
-	add	x0, x0, l_.str.890@PAGEOFF
+Lloh4462:
+	adrp	x0, l_.str.902@PAGE
+Lloh4463:
+	add	x0, x0, l_.str.902@PAGEOFF
 	bl	_rl_class
 Ltmp3643:
 ; %bb.2:
@@ -38931,10 +38998,10 @@ Ltmp3646:
 ; %bb.5:
 Ltmp3647:
 	stp	x20, x0, [sp]
-Lloh4450:
-	adrp	x0, l_.str.1371@PAGE
-Lloh4451:
-	add	x0, x0, l_.str.1371@PAGEOFF
+Lloh4464:
+	adrp	x0, l_.str.1383@PAGE
+Lloh4465:
+	add	x0, x0, l_.str.1383@PAGEOFF
 	mov	w1, #2                          ; =0x2
 	bl	_rl_c
 Ltmp3648:
@@ -38961,10 +39028,10 @@ LBB55_12:
 	retab
 LBB55_13:
 	bl	__Unwind_Resume
-	.loh AdrpLdrGotLdr	Lloh4445, Lloh4446, Lloh4447
-	.loh AdrpLdrGotLdr	Lloh4442, Lloh4443, Lloh4444
-	.loh AdrpAdd	Lloh4448, Lloh4449
-	.loh AdrpAdd	Lloh4450, Lloh4451
+	.loh AdrpLdrGotLdr	Lloh4459, Lloh4460, Lloh4461
+	.loh AdrpLdrGotLdr	Lloh4456, Lloh4457, Lloh4458
+	.loh AdrpAdd	Lloh4462, Lloh4463
+	.loh AdrpAdd	Lloh4464, Lloh4465
 Lfunc_end28:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -39046,24 +39113,24 @@ _ti_full_coords_dictionary:             ; @ti_full_coords_dictionary
 	mov.16b	v8, v1
 	mov.16b	v9, v0
 	mov	x25, x0
-Lloh4452:
+Lloh4466:
 	adrp	x8, ___stack_chk_guard@GOTPAGE
-Lloh4453:
+Lloh4467:
 	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
-Lloh4454:
+Lloh4468:
 	ldr	x8, [x8]
 	stur	x8, [x29, #-128]
-Lloh4455:
-	adrp	x26, l__unnamed_cfstring_.1412@PAGE
-Lloh4456:
-	add	x26, x26, l__unnamed_cfstring_.1412@PAGEOFF
+Lloh4469:
+	adrp	x26, l__unnamed_cfstring_.1424@PAGE
+Lloh4470:
+	add	x26, x26, l__unnamed_cfstring_.1424@PAGEOFF
 	str	x26, [sp, #144]
 	adrp	x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGE
 	ldr	x20, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d10, [x1, #64]
-Lloh4457:
+Lloh4471:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.94@PAGE
-Lloh4458:
+Lloh4472:
 	ldr	x19, [x8, _OBJC_SELECTOR_REFERENCES_.94@PAGEOFF]
 	mov	x0, x3
 	bl	_objc_retain
@@ -39077,10 +39144,10 @@ Lloh4458:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #104]                  ; 8-byte Folded Spill
 	str	x0, [sp, #288]
-Lloh4459:
-	adrp	x20, l__unnamed_cfstring_.1415@PAGE
-Lloh4460:
-	add	x20, x20, l__unnamed_cfstring_.1415@PAGEOFF
+Lloh4473:
+	adrp	x20, l__unnamed_cfstring_.1427@PAGE
+Lloh4474:
+	add	x20, x20, l__unnamed_cfstring_.1427@PAGEOFF
 	str	x20, [sp, #152]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d0, [x21, #72]
@@ -39090,9 +39157,9 @@ Lloh4460:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #96]                   ; 8-byte Folded Spill
 	str	x0, [sp, #296]
-Lloh4461:
+Lloh4475:
 	adrp	x8, l__unnamed_cfstring_.349@PAGE
-Lloh4462:
+Lloh4476:
 	add	x8, x8, l__unnamed_cfstring_.349@PAGEOFF
 	str	x8, [sp, #160]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -39103,9 +39170,9 @@ Lloh4462:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #88]                   ; 8-byte Folded Spill
 	str	x0, [sp, #304]
-Lloh4463:
+Lloh4477:
 	adrp	x8, l__unnamed_cfstring_.352@PAGE
-Lloh4464:
+Lloh4478:
 	add	x8, x8, l__unnamed_cfstring_.352@PAGEOFF
 	str	x8, [sp, #168]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -39115,19 +39182,19 @@ Lloh4464:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #80]                   ; 8-byte Folded Spill
-Lloh4465:
-	adrp	x8, l__unnamed_cfstring_.1526@PAGE
-Lloh4466:
-	add	x8, x8, l__unnamed_cfstring_.1526@PAGEOFF
-Lloh4467:
-	adrp	x9, l__unnamed_cfstring_.1529@PAGE
-Lloh4468:
-	add	x9, x9, l__unnamed_cfstring_.1529@PAGEOFF
+Lloh4479:
+	adrp	x8, l__unnamed_cfstring_.1541@PAGE
+Lloh4480:
+	add	x8, x8, l__unnamed_cfstring_.1541@PAGEOFF
+Lloh4481:
+	adrp	x9, l__unnamed_cfstring_.1544@PAGE
+Lloh4482:
+	add	x9, x9, l__unnamed_cfstring_.1544@PAGEOFF
 	stp	x0, x9, [sp, #312]
-Lloh4469:
-	adrp	x9, l__unnamed_cfstring_.1457@PAGE
-Lloh4470:
-	add	x9, x9, l__unnamed_cfstring_.1457@PAGEOFF
+Lloh4483:
+	adrp	x9, l__unnamed_cfstring_.1469@PAGE
+Lloh4484:
+	add	x9, x9, l__unnamed_cfstring_.1469@PAGEOFF
 	stp	x8, x9, [sp, #176]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d0, [x21, #32]
@@ -39137,10 +39204,10 @@ Lloh4470:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #72]                   ; 8-byte Folded Spill
 	str	x0, [sp, #328]
-Lloh4471:
-	adrp	x8, l__unnamed_cfstring_.1460@PAGE
-Lloh4472:
-	add	x8, x8, l__unnamed_cfstring_.1460@PAGEOFF
+Lloh4485:
+	adrp	x8, l__unnamed_cfstring_.1472@PAGE
+Lloh4486:
+	add	x8, x8, l__unnamed_cfstring_.1472@PAGEOFF
 	str	x8, [sp, #192]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	d0, [x21, #40]
@@ -39150,9 +39217,9 @@ Lloh4472:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #56]                   ; 8-byte Folded Spill
 	str	x0, [sp, #336]
-Lloh4473:
+Lloh4487:
 	adrp	x8, l__unnamed_cfstring_.240@PAGE
-Lloh4474:
+Lloh4488:
 	add	x8, x8, l__unnamed_cfstring_.240@PAGEOFF
 	str	x8, [sp, #200]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -39163,9 +39230,9 @@ Lloh4474:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #48]                   ; 8-byte Folded Spill
 	str	x0, [sp, #344]
-Lloh4475:
+Lloh4489:
 	adrp	x8, l__unnamed_cfstring_.243@PAGE
-Lloh4476:
+Lloh4490:
 	add	x8, x8, l__unnamed_cfstring_.243@PAGEOFF
 	str	x8, [sp, #208]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -39176,9 +39243,9 @@ Lloh4476:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #40]                   ; 8-byte Folded Spill
 	str	x0, [sp, #352]
-Lloh4477:
+Lloh4491:
 	adrp	x8, l__unnamed_cfstring_.92@PAGE
-Lloh4478:
+Lloh4492:
 	add	x8, x8, l__unnamed_cfstring_.92@PAGEOFF
 	str	x8, [sp, #216]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -39189,9 +39256,9 @@ Lloh4478:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #32]                   ; 8-byte Folded Spill
 	str	x0, [sp, #360]
-Lloh4479:
+Lloh4493:
 	adrp	x8, l__unnamed_cfstring_.97@PAGE
-Lloh4480:
+Lloh4494:
 	add	x8, x8, l__unnamed_cfstring_.97@PAGEOFF
 	str	x8, [sp, #224]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -39202,9 +39269,9 @@ Lloh4480:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #24]                   ; 8-byte Folded Spill
 	str	x0, [sp, #368]
-Lloh4481:
+Lloh4495:
 	adrp	x8, l__unnamed_cfstring_.246@PAGE
-Lloh4482:
+Lloh4496:
 	add	x8, x8, l__unnamed_cfstring_.246@PAGEOFF
 	str	x8, [sp, #232]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -39215,9 +39282,9 @@ Lloh4482:
 	bl	_objc_retainAutoreleasedReturnValue
 	str	x0, [sp, #16]                   ; 8-byte Folded Spill
 	str	x0, [sp, #376]
-Lloh4483:
+Lloh4497:
 	adrp	x8, l__unnamed_cfstring_.249@PAGE
-Lloh4484:
+Lloh4498:
 	add	x8, x8, l__unnamed_cfstring_.249@PAGEOFF
 	str	x8, [sp, #240]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -39227,37 +39294,37 @@ Lloh4484:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x27, x0
-Lloh4485:
+Lloh4499:
 	adrp	x8, l__unnamed_cfstring_.234@PAGE
-Lloh4486:
+Lloh4500:
 	add	x8, x8, l__unnamed_cfstring_.234@PAGEOFF
 	str	x0, [sp, #384]
 	str	x8, [sp, #248]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
 	ldr	w2, [x21, #80]
-Lloh4487:
+Lloh4501:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.86@PAGE
-Lloh4488:
+Lloh4502:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.86@PAGEOFF]
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x21, x0
-Lloh4489:
+Lloh4503:
 	adrp	x8, l__unnamed_cfstring_.689@PAGE
-Lloh4490:
+Lloh4504:
 	add	x8, x8, l__unnamed_cfstring_.689@PAGEOFF
-Lloh4491:
+Lloh4505:
 	adrp	x9, l__unnamed_cfstring_.168@PAGE
-Lloh4492:
+Lloh4506:
 	add	x9, x9, l__unnamed_cfstring_.168@PAGEOFF
 	cmp	x25, #0
 	csel	x9, x9, x25, eq
 	stp	x0, x9, [sp, #392]
-Lloh4493:
-	adrp	x9, l__unnamed_cfstring_.1475@PAGE
-Lloh4494:
-	add	x9, x9, l__unnamed_cfstring_.1475@PAGEOFF
+Lloh4507:
+	adrp	x9, l__unnamed_cfstring_.1490@PAGE
+Lloh4508:
+	add	x9, x9, l__unnamed_cfstring_.1490@PAGEOFF
 	stp	x8, x9, [sp, #256]
 	str	x26, [sp, #112]
 	ldr	x0, [x24, _OBJC_CLASSLIST_REFERENCES_$_.84@PAGEOFF]
@@ -39278,9 +39345,9 @@ Lloh4494:
 	str	x0, [sp, #136]
 	adrp	x22, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGE
 	ldr	x0, [x22, _OBJC_CLASSLIST_REFERENCES_$_.98@PAGEOFF]
-Lloh4495:
+Lloh4509:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.100@PAGE
-Lloh4496:
+Lloh4510:
 	ldr	x19, [x8, _OBJC_SELECTOR_REFERENCES_.100@PAGEOFF]
 	add	x2, sp, #128
 	add	x3, sp, #112
@@ -39290,37 +39357,37 @@ Lloh4496:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x20, x0
-Lloh4497:
+Lloh4511:
 	adrp	x8, l__unnamed_cfstring_.200@PAGE
-Lloh4498:
+Lloh4512:
 	add	x8, x8, l__unnamed_cfstring_.200@PAGEOFF
 	str	x0, [sp, #408]
 	str	x8, [sp, #272]
-Lloh4499:
+Lloh4513:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh4500:
+Lloh4514:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh4501:
+Lloh4515:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh4502:
+Lloh4516:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 	ldr	x8, [sp, #64]                   ; 8-byte Folded Reload
 	str	x8, [sp]
-Lloh4503:
+Lloh4517:
 	adrp	x2, l__unnamed_cfstring_.195@PAGE
-Lloh4504:
+Lloh4518:
 	add	x2, x2, l__unnamed_cfstring_.195@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x24, x0
-Lloh4505:
+Lloh4519:
 	adrp	x8, l__unnamed_cfstring_.203@PAGE
-Lloh4506:
+Lloh4520:
 	add	x8, x8, l__unnamed_cfstring_.203@PAGEOFF
-Lloh4507:
+Lloh4521:
 	adrp	x9, l__unnamed_cfstring_.180@PAGE
-Lloh4508:
+Lloh4522:
 	add	x9, x9, l__unnamed_cfstring_.180@PAGEOFF
 	str	x8, [sp, #280]
 	cmp	x23, #0
@@ -39374,11 +39441,11 @@ Lloh4508:
 	ldr	x0, [sp, #104]                  ; 8-byte Folded Reload
 	bl	_objc_release
 	ldur	x8, [x29, #-128]
-Lloh4509:
+Lloh4523:
 	adrp	x9, ___stack_chk_guard@GOTPAGE
-Lloh4510:
+Lloh4524:
 	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
-Lloh4511:
+Lloh4525:
 	ldr	x9, [x9]
 	cmp	x9, x8
 	b.ne	LBB56_2
@@ -39401,19 +39468,26 @@ Ltmp3715:
 	b	_objc_autoreleaseReturnValue
 LBB56_2:
 	bl	___stack_chk_fail
-	.loh AdrpLdrGotLdr	Lloh4509, Lloh4510, Lloh4511
+	.loh AdrpLdrGotLdr	Lloh4523, Lloh4524, Lloh4525
+	.loh AdrpAdd	Lloh4521, Lloh4522
+	.loh AdrpAdd	Lloh4519, Lloh4520
+	.loh AdrpAdd	Lloh4517, Lloh4518
+	.loh AdrpLdr	Lloh4515, Lloh4516
+	.loh AdrpAdrp	Lloh4513, Lloh4515
+	.loh AdrpLdr	Lloh4513, Lloh4514
+	.loh AdrpAdd	Lloh4511, Lloh4512
+	.loh AdrpLdr	Lloh4509, Lloh4510
 	.loh AdrpAdd	Lloh4507, Lloh4508
 	.loh AdrpAdd	Lloh4505, Lloh4506
 	.loh AdrpAdd	Lloh4503, Lloh4504
 	.loh AdrpLdr	Lloh4501, Lloh4502
-	.loh AdrpAdrp	Lloh4499, Lloh4501
-	.loh AdrpLdr	Lloh4499, Lloh4500
+	.loh AdrpAdd	Lloh4499, Lloh4500
 	.loh AdrpAdd	Lloh4497, Lloh4498
-	.loh AdrpLdr	Lloh4495, Lloh4496
+	.loh AdrpAdd	Lloh4495, Lloh4496
 	.loh AdrpAdd	Lloh4493, Lloh4494
 	.loh AdrpAdd	Lloh4491, Lloh4492
 	.loh AdrpAdd	Lloh4489, Lloh4490
-	.loh AdrpLdr	Lloh4487, Lloh4488
+	.loh AdrpAdd	Lloh4487, Lloh4488
 	.loh AdrpAdd	Lloh4485, Lloh4486
 	.loh AdrpAdd	Lloh4483, Lloh4484
 	.loh AdrpAdd	Lloh4481, Lloh4482
@@ -39421,16 +39495,9 @@ LBB56_2:
 	.loh AdrpAdd	Lloh4477, Lloh4478
 	.loh AdrpAdd	Lloh4475, Lloh4476
 	.loh AdrpAdd	Lloh4473, Lloh4474
-	.loh AdrpAdd	Lloh4471, Lloh4472
+	.loh AdrpLdr	Lloh4471, Lloh4472
 	.loh AdrpAdd	Lloh4469, Lloh4470
-	.loh AdrpAdd	Lloh4467, Lloh4468
-	.loh AdrpAdd	Lloh4465, Lloh4466
-	.loh AdrpAdd	Lloh4463, Lloh4464
-	.loh AdrpAdd	Lloh4461, Lloh4462
-	.loh AdrpAdd	Lloh4459, Lloh4460
-	.loh AdrpLdr	Lloh4457, Lloh4458
-	.loh AdrpAdd	Lloh4455, Lloh4456
-	.loh AdrpLdrGotLdr	Lloh4452, Lloh4453, Lloh4454
+	.loh AdrpLdrGotLdr	Lloh4466, Lloh4467, Lloh4468
 	.cfi_endproc
                                         ; -- End function
 	.section	__TEXT,__literal8,8byte_literals
@@ -39495,14 +39562,14 @@ _ti_build_dispatch_plan:                ; @ti_build_dispatch_plan
 	str	w0, [x3, #456]
 	ldr	q0, [x1, #64]
 	str	q0, [x3, #464]
-Lloh4512:
+Lloh4526:
 	adrp	x8, _gSyntheticHandIndex@PAGE
-Lloh4513:
+Lloh4527:
 	ldr	w8, [x8, _gSyntheticHandIndex@PAGEOFF]
 	str	w8, [x3, #480]
-Lloh4514:
+Lloh4528:
 	adrp	x8, _gSyntheticHandIdentity@PAGE
-Lloh4515:
+Lloh4529:
 	ldr	w8, [x8, _gSyntheticHandIdentity@PAGEOFF]
 	str	w8, [x3, #484]
 	ldrsw	x8, [x3, #448]
@@ -39535,32 +39602,32 @@ Lloh4515:
 	mov	w8, #1                          ; =0x1
 	str	w8, [x22, #48]
 LBB57_2:
-Lloh4516:
+Lloh4530:
 	adrp	x8, _gSyntheticIncludeActive@PAGE
-Lloh4517:
+Lloh4531:
 	ldr	w8, [x8, _gSyntheticIncludeActive@PAGEOFF]
 	cbz	w8, LBB57_10
 ; %bb.3:
-Lloh4518:
+Lloh4532:
 	adrp	x0, _gLock@PAGE
-Lloh4519:
+Lloh4533:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_lock
 	mov	x22, #0                         ; =0x0
 	mov	w23, #0                         ; =0x0
-Lloh4520:
+Lloh4534:
 	adrp	x24, _gState@PAGE+296
-Lloh4521:
+Lloh4535:
 	add	x24, x24, _gState@PAGEOFF+296
 	mov	w21, w21
-Lloh4522:
+Lloh4536:
 	adrp	x8, lCPI57_0@PAGE
-Lloh4523:
+Lloh4537:
 	ldr	d8, [x8, lCPI57_0@PAGEOFF]
 	mov	w25, #1                         ; =0x1
-Lloh4524:
+Lloh4538:
 	adrp	x26, _gState@PAGE
-Lloh4525:
+Lloh4539:
 	add	x26, x26, _gState@PAGEOFF
 LBB57_4:                                ; =>This Inner Loop Header: Depth=1
 	ldrsw	x8, [x19, #448]
@@ -39600,9 +39667,9 @@ LBB57_8:                                ;   in Loop: Header=BB57_4 Depth=1
 	cmp	x22, #8
 	b.ne	LBB57_4
 LBB57_9:
-Lloh4526:
+Lloh4540:
 	adrp	x0, _gLock@PAGE
-Lloh4527:
+Lloh4541:
 	add	x0, x0, _gLock@PAGEOFF
 	bl	_pthread_mutex_unlock
 	cmp	w23, #0
@@ -39613,9 +39680,9 @@ LBB57_10:
 	orr	w8, w9, w8
 	and	w8, w8, #0x1
 	str	w8, [x19, #460]
-Lloh4528:
+Lloh4542:
 	adrp	x8, lCPI57_1@PAGE
-Lloh4529:
+Lloh4543:
 	ldr	d0, [x8, lCPI57_1@PAGEOFF]
 	str	d0, [x19, #488]
 	mov	w8, #1                          ; =0x1
@@ -39628,15 +39695,15 @@ Lloh4529:
 	ldp	x28, x27, [sp, #16]             ; 16-byte Folded Reload
 	ldp	d9, d8, [sp], #112              ; 16-byte Folded Reload
 	retab
-	.loh AdrpLdr	Lloh4514, Lloh4515
-	.loh AdrpLdr	Lloh4512, Lloh4513
-	.loh AdrpLdr	Lloh4516, Lloh4517
-	.loh AdrpAdd	Lloh4524, Lloh4525
-	.loh AdrpLdr	Lloh4522, Lloh4523
-	.loh AdrpAdd	Lloh4520, Lloh4521
-	.loh AdrpAdd	Lloh4518, Lloh4519
-	.loh AdrpAdd	Lloh4526, Lloh4527
 	.loh AdrpLdr	Lloh4528, Lloh4529
+	.loh AdrpLdr	Lloh4526, Lloh4527
+	.loh AdrpLdr	Lloh4530, Lloh4531
+	.loh AdrpAdd	Lloh4538, Lloh4539
+	.loh AdrpLdr	Lloh4536, Lloh4537
+	.loh AdrpAdd	Lloh4534, Lloh4535
+	.loh AdrpAdd	Lloh4532, Lloh4533
+	.loh AdrpAdd	Lloh4540, Lloh4541
+	.loh AdrpLdr	Lloh4542, Lloh4543
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function ti_missing_symbols_message
@@ -39653,31 +39720,31 @@ _ti_missing_symbols_message:            ; @ti_missing_symbols_message
 	.cfi_offset w29, -16
 	.cfi_offset w19, -24
 	.cfi_offset w20, -32
-Lloh4530:
+Lloh4544:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGE
-Lloh4531:
+Lloh4545:
 	ldr	x19, [x8, _OBJC_CLASSLIST_REFERENCES_$_.120@PAGEOFF]
-Lloh4532:
+Lloh4546:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.816@PAGE
-Lloh4533:
+Lloh4547:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.816@PAGEOFF]
-Lloh4534:
-	adrp	x2, l__unnamed_cfstring_.1567@PAGE
-Lloh4535:
-	add	x2, x2, l__unnamed_cfstring_.1567@PAGEOFF
+Lloh4548:
+	adrp	x2, l__unnamed_cfstring_.1582@PAGE
+Lloh4549:
+	add	x2, x2, l__unnamed_cfstring_.1582@PAGEOFF
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x20, x0
-Lloh4536:
+Lloh4550:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.197@PAGE
-Lloh4537:
+Lloh4551:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.197@PAGEOFF]
 	str	x0, [sp]
-Lloh4538:
-	adrp	x2, l__unnamed_cfstring_.1564@PAGE
-Lloh4539:
-	add	x2, x2, l__unnamed_cfstring_.1564@PAGEOFF
+Lloh4552:
+	adrp	x2, l__unnamed_cfstring_.1579@PAGE
+Lloh4553:
+	add	x2, x2, l__unnamed_cfstring_.1579@PAGEOFF
 	mov	x0, x19
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -39695,12 +39762,12 @@ Lloh4539:
 	brk	#0xc471
 Ltmp3716:
 	b	_objc_autoreleaseReturnValue
-	.loh AdrpAdd	Lloh4538, Lloh4539
-	.loh AdrpLdr	Lloh4536, Lloh4537
-	.loh AdrpAdd	Lloh4534, Lloh4535
-	.loh AdrpLdr	Lloh4532, Lloh4533
-	.loh AdrpAdrp	Lloh4530, Lloh4532
-	.loh AdrpLdr	Lloh4530, Lloh4531
+	.loh AdrpAdd	Lloh4552, Lloh4553
+	.loh AdrpLdr	Lloh4550, Lloh4551
+	.loh AdrpAdd	Lloh4548, Lloh4549
+	.loh AdrpLdr	Lloh4546, Lloh4547
+	.loh AdrpAdrp	Lloh4544, Lloh4546
+	.loh AdrpLdr	Lloh4544, Lloh4545
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function ti_sb_build_event
@@ -39730,11 +39797,11 @@ _ti_sb_build_event:                     ; @ti_sb_build_event
 	.cfi_offset w27, -88
 	.cfi_offset w28, -96
 	mov	x19, x2
-Lloh4540:
+Lloh4554:
 	adrp	x8, ___stack_chk_guard@GOTPAGE
-Lloh4541:
+Lloh4555:
 	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
-Lloh4542:
+Lloh4556:
 	ldr	x8, [x8]
 	stur	x8, [x29, #-96]
 	ldr	w8, [x0, #448]
@@ -39743,106 +39810,106 @@ Lloh4542:
 ; %bb.1:
 	mov	x23, x1
 	mov	x22, x0
-Lloh4543:
+Lloh4557:
 	adrp	x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGE
-Lloh4544:
+Lloh4558:
 	ldr	x0, [x8, _OBJC_CLASSLIST_REFERENCES_$_@PAGEOFF]
-Lloh4545:
+Lloh4559:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.80@PAGE
-Lloh4546:
+Lloh4560:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.80@PAGEOFF]
 	bl	_objc_msgSend
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x20, x0
-Lloh4547:
-	adrp	x0, l_.str.846@PAGE
-Lloh4548:
-	add	x0, x0, l_.str.846@PAGEOFF
+Lloh4561:
+	adrp	x0, l_.str.858@PAGE
+Lloh4562:
+	add	x0, x0, l_.str.858@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
 	cbnz	x0, LBB59_3
 ; %bb.2:
-Lloh4549:
+Lloh4563:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.102@PAGE
-Lloh4550:
+Lloh4564:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.102@PAGEOFF]
-Lloh4551:
-	adrp	x2, l__unnamed_cfstring_.1258@PAGE
-Lloh4552:
-	add	x2, x2, l__unnamed_cfstring_.1258@PAGEOFF
+Lloh4565:
+	adrp	x2, l__unnamed_cfstring_.1270@PAGE
+Lloh4566:
+	add	x2, x2, l__unnamed_cfstring_.1270@PAGEOFF
 	mov	x0, x20
 	bl	_objc_msgSend
 LBB59_3:
-Lloh4553:
-	adrp	x0, l_.str.847@PAGE
-Lloh4554:
-	add	x0, x0, l_.str.847@PAGEOFF
+Lloh4567:
+	adrp	x0, l_.str.859@PAGE
+Lloh4568:
+	add	x0, x0, l_.str.859@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
 	cbnz	x0, LBB59_5
 ; %bb.4:
-Lloh4555:
+Lloh4569:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.102@PAGE
-Lloh4556:
+Lloh4570:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.102@PAGEOFF]
-Lloh4557:
-	adrp	x2, l__unnamed_cfstring_.1261@PAGE
-Lloh4558:
-	add	x2, x2, l__unnamed_cfstring_.1261@PAGEOFF
+Lloh4571:
+	adrp	x2, l__unnamed_cfstring_.1273@PAGE
+Lloh4572:
+	add	x2, x2, l__unnamed_cfstring_.1273@PAGEOFF
 	mov	x0, x20
 	bl	_objc_msgSend
 LBB59_5:
-Lloh4559:
-	adrp	x0, l_.str.850@PAGE
-Lloh4560:
-	add	x0, x0, l_.str.850@PAGEOFF
+Lloh4573:
+	adrp	x0, l_.str.862@PAGE
+Lloh4574:
+	add	x0, x0, l_.str.862@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
 	mov	x25, x0
 	cbnz	x0, LBB59_7
 ; %bb.6:
-Lloh4561:
+Lloh4575:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.102@PAGE
-Lloh4562:
+Lloh4576:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.102@PAGEOFF]
-Lloh4563:
-	adrp	x2, l__unnamed_cfstring_.1270@PAGE
-Lloh4564:
-	add	x2, x2, l__unnamed_cfstring_.1270@PAGEOFF
+Lloh4577:
+	adrp	x2, l__unnamed_cfstring_.1282@PAGE
+Lloh4578:
+	add	x2, x2, l__unnamed_cfstring_.1282@PAGEOFF
 	mov	x0, x20
 	bl	_objc_msgSend
 LBB59_7:
-Lloh4565:
-	adrp	x0, l_.str.1275@PAGE
-Lloh4566:
-	add	x0, x0, l_.str.1275@PAGEOFF
+Lloh4579:
+	adrp	x0, l_.str.1287@PAGE
+Lloh4580:
+	add	x0, x0, l_.str.1287@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
 	mov	x27, x0
 	cbnz	x0, LBB59_9
 ; %bb.8:
-Lloh4567:
+Lloh4581:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.102@PAGE
-Lloh4568:
+Lloh4582:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.102@PAGEOFF]
-Lloh4569:
-	adrp	x2, l__unnamed_cfstring_.1320@PAGE
-Lloh4570:
-	add	x2, x2, l__unnamed_cfstring_.1320@PAGEOFF
+Lloh4583:
+	adrp	x2, l__unnamed_cfstring_.1332@PAGE
+Lloh4584:
+	add	x2, x2, l__unnamed_cfstring_.1332@PAGEOFF
 	mov	x0, x20
 	bl	_objc_msgSend
 LBB59_9:
-Lloh4571:
-	adrp	x0, l_.str.905@PAGE
-Lloh4572:
-	add	x0, x0, l_.str.905@PAGEOFF
+Lloh4585:
+	adrp	x0, l_.str.917@PAGE
+Lloh4586:
+	add	x0, x0, l_.str.917@PAGEOFF
 	mov	w1, #1                          ; =0x1
 	bl	_ti_sb_sym
 	mov	x24, x0
-Lloh4573:
+Lloh4587:
 	adrp	x8, _OBJC_SELECTOR_REFERENCES_.293@PAGE
-Lloh4574:
+Lloh4588:
 	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.293@PAGEOFF]
 	mov	x0, x20
 	bl	_objc_msgSend
@@ -39853,14 +39920,14 @@ Lloh4574:
 	mov	x29, x29
 	bl	_objc_retainAutoreleasedReturnValue
 	mov	x21, x0
-Lloh4575:
-	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1540@PAGE
-Lloh4576:
-	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1540@PAGEOFF]
-Lloh4577:
-	adrp	x0, l__unnamed_cfstring_.1538@PAGE
-Lloh4578:
-	add	x0, x0, l__unnamed_cfstring_.1538@PAGEOFF
+Lloh4589:
+	adrp	x8, _OBJC_SELECTOR_REFERENCES_.1555@PAGE
+Lloh4590:
+	ldr	x1, [x8, _OBJC_SELECTOR_REFERENCES_.1555@PAGEOFF]
+Lloh4591:
+	adrp	x0, l__unnamed_cfstring_.1553@PAGE
+Lloh4592:
+	add	x0, x0, l__unnamed_cfstring_.1553@PAGEOFF
 	mov	x2, x21
 	bl	_objc_msgSend
 	mov	x29, x29
@@ -39873,34 +39940,34 @@ Lloh4578:
 	b	LBB59_39
 LBB59_11:
 	mov	x26, #0                         ; =0x0
-Lloh4579:
-	adrp	x8, l__unnamed_cfstring_.1573@PAGE
-Lloh4580:
-	add	x8, x8, l__unnamed_cfstring_.1573@PAGEOFF
+Lloh4593:
+	adrp	x8, l__unnamed_cfstring_.1588@PAGE
+Lloh4594:
+	add	x8, x8, l__unnamed_cfstring_.1588@PAGEOFF
 	str	x8, [x19]
 	b	LBB59_40
 LBB59_12:
 	str	x19, [sp, #40]                  ; 8-byte Folded Spill
-Lloh4581:
-	adrp	x0, l_.str.848@PAGE
-Lloh4582:
-	add	x0, x0, l_.str.848@PAGEOFF
+Lloh4595:
+	adrp	x0, l_.str.860@PAGE
+Lloh4596:
+	add	x0, x0, l_.str.860@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
 	str	x0, [sp, #64]                   ; 8-byte Folded Spill
-Lloh4583:
-	adrp	x0, l_.str.849@PAGE
-Lloh4584:
-	add	x0, x0, l_.str.849@PAGEOFF
+Lloh4597:
+	adrp	x0, l_.str.861@PAGE
+Lloh4598:
+	add	x0, x0, l_.str.861@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
 	mov	x28, x0
 	bl	_mach_absolute_time
 	mov	x26, x0
-Lloh4585:
-	adrp	x0, l_.str.846@PAGE
-Lloh4586:
-	add	x0, x0, l_.str.846@PAGEOFF
+Lloh4599:
+	adrp	x0, l_.str.858@PAGE
+Lloh4600:
+	add	x0, x0, l_.str.858@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
 	cbz	x0, LBB59_33
@@ -39928,10 +39995,10 @@ Lloh4586:
 	mov	w2, #240                        ; =0xf0
 	bl	_ti_call_frame
 	ldrb	w8, [sp, #78]
-Lloh4587:
-	adrp	x9, l__unnamed_cfstring_.1594@PAGE
-Lloh4588:
-	add	x9, x9, l__unnamed_cfstring_.1594@PAGEOFF
+Lloh4601:
+	adrp	x9, l__unnamed_cfstring_.1609@PAGE
+Lloh4602:
+	add	x9, x9, l__unnamed_cfstring_.1609@PAGEOFF
 	cmp	w8, #1
 	b.ne	LBB59_34
 ; %bb.14:
@@ -39973,10 +40040,10 @@ LBB59_17:
 	sub	x8, x8, #4
 	stp	x8, x9, [sp, #24]               ; 16-byte Folded Spill
 LBB59_19:                               ; =>This Inner Loop Header: Depth=1
-Lloh4589:
-	adrp	x0, l_.str.847@PAGE
-Lloh4590:
-	add	x0, x0, l_.str.847@PAGEOFF
+Lloh4603:
+	adrp	x0, l_.str.859@PAGE
+Lloh4604:
+	add	x0, x0, l_.str.859@PAGEOFF
 	mov	w1, #0                          ; =0x0
 	bl	_ti_sb_sym
 	cbz	x0, LBB59_35
@@ -40122,35 +40189,35 @@ LBB59_31:
 	ldr	x0, [sp, #48]                   ; 8-byte Folded Reload
 	tbnz	w8, #0, LBB59_39
 ; %bb.32:
-Lloh4591:
-	adrp	x8, l__unnamed_cfstring_.1558@PAGE
-Lloh4592:
-	add	x8, x8, l__unnamed_cfstring_.1558@PAGEOFF
+Lloh4605:
+	adrp	x8, l__unnamed_cfstring_.1573@PAGE
+Lloh4606:
+	add	x8, x8, l__unnamed_cfstring_.1573@PAGEOFF
 	cbnz	x0, LBB59_37
 	b	LBB59_38
 LBB59_33:
-Lloh4593:
-	adrp	x8, l__unnamed_cfstring_.1594@PAGE
-Lloh4594:
-	add	x8, x8, l__unnamed_cfstring_.1594@PAGEOFF
+Lloh4607:
+	adrp	x8, l__unnamed_cfstring_.1609@PAGE
+Lloh4608:
+	add	x8, x8, l__unnamed_cfstring_.1609@PAGEOFF
 	b	LBB59_38
 LBB59_34:
 	mov	x8, x9
 	b	LBB59_38
 LBB59_35:
-Lloh4595:
-	adrp	x8, l__unnamed_cfstring_.1597@PAGE
-Lloh4596:
-	add	x8, x8, l__unnamed_cfstring_.1597@PAGEOFF
+Lloh4609:
+	adrp	x8, l__unnamed_cfstring_.1612@PAGE
+Lloh4610:
+	add	x8, x8, l__unnamed_cfstring_.1612@PAGEOFF
 	ldr	x0, [sp, #48]                   ; 8-byte Folded Reload
 	cbnz	x0, LBB59_37
 	b	LBB59_38
 LBB59_36:
 	ldr	x0, [sp, #48]                   ; 8-byte Folded Reload
-Lloh4597:
-	adrp	x8, l__unnamed_cfstring_.1600@PAGE
-Lloh4598:
-	add	x8, x8, l__unnamed_cfstring_.1600@PAGEOFF
+Lloh4611:
+	adrp	x8, l__unnamed_cfstring_.1615@PAGE
+Lloh4612:
+	add	x8, x8, l__unnamed_cfstring_.1615@PAGEOFF
 LBB59_37:
 	mov	x1, x26
 	mov	x2, #0                          ; =0x0
@@ -40169,11 +40236,11 @@ LBB59_39:
 	bl	_objc_release
 LBB59_40:
 	ldur	x8, [x29, #-96]
-Lloh4599:
+Lloh4613:
 	adrp	x9, ___stack_chk_guard@GOTPAGE
-Lloh4600:
+Lloh4614:
 	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
-Lloh4601:
+Lloh4615:
 	ldr	x9, [x9]
 	cmp	x9, x8
 	b.ne	LBB59_43
@@ -40188,45 +40255,45 @@ Lloh4601:
 	add	sp, sp, #432
 	retab
 LBB59_42:
-Lloh4602:
-	adrp	x8, l__unnamed_cfstring_.1600@PAGE
-Lloh4603:
-	add	x8, x8, l__unnamed_cfstring_.1600@PAGEOFF
+Lloh4616:
+	adrp	x8, l__unnamed_cfstring_.1615@PAGE
+Lloh4617:
+	add	x8, x8, l__unnamed_cfstring_.1615@PAGEOFF
 	b	LBB59_38
 LBB59_43:
 	bl	___stack_chk_fail
-	.loh AdrpLdrGotLdr	Lloh4540, Lloh4541, Lloh4542
-	.loh AdrpAdd	Lloh4547, Lloh4548
-	.loh AdrpLdr	Lloh4545, Lloh4546
-	.loh AdrpAdrp	Lloh4543, Lloh4545
-	.loh AdrpLdr	Lloh4543, Lloh4544
-	.loh AdrpAdd	Lloh4551, Lloh4552
-	.loh AdrpLdr	Lloh4549, Lloh4550
-	.loh AdrpAdd	Lloh4553, Lloh4554
-	.loh AdrpAdd	Lloh4557, Lloh4558
-	.loh AdrpLdr	Lloh4555, Lloh4556
-	.loh AdrpAdd	Lloh4559, Lloh4560
-	.loh AdrpAdd	Lloh4563, Lloh4564
-	.loh AdrpLdr	Lloh4561, Lloh4562
+	.loh AdrpLdrGotLdr	Lloh4554, Lloh4555, Lloh4556
+	.loh AdrpAdd	Lloh4561, Lloh4562
+	.loh AdrpLdr	Lloh4559, Lloh4560
+	.loh AdrpAdrp	Lloh4557, Lloh4559
+	.loh AdrpLdr	Lloh4557, Lloh4558
 	.loh AdrpAdd	Lloh4565, Lloh4566
-	.loh AdrpAdd	Lloh4569, Lloh4570
-	.loh AdrpLdr	Lloh4567, Lloh4568
-	.loh AdrpLdr	Lloh4573, Lloh4574
+	.loh AdrpLdr	Lloh4563, Lloh4564
+	.loh AdrpAdd	Lloh4567, Lloh4568
 	.loh AdrpAdd	Lloh4571, Lloh4572
+	.loh AdrpLdr	Lloh4569, Lloh4570
+	.loh AdrpAdd	Lloh4573, Lloh4574
 	.loh AdrpAdd	Lloh4577, Lloh4578
 	.loh AdrpLdr	Lloh4575, Lloh4576
 	.loh AdrpAdd	Lloh4579, Lloh4580
-	.loh AdrpAdd	Lloh4585, Lloh4586
 	.loh AdrpAdd	Lloh4583, Lloh4584
-	.loh AdrpAdd	Lloh4581, Lloh4582
-	.loh AdrpAdd	Lloh4587, Lloh4588
-	.loh AdrpAdd	Lloh4589, Lloh4590
+	.loh AdrpLdr	Lloh4581, Lloh4582
+	.loh AdrpLdr	Lloh4587, Lloh4588
+	.loh AdrpAdd	Lloh4585, Lloh4586
 	.loh AdrpAdd	Lloh4591, Lloh4592
+	.loh AdrpLdr	Lloh4589, Lloh4590
 	.loh AdrpAdd	Lloh4593, Lloh4594
-	.loh AdrpAdd	Lloh4595, Lloh4596
+	.loh AdrpAdd	Lloh4599, Lloh4600
 	.loh AdrpAdd	Lloh4597, Lloh4598
-	.loh AdrpLdrGotLdr	Lloh4599, Lloh4600, Lloh4601
-	.loh AdrpAdd	Lloh4602, Lloh4603
+	.loh AdrpAdd	Lloh4595, Lloh4596
+	.loh AdrpAdd	Lloh4601, Lloh4602
+	.loh AdrpAdd	Lloh4603, Lloh4604
+	.loh AdrpAdd	Lloh4605, Lloh4606
+	.loh AdrpAdd	Lloh4607, Lloh4608
+	.loh AdrpAdd	Lloh4609, Lloh4610
+	.loh AdrpAdd	Lloh4611, Lloh4612
+	.loh AdrpLdrGotLdr	Lloh4613, Lloh4614, Lloh4615
+	.loh AdrpAdd	Lloh4616, Lloh4617
 	.cfi_endproc
                                         ; -- End function
 	.p2align	2                               ; -- Begin function ti_call_frame
@@ -40252,19 +40319,19 @@ Lfunc_begin29:
 	mov	x19, x3
 	mov	x20, x2
 	mov	x21, x1
-Lloh4604:
+Lloh4618:
 	adrp	x8, ___stack_chk_guard@GOTPAGE
-Lloh4605:
+Lloh4619:
 	ldr	x8, [x8, ___stack_chk_guard@GOTPAGEOFF]
-Lloh4606:
+Lloh4620:
 	ldr	x8, [x8]
 	stur	x8, [x29, #-40]
 	strb	wzr, [x3]
-Lloh4607:
+Lloh4621:
 	adrp	x8, _g_pump_sign@GOTPAGE
-Lloh4608:
+Lloh4622:
 	ldr	x8, [x8, _g_pump_sign@GOTPAGEOFF]
-Lloh4609:
+Lloh4623:
 	ldr	x8, [x8]
 	cbz	x8, LBB60_2
 ; %bb.1:
@@ -40297,11 +40364,11 @@ LBB60_5:
 	ldr	x0, [sp]
 LBB60_6:
 	ldur	x8, [x29, #-40]
-Lloh4610:
+Lloh4624:
 	adrp	x9, ___stack_chk_guard@GOTPAGE
-Lloh4611:
+Lloh4625:
 	ldr	x9, [x9, ___stack_chk_guard@GOTPAGEOFF]
-Lloh4612:
+Lloh4626:
 	ldr	x9, [x9]
 	cmp	x9, x8
 	b.ne	LBB60_8
@@ -40323,9 +40390,9 @@ Ltmp3652:
 	b	LBB60_4
 LBB60_11:
 	bl	__Unwind_Resume
-	.loh AdrpLdrGotLdr	Lloh4607, Lloh4608, Lloh4609
-	.loh AdrpLdrGotLdr	Lloh4604, Lloh4605, Lloh4606
-	.loh AdrpLdrGotLdr	Lloh4610, Lloh4611, Lloh4612
+	.loh AdrpLdrGotLdr	Lloh4621, Lloh4622, Lloh4623
+	.loh AdrpLdrGotLdr	Lloh4618, Lloh4619, Lloh4620
+	.loh AdrpLdrGotLdr	Lloh4624, Lloh4625, Lloh4626
 Lfunc_end29:
 	.cfi_endproc
 	.section	__TEXT,__gcc_except_tab
@@ -44311,16 +44378,24 @@ l_.str.835:
 	.short	12473                           ; 0x30b9
 	.short	12488                           ; 0x30c8
 	.short	10                              ; 0xa
-	.short	12479                           ; 0x30bf
-	.short	12483                           ; 0x30c3
-	.short	12503                           ; 0x30d7
+	.short	21463                           ; 0x53d7
+	.short	20449                           ; 0x4fe1
 	.short	58                              ; 0x3a
 	.short	32                              ; 0x20
 	.short	37                              ; 0x25
 	.short	108                             ; 0x6c
 	.short	108                             ; 0x6c
 	.short	100                             ; 0x64
+	.short	32                              ; 0x20
+	.short	22238                           ; 0x56de
 	.short	10                              ; 0xa
+	.short	26368                           ; 0x6700
+	.short	24460                           ; 0x5f8c
+	.short	58                              ; 0x3a
+	.short	32                              ; 0x20
+	.short	37                              ; 0x25
+	.short	64                              ; 0x40
+	.short	32                              ; 0x20
 	.short	40                              ; 0x28
 	.short	37                              ; 0x25
 	.short	46                              ; 0x2e
@@ -44342,7 +44417,7 @@ l__unnamed_cfstring_.836:
 	.long	2000                            ; 0x7d0
 	.space	4
 	.quad	l_.str.835
-	.quad	38                              ; 0x26
+	.quad	46                              ; 0x2e
 
 	.section	__TEXT,__objc_methname,cstring_literals
 l_OBJC_METH_VAR_NAME_.837:              ; @OBJC_METH_VAR_NAME_.837
@@ -44353,193 +44428,211 @@ l_OBJC_METH_VAR_NAME_.837:              ; @OBJC_METH_VAR_NAME_.837
 _OBJC_SELECTOR_REFERENCES_.838:
 	.quad	l_OBJC_METH_VAR_NAME_.837
 
+	.section	__TEXT,__ustring
+	.p2align	1, 0x0                          ; @.str.840
+l_.str.840:
+	.short	12480                           ; 0x30c0
+	.short	12454                           ; 0x30a6
+	.short	12531                           ; 0x30f3
+	.short	0                               ; 0x0
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.841
+l__unnamed_cfstring_.841:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	2000                            ; 0x7d0
+	.space	4
+	.quad	l_.str.840
+	.quad	3                               ; 0x3
+
+	.section	__TEXT,__ustring
+	.p2align	1, 0x0                          ; @.str.843
+l_.str.843:
+	.short	31227                           ; 0x79fb
+	.short	21205                           ; 0x52d5
+	.short	0                               ; 0x0
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.844
+l__unnamed_cfstring_.844:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	2000                            ; 0x7d0
+	.space	4
+	.quad	l_.str.843
+	.quad	2                               ; 0x2
+
+	.section	__TEXT,__ustring
+	.p2align	1, 0x0                          ; @.str.846
+l_.str.846:
+	.short	12450                           ; 0x30a2
+	.short	12483                           ; 0x30c3
+	.short	12503                           ; 0x30d7
+	.short	0                               ; 0x0
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.847
+l__unnamed_cfstring_.847:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	2000                            ; 0x7d0
+	.space	4
+	.quad	l_.str.846
+	.quad	3                               ; 0x3
+
+	.section	__TEXT,__ustring
+	.p2align	1, 0x0                          ; @.str.849
+l_.str.849:
+	.short	12461                           ; 0x30ad
+	.short	12515                           ; 0x30e3
+	.short	12531                           ; 0x30f3
+	.short	12475                           ; 0x30bb
+	.short	12523                           ; 0x30eb
+	.short	0                               ; 0x0
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.850
+l__unnamed_cfstring_.850:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	2000                            ; 0x7d0
+	.space	4
+	.quad	l_.str.849
+	.quad	5                               ; 0x5
+
 .zerofill __DATA,__bss,_gPhysMon,664,3  ; @gPhysMon
 .zerofill __DATA,__bss,_gLocalHID,352,3 ; @gLocalHID
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.839:                             ; @.str.839
+l_.str.851:                             ; @.str.851
 	.asciz	"monitor symbols missing: client=%d simple=%d register=%d schedule=%d setQueue=%d getType=%d getInteger=%d"
 
-l_.str.841:                             ; @.str.841
+l_.str.853:                             ; @.str.853
 	.asciz	"[touchinject] physical monitor start: client=%d simple=%d setMatching=%d schedule=%d setQueue=%d registerBlockSymbol=%d"
 
 	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.842
-l__unnamed_cfstring_.842:
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.854
+l__unnamed_cfstring_.854:
 	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
 	.long	1992                            ; 0x7c8
 	.space	4
-	.quad	l_.str.841
+	.quad	l_.str.853
 	.quad	119                             ; 0x77
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.843:                             ; @.str.843
+l_.str.855:                             ; @.str.855
 	.asciz	"pthread_create failed (%d)"
 
-l_.str.844:                             ; @.str.844
+l_.str.856:                             ; @.str.856
 	.asciz	"/System/Library/Frameworks/IOKit.framework/IOKit"
 
-l_.str.845:                             ; @.str.845
+l_.str.857:                             ; @.str.857
 	.asciz	"/System/Library/PrivateFrameworks/IOKit.framework/IOKit"
 
 	.section	__DATA,__const
 	.p2align	3, 0x0                          ; @__const.ti_load_local_hid.paths
 l___const.ti_load_local_hid.paths:
-	.quad	l_.str.844
-	.quad	l_.str.845
+	.quad	l_.str.856
+	.quad	l_.str.857
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.846:                             ; @.str.846
+l_.str.858:                             ; @.str.858
 	.asciz	"IOHIDEventCreateDigitizerEvent"
 
-l_.str.847:                             ; @.str.847
+l_.str.859:                             ; @.str.859
 	.asciz	"IOHIDEventCreateDigitizerFingerEvent"
 
-l_.str.848:                             ; @.str.848
+l_.str.860:                             ; @.str.860
 	.asciz	"IOHIDEventSetIntegerValue"
 
-l_.str.849:                             ; @.str.849
+l_.str.861:                             ; @.str.861
 	.asciz	"IOHIDEventSetFloatValue"
 
-l_.str.850:                             ; @.str.850
+l_.str.862:                             ; @.str.862
 	.asciz	"IOHIDEventAppendEvent"
 
-l_.str.851:                             ; @.str.851
+l_.str.863:                             ; @.str.863
 	.asciz	"IOHIDEventCreateData"
 
-l_.str.852:                             ; @.str.852
+l_.str.864:                             ; @.str.864
 	.asciz	"IOHIDEventCreateWithBytes"
 
-l_.str.853:                             ; @.str.853
+l_.str.865:                             ; @.str.865
 	.asciz	"IOHIDEventSystemClientCreate"
 
-l_.str.854:                             ; @.str.854
+l_.str.866:                             ; @.str.866
 	.asciz	"IOHIDEventSystemClientCreateSimpleClient"
 
-l_.str.855:                             ; @.str.855
+l_.str.867:                             ; @.str.867
 	.asciz	"IOHIDEventSystemClientRegisterEventCallback"
 
-l_.str.856:                             ; @.str.856
+l_.str.868:                             ; @.str.868
 	.asciz	"IOHIDEventSystemClientScheduleWithRunLoop"
 
-l_.str.857:                             ; @.str.857
+l_.str.869:                             ; @.str.869
 	.asciz	"IOHIDEventSystemClientSetMatching"
 
-l_.str.858:                             ; @.str.858
+l_.str.870:                             ; @.str.870
 	.asciz	"IOHIDEventSystemClientSetDispatchQueue"
 
-l_.str.859:                             ; @.str.859
+l_.str.871:                             ; @.str.871
 	.asciz	"IOHIDEventSystemClientRegisterEventBlock"
 
-l_.str.860:                             ; @.str.860
+l_.str.872:                             ; @.str.872
 	.asciz	"IOHIDEventGetType"
 
-l_.str.861:                             ; @.str.861
+l_.str.873:                             ; @.str.873
 	.asciz	"IOHIDEventGetIntegerValue"
 
-l_.str.862:                             ; @.str.862
+l_.str.874:                             ; @.str.874
 	.asciz	"IOHIDEventGetChildren"
 
-l_.str.863:                             ; @.str.863
+l_.str.875:                             ; @.str.875
 	.asciz	"IOHIDEventGetSenderID"
 
-l_.str.864:                             ; @.str.864
+l_.str.876:                             ; @.str.876
 	.asciz	"(RTLD_DEFAULT)"
 
-l_.str.866:                             ; @.str.866
+l_.str.878:                             ; @.str.878
 	.asciz	"[touchinject] local IOKit: path=%s handle=%d ok=%d create=%d finger=%d setInt=%d setFloat=%d append=%d data=%d"
 
 	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.867
-l__unnamed_cfstring_.867:
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.879
+l__unnamed_cfstring_.879:
 	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
 	.long	1992                            ; 0x7c8
 	.space	4
-	.quad	l_.str.866
+	.quad	l_.str.878
 	.quad	110                             ; 0x6e
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.868:                             ; @.str.868
+l_.str.880:                             ; @.str.880
 	.asciz	"IOHIDEventSystemClientCreate/CreateSimpleClient returned NULL"
 
-l_.str.870:                             ; @.str.870
+l_.str.882:                             ; @.str.882
 	.asciz	"PrimaryUsagePage"
 
 	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.871
-l__unnamed_cfstring_.871:
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.883
+l__unnamed_cfstring_.883:
 	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
 	.long	1992                            ; 0x7c8
 	.space	4
-	.quad	l_.str.870
+	.quad	l_.str.882
 	.quad	16                              ; 0x10
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.873:                             ; @.str.873
+l_.str.885:                             ; @.str.885
 	.asciz	"PrimaryUsage"
 
 	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.874
-l__unnamed_cfstring_.874:
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.886
+l__unnamed_cfstring_.886:
 	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
 	.long	1992                            ; 0x7c8
 	.space	4
-	.quad	l_.str.873
+	.quad	l_.str.885
 	.quad	12                              ; 0xc
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.876:                             ; @.str.876
-	.asciz	"[touchinject] physical hidMonitor first event type=%d"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.877
-l__unnamed_cfstring_.877:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.876
-	.quad	53                              ; 0x35
-
-.zerofill __DATA,__bss,_gPhysPoll,592,3 ; @gPhysPoll
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.879:                             ; @.str.879
-	.asciz	"[touchinject] physical parent (%s): type=%d index=%d identity=%d mask=0x%x range=%d touch=%d children=%d"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.880
-l__unnamed_cfstring_.880:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.879
-	.quad	104                             ; 0x68
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.881:                             ; @.str.881
-	.asciz	"servicePoll"
-
-l_.str.882:                             ; @.str.882
-	.asciz	"hidMonitor"
-
-.zerofill __DATA,__bss,_gPhysTrack,176,3 ; @gPhysTrack
-.zerofill __DATA,__bss,_gPhysSeq,8,3    ; @gPhysSeq
-l_.str.884:                             ; @.str.884
-	.asciz	"[touchinject] physicalActive %d -> %d count=%d source=%d index=%d identity=%d range=%d touch=%d mask=0x%x"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.885
-l__unnamed_cfstring_.885:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.884
-	.quad	105                             ; 0x69
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.886:                             ; @.str.886
-	.asciz	"not injected"
-
 l_.str.888:                             ; @.str.888
-	.asciz	"UIApplication"
+	.asciz	"[touchinject] physical hidMonitor first event type=%d"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.889
@@ -44548,45 +44641,49 @@ l__unnamed_cfstring_.889:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.888
-	.quad	13                              ; 0xd
+	.quad	53                              ; 0x35
+
+.zerofill __DATA,__bss,_gPhysPoll,592,3 ; @gPhysPoll
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.891:                             ; @.str.891
+	.asciz	"[touchinject] physical parent (%s): type=%d index=%d identity=%d mask=0x%x range=%d touch=%d children=%d"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.892
+l__unnamed_cfstring_.892:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.891
+	.quad	104                             ; 0x68
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.890:                             ; @.str.890
-	.asciz	"UIApplication"
-
-l_.str.891:                             ; @.str.891
-	.asciz	"_enqueueHIDEvent:"
-
-l_.str.892:                             ; @.str.892
-	.asciz	"SpringBoard UIApplication/_enqueueHIDEvent: not found"
-
 l_.str.893:                             ; @.str.893
-	.asciz	"hook symbols missing: getType=%d createData=%d dataLen=%d dataPtr=%d memcpy=%d release=%d"
+	.asciz	"servicePoll"
 
-.zerofill __DATA,__bss,_gEnqFnGetType,8,3 ; @gEnqFnGetType
-.zerofill __DATA,__bss,_gEnqFnCreateData,8,3 ; @gEnqFnCreateData
-.zerofill __DATA,__bss,_gEnqFnDataLen,8,3 ; @gEnqFnDataLen
-.zerofill __DATA,__bss,_gEnqFnDataPtr,8,3 ; @gEnqFnDataPtr
-.zerofill __DATA,__bss,_gEnqFnMemcpy,8,3 ; @gEnqFnMemcpy
-.zerofill __DATA,__bss,_gEnqFnRelease,8,3 ; @gEnqFnRelease
 l_.str.894:                             ; @.str.894
-	.asciz	"class_getInstanceMethod"
+	.asciz	"hidMonitor"
 
-l_.str.895:                             ; @.str.895
-	.asciz	"method_getImplementation"
-
+.zerofill __DATA,__bss,_gPhysTrack,176,3 ; @gPhysTrack
+.zerofill __DATA,__bss,_gPhysSeq,8,3    ; @gPhysSeq
 l_.str.896:                             ; @.str.896
-	.asciz	"no original IMP for _enqueueHIDEvent:"
+	.asciz	"[touchinject] physicalActive %d -> %d count=%d source=%d index=%d identity=%d range=%d touch=%d mask=0x%x"
 
-l_.str.897:                             ; @.str.897
-	.asciz	"MSHookMessageEx returned no original trampoline"
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.897
+l__unnamed_cfstring_.897:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.896
+	.quad	105                             ; 0x69
 
-.zerofill __DATA,__bss,_gEnqOrigFn,8,3  ; @gEnqOrigFn
+	.section	__TEXT,__cstring,cstring_literals
 l_.str.898:                             ; @.str.898
-	.asciz	"_enqueueHIDEvent: hook IMP unchanged (see [HOOK] log)"
+	.asciz	"not injected"
 
 l_.str.900:                             ; @.str.900
-	.asciz	"hook exception: %@"
+	.asciz	"UIApplication"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.901
@@ -44595,206 +44692,201 @@ l__unnamed_cfstring_.901:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.900
+	.quad	13                              ; 0xd
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.902:                             ; @.str.902
+	.asciz	"UIApplication"
+
+l_.str.903:                             ; @.str.903
+	.asciz	"_enqueueHIDEvent:"
+
+l_.str.904:                             ; @.str.904
+	.asciz	"SpringBoard UIApplication/_enqueueHIDEvent: not found"
+
+l_.str.905:                             ; @.str.905
+	.asciz	"hook symbols missing: getType=%d createData=%d dataLen=%d dataPtr=%d memcpy=%d release=%d"
+
+.zerofill __DATA,__bss,_gEnqFnGetType,8,3 ; @gEnqFnGetType
+.zerofill __DATA,__bss,_gEnqFnCreateData,8,3 ; @gEnqFnCreateData
+.zerofill __DATA,__bss,_gEnqFnDataLen,8,3 ; @gEnqFnDataLen
+.zerofill __DATA,__bss,_gEnqFnDataPtr,8,3 ; @gEnqFnDataPtr
+.zerofill __DATA,__bss,_gEnqFnMemcpy,8,3 ; @gEnqFnMemcpy
+.zerofill __DATA,__bss,_gEnqFnRelease,8,3 ; @gEnqFnRelease
+l_.str.906:                             ; @.str.906
+	.asciz	"class_getInstanceMethod"
+
+l_.str.907:                             ; @.str.907
+	.asciz	"method_getImplementation"
+
+l_.str.908:                             ; @.str.908
+	.asciz	"no original IMP for _enqueueHIDEvent:"
+
+l_.str.909:                             ; @.str.909
+	.asciz	"MSHookMessageEx returned no original trampoline"
+
+.zerofill __DATA,__bss,_gEnqOrigFn,8,3  ; @gEnqOrigFn
+l_.str.910:                             ; @.str.910
+	.asciz	"_enqueueHIDEvent: hook IMP unchanged (see [HOOK] log)"
+
+l_.str.912:                             ; @.str.912
+	.asciz	"hook exception: %@"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.913
+l__unnamed_cfstring_.913:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.912
 	.quad	18                              ; 0x12
 
 .zerofill __DATA,__bss,_gEnqFnGetSenderID,8,3 ; @gEnqFnGetSenderID
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.902:                             ; @.str.902
+l_.str.914:                             ; @.str.914
 	.asciz	"CFDataGetLength"
 
-l_.str.903:                             ; @.str.903
+l_.str.915:                             ; @.str.915
 	.asciz	"CFDataGetBytePtr"
 
-l_.str.904:                             ; @.str.904
+l_.str.916:                             ; @.str.916
 	.asciz	"memcpy"
 
-l_.str.905:                             ; @.str.905
+l_.str.917:                             ; @.str.917
 	.asciz	"CFRelease"
 
-l_.str.907:                             ; @.str.907
+l_.str.919:                             ; @.str.919
 	.asciz	"sym:%d:%s"
 
 	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.908
-l__unnamed_cfstring_.908:
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.920
+l__unnamed_cfstring_.920:
 	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
 	.long	1992                            ; 0x7c8
 	.space	4
-	.quad	l_.str.907
+	.quad	l_.str.919
 	.quad	9                               ; 0x9
 
 .zerofill __DATA,__bss,_gSBHandleIOKit,8,3 ; @gSBHandleIOKit
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.909:                             ; @.str.909
+l_.str.921:                             ; @.str.921
 	.asciz	"dlopen"
 
-l_.str.911:                             ; @.str.911
+l_.str.923:                             ; @.str.923
 	.asciz	"[touchinject] SpringBoard dlopen IOKit handle=0x%llx"
 
 	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.912
-l__unnamed_cfstring_.912:
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.924
+l__unnamed_cfstring_.924:
 	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
 	.long	1992                            ; 0x7c8
 	.space	4
-	.quad	l_.str.911
+	.quad	l_.str.923
 	.quad	52                              ; 0x34
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.913:                             ; @.str.913
+l_.str.925:                             ; @.str.925
 	.asciz	"dlsym"
 
 .zerofill __DATA,__bss,_gSBDefaultTried,1,0 ; @gSBDefaultTried
 	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.914:              ; @OBJC_METH_VAR_NAME_.914
+l_OBJC_METH_VAR_NAME_.926:              ; @OBJC_METH_VAR_NAME_.926
 	.asciz	"numberWithUnsignedLongLong:"
 
 	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.915
-_OBJC_SELECTOR_REFERENCES_.915:
-	.quad	l_OBJC_METH_VAR_NAME_.914
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.927
+_OBJC_SELECTOR_REFERENCES_.927:
+	.quad	l_OBJC_METH_VAR_NAME_.926
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.917:                             ; @.str.917
+l_.str.929:                             ; @.str.929
 	.asciz	"[touchinject] physical %s first event type=%d ok=%d"
 
 	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.918
-l__unnamed_cfstring_.918:
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.930
+l__unnamed_cfstring_.930:
 	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
 	.long	1992                            ; 0x7c8
 	.space	4
-	.quad	l_.str.917
+	.quad	l_.str.929
 	.quad	51                              ; 0x33
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.919:                             ; @.str.919
+l_.str.931:                             ; @.str.931
 	.asciz	"enqueueHook"
 
-l_.str.920:                             ; @.str.920
+l_.str.932:                             ; @.str.932
 	.asciz	"local IOHIDEventCreateWithBytes unavailable"
 
-l_.str.921:                             ; @.str.921
+l_.str.933:                             ; @.str.933
 	.asciz	"IOHIDServiceClientCopyEvent call failed"
 
-l_.str.922:                             ; @.str.922
+l_.str.934:                             ; @.str.934
 	.asciz	"remote parse symbols missing: getType=%d createData=%d dataLen=%d dataPtr=%d memcpy=%d release=%d"
 
-l_.str.923:                             ; @.str.923
+l_.str.935:                             ; @.str.935
 	.asciz	"IOHIDEventSystemClientCopyServices"
 
-l_.str.924:                             ; @.str.924
+l_.str.936:                             ; @.str.936
 	.asciz	"CFArrayGetCount"
 
-l_.str.925:                             ; @.str.925
+l_.str.937:                             ; @.str.937
 	.asciz	"CFArrayGetValueAtIndex"
 
-l_.str.926:                             ; @.str.926
+l_.str.938:                             ; @.str.938
 	.asciz	"IOHIDServiceClientConformsTo"
 
-l_.str.927:                             ; @.str.927
+l_.str.939:                             ; @.str.939
 	.asciz	"IOHIDServiceClientGetRegistryID"
 
-l_.str.928:                             ; @.str.928
+l_.str.940:                             ; @.str.940
 	.asciz	"IOHIDServiceClientCopyEvent"
 
-l_.str.929:                             ; @.str.929
+l_.str.941:                             ; @.str.941
 	.asciz	"CFRetain"
 
-l_.str.930:                             ; @.str.930
+l_.str.942:                             ; @.str.942
 	.asciz	"service poll symbols missing: copyServices=%d arrayCount=%d arrayAt=%d conforms=%d registryID=%d copyEvent=%d"
 
-l_.str.931:                             ; @.str.931
+l_.str.943:                             ; @.str.943
 	.asciz	"SpringBoard IOHIDEventSystemClientCreate failed"
 
-l_.str.932:                             ; @.str.932
+l_.str.944:                             ; @.str.944
 	.asciz	"IOHIDEventSystemClientCopyServices failed/NULL"
 
-l_.str.933:                             ; @.str.933
+l_.str.945:                             ; @.str.945
 	.asciz	"no digitizer touchscreen service (services=%d sender=0x%llx)"
 
-l_.str.935:                             ; @.str.935
+l_.str.947:                             ; @.str.947
 	.asciz	"[touchinject] physical service poll ready: services=%d service=0x%llx sender=0x%llx copyEvent=%d registryIDFn=%d"
 
 	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.936
-l__unnamed_cfstring_.936:
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.948
+l__unnamed_cfstring_.948:
 	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
 	.long	1992                            ; 0x7c8
 	.space	4
-	.quad	l_.str.935
+	.quad	l_.str.947
 	.quad	112                             ; 0x70
 
 	.section	__DATA,__objc_intobj,regular,no_dead_strip
-	.p2align	3, 0x0                          ; @_unnamed_nsconstantintegernumber_.938
-l__unnamed_nsconstantintegernumber_.938:
+	.p2align	3, 0x0                          ; @_unnamed_nsconstantintegernumber_.950
+l__unnamed_nsconstantintegernumber_.950:
 	.quad	_OBJC_CLASS_$_NSConstantIntegerNumber@AUTH(da,27361,addr)
 	.quad	l_.str.27
 	.quad	13                              ; 0xd
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.939:                             ; @.str.939
+l_.str.951:                             ; @.str.951
 	.asciz	"NSDictionary"
 
-l_.str.940:                             ; @.str.940
+l_.str.952:                             ; @.str.952
 	.asciz	"dictionaryWithObjectsAndKeys:"
 
 .zerofill __DATA,__bss,_gSBClient,8,3   ; @gSBClient
 .zerofill __DATA,__bss,_gSBClientPid,8,3 ; @gSBClientPid
-l_.str.942:                             ; @.str.942
-	.asciz	"hid_monitor"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.943
-l__unnamed_cfstring_.943:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.942
-	.quad	11                              ; 0xb
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.945:                             ; @.str.945
-	.asciz	"service_poll"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.946
-l__unnamed_cfstring_.946:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.945
-	.quad	12                              ; 0xc
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.948:                             ; @.str.948
-	.asciz	"enqueue_hook"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.949
-l__unnamed_cfstring_.949:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.948
-	.quad	12                              ; 0xc
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.951:                             ; @.str.951
-	.asciz	"started"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.952
-l__unnamed_cfstring_.952:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.951
-	.quad	7                               ; 0x7
-
-	.section	__TEXT,__cstring,cstring_literals
 l_.str.954:                             ; @.str.954
-	.asciz	"running"
+	.asciz	"hid_monitor"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.955
@@ -44803,11 +44895,11 @@ l__unnamed_cfstring_.955:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.954
-	.quad	7                               ; 0x7
+	.quad	11                              ; 0xb
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.957:                             ; @.str.957
-	.asciz	"failed"
+	.asciz	"service_poll"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.958
@@ -44816,11 +44908,11 @@ l__unnamed_cfstring_.958:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.957
-	.quad	6                               ; 0x6
+	.quad	12                              ; 0xc
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.960:                             ; @.str.960
-	.asciz	"client"
+	.asciz	"enqueue_hook"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.961
@@ -44829,11 +44921,11 @@ l__unnamed_cfstring_.961:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.960
-	.quad	6                               ; 0x6
+	.quad	12                              ; 0xc
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.963:                             ; @.str.963
-	.asciz	"client2"
+	.asciz	"started"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.964
@@ -44846,7 +44938,7 @@ l__unnamed_cfstring_.964:
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.966:                             ; @.str.966
-	.asciz	"clientCount"
+	.asciz	"running"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.967
@@ -44855,11 +44947,11 @@ l__unnamed_cfstring_.967:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.966
-	.quad	11                              ; 0xb
+	.quad	7                               ; 0x7
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.969:                             ; @.str.969
-	.asciz	"matchingSet"
+	.asciz	"failed"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.970
@@ -44868,11 +44960,11 @@ l__unnamed_cfstring_.970:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.969
-	.quad	11                              ; 0xb
+	.quad	6                               ; 0x6
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.972:                             ; @.str.972
-	.asciz	"callbackCount"
+	.asciz	"client"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.973
@@ -44881,11 +44973,11 @@ l__unnamed_cfstring_.973:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.972
-	.quad	13                              ; 0xd
+	.quad	6                               ; 0x6
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.975:                             ; @.str.975
-	.asciz	"localPhysicalSamples"
+	.asciz	"client2"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.976
@@ -44894,11 +44986,11 @@ l__unnamed_cfstring_.976:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.975
-	.quad	20                              ; 0x14
+	.quad	7                               ; 0x7
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.978:                             ; @.str.978
-	.asciz	"localPhysicalLastAt"
+	.asciz	"clientCount"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.979
@@ -44907,11 +44999,11 @@ l__unnamed_cfstring_.979:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.978
-	.quad	19                              ; 0x13
+	.quad	11                              ; 0xb
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.981:                             ; @.str.981
-	.asciz	"events"
+	.asciz	"matchingSet"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.982
@@ -44920,11 +45012,11 @@ l__unnamed_cfstring_.982:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.981
-	.quad	6                               ; 0x6
+	.quad	11                              ; 0xb
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.984:                             ; @.str.984
-	.asciz	"digitizerEvents"
+	.asciz	"callbackCount"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.985
@@ -44933,11 +45025,11 @@ l__unnamed_cfstring_.985:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.984
-	.quad	15                              ; 0xf
+	.quad	13                              ; 0xd
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.987:                             ; @.str.987
-	.asciz	"fingerEvents"
+	.asciz	"localPhysicalSamples"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.988
@@ -44946,11 +45038,11 @@ l__unnamed_cfstring_.988:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.987
-	.quad	12                              ; 0xc
+	.quad	20                              ; 0x14
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.990:                             ; @.str.990
-	.asciz	"syntheticIgnored"
+	.asciz	"localPhysicalLastAt"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.991
@@ -44959,11 +45051,11 @@ l__unnamed_cfstring_.991:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.990
-	.quad	16                              ; 0x10
+	.quad	19                              ; 0x13
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.993:                             ; @.str.993
-	.asciz	"adds"
+	.asciz	"events"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.994
@@ -44972,11 +45064,11 @@ l__unnamed_cfstring_.994:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.993
-	.quad	4                               ; 0x4
+	.quad	6                               ; 0x6
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.996:                             ; @.str.996
-	.asciz	"removes"
+	.asciz	"digitizerEvents"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.997
@@ -44985,11 +45077,11 @@ l__unnamed_cfstring_.997:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.996
-	.quad	7                               ; 0x7
+	.quad	15                              ; 0xf
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.999:                             ; @.str.999
-	.asciz	"updates"
+	.asciz	"fingerEvents"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1000
@@ -44998,11 +45090,11 @@ l__unnamed_cfstring_.1000:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.999
-	.quad	7                               ; 0x7
+	.quad	12                              ; 0xc
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1002:                            ; @.str.1002
-	.asciz	"lastEventAt"
+	.asciz	"syntheticIgnored"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1003
@@ -45011,11 +45103,11 @@ l__unnamed_cfstring_.1003:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1002
-	.quad	11                              ; 0xb
+	.quad	16                              ; 0x10
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1005:                            ; @.str.1005
-	.asciz	"lastType"
+	.asciz	"adds"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1006
@@ -45024,11 +45116,11 @@ l__unnamed_cfstring_.1006:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1005
-	.quad	8                               ; 0x8
+	.quad	4                               ; 0x4
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1008:                            ; @.str.1008
-	.asciz	"lastIndex"
+	.asciz	"removes"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1009
@@ -45037,11 +45129,11 @@ l__unnamed_cfstring_.1009:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1008
-	.quad	9                               ; 0x9
+	.quad	7                               ; 0x7
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1011:                            ; @.str.1011
-	.asciz	"lastIdentity"
+	.asciz	"updates"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1012
@@ -45050,11 +45142,11 @@ l__unnamed_cfstring_.1012:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1011
-	.quad	12                              ; 0xc
+	.quad	7                               ; 0x7
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1014:                            ; @.str.1014
-	.asciz	"lastRange"
+	.asciz	"lastEventAt"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1015
@@ -45063,11 +45155,11 @@ l__unnamed_cfstring_.1015:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1014
-	.quad	9                               ; 0x9
+	.quad	11                              ; 0xb
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1017:                            ; @.str.1017
-	.asciz	"lastTouch"
+	.asciz	"lastType"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1018
@@ -45076,11 +45168,11 @@ l__unnamed_cfstring_.1018:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1017
-	.quad	9                               ; 0x9
+	.quad	8                               ; 0x8
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1020:                            ; @.str.1020
-	.asciz	"lastMask"
+	.asciz	"lastIndex"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1021
@@ -45089,11 +45181,11 @@ l__unnamed_cfstring_.1021:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1020
-	.quad	8                               ; 0x8
+	.quad	9                               ; 0x9
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1023:                            ; @.str.1023
-	.asciz	"lastParentType"
+	.asciz	"lastIdentity"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1024
@@ -45102,11 +45194,11 @@ l__unnamed_cfstring_.1024:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1023
-	.quad	14                              ; 0xe
+	.quad	12                              ; 0xc
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1026:                            ; @.str.1026
-	.asciz	"lastParentIndex"
+	.asciz	"lastRange"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1027
@@ -45115,11 +45207,11 @@ l__unnamed_cfstring_.1027:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1026
-	.quad	15                              ; 0xf
+	.quad	9                               ; 0x9
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1029:                            ; @.str.1029
-	.asciz	"lastParentIdentity"
+	.asciz	"lastTouch"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1030
@@ -45128,11 +45220,11 @@ l__unnamed_cfstring_.1030:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1029
-	.quad	18                              ; 0x12
+	.quad	9                               ; 0x9
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1032:                            ; @.str.1032
-	.asciz	"lastParentMask"
+	.asciz	"lastMask"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1033
@@ -45141,11 +45233,11 @@ l__unnamed_cfstring_.1033:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1032
-	.quad	14                              ; 0xe
+	.quad	8                               ; 0x8
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1035:                            ; @.str.1035
-	.asciz	"lastParentRange"
+	.asciz	"lastParentType"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1036
@@ -45154,11 +45246,11 @@ l__unnamed_cfstring_.1036:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1035
-	.quad	15                              ; 0xf
+	.quad	14                              ; 0xe
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1038:                            ; @.str.1038
-	.asciz	"lastParentTouch"
+	.asciz	"lastParentIndex"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1039
@@ -45171,7 +45263,7 @@ l__unnamed_cfstring_.1039:
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1041:                            ; @.str.1041
-	.asciz	"lastParentChildren"
+	.asciz	"lastParentIdentity"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1042
@@ -45184,7 +45276,7 @@ l__unnamed_cfstring_.1042:
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1044:                            ; @.str.1044
-	.asciz	"lastParentAt"
+	.asciz	"lastParentMask"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1045
@@ -45193,11 +45285,11 @@ l__unnamed_cfstring_.1045:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1044
-	.quad	12                              ; 0xc
+	.quad	14                              ; 0xe
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1047:                            ; @.str.1047
-	.asciz	"lastSenderID"
+	.asciz	"lastParentRange"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1048
@@ -45206,11 +45298,11 @@ l__unnamed_cfstring_.1048:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1047
-	.quad	12                              ; 0xc
+	.quad	15                              ; 0xf
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1050:                            ; @.str.1050
-	.asciz	"symbols"
+	.asciz	"lastParentTouch"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1051
@@ -45219,11 +45311,11 @@ l__unnamed_cfstring_.1051:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1050
-	.quad	7                               ; 0x7
+	.quad	15                              ; 0xf
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1053:                            ; @.str.1053
-	.asciz	"clientCreate"
+	.asciz	"lastParentChildren"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1054
@@ -45232,11 +45324,11 @@ l__unnamed_cfstring_.1054:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1053
-	.quad	12                              ; 0xc
+	.quad	18                              ; 0x12
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1056:                            ; @.str.1056
-	.asciz	"registerCallback"
+	.asciz	"lastParentAt"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1057
@@ -45245,11 +45337,11 @@ l__unnamed_cfstring_.1057:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1056
-	.quad	16                              ; 0x10
+	.quad	12                              ; 0xc
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1059:                            ; @.str.1059
-	.asciz	"scheduleRunLoop"
+	.asciz	"lastSenderID"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1060
@@ -45258,11 +45350,11 @@ l__unnamed_cfstring_.1060:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1059
-	.quad	15                              ; 0xf
+	.quad	12                              ; 0xc
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1062:                            ; @.str.1062
-	.asciz	"createSimpleClient"
+	.asciz	"symbols"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1063
@@ -45271,11 +45363,11 @@ l__unnamed_cfstring_.1063:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1062
-	.quad	18                              ; 0x12
+	.quad	7                               ; 0x7
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1065:                            ; @.str.1065
-	.asciz	"setMatching"
+	.asciz	"clientCreate"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1066
@@ -45284,11 +45376,11 @@ l__unnamed_cfstring_.1066:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1065
-	.quad	11                              ; 0xb
+	.quad	12                              ; 0xc
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1068:                            ; @.str.1068
-	.asciz	"setDispatchQueue"
+	.asciz	"registerCallback"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1069
@@ -45301,7 +45393,7 @@ l__unnamed_cfstring_.1069:
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1071:                            ; @.str.1071
-	.asciz	"registerEventBlock"
+	.asciz	"scheduleRunLoop"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1072
@@ -45310,11 +45402,11 @@ l__unnamed_cfstring_.1072:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1071
-	.quad	18                              ; 0x12
+	.quad	15                              ; 0xf
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1074:                            ; @.str.1074
-	.asciz	"getType"
+	.asciz	"createSimpleClient"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1075
@@ -45323,11 +45415,11 @@ l__unnamed_cfstring_.1075:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1074
-	.quad	7                               ; 0x7
+	.quad	18                              ; 0x12
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1077:                            ; @.str.1077
-	.asciz	"getIntegerValue"
+	.asciz	"setMatching"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1078
@@ -45336,11 +45428,11 @@ l__unnamed_cfstring_.1078:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1077
-	.quad	15                              ; 0xf
+	.quad	11                              ; 0xb
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1080:                            ; @.str.1080
-	.asciz	"getChildren"
+	.asciz	"setDispatchQueue"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1081
@@ -45349,11 +45441,11 @@ l__unnamed_cfstring_.1081:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1080
-	.quad	11                              ; 0xb
+	.quad	16                              ; 0x10
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1083:                            ; @.str.1083
-	.asciz	"createWithBytes"
+	.asciz	"registerEventBlock"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1084
@@ -45362,11 +45454,11 @@ l__unnamed_cfstring_.1084:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1083
-	.quad	15                              ; 0xf
+	.quad	18                              ; 0x12
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1086:                            ; @.str.1086
-	.asciz	"confirmed"
+	.asciz	"getType"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1087
@@ -45375,11 +45467,11 @@ l__unnamed_cfstring_.1087:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1086
-	.quad	9                               ; 0x9
+	.quad	7                               ; 0x7
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1089:                            ; @.str.1089
-	.asciz	"errorCode"
+	.asciz	"getIntegerValue"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1090
@@ -45388,11 +45480,11 @@ l__unnamed_cfstring_.1090:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1089
-	.quad	9                               ; 0x9
+	.quad	15                              ; 0xf
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1092:                            ; @.str.1092
-	.asciz	"ready"
+	.asciz	"getChildren"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1093
@@ -45401,11 +45493,11 @@ l__unnamed_cfstring_.1093:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1092
-	.quad	5                               ; 0x5
+	.quad	11                              ; 0xb
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1095:                            ; @.str.1095
-	.asciz	"clientDedicated"
+	.asciz	"createWithBytes"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1096
@@ -45418,7 +45510,7 @@ l__unnamed_cfstring_.1096:
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1098:                            ; @.str.1098
-	.asciz	"service"
+	.asciz	"confirmed"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1099
@@ -45427,11 +45519,11 @@ l__unnamed_cfstring_.1099:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1098
-	.quad	7                               ; 0x7
+	.quad	9                               ; 0x9
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1101:                            ; @.str.1101
-	.asciz	"services"
+	.asciz	"errorCode"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1102
@@ -45440,11 +45532,11 @@ l__unnamed_cfstring_.1102:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1101
-	.quad	8                               ; 0x8
+	.quad	9                               ; 0x9
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1104:                            ; @.str.1104
-	.asciz	"serviceMatched"
+	.asciz	"ready"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1105
@@ -45453,11 +45545,11 @@ l__unnamed_cfstring_.1105:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1104
-	.quad	14                              ; 0xe
+	.quad	5                               ; 0x5
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1107:                            ; @.str.1107
-	.asciz	"copyServices"
+	.asciz	"clientDedicated"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1108
@@ -45466,11 +45558,11 @@ l__unnamed_cfstring_.1108:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1107
-	.quad	12                              ; 0xc
+	.quad	15                              ; 0xf
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1110:                            ; @.str.1110
-	.asciz	"arrayCount"
+	.asciz	"service"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1111
@@ -45479,11 +45571,11 @@ l__unnamed_cfstring_.1111:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1110
-	.quad	10                              ; 0xa
+	.quad	7                               ; 0x7
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1113:                            ; @.str.1113
-	.asciz	"arrayAt"
+	.asciz	"services"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1114
@@ -45492,11 +45584,11 @@ l__unnamed_cfstring_.1114:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1113
-	.quad	7                               ; 0x7
+	.quad	8                               ; 0x8
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1116:                            ; @.str.1116
-	.asciz	"conforms"
+	.asciz	"serviceMatched"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1117
@@ -45505,11 +45597,11 @@ l__unnamed_cfstring_.1117:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1116
-	.quad	8                               ; 0x8
+	.quad	14                              ; 0xe
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1119:                            ; @.str.1119
-	.asciz	"registryID"
+	.asciz	"copyServices"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1120
@@ -45518,11 +45610,11 @@ l__unnamed_cfstring_.1120:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1119
-	.quad	10                              ; 0xa
+	.quad	12                              ; 0xc
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1122:                            ; @.str.1122
-	.asciz	"copyEvent"
+	.asciz	"arrayCount"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1123
@@ -45531,11 +45623,11 @@ l__unnamed_cfstring_.1123:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1122
-	.quad	9                               ; 0x9
+	.quad	10                              ; 0xa
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1125:                            ; @.str.1125
-	.asciz	"createData"
+	.asciz	"arrayAt"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1126
@@ -45544,11 +45636,11 @@ l__unnamed_cfstring_.1126:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1125
-	.quad	10                              ; 0xa
+	.quad	7                               ; 0x7
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1128:                            ; @.str.1128
-	.asciz	"cfRetain"
+	.asciz	"conforms"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1129
@@ -45561,7 +45653,7 @@ l__unnamed_cfstring_.1129:
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1131:                            ; @.str.1131
-	.asciz	"polls"
+	.asciz	"registryID"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1132
@@ -45570,11 +45662,11 @@ l__unnamed_cfstring_.1132:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1131
-	.quad	5                               ; 0x5
+	.quad	10                              ; 0xa
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1134:                            ; @.str.1134
-	.asciz	"nulls"
+	.asciz	"copyEvent"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1135
@@ -45583,11 +45675,11 @@ l__unnamed_cfstring_.1135:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1134
-	.quad	5                               ; 0x5
+	.quad	9                               ; 0x9
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1137:                            ; @.str.1137
-	.asciz	"parsed"
+	.asciz	"createData"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1138
@@ -45596,11 +45688,11 @@ l__unnamed_cfstring_.1138:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1137
-	.quad	6                               ; 0x6
+	.quad	10                              ; 0xa
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1140:                            ; @.str.1140
-	.asciz	"physicalSamples"
+	.asciz	"cfRetain"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1141
@@ -45609,11 +45701,11 @@ l__unnamed_cfstring_.1141:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1140
-	.quad	15                              ; 0xf
+	.quad	8                               ; 0x8
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1143:                            ; @.str.1143
-	.asciz	"lastPollAt"
+	.asciz	"polls"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1144
@@ -45622,11 +45714,11 @@ l__unnamed_cfstring_.1144:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1143
-	.quad	10                              ; 0xa
+	.quad	5                               ; 0x5
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1146:                            ; @.str.1146
-	.asciz	"lastChildren"
+	.asciz	"nulls"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1147
@@ -45635,11 +45727,11 @@ l__unnamed_cfstring_.1147:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1146
-	.quad	12                              ; 0xc
+	.quad	5                               ; 0x5
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1149:                            ; @.str.1149
-	.asciz	"conformServiceIds"
+	.asciz	"parsed"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1150
@@ -45648,11 +45740,11 @@ l__unnamed_cfstring_.1150:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1149
-	.quad	17                              ; 0x11
+	.quad	6                               ; 0x6
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1152:                            ; @.str.1152
-	.asciz	"count"
+	.asciz	"physicalSamples"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1153
@@ -45661,11 +45753,11 @@ l__unnamed_cfstring_.1153:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1152
-	.quad	5                               ; 0x5
+	.quad	15                              ; 0xf
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1155:                            ; @.str.1155
-	.asciz	"ignoredSynthetic"
+	.asciz	"lastPollAt"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1156
@@ -45674,11 +45766,11 @@ l__unnamed_cfstring_.1156:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1155
-	.quad	16                              ; 0x10
+	.quad	10                              ; 0xa
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1158:                            ; @.str.1158
-	.asciz	"ignoredInvalid"
+	.asciz	"lastChildren"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1159
@@ -45687,11 +45779,11 @@ l__unnamed_cfstring_.1159:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1158
-	.quad	14                              ; 0xe
+	.quad	12                              ; 0xc
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1161:                            ; @.str.1161
-	.asciz	"seq"
+	.asciz	"conformServiceIds"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1162
@@ -45700,11 +45792,11 @@ l__unnamed_cfstring_.1162:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1161
-	.quad	3                               ; 0x3
+	.quad	17                              ; 0x11
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1164:                            ; @.str.1164
-	.asciz	"touchCount"
+	.asciz	"count"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1165
@@ -45713,11 +45805,11 @@ l__unnamed_cfstring_.1165:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1164
-	.quad	10                              ; 0xa
+	.quad	5                               ; 0x5
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1167:                            ; @.str.1167
-	.asciz	"hidMonitor"
+	.asciz	"ignoredSynthetic"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1168
@@ -45726,11 +45818,11 @@ l__unnamed_cfstring_.1168:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1167
-	.quad	10                              ; 0xa
+	.quad	16                              ; 0x10
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1170:                            ; @.str.1170
-	.asciz	"servicePoll"
+	.asciz	"ignoredInvalid"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1171
@@ -45739,11 +45831,11 @@ l__unnamed_cfstring_.1171:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1170
-	.quad	11                              ; 0xb
+	.quad	14                              ; 0xe
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1173:                            ; @.str.1173
-	.asciz	"enqueueHook"
+	.asciz	"seq"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1174
@@ -45752,11 +45844,11 @@ l__unnamed_cfstring_.1174:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1173
-	.quad	11                              ; 0xb
+	.quad	3                               ; 0x3
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1176:                            ; @.str.1176
-	.asciz	"tracker"
+	.asciz	"touchCount"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1177
@@ -45765,11 +45857,11 @@ l__unnamed_cfstring_.1177:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1176
-	.quad	7                               ; 0x7
+	.quad	10                              ; 0xa
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1179:                            ; @.str.1179
-	.asciz	"sources"
+	.asciz	"hidMonitor"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1180
@@ -45778,11 +45870,11 @@ l__unnamed_cfstring_.1180:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1179
-	.quad	7                               ; 0x7
+	.quad	10                              ; 0xa
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1182:                            ; @.str.1182
-	.asciz	"hidMonitorPhysicalSamples"
+	.asciz	"servicePoll"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1183
@@ -45791,11 +45883,11 @@ l__unnamed_cfstring_.1183:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1182
-	.quad	25                              ; 0x19
+	.quad	11                              ; 0xb
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1185:                            ; @.str.1185
-	.asciz	"servicePollPhysicalSamples"
+	.asciz	"enqueueHook"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1186
@@ -45804,11 +45896,11 @@ l__unnamed_cfstring_.1186:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1185
-	.quad	26                              ; 0x1a
+	.quad	11                              ; 0xb
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1188:                            ; @.str.1188
-	.asciz	"lastActivityAt"
+	.asciz	"tracker"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1189
@@ -45817,12 +45909,11 @@ l__unnamed_cfstring_.1189:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1188
-	.quad	14                              ; 0xe
+	.quad	7                               ; 0x7
 
-.zerofill __DATA,__bss,_gTestWindowSBpid,8,3 ; @gTestWindowSBpid
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1191:                            ; @.str.1191
-	.asciz	"[touchinject] SpringBoard changed (pid %llu -> %llu): dropping stale test view references"
+	.asciz	"sources"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1192
@@ -45831,77 +45922,71 @@ l__unnamed_cfstring_.1192:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1191
+	.quad	7                               ; 0x7
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1194:                            ; @.str.1194
+	.asciz	"hidMonitorPhysicalSamples"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1195
+l__unnamed_cfstring_.1195:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1194
+	.quad	25                              ; 0x19
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1197:                            ; @.str.1197
+	.asciz	"servicePollPhysicalSamples"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1198
+l__unnamed_cfstring_.1198:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1197
+	.quad	26                              ; 0x1a
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1200:                            ; @.str.1200
+	.asciz	"lastActivityAt"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1201
+l__unnamed_cfstring_.1201:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1200
+	.quad	14                              ; 0xe
+
+.zerofill __DATA,__bss,_gTestWindowSBpid,8,3 ; @gTestWindowSBpid
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1203:                            ; @.str.1203
+	.asciz	"[touchinject] SpringBoard changed (pid %llu -> %llu): dropping stale test view references"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1204
+l__unnamed_cfstring_.1204:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1203
 	.quad	89                              ; 0x59
 
 .zerofill __DATA,__bss,_gTestWindowModeKnown,1,0 ; @gTestWindowModeKnown
 .zerofill __DATA,__bss,_gTestWindowMode,4,2 ; @gTestWindowMode
 	.section	__DATA,__rl_clsrefs,regular,no_dead_strip
-	.p2align	3, 0x0                          ; @"OBJC_CLASSLIST_REFERENCES_$_.1193"
-_OBJC_CLASSLIST_REFERENCES_$_.1193:
+	.p2align	3, 0x0                          ; @"OBJC_CLASSLIST_REFERENCES_$_.1205"
+_OBJC_CLASSLIST_REFERENCES_$_.1205:
 	.quad	_OBJC_CLASS_$_UIScreen
 
 	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1194:             ; @OBJC_METH_VAR_NAME_.1194
-	.asciz	"mainScreen"
-
-	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1195
-_OBJC_SELECTOR_REFERENCES_.1195:
-	.quad	l_OBJC_METH_VAR_NAME_.1194
-
-	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1196:             ; @OBJC_METH_VAR_NAME_.1196
-	.asciz	"bounds"
-
-	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1197
-_OBJC_SELECTOR_REFERENCES_.1197:
-	.quad	l_OBJC_METH_VAR_NAME_.1196
-
-.zerofill __DATA,__bss,_gHaveRotation,1,0 ; @gHaveRotation
-.zerofill __DATA,__bss,_gLastOrientPoll,8,3 ; @gLastOrientPoll
-.zerofill __DATA,__bss,_gDetectedRotation,4,2 ; @gDetectedRotation
-.zerofill __DATA,__bss,_gOrientNotifStarted,1,0 ; @gOrientNotifStarted
-	.section	__DATA,__rl_clsrefs,regular,no_dead_strip
-	.p2align	3, 0x0                          ; @"OBJC_CLASSLIST_REFERENCES_$_.1198"
-_OBJC_CLASSLIST_REFERENCES_$_.1198:
-	.quad	_OBJC_CLASS_$_UIDevice
-
-	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1199:             ; @OBJC_METH_VAR_NAME_.1199
-	.asciz	"currentDevice"
-
-	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1200
-_OBJC_SELECTOR_REFERENCES_.1200:
-	.quad	l_OBJC_METH_VAR_NAME_.1199
-
-	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1201:             ; @OBJC_METH_VAR_NAME_.1201
-	.asciz	"beginGeneratingDeviceOrientationNotifications"
-
-	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1202
-_OBJC_SELECTOR_REFERENCES_.1202:
-	.quad	l_OBJC_METH_VAR_NAME_.1201
-
-	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1203:             ; @OBJC_METH_VAR_NAME_.1203
-	.asciz	"orientation"
-
-	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1204
-_OBJC_SELECTOR_REFERENCES_.1204:
-	.quad	l_OBJC_METH_VAR_NAME_.1203
-
-	.section	__DATA,__rl_clsrefs,regular,no_dead_strip
-	.p2align	3, 0x0                          ; @"OBJC_CLASSLIST_REFERENCES_$_.1205"
-_OBJC_CLASSLIST_REFERENCES_$_.1205:
-	.quad	_OBJC_CLASS_$_UIApplication
-
-	.section	__TEXT,__objc_methname,cstring_literals
 l_OBJC_METH_VAR_NAME_.1206:             ; @OBJC_METH_VAR_NAME_.1206
-	.asciz	"sharedApplication"
+	.asciz	"mainScreen"
 
 	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
 	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1207
@@ -45910,200 +45995,259 @@ _OBJC_SELECTOR_REFERENCES_.1207:
 
 	.section	__TEXT,__objc_methname,cstring_literals
 l_OBJC_METH_VAR_NAME_.1208:             ; @OBJC_METH_VAR_NAME_.1208
-	.asciz	"statusBarOrientation"
+	.asciz	"bounds"
 
 	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
 	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1209
 _OBJC_SELECTOR_REFERENCES_.1209:
 	.quad	l_OBJC_METH_VAR_NAME_.1208
 
+.zerofill __DATA,__bss,_gHaveRotation,1,0 ; @gHaveRotation
+.zerofill __DATA,__bss,_gLastOrientPoll,8,3 ; @gLastOrientPoll
+.zerofill __DATA,__bss,_gDetectedRotation,4,2 ; @gDetectedRotation
+.zerofill __DATA,__bss,_gOrientNotifStarted,1,0 ; @gOrientNotifStarted
+	.section	__DATA,__rl_clsrefs,regular,no_dead_strip
+	.p2align	3, 0x0                          ; @"OBJC_CLASSLIST_REFERENCES_$_.1210"
+_OBJC_CLASSLIST_REFERENCES_$_.1210:
+	.quad	_OBJC_CLASS_$_UIDevice
+
 	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1210:             ; @OBJC_METH_VAR_NAME_.1210
-	.asciz	"activeInterfaceOrientation"
+l_OBJC_METH_VAR_NAME_.1211:             ; @OBJC_METH_VAR_NAME_.1211
+	.asciz	"currentDevice"
 
 	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1211
-_OBJC_SELECTOR_REFERENCES_.1211:
-	.quad	l_OBJC_METH_VAR_NAME_.1210
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1212
+_OBJC_SELECTOR_REFERENCES_.1212:
+	.quad	l_OBJC_METH_VAR_NAME_.1211
 
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1213:                            ; @.str.1213
-	.asciz	"FBSOrientationObserver"
+	.section	__TEXT,__objc_methname,cstring_literals
+l_OBJC_METH_VAR_NAME_.1213:             ; @OBJC_METH_VAR_NAME_.1213
+	.asciz	"beginGeneratingDeviceOrientationNotifications"
 
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1214
-l__unnamed_cfstring_.1214:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1213
-	.quad	22                              ; 0x16
+	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1214
+_OBJC_SELECTOR_REFERENCES_.1214:
+	.quad	l_OBJC_METH_VAR_NAME_.1213
 
 	.section	__TEXT,__objc_methname,cstring_literals
 l_OBJC_METH_VAR_NAME_.1215:             ; @OBJC_METH_VAR_NAME_.1215
-	.asciz	"interfaceOrientation"
+	.asciz	"orientation"
 
 	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
 	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1216
 _OBJC_SELECTOR_REFERENCES_.1216:
 	.quad	l_OBJC_METH_VAR_NAME_.1215
 
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1218:                            ; @.str.1218
-	.asciz	"windowSceneManager"
+	.section	__DATA,__rl_clsrefs,regular,no_dead_strip
+	.p2align	3, 0x0                          ; @"OBJC_CLASSLIST_REFERENCES_$_.1217"
+_OBJC_CLASSLIST_REFERENCES_$_.1217:
+	.quad	_OBJC_CLASS_$_UIApplication
 
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1219
-l__unnamed_cfstring_.1219:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1218
-	.quad	18                              ; 0x12
+	.section	__TEXT,__objc_methname,cstring_literals
+l_OBJC_METH_VAR_NAME_.1218:             ; @OBJC_METH_VAR_NAME_.1218
+	.asciz	"sharedApplication"
+
+	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1219
+_OBJC_SELECTOR_REFERENCES_.1219:
+	.quad	l_OBJC_METH_VAR_NAME_.1218
 
 	.section	__TEXT,__objc_methname,cstring_literals
 l_OBJC_METH_VAR_NAME_.1220:             ; @OBJC_METH_VAR_NAME_.1220
-	.asciz	"performSelector:"
+	.asciz	"statusBarOrientation"
 
 	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
 	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1221
 _OBJC_SELECTOR_REFERENCES_.1221:
 	.quad	l_OBJC_METH_VAR_NAME_.1220
 
+	.section	__TEXT,__objc_methname,cstring_literals
+l_OBJC_METH_VAR_NAME_.1222:             ; @OBJC_METH_VAR_NAME_.1222
+	.asciz	"activeInterfaceOrientation"
+
+	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1223
+_OBJC_SELECTOR_REFERENCES_.1223:
+	.quad	l_OBJC_METH_VAR_NAME_.1222
+
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.1223:                            ; @.str.1223
+l_.str.1225:                            ; @.str.1225
+	.asciz	"FBSOrientationObserver"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1226
+l__unnamed_cfstring_.1226:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1225
+	.quad	22                              ; 0x16
+
+	.section	__TEXT,__objc_methname,cstring_literals
+l_OBJC_METH_VAR_NAME_.1227:             ; @OBJC_METH_VAR_NAME_.1227
+	.asciz	"interfaceOrientation"
+
+	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1228
+_OBJC_SELECTOR_REFERENCES_.1228:
+	.quad	l_OBJC_METH_VAR_NAME_.1227
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1230:                            ; @.str.1230
+	.asciz	"windowSceneManager"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1231
+l__unnamed_cfstring_.1231:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1230
+	.quad	18                              ; 0x12
+
+	.section	__TEXT,__objc_methname,cstring_literals
+l_OBJC_METH_VAR_NAME_.1232:             ; @OBJC_METH_VAR_NAME_.1232
+	.asciz	"performSelector:"
+
+	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1233
+_OBJC_SELECTOR_REFERENCES_.1233:
+	.quad	l_OBJC_METH_VAR_NAME_.1232
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1235:                            ; @.str.1235
 	.asciz	"activeDisplayWindowScene"
 
 	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1224
-l__unnamed_cfstring_.1224:
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1236
+l__unnamed_cfstring_.1236:
 	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
 	.long	1992                            ; 0x7c8
 	.space	4
-	.quad	l_.str.1223
+	.quad	l_.str.1235
 	.quad	24                              ; 0x18
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.1226:                            ; @.str.1226
+l_.str.1238:                            ; @.str.1238
 	.asciz	"embeddedDisplayWindowScene"
 
 	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1227
-l__unnamed_cfstring_.1227:
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1239
+l__unnamed_cfstring_.1239:
 	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
 	.long	1992                            ; 0x7c8
 	.space	4
-	.quad	l_.str.1226
+	.quad	l_.str.1238
 	.quad	26                              ; 0x1a
 
 	.section	__DATA,__objc_arraydata,regular,no_dead_strip
-	.p2align	3, 0x0                          ; @_unnamed_array_storage.1229
-__unnamed_array_storage.1229:
-	.quad	l__unnamed_cfstring_.1224
-	.quad	l__unnamed_cfstring_.1227
+	.p2align	3, 0x0                          ; @_unnamed_array_storage.1241
+__unnamed_array_storage.1241:
+	.quad	l__unnamed_cfstring_.1236
+	.quad	l__unnamed_cfstring_.1239
 
 	.section	__DATA,__objc_arrayobj,regular,no_dead_strip
-	.p2align	3, 0x0                          ; @_unnamed_nsarray_.1230
-l__unnamed_nsarray_.1230:
+	.p2align	3, 0x0                          ; @_unnamed_nsarray_.1242
+l__unnamed_nsarray_.1242:
 	.quad	_OBJC_CLASS_$_NSConstantArray@AUTH(da,27361,addr)
 	.quad	2                               ; 0x2
-	.quad	__unnamed_array_storage.1229
+	.quad	__unnamed_array_storage.1241
 
 	.section	__DATA,__rl_clsrefs,regular,no_dead_strip
-	.p2align	3, 0x0                          ; @"OBJC_CLASSLIST_REFERENCES_$_.1231"
-_OBJC_CLASSLIST_REFERENCES_$_.1231:
+	.p2align	3, 0x0                          ; @"OBJC_CLASSLIST_REFERENCES_$_.1243"
+_OBJC_CLASSLIST_REFERENCES_$_.1243:
 	.quad	_OBJC_CLASS_$_UIWindowScene
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.1233:                            ; @.str.1233
+l_.str.1245:                            ; @.str.1245
 	.asciz	"SBWindowScene"
 
 	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1234
-l__unnamed_cfstring_.1234:
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1246
+l__unnamed_cfstring_.1246:
 	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
 	.long	1992                            ; 0x7c8
 	.space	4
-	.quad	l_.str.1233
+	.quad	l_.str.1245
 	.quad	13                              ; 0xd
 
 	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1235:             ; @OBJC_METH_VAR_NAME_.1235
+l_OBJC_METH_VAR_NAME_.1247:             ; @OBJC_METH_VAR_NAME_.1247
 	.asciz	"connectedScenes"
 
 	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1236
-_OBJC_SELECTOR_REFERENCES_.1236:
-	.quad	l_OBJC_METH_VAR_NAME_.1235
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1248
+_OBJC_SELECTOR_REFERENCES_.1248:
+	.quad	l_OBJC_METH_VAR_NAME_.1247
 
 	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1237:             ; @OBJC_METH_VAR_NAME_.1237
+l_OBJC_METH_VAR_NAME_.1249:             ; @OBJC_METH_VAR_NAME_.1249
 	.asciz	"activationState"
 
 	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1238
-_OBJC_SELECTOR_REFERENCES_.1238:
-	.quad	l_OBJC_METH_VAR_NAME_.1237
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1250
+_OBJC_SELECTOR_REFERENCES_.1250:
+	.quad	l_OBJC_METH_VAR_NAME_.1249
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.1240:                            ; @.str.1240
+l_.str.1252:                            ; @.str.1252
 	.asciz	"[touchinject] test window coordinate space: %s bounds=%.0fx%.0f (natural=%.0fx%.0f)"
 
 	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1241
-l__unnamed_cfstring_.1241:
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1253
+l__unnamed_cfstring_.1253:
 	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
 	.long	1992                            ; 0x7c8
 	.space	4
-	.quad	l_.str.1240
+	.quad	l_.str.1252
 	.quad	83                              ; 0x53
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.1242:                            ; @.str.1242
+l_.str.1254:                            ; @.str.1254
 	.asciz	"rotated"
 
-l_.str.1243:                            ; @.str.1243
+l_.str.1255:                            ; @.str.1255
 	.asciz	"natural"
 
 	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1244:             ; @OBJC_METH_VAR_NAME_.1244
+l_OBJC_METH_VAR_NAME_.1256:             ; @OBJC_METH_VAR_NAME_.1256
 	.asciz	"setFrame:"
 
 	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1245
-_OBJC_SELECTOR_REFERENCES_.1245:
-	.quad	l_OBJC_METH_VAR_NAME_.1244
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1257
+_OBJC_SELECTOR_REFERENCES_.1257:
+	.quad	l_OBJC_METH_VAR_NAME_.1256
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.1247:                            ; @.str.1247
+l_.str.1259:                            ; @.str.1259
 	.asciz	"test view layout: %@"
 
 	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1248
-l__unnamed_cfstring_.1248:
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1260
+l__unnamed_cfstring_.1260:
 	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
 	.long	1992                            ; 0x7c8
 	.space	4
-	.quad	l_.str.1247
+	.quad	l_.str.1259
 	.quad	20                              ; 0x14
 
 .zerofill __DATA,__bss,_gProbeSBpid,8,3 ; @gProbeSBpid
 	.section	__DATA,__objc_arraydata,regular,no_dead_strip
-	.p2align	3, 0x0                          ; @_unnamed_array_storage.1250
-__unnamed_array_storage.1250:
+	.p2align	3, 0x0                          ; @_unnamed_array_storage.1262
+__unnamed_array_storage.1262:
 	.quad	l__unnamed_cfstring_.67
 	.quad	l__unnamed_cfstring_.70
 
 	.section	__DATA,__objc_arrayobj,regular,no_dead_strip
-	.p2align	3, 0x0                          ; @_unnamed_nsarray_.1251
-l__unnamed_nsarray_.1251:
+	.p2align	3, 0x0                          ; @_unnamed_nsarray_.1263
+l__unnamed_nsarray_.1263:
 	.quad	_OBJC_CLASS_$_NSConstantArray@AUTH(da,27361,addr)
 	.quad	2                               ; 0x2
-	.quad	__unnamed_array_storage.1250
+	.quad	__unnamed_array_storage.1262
 
 	.section	__DATA,__objc_arraydata,regular,no_dead_strip
-	.p2align	3, 0x0                          ; @_unnamed_array_storage.1253
-__unnamed_array_storage.1253:
+	.p2align	3, 0x0                          ; @_unnamed_array_storage.1265
+__unnamed_array_storage.1265:
 	.quad	l__unnamed_cfstring_.64
 	.quad	l__unnamed_cfstring_.55
 	.quad	l__unnamed_cfstring_.58
@@ -46111,9 +46255,9 @@ __unnamed_array_storage.1253:
 	.quad	l__unnamed_cfstring_.61
 	.quad	l__unnamed_cfstring_.12
 
-	.p2align	3, 0x0                          ; @_unnamed_array_storage.1254
-__unnamed_array_storage.1254:
-	.quad	l__unnamed_nsarray_.1251
+	.p2align	3, 0x0                          ; @_unnamed_array_storage.1266
+__unnamed_array_storage.1266:
+	.quad	l__unnamed_nsarray_.1263
 	.quad	___NSDictionary0__struct
 	.quad	___NSArray0__struct
 	.quad	l__unnamed_cfstring_.52
@@ -46121,69 +46265,17 @@ __unnamed_array_storage.1254:
 	.quad	___kCFBooleanFalse
 
 	.section	__DATA,__objc_dictobj,regular,no_dead_strip
-	.p2align	3, 0x0                          ; @_unnamed_nsdictionary_.1255
-l__unnamed_nsdictionary_.1255:
+	.p2align	3, 0x0                          ; @_unnamed_nsdictionary_.1267
+l__unnamed_nsdictionary_.1267:
 	.quad	_OBJC_CLASS_$_NSConstantDictionary@AUTH(da,27361,addr)
 	.quad	1                               ; 0x1
 	.quad	6                               ; 0x6
-	.quad	__unnamed_array_storage.1253
-	.quad	__unnamed_array_storage.1254
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1257:                            ; @.str.1257
-	.asciz	"IOHIDEventCreateDigitizerEvent"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1258
-l__unnamed_cfstring_.1258:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1257
-	.quad	30                              ; 0x1e
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1260:                            ; @.str.1260
-	.asciz	"IOHIDEventCreateDigitizerFingerEvent"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1261
-l__unnamed_cfstring_.1261:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1260
-	.quad	36                              ; 0x24
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1263:                            ; @.str.1263
-	.asciz	"IOHIDEventSetIntegerValue"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1264
-l__unnamed_cfstring_.1264:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1263
-	.quad	25                              ; 0x19
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1266:                            ; @.str.1266
-	.asciz	"IOHIDEventSetFloatValue"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1267
-l__unnamed_cfstring_.1267:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1266
-	.quad	23                              ; 0x17
+	.quad	__unnamed_array_storage.1265
+	.quad	__unnamed_array_storage.1266
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1269:                            ; @.str.1269
-	.asciz	"IOHIDEventAppendEvent"
+	.asciz	"IOHIDEventCreateDigitizerEvent"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1270
@@ -46192,11 +46284,11 @@ l__unnamed_cfstring_.1270:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1269
-	.quad	21                              ; 0x15
+	.quad	30                              ; 0x1e
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1272:                            ; @.str.1272
-	.asciz	"IOHIDEventCreateData"
+	.asciz	"IOHIDEventCreateDigitizerFingerEvent"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1273
@@ -46205,133 +46297,137 @@ l__unnamed_cfstring_.1273:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1272
+	.quad	36                              ; 0x24
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1275:                            ; @.str.1275
+	.asciz	"IOHIDEventSetIntegerValue"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1276
+l__unnamed_cfstring_.1276:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1275
+	.quad	25                              ; 0x19
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1278:                            ; @.str.1278
+	.asciz	"IOHIDEventSetFloatValue"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1279
+l__unnamed_cfstring_.1279:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1278
+	.quad	23                              ; 0x17
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1281:                            ; @.str.1281
+	.asciz	"IOHIDEventAppendEvent"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1282
+l__unnamed_cfstring_.1282:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1281
+	.quad	21                              ; 0x15
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1284:                            ; @.str.1284
+	.asciz	"IOHIDEventCreateData"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1285
+l__unnamed_cfstring_.1285:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1284
 	.quad	20                              ; 0x14
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.1274:                            ; @.str.1274
+l_.str.1286:                            ; @.str.1286
 	.asciz	"IOHIDEventSystemClientDispatchEvent"
 
-l_.str.1275:                            ; @.str.1275
+l_.str.1287:                            ; @.str.1287
 	.asciz	"IOHIDEventSetSenderID"
 
-l_.str.1276:                            ; @.str.1276
+l_.str.1288:                            ; @.str.1288
 	.asciz	"IOServiceMatching"
 
-l_.str.1277:                            ; @.str.1277
+l_.str.1289:                            ; @.str.1289
 	.asciz	"IOServiceGetMatchingService"
 
-l_.str.1278:                            ; @.str.1278
+l_.str.1290:                            ; @.str.1290
 	.asciz	"IORegistryEntryGetRegistryEntryID"
 
 	.section	__DATA,__const
 	.p2align	3, 0x0                          ; @__const.ti_probe_capabilities.sbNames
 l___const.ti_probe_capabilities.sbNames:
-	.quad	l_.str.853
-	.quad	l_.str.1274
-	.quad	l_.str.852
-	.quad	l_.str.1275
-	.quad	l_.str.846
-	.quad	l_.str.847
-	.quad	l_.str.848
-	.quad	l_.str.849
-	.quad	l_.str.850
-	.quad	l_.str.1276
-	.quad	l_.str.1277
-	.quad	l_.str.1278
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1280:                            ; @.str.1280
-	.asciz	"CFRelease"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1281
-l__unnamed_cfstring_.1281:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1280
-	.quad	9                               ; 0x9
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1283:                            ; @.str.1283
-	.asciz	"UIApplication.sharedApplication"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1284
-l__unnamed_cfstring_.1284:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1283
-	.quad	31                              ; 0x1f
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1285:                            ; @.str.1285
-	.asciz	"sharedApplication"
-
-l_.str.1287:                            ; @.str.1287
-	.asciz	"UIApplication._enqueueHIDEvent:"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1288
-l__unnamed_cfstring_.1288:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
+	.quad	l_.str.865
+	.quad	l_.str.1286
+	.quad	l_.str.864
 	.quad	l_.str.1287
-	.quad	31                              ; 0x1f
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1290:                            ; @.str.1290
-	.asciz	"UIApplication._handleEventQueue:"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1291
-l__unnamed_cfstring_.1291:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
+	.quad	l_.str.858
+	.quad	l_.str.859
+	.quad	l_.str.860
+	.quad	l_.str.861
+	.quad	l_.str.862
+	.quad	l_.str.1288
+	.quad	l_.str.1289
 	.quad	l_.str.1290
-	.quad	32                              ; 0x20
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1292:                            ; @.str.1292
-	.asciz	"_handleEventQueue:"
-
-l_.str.1294:                            ; @.str.1294
-	.asciz	"UIApplication.sendEvent:"
+	.asciz	"CFRelease"
 
 	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1295
-l__unnamed_cfstring_.1295:
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1293
+l__unnamed_cfstring_.1293:
 	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
 	.long	1992                            ; 0x7c8
 	.space	4
-	.quad	l_.str.1294
-	.quad	24                              ; 0x18
+	.quad	l_.str.1292
+	.quad	9                               ; 0x9
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.1296:                            ; @.str.1296
-	.asciz	"sendEvent:"
-
-l_.str.1298:                            ; @.str.1298
-	.asciz	"UIWindow"
+l_.str.1295:                            ; @.str.1295
+	.asciz	"UIApplication.sharedApplication"
 
 	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1299
-l__unnamed_cfstring_.1299:
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1296
+l__unnamed_cfstring_.1296:
 	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
 	.long	1992                            ; 0x7c8
 	.space	4
-	.quad	l_.str.1298
-	.quad	8                               ; 0x8
+	.quad	l_.str.1295
+	.quad	31                              ; 0x1f
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.1300:                            ; @.str.1300
-	.asciz	"UIWindow"
+l_.str.1297:                            ; @.str.1297
+	.asciz	"sharedApplication"
 
+l_.str.1299:                            ; @.str.1299
+	.asciz	"UIApplication._enqueueHIDEvent:"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1300
+l__unnamed_cfstring_.1300:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1299
+	.quad	31                              ; 0x1f
+
+	.section	__TEXT,__cstring,cstring_literals
 l_.str.1302:                            ; @.str.1302
-	.asciz	"UITouch"
+	.asciz	"UIApplication._handleEventQueue:"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1303
@@ -46340,14 +46436,14 @@ l__unnamed_cfstring_.1303:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1302
-	.quad	7                               ; 0x7
+	.quad	32                              ; 0x20
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1304:                            ; @.str.1304
-	.asciz	"UITouch"
+	.asciz	"_handleEventQueue:"
 
 l_.str.1306:                            ; @.str.1306
-	.asciz	"UIEvent"
+	.asciz	"UIApplication.sendEvent:"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1307
@@ -46356,14 +46452,14 @@ l__unnamed_cfstring_.1307:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1306
-	.quad	7                               ; 0x7
+	.quad	24                              ; 0x18
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1308:                            ; @.str.1308
-	.asciz	"UIEvent"
+	.asciz	"sendEvent:"
 
 l_.str.1310:                            ; @.str.1310
-	.asciz	"IOHIDEventSystemClientCreate"
+	.asciz	"UIWindow"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1311
@@ -46372,63 +46468,59 @@ l__unnamed_cfstring_.1311:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1310
-	.quad	28                              ; 0x1c
+	.quad	8                               ; 0x8
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.1313:                            ; @.str.1313
-	.asciz	"IOHIDEventSystemClientDispatchEvent"
+l_.str.1312:                            ; @.str.1312
+	.asciz	"UIWindow"
+
+l_.str.1314:                            ; @.str.1314
+	.asciz	"UITouch"
 
 	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1314
-l__unnamed_cfstring_.1314:
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1315
+l__unnamed_cfstring_.1315:
 	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
 	.long	1992                            ; 0x7c8
 	.space	4
-	.quad	l_.str.1313
-	.quad	35                              ; 0x23
+	.quad	l_.str.1314
+	.quad	7                               ; 0x7
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1316:                            ; @.str.1316
-	.asciz	"IOHIDEventCreateWithBytes"
+	.asciz	"UITouch"
+
+l_.str.1318:                            ; @.str.1318
+	.asciz	"UIEvent"
 
 	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1317
-l__unnamed_cfstring_.1317:
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1319
+l__unnamed_cfstring_.1319:
 	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
 	.long	1992                            ; 0x7c8
 	.space	4
-	.quad	l_.str.1316
-	.quad	25                              ; 0x19
+	.quad	l_.str.1318
+	.quad	7                               ; 0x7
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.1319:                            ; @.str.1319
-	.asciz	"IOHIDEventSetSenderID"
+l_.str.1320:                            ; @.str.1320
+	.asciz	"UIEvent"
+
+l_.str.1322:                            ; @.str.1322
+	.asciz	"IOHIDEventSystemClientCreate"
 
 	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1320
-l__unnamed_cfstring_.1320:
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1323
+l__unnamed_cfstring_.1323:
 	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
 	.long	1992                            ; 0x7c8
 	.space	4
-	.quad	l_.str.1319
-	.quad	21                              ; 0x15
-
-	.section	__DATA,__objc_arraydata,regular,no_dead_strip
-	.p2align	3, 0x0                          ; @_unnamed_array_storage.1322
-__unnamed_array_storage.1322:
-	.quad	l__unnamed_cfstring_.67
-	.quad	l__unnamed_cfstring_.70
-
-	.section	__DATA,__objc_arrayobj,regular,no_dead_strip
-	.p2align	3, 0x0                          ; @_unnamed_nsarray_.1323
-l__unnamed_nsarray_.1323:
-	.quad	_OBJC_CLASS_$_NSConstantArray@AUTH(da,27361,addr)
-	.quad	2                               ; 0x2
-	.quad	__unnamed_array_storage.1322
+	.quad	l_.str.1322
+	.quad	28                              ; 0x1c
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1325:                            ; @.str.1325
-	.asciz	"local"
+	.asciz	"IOHIDEventSystemClientDispatchEvent"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1326
@@ -46437,11 +46529,11 @@ l__unnamed_cfstring_.1326:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1325
-	.quad	5                               ; 0x5
+	.quad	35                              ; 0x23
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1328:                            ; @.str.1328
-	.asciz	"path"
+	.asciz	"IOHIDEventCreateWithBytes"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1329
@@ -46450,11 +46542,11 @@ l__unnamed_cfstring_.1329:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1328
-	.quad	4                               ; 0x4
+	.quad	25                              ; 0x19
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1331:                            ; @.str.1331
-	.asciz	"handle"
+	.asciz	"IOHIDEventSetSenderID"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1332
@@ -46463,24 +46555,24 @@ l__unnamed_cfstring_.1332:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1331
-	.quad	6                               ; 0x6
+	.quad	21                              ; 0x15
 
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1334:                            ; @.str.1334
-	.asciz	"springboard"
+	.section	__DATA,__objc_arraydata,regular,no_dead_strip
+	.p2align	3, 0x0                          ; @_unnamed_array_storage.1334
+__unnamed_array_storage.1334:
+	.quad	l__unnamed_cfstring_.67
+	.quad	l__unnamed_cfstring_.70
 
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1335
-l__unnamed_cfstring_.1335:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1334
-	.quad	11                              ; 0xb
+	.section	__DATA,__objc_arrayobj,regular,no_dead_strip
+	.p2align	3, 0x0                          ; @_unnamed_nsarray_.1335
+l__unnamed_nsarray_.1335:
+	.quad	_OBJC_CLASS_$_NSConstantArray@AUTH(da,27361,addr)
+	.quad	2                               ; 0x2
+	.quad	__unnamed_array_storage.1334
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1337:                            ; @.str.1337
-	.asciz	"selectors"
+	.asciz	"local"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1338
@@ -46489,11 +46581,11 @@ l__unnamed_cfstring_.1338:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1337
-	.quad	9                               ; 0x9
+	.quad	5                               ; 0x5
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1340:                            ; @.str.1340
-	.asciz	"classes"
+	.asciz	"path"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1341
@@ -46502,11 +46594,11 @@ l__unnamed_cfstring_.1341:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1340
-	.quad	7                               ; 0x7
+	.quad	4                               ; 0x4
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1343:                            ; @.str.1343
-	.asciz	"notes"
+	.asciz	"handle"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1344
@@ -46515,11 +46607,11 @@ l__unnamed_cfstring_.1344:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1343
-	.quad	5                               ; 0x5
+	.quad	6                               ; 0x6
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1346:                            ; @.str.1346
-	.asciz	"ptfake"
+	.asciz	"springboard"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1347
@@ -46528,11 +46620,11 @@ l__unnamed_cfstring_.1347:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1346
-	.quad	6                               ; 0x6
+	.quad	11                              ; 0xb
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1349:                            ; @.str.1349
-	.asciz	"UITouch fabrication (PTFakeTouch style) is not implemented: it needs private UIKit internals and was judged too risky for iOS 27; the SpringBoard UIApplication HID enqueue path is probed instead (UIApplication._enqueueHIDEvent:)."
+	.asciz	"selectors"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1350
@@ -46541,11 +46633,11 @@ l__unnamed_cfstring_.1350:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1349
-	.quad	229                             ; 0xe5
+	.quad	9                               ; 0x9
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1352:                            ; @.str.1352
-	.asciz	"bks"
+	.asciz	"classes"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1353
@@ -46554,11 +46646,11 @@ l__unnamed_cfstring_.1353:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1352
-	.quad	3                               ; 0x3
+	.quad	7                               ; 0x7
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1355:                            ; @.str.1355
-	.asciz	"bks_send was REMOVED: calling BKSHIDEventSendToFocusedProcess(event) without BKSHIDEventSetDigitizerInfo context binding crashed jinsb on iPad13,4 / iOS 27.2.1. The BKS framework is no longer loaded, probed or called; api:\"bks_send\" is rejected locally."
+	.asciz	"notes"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1356
@@ -46567,11 +46659,11 @@ l__unnamed_cfstring_.1356:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1355
-	.quad	253                             ; 0xfd
+	.quad	5                               ; 0x5
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1358:                            ; @.str.1358
-	.asciz	"sb_enqueue"
+	.asciz	"ptfake"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1359
@@ -46580,11 +46672,11 @@ l__unnamed_cfstring_.1359:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1358
-	.quad	10                              ; 0xa
+	.quad	6                               ; 0x6
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1361:                            ; @.str.1361
-	.asciz	"Experimental manual-only candidate: UIApplication -_enqueueHIDEvent: did not deliver to the test view on iOS 27.2.1; never selected by auto. Safe to call."
+	.asciz	"UITouch fabrication (PTFakeTouch style) is not implemented: it needs private UIKit internals and was judged too risky for iOS 27; the SpringBoard UIApplication HID enqueue path is probed instead (UIApplication._enqueueHIDEvent:)."
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1362
@@ -46593,54 +46685,50 @@ l__unnamed_cfstring_.1362:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1361
-	.quad	154                             ; 0x9a
-
-	.section	__DATA,__objc_arraydata,regular,no_dead_strip
-	.p2align	3, 0x0                          ; @_unnamed_array_storage.1364
-__unnamed_array_storage.1364:
-	.quad	l__unnamed_cfstring_.1353
-	.quad	l__unnamed_cfstring_.1347
-	.quad	l__unnamed_cfstring_.1359
-
-	.p2align	3, 0x0                          ; @_unnamed_array_storage.1365
-__unnamed_array_storage.1365:
-	.quad	l__unnamed_cfstring_.1356
-	.quad	l__unnamed_cfstring_.1350
-	.quad	l__unnamed_cfstring_.1362
-
-	.section	__DATA,__objc_dictobj,regular,no_dead_strip
-	.p2align	3, 0x0                          ; @_unnamed_nsdictionary_.1366
-l__unnamed_nsdictionary_.1366:
-	.quad	_OBJC_CLASS_$_NSConstantDictionary@AUTH(da,27361,addr)
-	.quad	1                               ; 0x1
-	.quad	3                               ; 0x3
-	.quad	__unnamed_array_storage.1364
-	.quad	__unnamed_array_storage.1365
+	.quad	229                             ; 0xe5
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.1368:                            ; @.str.1368
-	.asciz	"probe: %@"
+l_.str.1364:                            ; @.str.1364
+	.asciz	"bks"
 
 	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1369
-l__unnamed_cfstring_.1369:
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1365
+l__unnamed_cfstring_.1365:
 	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
 	.long	1992                            ; 0x7c8
 	.space	4
-	.quad	l_.str.1368
-	.quad	9                               ; 0x9
+	.quad	l_.str.1364
+	.quad	3                               ; 0x3
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1367:                            ; @.str.1367
+	.asciz	"bks_send was REMOVED: calling BKSHIDEventSendToFocusedProcess(event) without BKSHIDEventSetDigitizerInfo context binding crashed jinsb on iPad13,4 / iOS 27.2.1. The BKS framework is no longer loaded, probed or called; api:\"bks_send\" is rejected locally."
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1368
+l__unnamed_cfstring_.1368:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1367
+	.quad	253                             ; 0xfd
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1370:                            ; @.str.1370
-	.asciz	"object_getClass"
+	.asciz	"sb_enqueue"
 
-l_.str.1371:                            ; @.str.1371
-	.asciz	"class_respondsToSelector"
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1371
+l__unnamed_cfstring_.1371:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1370
+	.quad	10                              ; 0xa
 
-.zerofill __DATA,__bss,_gSenderId,8,3   ; @gSenderId
-.zerofill __DATA,__bss,_gSenderIdPid,8,3 ; @gSenderIdPid
+	.section	__TEXT,__cstring,cstring_literals
 l_.str.1373:                            ; @.str.1373
-	.asciz	"cached"
+	.asciz	"Experimental manual-only candidate: UIApplication -_enqueueHIDEvent: did not deliver to the test view on iOS 27.2.1; never selected by auto. Safe to call."
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1374
@@ -46649,69 +46737,73 @@ l__unnamed_cfstring_.1374:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1373
+	.quad	154                             ; 0x9a
+
+	.section	__DATA,__objc_arraydata,regular,no_dead_strip
+	.p2align	3, 0x0                          ; @_unnamed_array_storage.1376
+__unnamed_array_storage.1376:
+	.quad	l__unnamed_cfstring_.1365
+	.quad	l__unnamed_cfstring_.1359
+	.quad	l__unnamed_cfstring_.1371
+
+	.p2align	3, 0x0                          ; @_unnamed_array_storage.1377
+__unnamed_array_storage.1377:
+	.quad	l__unnamed_cfstring_.1368
+	.quad	l__unnamed_cfstring_.1362
+	.quad	l__unnamed_cfstring_.1374
+
+	.section	__DATA,__objc_dictobj,regular,no_dead_strip
+	.p2align	3, 0x0                          ; @_unnamed_nsdictionary_.1378
+l__unnamed_nsdictionary_.1378:
+	.quad	_OBJC_CLASS_$_NSConstantDictionary@AUTH(da,27361,addr)
+	.quad	1                               ; 0x1
+	.quad	3                               ; 0x3
+	.quad	__unnamed_array_storage.1376
+	.quad	__unnamed_array_storage.1377
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1380:                            ; @.str.1380
+	.asciz	"probe: %@"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1381
+l__unnamed_cfstring_.1381:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1380
+	.quad	9                               ; 0x9
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1382:                            ; @.str.1382
+	.asciz	"object_getClass"
+
+l_.str.1383:                            ; @.str.1383
+	.asciz	"class_respondsToSelector"
+
+.zerofill __DATA,__bss,_gSenderId,8,3   ; @gSenderId
+.zerofill __DATA,__bss,_gSenderIdPid,8,3 ; @gSenderIdPid
+l_.str.1385:                            ; @.str.1385
+	.asciz	"cached"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1386
+l__unnamed_cfstring_.1386:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1385
 	.quad	6                               ; 0x6
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.1375:                            ; @.str.1375
+l_.str.1387:                            ; @.str.1387
 	.asciz	"IOObjectRelease"
 
-l_.str.1376:                            ; @.str.1376
+l_.str.1388:                            ; @.str.1388
 	.asciz	"AppleMultitouchDevice"
 
-l_.str.1378:                            ; @.str.1378
-	.asciz	"ioregistry:AppleMultitouchDevice"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1379
-l__unnamed_cfstring_.1379:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1378
-	.quad	32                              ; 0x20
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1381:                            ; @.str.1381
-	.asciz	"fallback:0x8000000817319372"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1382
-l__unnamed_cfstring_.1382:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1381
-	.quad	27                              ; 0x1b
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1384:                            ; @.str.1384
-	.asciz	"[touchinject] senderId resolved: 0x%llx source=%@"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1385
-l__unnamed_cfstring_.1385:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1384
-	.quad	49                              ; 0x31
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1387:                            ; @.str.1387
-	.asciz	"?"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1388
-l__unnamed_cfstring_.1388:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1387
-	.quad	1                               ; 0x1
-
-	.section	__TEXT,__cstring,cstring_literals
 l_.str.1390:                            ; @.str.1390
-	.asciz	"exists"
+	.asciz	"ioregistry:AppleMultitouchDevice"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1391
@@ -46720,11 +46812,11 @@ l__unnamed_cfstring_.1391:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1390
-	.quad	6                               ; 0x6
+	.quad	32                              ; 0x20
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1393:                            ; @.str.1393
-	.asciz	"TouchInjectTestWindow"
+	.asciz	"fallback:0x8000000817319372"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1394
@@ -46733,11 +46825,11 @@ l__unnamed_cfstring_.1394:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1393
-	.quad	21                              ; 0x15
+	.quad	27                              ; 0x1b
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1396:                            ; @.str.1396
-	.asciz	"windowClass"
+	.asciz	"[touchinject] senderId resolved: 0x%llx source=%@"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1397
@@ -46746,11 +46838,11 @@ l__unnamed_cfstring_.1397:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1396
-	.quad	11                              ; 0xb
+	.quad	49                              ; 0x31
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1399:                            ; @.str.1399
-	.asciz	"TouchInjectTestView"
+	.asciz	"?"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1400
@@ -46759,11 +46851,11 @@ l__unnamed_cfstring_.1400:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1399
-	.quad	19                              ; 0x13
+	.quad	1                               ; 0x1
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1402:                            ; @.str.1402
-	.asciz	"viewClass"
+	.asciz	"exists"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1403
@@ -46772,11 +46864,11 @@ l__unnamed_cfstring_.1403:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1402
-	.quad	9                               ; 0x9
+	.quad	6                               ; 0x6
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1405:                            ; @.str.1405
-	.asciz	"level"
+	.asciz	"TouchInjectTestWindow"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1406
@@ -46785,11 +46877,11 @@ l__unnamed_cfstring_.1406:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1405
-	.quad	5                               ; 0x5
+	.quad	21                              ; 0x15
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1408:                            ; @.str.1408
-	.asciz	"rectValid"
+	.asciz	"windowClass"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1409
@@ -46798,11 +46890,11 @@ l__unnamed_cfstring_.1409:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1408
-	.quad	9                               ; 0x9
+	.quad	11                              ; 0xb
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1411:                            ; @.str.1411
-	.asciz	"x"
+	.asciz	"TouchInjectTestView"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1412
@@ -46811,11 +46903,11 @@ l__unnamed_cfstring_.1412:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1411
-	.quad	1                               ; 0x1
+	.quad	19                              ; 0x13
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1414:                            ; @.str.1414
-	.asciz	"y"
+	.asciz	"viewClass"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1415
@@ -46824,11 +46916,11 @@ l__unnamed_cfstring_.1415:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1414
-	.quad	1                               ; 0x1
+	.quad	9                               ; 0x9
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1417:                            ; @.str.1417
-	.asciz	"width"
+	.asciz	"level"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1418
@@ -46841,7 +46933,7 @@ l__unnamed_cfstring_.1418:
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1420:                            ; @.str.1420
-	.asciz	"height"
+	.asciz	"rectValid"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1421
@@ -46850,11 +46942,11 @@ l__unnamed_cfstring_.1421:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1420
-	.quad	6                               ; 0x6
+	.quad	9                               ; 0x9
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1423:                            ; @.str.1423
-	.asciz	"frameUpright"
+	.asciz	"x"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1424
@@ -46863,11 +46955,11 @@ l__unnamed_cfstring_.1424:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1423
-	.quad	12                              ; 0xc
+	.quad	1                               ; 0x1
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1426:                            ; @.str.1426
-	.asciz	"centerUpright"
+	.asciz	"y"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1427
@@ -46876,11 +46968,11 @@ l__unnamed_cfstring_.1427:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1426
-	.quad	13                              ; 0xd
+	.quad	1                               ; 0x1
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1429:                            ; @.str.1429
-	.asciz	"rectNatural"
+	.asciz	"width"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1430
@@ -46889,11 +46981,11 @@ l__unnamed_cfstring_.1430:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1429
-	.quad	11                              ; 0xb
+	.quad	5                               ; 0x5
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1432:                            ; @.str.1432
-	.asciz	"centerNatural"
+	.asciz	"height"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1433
@@ -46902,11 +46994,11 @@ l__unnamed_cfstring_.1433:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1432
-	.quad	13                              ; 0xd
+	.quad	6                               ; 0x6
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1435:                            ; @.str.1435
-	.asciz	"rotated"
+	.asciz	"frameUpright"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1436
@@ -46915,11 +47007,11 @@ l__unnamed_cfstring_.1436:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1435
-	.quad	7                               ; 0x7
+	.quad	12                              ; 0xc
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1438:                            ; @.str.1438
-	.asciz	"natural"
+	.asciz	"centerUpright"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1439
@@ -46928,11 +47020,11 @@ l__unnamed_cfstring_.1439:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1438
-	.quad	7                               ; 0x7
+	.quad	13                              ; 0xd
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1441:                            ; @.str.1441
-	.asciz	"windowMode"
+	.asciz	"rectNatural"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1442
@@ -46941,11 +47033,11 @@ l__unnamed_cfstring_.1442:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1441
-	.quad	10                              ; 0xa
+	.quad	11                              ; 0xb
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1444:                            ; @.str.1444
-	.asciz	"windowWidth"
+	.asciz	"centerNatural"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1445
@@ -46954,11 +47046,11 @@ l__unnamed_cfstring_.1445:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1444
-	.quad	11                              ; 0xb
+	.quad	13                              ; 0xd
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1447:                            ; @.str.1447
-	.asciz	"windowHeight"
+	.asciz	"rotated"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1448
@@ -46967,11 +47059,11 @@ l__unnamed_cfstring_.1448:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1447
-	.quad	12                              ; 0xc
+	.quad	7                               ; 0x7
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1450:                            ; @.str.1450
-	.asciz	"windowFrame"
+	.asciz	"natural"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1451
@@ -46980,11 +47072,11 @@ l__unnamed_cfstring_.1451:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1450
-	.quad	11                              ; 0xb
+	.quad	7                               ; 0x7
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1453:                            ; @.str.1453
-	.asciz	"windowFrameValid"
+	.asciz	"windowMode"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1454
@@ -46993,11 +47085,11 @@ l__unnamed_cfstring_.1454:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1453
-	.quad	16                              ; 0x10
+	.quad	10                              ; 0xa
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1456:                            ; @.str.1456
-	.asciz	"naturalX"
+	.asciz	"windowWidth"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1457
@@ -47006,11 +47098,11 @@ l__unnamed_cfstring_.1457:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1456
-	.quad	8                               ; 0x8
+	.quad	11                              ; 0xb
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1459:                            ; @.str.1459
-	.asciz	"naturalY"
+	.asciz	"windowHeight"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1460
@@ -47019,11 +47111,11 @@ l__unnamed_cfstring_.1460:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1459
-	.quad	8                               ; 0x8
+	.quad	12                              ; 0xc
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1462:                            ; @.str.1462
-	.asciz	"windowX"
+	.asciz	"windowFrame"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1463
@@ -47032,11 +47124,11 @@ l__unnamed_cfstring_.1463:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1462
-	.quad	7                               ; 0x7
+	.quad	11                              ; 0xb
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1465:                            ; @.str.1465
-	.asciz	"windowY"
+	.asciz	"windowFrameValid"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1466
@@ -47045,11 +47137,11 @@ l__unnamed_cfstring_.1466:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1465
-	.quad	7                               ; 0x7
+	.quad	16                              ; 0x10
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1468:                            ; @.str.1468
-	.asciz	"screenX"
+	.asciz	"naturalX"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1469
@@ -47058,11 +47150,11 @@ l__unnamed_cfstring_.1469:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1468
-	.quad	7                               ; 0x7
+	.quad	8                               ; 0x8
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1471:                            ; @.str.1471
-	.asciz	"screenY"
+	.asciz	"naturalY"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1472
@@ -47071,11 +47163,11 @@ l__unnamed_cfstring_.1472:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1471
-	.quad	7                               ; 0x7
+	.quad	8                               ; 0x8
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1474:                            ; @.str.1474
-	.asciz	"input"
+	.asciz	"windowX"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1475
@@ -47084,11 +47176,11 @@ l__unnamed_cfstring_.1475:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1474
-	.quad	5                               ; 0x5
+	.quad	7                               ; 0x7
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1477:                            ; @.str.1477
-	.asciz	"finger id must be 0..%d"
+	.asciz	"windowY"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1478
@@ -47097,11 +47189,11 @@ l__unnamed_cfstring_.1478:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1477
-	.quad	23                              ; 0x17
+	.quad	7                               ; 0x7
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1480:                            ; @.str.1480
-	.asciz	"unknown space: %@ (use upright, natural or normalized)"
+	.asciz	"screenX"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1481
@@ -47110,11 +47202,11 @@ l__unnamed_cfstring_.1481:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1480
-	.quad	54                              ; 0x36
+	.quad	7                               ; 0x7
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1483:                            ; @.str.1483
-	.asciz	"api bks_send is disabled: BKSHIDEventSendToFocusedProcess(event) without BKSHIDEventSetDigitizerInfo context binding crashed jinsb on iPad13,4 / iOS 27.2.1; nothing was sent. Use iohid_local or iohid_sb (auto)"
+	.asciz	"screenY"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1484
@@ -47123,11 +47215,11 @@ l__unnamed_cfstring_.1484:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1483
-	.quad	209                             ; 0xd1
+	.quad	7                               ; 0x7
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1486:                            ; @.str.1486
-	.asciz	"[touchinject] rejected api:bks_send (disabled, no call made)"
+	.asciz	"lastPhaseName"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1487
@@ -47136,11 +47228,11 @@ l__unnamed_cfstring_.1487:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1486
-	.quad	60                              ; 0x3c
+	.quad	13                              ; 0xd
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1489:                            ; @.str.1489
-	.asciz	"coordinate error: %s"
+	.asciz	"input"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1490
@@ -47149,11 +47241,11 @@ l__unnamed_cfstring_.1490:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1489
-	.quad	20                              ; 0x14
+	.quad	5                               ; 0x5
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1492:                            ; @.str.1492
-	.asciz	"exception: %@"
+	.asciz	"finger id must be 0..%d"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1493
@@ -47162,11 +47254,11 @@ l__unnamed_cfstring_.1493:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1492
-	.quad	13                              ; 0xd
+	.quad	23                              ; 0x17
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1495:                            ; @.str.1495
-	.asciz	"injection failed"
+	.asciz	"unknown space: %@ (use upright, natural or normalized)"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1496
@@ -47175,11 +47267,11 @@ l__unnamed_cfstring_.1496:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1495
-	.quad	16                              ; 0x10
+	.quad	54                              ; 0x36
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1498:                            ; @.str.1498
-	.asciz	"%@: %@"
+	.asciz	"api bks_send is disabled: BKSHIDEventSendToFocusedProcess(event) without BKSHIDEventSetDigitizerInfo context binding crashed jinsb on iPad13,4 / iOS 27.2.1; nothing was sent. Use iohid_local or iohid_sb (auto)"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1499
@@ -47188,11 +47280,11 @@ l__unnamed_cfstring_.1499:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1498
-	.quad	6                               ; 0x6
+	.quad	209                             ; 0xd1
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1501:                            ; @.str.1501
-	.asciz	"all injection APIs failed (%@)"
+	.asciz	"[touchinject] rejected api:bks_send (disabled, no call made)"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1502
@@ -47201,11 +47293,11 @@ l__unnamed_cfstring_.1502:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1501
-	.quad	30                              ; 0x1e
+	.quad	60                              ; 0x3c
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1504:                            ; @.str.1504
-	.asciz	"; "
+	.asciz	"coordinate error: %s"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1505
@@ -47214,11 +47306,11 @@ l__unnamed_cfstring_.1505:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1504
-	.quad	2                               ; 0x2
+	.quad	20                              ; 0x14
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1507:                            ; @.str.1507
-	.asciz	"[touchinject] %s failed at (%.1f,%.1f) space=%@ rot=%d raw=(%.4f,%.4f): %@"
+	.asciz	"exception: %@"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1508
@@ -47227,11 +47319,11 @@ l__unnamed_cfstring_.1508:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1507
-	.quad	74                              ; 0x4a
+	.quad	13                              ; 0xd
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1510:                            ; @.str.1510
-	.asciz	"[touchinject] %s sent api=%s finger=%d space=%@ raw=(%.4f,%.4f) natural=(%.1f,%.1f) upright=(%.1f,%.1f) rot=%d sender=0x%llx hand=%u/0x%x children=%d activeAfter=%d"
+	.asciz	"injection failed"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1511
@@ -47240,11 +47332,11 @@ l__unnamed_cfstring_.1511:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1510
-	.quad	164                             ; 0xa4
+	.quad	16                              ; 0x10
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1513:                            ; @.str.1513
-	.asciz	"childrenCount"
+	.asciz	"%@: %@"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1514
@@ -47253,11 +47345,11 @@ l__unnamed_cfstring_.1514:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1513
-	.quad	13                              ; 0xd
+	.quad	6                               ; 0x6
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1516:                            ; @.str.1516
-	.asciz	"isTarget"
+	.asciz	"all injection APIs failed (%@)"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1517
@@ -47266,11 +47358,11 @@ l__unnamed_cfstring_.1517:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1516
-	.quad	8                               ; 0x8
+	.quad	30                              ; 0x1e
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1519:                            ; @.str.1519
-	.asciz	"touchinject exception: %@"
+	.asciz	"; "
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1520
@@ -47279,11 +47371,11 @@ l__unnamed_cfstring_.1520:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1519
-	.quad	25                              ; 0x19
+	.quad	2                               ; 0x2
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1522:                            ; @.str.1522
-	.asciz	"[touchinject] exception: %@"
+	.asciz	"[touchinject] %s failed at (%.1f,%.1f) space=%@ rot=%d raw=(%.4f,%.4f): %@"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1523
@@ -47292,11 +47384,11 @@ l__unnamed_cfstring_.1523:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1522
-	.quad	27                              ; 0x1b
+	.quad	74                              ; 0x4a
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1525:                            ; @.str.1525
-	.asciz	"unit"
+	.asciz	"[touchinject] %s sent api=%s finger=%d space=%@ raw=(%.4f,%.4f) natural=(%.1f,%.1f) upright=(%.1f,%.1f) rot=%d sender=0x%llx hand=%u/0x%x children=%d activeAfter=%d"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1526
@@ -47305,11 +47397,11 @@ l__unnamed_cfstring_.1526:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1525
-	.quad	4                               ; 0x4
+	.quad	164                             ; 0xa4
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1528:                            ; @.str.1528
-	.asciz	"normalized"
+	.asciz	"childrenCount"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1529
@@ -47318,11 +47410,11 @@ l__unnamed_cfstring_.1529:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1528
-	.quad	10                              ; 0xa
+	.quad	13                              ; 0xd
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1531:                            ; @.str.1531
-	.asciz	"unknown api"
+	.asciz	"isTarget"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1532
@@ -47331,11 +47423,11 @@ l__unnamed_cfstring_.1532:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1531
-	.quad	11                              ; 0xb
+	.quad	8                               ; 0x8
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1534:                            ; @.str.1534
-	.asciz	"local IOKit symbols unavailable (IOHIDEventCreateDigitizerEvent / FingerEvent / CreateData)"
+	.asciz	"touchinject exception: %@"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1535
@@ -47344,11 +47436,11 @@ l__unnamed_cfstring_.1535:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1534
-	.quad	91                              ; 0x5b
+	.quad	25                              ; 0x19
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1537:                            ; @.str.1537
-	.asciz	"SpringBoard "
+	.asciz	"[touchinject] exception: %@"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1538
@@ -47357,85 +47449,85 @@ l__unnamed_cfstring_.1538:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1537
+	.quad	27                              ; 0x1b
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1540:                            ; @.str.1540
+	.asciz	"unit"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1541
+l__unnamed_cfstring_.1541:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1540
+	.quad	4                               ; 0x4
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1543:                            ; @.str.1543
+	.asciz	"normalized"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1544
+l__unnamed_cfstring_.1544:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1543
+	.quad	10                              ; 0xa
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1546:                            ; @.str.1546
+	.asciz	"unknown api"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1547
+l__unnamed_cfstring_.1547:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1546
+	.quad	11                              ; 0xb
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1549:                            ; @.str.1549
+	.asciz	"local IOKit symbols unavailable (IOHIDEventCreateDigitizerEvent / FingerEvent / CreateData)"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1550
+l__unnamed_cfstring_.1550:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1549
+	.quad	91                              ; 0x5b
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1552:                            ; @.str.1552
+	.asciz	"SpringBoard "
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1553
+l__unnamed_cfstring_.1553:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1552
 	.quad	12                              ; 0xc
 
 	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1539:             ; @OBJC_METH_VAR_NAME_.1539
+l_OBJC_METH_VAR_NAME_.1554:             ; @OBJC_METH_VAR_NAME_.1554
 	.asciz	"stringByAppendingString:"
 
 	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1540
-_OBJC_SELECTOR_REFERENCES_.1540:
-	.quad	l_OBJC_METH_VAR_NAME_.1539
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1542:                            ; @.str.1542
-	.asciz	"IOHIDEventSystemClientCreate returned NULL in SpringBoard"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1543
-l__unnamed_cfstring_.1543:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1542
-	.quad	57                              ; 0x39
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1545:                            ; @.str.1545
-	.asciz	"local event build failed"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1546
-l__unnamed_cfstring_.1546:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1545
-	.quad	24                              ; 0x18
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1548:                            ; @.str.1548
-	.asciz	"serialized event has invalid size %ld"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1549
-l__unnamed_cfstring_.1549:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1548
-	.quad	37                              ; 0x25
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1551:                            ; @.str.1551
-	.asciz	"rl_scratch failed for the serialized event"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1552
-l__unnamed_cfstring_.1552:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1551
-	.quad	42                              ; 0x2a
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1554:                            ; @.str.1554
-	.asciz	"IOHIDEventCreateWithBytes returned NULL in SpringBoard"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1555
-l__unnamed_cfstring_.1555:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1554
-	.quad	54                              ; 0x36
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1555
+_OBJC_SELECTOR_REFERENCES_.1555:
+	.quad	l_OBJC_METH_VAR_NAME_.1554
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1557:                            ; @.str.1557
-	.asciz	"IOHIDEventSetSenderID call failed"
+	.asciz	"IOHIDEventSystemClientCreate returned NULL in SpringBoard"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1558
@@ -47444,11 +47536,11 @@ l__unnamed_cfstring_.1558:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1557
-	.quad	33                              ; 0x21
+	.quad	57                              ; 0x39
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1560:                            ; @.str.1560
-	.asciz	"IOHIDEventSystemClientDispatchEvent call failed"
+	.asciz	"local event build failed"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1561
@@ -47457,11 +47549,11 @@ l__unnamed_cfstring_.1561:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1560
-	.quad	47                              ; 0x2f
+	.quad	24                              ; 0x18
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1563:                            ; @.str.1563
-	.asciz	"missing symbol(s): %@"
+	.asciz	"serialized event has invalid size %ld"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1564
@@ -47470,11 +47562,11 @@ l__unnamed_cfstring_.1564:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1563
-	.quad	21                              ; 0x15
+	.quad	37                              ; 0x25
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1566:                            ; @.str.1566
-	.asciz	", "
+	.asciz	"rl_scratch failed for the serialized event"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1567
@@ -47483,11 +47575,11 @@ l__unnamed_cfstring_.1567:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1566
-	.quad	2                               ; 0x2
+	.quad	42                              ; 0x2a
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1569:                            ; @.str.1569
-	.asciz	"local IOKit symbols unavailable"
+	.asciz	"IOHIDEventCreateWithBytes returned NULL in SpringBoard"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1570
@@ -47496,11 +47588,11 @@ l__unnamed_cfstring_.1570:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1569
-	.quad	31                              ; 0x1f
+	.quad	54                              ; 0x36
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1572:                            ; @.str.1572
-	.asciz	"empty dispatch plan"
+	.asciz	"IOHIDEventSetSenderID call failed"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1573
@@ -47509,11 +47601,11 @@ l__unnamed_cfstring_.1573:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1572
-	.quad	19                              ; 0x13
+	.quad	33                              ; 0x21
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1575:                            ; @.str.1575
-	.asciz	"IOHIDEventCreateDigitizerEvent returned NULL"
+	.asciz	"IOHIDEventSystemClientDispatchEvent call failed"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1576
@@ -47522,11 +47614,11 @@ l__unnamed_cfstring_.1576:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1575
-	.quad	44                              ; 0x2c
+	.quad	47                              ; 0x2f
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1578:                            ; @.str.1578
-	.asciz	"IOHIDEventCreateDigitizerFingerEvent returned NULL"
+	.asciz	"missing symbol(s): %@"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1579
@@ -47535,11 +47627,11 @@ l__unnamed_cfstring_.1579:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1578
-	.quad	50                              ; 0x32
+	.quad	21                              ; 0x15
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1581:                            ; @.str.1581
-	.asciz	"IOHIDEventCreateData returned no bytes"
+	.asciz	", "
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1582
@@ -47548,11 +47640,11 @@ l__unnamed_cfstring_.1582:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1581
-	.quad	38                              ; 0x26
+	.quad	2                               ; 0x2
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1584:                            ; @.str.1584
-	.asciz	"local build exception: %@"
+	.asciz	"local IOKit symbols unavailable"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1585
@@ -47561,11 +47653,11 @@ l__unnamed_cfstring_.1585:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1584
-	.quad	25                              ; 0x19
+	.quad	31                              ; 0x1f
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1587:                            ; @.str.1587
-	.asciz	"SpringBoard IOHIDEventSystemClientDispatchEvent not found"
+	.asciz	"empty dispatch plan"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1588
@@ -47574,11 +47666,11 @@ l__unnamed_cfstring_.1588:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1587
-	.quad	57                              ; 0x39
+	.quad	19                              ; 0x13
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1590:                            ; @.str.1590
-	.asciz	"SpringBoard event build failed"
+	.asciz	"IOHIDEventCreateDigitizerEvent returned NULL"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1591
@@ -47587,11 +47679,11 @@ l__unnamed_cfstring_.1591:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1590
-	.quad	30                              ; 0x1e
+	.quad	44                              ; 0x2c
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1593:                            ; @.str.1593
-	.asciz	"IOHIDEventCreateDigitizerEvent returned NULL in SpringBoard"
+	.asciz	"IOHIDEventCreateDigitizerFingerEvent returned NULL"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1594
@@ -47600,11 +47692,11 @@ l__unnamed_cfstring_.1594:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1593
-	.quad	59                              ; 0x3b
+	.quad	50                              ; 0x32
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1596:                            ; @.str.1596
-	.asciz	"IOHIDEventCreateDigitizerFingerEvent returned NULL in SpringBoard"
+	.asciz	"IOHIDEventCreateData returned no bytes"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1597
@@ -47613,11 +47705,11 @@ l__unnamed_cfstring_.1597:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1596
-	.quad	65                              ; 0x41
+	.quad	38                              ; 0x26
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1599:                            ; @.str.1599
-	.asciz	"IOHIDEventAppendEvent call failed in SpringBoard"
+	.asciz	"local build exception: %@"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1600
@@ -47626,11 +47718,11 @@ l__unnamed_cfstring_.1600:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1599
-	.quad	48                              ; 0x30
+	.quad	25                              ; 0x19
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1602:                            ; @.str.1602
-	.asciz	"UIApplication -_enqueueHIDEvent: is not available in SpringBoard"
+	.asciz	"SpringBoard IOHIDEventSystemClientDispatchEvent not found"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1603
@@ -47639,11 +47731,11 @@ l__unnamed_cfstring_.1603:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1602
-	.quad	64                              ; 0x40
+	.quad	57                              ; 0x39
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1605:                            ; @.str.1605
-	.asciz	"UIApplication sharedApplication returned nil"
+	.asciz	"SpringBoard event build failed"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1606
@@ -47652,79 +47744,79 @@ l__unnamed_cfstring_.1606:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1605
+	.quad	30                              ; 0x1e
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1608:                            ; @.str.1608
+	.asciz	"IOHIDEventCreateDigitizerEvent returned NULL in SpringBoard"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1609
+l__unnamed_cfstring_.1609:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1608
+	.quad	59                              ; 0x3b
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1611:                            ; @.str.1611
+	.asciz	"IOHIDEventCreateDigitizerFingerEvent returned NULL in SpringBoard"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1612
+l__unnamed_cfstring_.1612:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1611
+	.quad	65                              ; 0x41
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1614:                            ; @.str.1614
+	.asciz	"IOHIDEventAppendEvent call failed in SpringBoard"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1615
+l__unnamed_cfstring_.1615:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1614
+	.quad	48                              ; 0x30
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1617:                            ; @.str.1617
+	.asciz	"UIApplication -_enqueueHIDEvent: is not available in SpringBoard"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1618
+l__unnamed_cfstring_.1618:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1617
+	.quad	64                              ; 0x40
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1620:                            ; @.str.1620
+	.asciz	"UIApplication sharedApplication returned nil"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1621
+l__unnamed_cfstring_.1621:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1620
 	.quad	44                              ; 0x2c
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.1607:                            ; @.str.1607
+l_.str.1622:                            ; @.str.1622
 	.asciz	"respondsToSelector:"
 
-l_.str.1609:                            ; @.str.1609
-	.asciz	"SpringBoard UIApplication does not respond to _enqueueHIDEvent:"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1610
-l__unnamed_cfstring_.1610:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1609
-	.quad	63                              ; 0x3f
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1612:                            ; @.str.1612
-	.asciz	"_enqueueHIDEvent: exception: %@"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1613
-l__unnamed_cfstring_.1613:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1612
-	.quad	31                              ; 0x1f
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1615:                            ; @.str.1615
-	.asciz	"sb_enqueue exception: %@"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1616
-l__unnamed_cfstring_.1616:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1615
-	.quad	24                              ; 0x18
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1618:                            ; @.str.1618
-	.asciz	"cancel cleanup failed"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1619
-l__unnamed_cfstring_.1619:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1618
-	.quad	21                              ; 0x15
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1621:                            ; @.str.1621
-	.asciz	"emergency release exception: %@"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1622
-l__unnamed_cfstring_.1622:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1621
-	.quad	31                              ; 0x1f
-
-	.section	__TEXT,__cstring,cstring_literals
 l_.str.1624:                            ; @.str.1624
-	.asciz	"[touchinject] emergency release ok: finger=%d phase=cancel|up"
+	.asciz	"SpringBoard UIApplication does not respond to _enqueueHIDEvent:"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1625
@@ -47733,11 +47825,11 @@ l__unnamed_cfstring_.1625:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1624
-	.quad	61                              ; 0x3d
+	.quad	63                              ; 0x3f
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1627:                            ; @.str.1627
-	.asciz	"[touchinject] emergency release FAILED: finger=%d error=%@"
+	.asciz	"_enqueueHIDEvent: exception: %@"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1628
@@ -47746,11 +47838,11 @@ l__unnamed_cfstring_.1628:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1627
-	.quad	58                              ; 0x3a
+	.quad	31                              ; 0x1f
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1630:                            ; @.str.1630
-	.asciz	"TouchInject tweak is not loaded"
+	.asciz	"sb_enqueue exception: %@"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1631
@@ -47759,20 +47851,85 @@ l__unnamed_cfstring_.1631:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1630
+	.quad	24                              ; 0x18
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1633:                            ; @.str.1633
+	.asciz	"cancel cleanup failed"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1634
+l__unnamed_cfstring_.1634:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1633
+	.quad	21                              ; 0x15
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1636:                            ; @.str.1636
+	.asciz	"emergency release exception: %@"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1637
+l__unnamed_cfstring_.1637:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1636
+	.quad	31                              ; 0x1f
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1639:                            ; @.str.1639
+	.asciz	"[touchinject] emergency release ok: finger=%d phase=cancel|up"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1640
+l__unnamed_cfstring_.1640:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1639
+	.quad	61                              ; 0x3d
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1642:                            ; @.str.1642
+	.asciz	"[touchinject] emergency release FAILED: finger=%d error=%@"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1643
+l__unnamed_cfstring_.1643:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1642
+	.quad	58                              ; 0x3a
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1645:                            ; @.str.1645
+	.asciz	"TouchInject tweak is not loaded"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1646
+l__unnamed_cfstring_.1646:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1645
 	.quad	31                              ; 0x1f
 
 	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1632:             ; @OBJC_METH_VAR_NAME_.1632
+l_OBJC_METH_VAR_NAME_.1647:             ; @OBJC_METH_VAR_NAME_.1647
 	.asciz	"setHidden:"
 
 	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1633
-_OBJC_SELECTOR_REFERENCES_.1633:
-	.quad	l_OBJC_METH_VAR_NAME_.1632
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1648
+_OBJC_SELECTOR_REFERENCES_.1648:
+	.quad	l_OBJC_METH_VAR_NAME_.1647
 
 	.section	__TEXT,__ustring
-	.p2align	1, 0x0                          ; @.str.1635
-l_.str.1635:
+	.p2align	1, 0x0                          ; @.str.1650
+l_.str.1650:
 	.short	84                              ; 0x54
 	.short	111                             ; 0x6f
 	.short	117                             ; 0x75
@@ -47789,190 +47946,173 @@ l_.str.1635:
 	.short	12473                           ; 0x30b9
 	.short	12488                           ; 0x30c8
 	.short	10                              ; 0xa
-	.short	12479                           ; 0x30bf
-	.short	12483                           ; 0x30c3
-	.short	12503                           ; 0x30d7
+	.short	21463                           ; 0x53d7
+	.short	20449                           ; 0x4fe1
 	.short	58                              ; 0x3a
 	.short	32                              ; 0x20
 	.short	37                              ; 0x25
 	.short	108                             ; 0x6c
 	.short	108                             ; 0x6c
 	.short	100                             ; 0x64
+	.short	32                              ; 0x20
+	.short	22238                           ; 0x56de
+	.short	10                              ; 0xa
+	.short	24453                           ; 0x5f85
+	.short	27231                           ; 0x6a5f
+	.short	20013                           ; 0x4e2d
+	.short	65288                           ; 0xff08
+	.short	21512                           ; 0x5408
+	.short	25104                           ; 0x6210
+	.short	12479                           ; 0x30bf
+	.short	12483                           ; 0x30c3
+	.short	12481                           ; 0x30c1
+	.short	24453                           ; 0x5f85
+	.short	12385                           ; 0x3061
+	.short	65289                           ; 0xff09
 	.short	0                               ; 0x0
 
 	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1636
-l__unnamed_cfstring_.1636:
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1651
+l__unnamed_cfstring_.1651:
 	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
 	.long	2000                            ; 0x7d0
 	.space	4
-	.quad	l_.str.1635
-	.quad	25                              ; 0x19
+	.quad	l_.str.1650
+	.quad	39                              ; 0x27
+
+	.section	__TEXT,__ustring
+	.p2align	1, 0x0                          ; @.str.1653
+l_.str.1653:
+	.short	84                              ; 0x54
+	.short	111                             ; 0x6f
+	.short	117                             ; 0x75
+	.short	99                              ; 0x63
+	.short	104                             ; 0x68
+	.short	73                              ; 0x49
+	.short	110                             ; 0x6e
+	.short	106                             ; 0x6a
+	.short	101                             ; 0x65
+	.short	99                              ; 0x63
+	.short	116                             ; 0x74
+	.short	32                              ; 0x20
+	.short	12486                           ; 0x30c6
+	.short	12473                           ; 0x30b9
+	.short	12488                           ; 0x30c8
+	.short	10                              ; 0xa
+	.short	21463                           ; 0x53d7
+	.short	20449                           ; 0x4fe1
+	.short	58                              ; 0x3a
+	.short	32                              ; 0x20
+	.short	48                              ; 0x30
+	.short	32                              ; 0x20
+	.short	22238                           ; 0x56de
+	.short	10                              ; 0xa
+	.short	24453                           ; 0x5f85
+	.short	27231                           ; 0x6a5f
+	.short	20013                           ; 0x4e2d
+	.short	65288                           ; 0xff08
+	.short	21512                           ; 0x5408
+	.short	25104                           ; 0x6210
+	.short	12479                           ; 0x30bf
+	.short	12483                           ; 0x30c3
+	.short	12481                           ; 0x30c1
+	.short	24453                           ; 0x5f85
+	.short	12385                           ; 0x3061
+	.short	65289                           ; 0xff09
+	.short	0                               ; 0x0
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1654
+l__unnamed_cfstring_.1654:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	2000                            ; 0x7d0
+	.space	4
+	.quad	l_.str.1653
+	.quad	36                              ; 0x24
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.1638:                            ; @.str.1638
+l_.str.1656:                            ; @.str.1656
 	.asciz	"[touchinject] test view shown: level=%.0f frameUpright=%.0fx%.0f"
 
 	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1639
-l__unnamed_cfstring_.1639:
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1657
+l__unnamed_cfstring_.1657:
 	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
 	.long	1992                            ; 0x7c8
 	.space	4
-	.quad	l_.str.1638
+	.quad	l_.str.1656
 	.quad	64                              ; 0x40
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.1641:                            ; @.str.1641
+l_.str.1659:                            ; @.str.1659
 	.asciz	"test view show: %@"
 
 	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1642
-l__unnamed_cfstring_.1642:
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1660
+l__unnamed_cfstring_.1660:
 	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
 	.long	1992                            ; 0x7c8
 	.space	4
-	.quad	l_.str.1641
+	.quad	l_.str.1659
 	.quad	18                              ; 0x12
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.1644:                            ; @.str.1644
+l_.str.1662:                            ; @.str.1662
 	.asciz	"[touchinject] test view hidden"
 
 	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1645
-l__unnamed_cfstring_.1645:
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1663
+l__unnamed_cfstring_.1663:
 	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
 	.long	1992                            ; 0x7c8
 	.space	4
-	.quad	l_.str.1644
+	.quad	l_.str.1662
 	.quad	30                              ; 0x1e
 
 	.section	__DATA,__rl_clsrefs,regular,no_dead_strip
-	.p2align	3, 0x0                          ; @"OBJC_CLASSLIST_REFERENCES_$_.1646"
-_OBJC_CLASSLIST_REFERENCES_$_.1646:
+	.p2align	3, 0x0                          ; @"OBJC_CLASSLIST_REFERENCES_$_.1664"
+_OBJC_CLASSLIST_REFERENCES_$_.1664:
 	.quad	_OBJC_CLASS_$_TouchInjectTestWindow
 
 	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1647:             ; @OBJC_METH_VAR_NAME_.1647
+l_OBJC_METH_VAR_NAME_.1665:             ; @OBJC_METH_VAR_NAME_.1665
 	.asciz	"initWithWindowScene:"
 
 	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1648
-_OBJC_SELECTOR_REFERENCES_.1648:
-	.quad	l_OBJC_METH_VAR_NAME_.1647
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1666
+_OBJC_SELECTOR_REFERENCES_.1666:
+	.quad	l_OBJC_METH_VAR_NAME_.1665
 
 	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1649:             ; @OBJC_METH_VAR_NAME_.1649
+l_OBJC_METH_VAR_NAME_.1667:             ; @OBJC_METH_VAR_NAME_.1667
 	.asciz	"initWithFrame:"
 
 	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1650
-_OBJC_SELECTOR_REFERENCES_.1650:
-	.quad	l_OBJC_METH_VAR_NAME_.1649
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1668
+_OBJC_SELECTOR_REFERENCES_.1668:
+	.quad	l_OBJC_METH_VAR_NAME_.1667
 
 	.section	__TEXT,__cstring,cstring_literals
-l_.str.1652:                            ; @.str.1652
+l_.str.1670:                            ; @.str.1670
 	.asciz	"TouchInjectTestWindow could not be created"
 
 	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1653
-l__unnamed_cfstring_.1653:
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1671
+l__unnamed_cfstring_.1671:
 	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
 	.long	1992                            ; 0x7c8
 	.space	4
-	.quad	l_.str.1652
+	.quad	l_.str.1670
 	.quad	42                              ; 0x2a
 
 	.section	__DATA,__rl_clsrefs,regular,no_dead_strip
-	.p2align	3, 0x0                          ; @"OBJC_CLASSLIST_REFERENCES_$_.1654"
-_OBJC_CLASSLIST_REFERENCES_$_.1654:
+	.p2align	3, 0x0                          ; @"OBJC_CLASSLIST_REFERENCES_$_.1672"
+_OBJC_CLASSLIST_REFERENCES_$_.1672:
 	.quad	_OBJC_CLASS_$_UIColor
 
 	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1655:             ; @OBJC_METH_VAR_NAME_.1655
-	.asciz	"clearColor"
-
-	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1656
-_OBJC_SELECTOR_REFERENCES_.1656:
-	.quad	l_OBJC_METH_VAR_NAME_.1655
-
-	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1657:             ; @OBJC_METH_VAR_NAME_.1657
-	.asciz	"setBackgroundColor:"
-
-	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1658
-_OBJC_SELECTOR_REFERENCES_.1658:
-	.quad	l_OBJC_METH_VAR_NAME_.1657
-
-	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1659:             ; @OBJC_METH_VAR_NAME_.1659
-	.asciz	"setOpaque:"
-
-	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1660
-_OBJC_SELECTOR_REFERENCES_.1660:
-	.quad	l_OBJC_METH_VAR_NAME_.1659
-
-	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1661:             ; @OBJC_METH_VAR_NAME_.1661
-	.asciz	"setWindowLevel:"
-
-	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1662
-_OBJC_SELECTOR_REFERENCES_.1662:
-	.quad	l_OBJC_METH_VAR_NAME_.1661
-
-	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1663:             ; @OBJC_METH_VAR_NAME_.1663
-	.asciz	"setUserInteractionEnabled:"
-
-	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1664
-_OBJC_SELECTOR_REFERENCES_.1664:
-	.quad	l_OBJC_METH_VAR_NAME_.1663
-
-	.section	__DATA,__rl_clsrefs,regular,no_dead_strip
-	.p2align	3, 0x0                          ; @"OBJC_CLASSLIST_REFERENCES_$_.1665"
-_OBJC_CLASSLIST_REFERENCES_$_.1665:
-	.quad	_OBJC_CLASS_$_TouchInjectTestView
-
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1667:                            ; @.str.1667
-	.asciz	"TouchInjectTestView could not be created"
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1668
-l__unnamed_cfstring_.1668:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1667
-	.quad	40                              ; 0x28
-
-	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1669:             ; @OBJC_METH_VAR_NAME_.1669
-	.asciz	"colorWithRed:green:blue:alpha:"
-
-	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1670
-_OBJC_SELECTOR_REFERENCES_.1670:
-	.quad	l_OBJC_METH_VAR_NAME_.1669
-
-	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1671:             ; @OBJC_METH_VAR_NAME_.1671
-	.asciz	"setMultipleTouchEnabled:"
-
-	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1672
-_OBJC_SELECTOR_REFERENCES_.1672:
-	.quad	l_OBJC_METH_VAR_NAME_.1671
-
-	.section	__TEXT,__objc_methname,cstring_literals
 l_OBJC_METH_VAR_NAME_.1673:             ; @OBJC_METH_VAR_NAME_.1673
-	.asciz	"layer"
+	.asciz	"clearColor"
 
 	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
 	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1674
@@ -47981,7 +48121,7 @@ _OBJC_SELECTOR_REFERENCES_.1674:
 
 	.section	__TEXT,__objc_methname,cstring_literals
 l_OBJC_METH_VAR_NAME_.1675:             ; @OBJC_METH_VAR_NAME_.1675
-	.asciz	"setCornerRadius:"
+	.asciz	"setBackgroundColor:"
 
 	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
 	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1676
@@ -47990,7 +48130,7 @@ _OBJC_SELECTOR_REFERENCES_.1676:
 
 	.section	__TEXT,__objc_methname,cstring_literals
 l_OBJC_METH_VAR_NAME_.1677:             ; @OBJC_METH_VAR_NAME_.1677
-	.asciz	"setMasksToBounds:"
+	.asciz	"setOpaque:"
 
 	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
 	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1678
@@ -47999,199 +48139,179 @@ _OBJC_SELECTOR_REFERENCES_.1678:
 
 	.section	__TEXT,__objc_methname,cstring_literals
 l_OBJC_METH_VAR_NAME_.1679:             ; @OBJC_METH_VAR_NAME_.1679
-	.asciz	"setAutoresizingMask:"
+	.asciz	"setWindowLevel:"
 
 	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
 	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1680
 _OBJC_SELECTOR_REFERENCES_.1680:
 	.quad	l_OBJC_METH_VAR_NAME_.1679
 
-	.section	__DATA,__rl_clsrefs,regular,no_dead_strip
-	.p2align	3, 0x0                          ; @"OBJC_CLASSLIST_REFERENCES_$_.1681"
-_OBJC_CLASSLIST_REFERENCES_$_.1681:
-	.quad	_OBJC_CLASS_$_UILabel
-
-	.section	__TEXT,__ustring
-	.p2align	1, 0x0                          ; @.str.1683
-l_.str.1683:
-	.short	84                              ; 0x54
-	.short	111                             ; 0x6f
-	.short	117                             ; 0x75
-	.short	99                              ; 0x63
-	.short	104                             ; 0x68
-	.short	73                              ; 0x49
-	.short	110                             ; 0x6e
-	.short	106                             ; 0x6a
-	.short	101                             ; 0x65
-	.short	99                              ; 0x63
-	.short	116                             ; 0x74
-	.short	32                              ; 0x20
-	.short	12486                           ; 0x30c6
-	.short	12473                           ; 0x30b9
-	.short	12488                           ; 0x30c8
-	.short	10                              ; 0xa
-	.short	12479                           ; 0x30bf
-	.short	12483                           ; 0x30c3
-	.short	12503                           ; 0x30d7
-	.short	58                              ; 0x3a
-	.short	32                              ; 0x20
-	.short	48                              ; 0x30
-	.short	0                               ; 0x0
-
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1684
-l__unnamed_cfstring_.1684:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	2000                            ; 0x7d0
-	.space	4
-	.quad	l_.str.1683
-	.quad	22                              ; 0x16
-
 	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1685:             ; @OBJC_METH_VAR_NAME_.1685
-	.asciz	"whiteColor"
+l_OBJC_METH_VAR_NAME_.1681:             ; @OBJC_METH_VAR_NAME_.1681
+	.asciz	"setUserInteractionEnabled:"
 
 	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1686
-_OBJC_SELECTOR_REFERENCES_.1686:
-	.quad	l_OBJC_METH_VAR_NAME_.1685
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1682
+_OBJC_SELECTOR_REFERENCES_.1682:
+	.quad	l_OBJC_METH_VAR_NAME_.1681
+
+	.section	__DATA,__rl_clsrefs,regular,no_dead_strip
+	.p2align	3, 0x0                          ; @"OBJC_CLASSLIST_REFERENCES_$_.1683"
+_OBJC_CLASSLIST_REFERENCES_$_.1683:
+	.quad	_OBJC_CLASS_$_TouchInjectTestView
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1685:                            ; @.str.1685
+	.asciz	"TouchInjectTestView could not be created"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1686
+l__unnamed_cfstring_.1686:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1685
+	.quad	40                              ; 0x28
 
 	.section	__TEXT,__objc_methname,cstring_literals
 l_OBJC_METH_VAR_NAME_.1687:             ; @OBJC_METH_VAR_NAME_.1687
-	.asciz	"setTextColor:"
+	.asciz	"colorWithRed:green:blue:alpha:"
 
 	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
 	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1688
 _OBJC_SELECTOR_REFERENCES_.1688:
 	.quad	l_OBJC_METH_VAR_NAME_.1687
 
+	.section	__TEXT,__objc_methname,cstring_literals
+l_OBJC_METH_VAR_NAME_.1689:             ; @OBJC_METH_VAR_NAME_.1689
+	.asciz	"setMultipleTouchEnabled:"
+
+	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1690
+_OBJC_SELECTOR_REFERENCES_.1690:
+	.quad	l_OBJC_METH_VAR_NAME_.1689
+
+	.section	__TEXT,__objc_methname,cstring_literals
+l_OBJC_METH_VAR_NAME_.1691:             ; @OBJC_METH_VAR_NAME_.1691
+	.asciz	"layer"
+
+	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1692
+_OBJC_SELECTOR_REFERENCES_.1692:
+	.quad	l_OBJC_METH_VAR_NAME_.1691
+
+	.section	__TEXT,__objc_methname,cstring_literals
+l_OBJC_METH_VAR_NAME_.1693:             ; @OBJC_METH_VAR_NAME_.1693
+	.asciz	"setCornerRadius:"
+
+	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1694
+_OBJC_SELECTOR_REFERENCES_.1694:
+	.quad	l_OBJC_METH_VAR_NAME_.1693
+
+	.section	__TEXT,__objc_methname,cstring_literals
+l_OBJC_METH_VAR_NAME_.1695:             ; @OBJC_METH_VAR_NAME_.1695
+	.asciz	"setMasksToBounds:"
+
+	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1696
+_OBJC_SELECTOR_REFERENCES_.1696:
+	.quad	l_OBJC_METH_VAR_NAME_.1695
+
+	.section	__TEXT,__objc_methname,cstring_literals
+l_OBJC_METH_VAR_NAME_.1697:             ; @OBJC_METH_VAR_NAME_.1697
+	.asciz	"setAutoresizingMask:"
+
+	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1698
+_OBJC_SELECTOR_REFERENCES_.1698:
+	.quad	l_OBJC_METH_VAR_NAME_.1697
+
 	.section	__DATA,__rl_clsrefs,regular,no_dead_strip
-	.p2align	3, 0x0                          ; @"OBJC_CLASSLIST_REFERENCES_$_.1689"
-_OBJC_CLASSLIST_REFERENCES_$_.1689:
-	.quad	_OBJC_CLASS_$_UIFont
-
-	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1690:             ; @OBJC_METH_VAR_NAME_.1690
-	.asciz	"boldSystemFontOfSize:"
-
-	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1691
-_OBJC_SELECTOR_REFERENCES_.1691:
-	.quad	l_OBJC_METH_VAR_NAME_.1690
-
-	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1692:             ; @OBJC_METH_VAR_NAME_.1692
-	.asciz	"setFont:"
-
-	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1693
-_OBJC_SELECTOR_REFERENCES_.1693:
-	.quad	l_OBJC_METH_VAR_NAME_.1692
-
-	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1694:             ; @OBJC_METH_VAR_NAME_.1694
-	.asciz	"setTextAlignment:"
-
-	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1695
-_OBJC_SELECTOR_REFERENCES_.1695:
-	.quad	l_OBJC_METH_VAR_NAME_.1694
-
-	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1696:             ; @OBJC_METH_VAR_NAME_.1696
-	.asciz	"setNumberOfLines:"
-
-	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1697
-_OBJC_SELECTOR_REFERENCES_.1697:
-	.quad	l_OBJC_METH_VAR_NAME_.1696
-
-	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1698:             ; @OBJC_METH_VAR_NAME_.1698
-	.asciz	"setAdjustsFontSizeToFitWidth:"
-
-	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1699
-_OBJC_SELECTOR_REFERENCES_.1699:
-	.quad	l_OBJC_METH_VAR_NAME_.1698
+	.p2align	3, 0x0                          ; @"OBJC_CLASSLIST_REFERENCES_$_.1699"
+_OBJC_CLASSLIST_REFERENCES_$_.1699:
+	.quad	_OBJC_CLASS_$_UILabel
 
 	.section	__TEXT,__objc_methname,cstring_literals
 l_OBJC_METH_VAR_NAME_.1700:             ; @OBJC_METH_VAR_NAME_.1700
-	.asciz	"addSubview:"
+	.asciz	"whiteColor"
 
 	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
 	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1701
 _OBJC_SELECTOR_REFERENCES_.1701:
 	.quad	l_OBJC_METH_VAR_NAME_.1700
 
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1703:                            ; @.str.1703
-	.asciz	"[touchinject] test view created: class=TouchInjectTestWindow level=%.0f class=TouchInjectTestView hidden=YES"
+	.section	__TEXT,__objc_methname,cstring_literals
+l_OBJC_METH_VAR_NAME_.1702:             ; @OBJC_METH_VAR_NAME_.1702
+	.asciz	"setTextColor:"
 
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1704
-l__unnamed_cfstring_.1704:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1703
-	.quad	108                             ; 0x6c
+	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1703
+_OBJC_SELECTOR_REFERENCES_.1703:
+	.quad	l_OBJC_METH_VAR_NAME_.1702
 
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1706:                            ; @.str.1706
-	.asciz	"test view: %@"
+	.section	__DATA,__rl_clsrefs,regular,no_dead_strip
+	.p2align	3, 0x0                          ; @"OBJC_CLASSLIST_REFERENCES_$_.1704"
+_OBJC_CLASSLIST_REFERENCES_$_.1704:
+	.quad	_OBJC_CLASS_$_UIFont
 
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1707
-l__unnamed_cfstring_.1707:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1706
-	.quad	13                              ; 0xd
+	.section	__TEXT,__objc_methname,cstring_literals
+l_OBJC_METH_VAR_NAME_.1705:             ; @OBJC_METH_VAR_NAME_.1705
+	.asciz	"boldSystemFontOfSize:"
 
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1709:                            ; @.str.1709
-	.asciz	"beforeTestTaps"
+	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1706
+_OBJC_SELECTOR_REFERENCES_.1706:
+	.quad	l_OBJC_METH_VAR_NAME_.1705
 
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1710
-l__unnamed_cfstring_.1710:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1709
-	.quad	14                              ; 0xe
+	.section	__TEXT,__objc_methname,cstring_literals
+l_OBJC_METH_VAR_NAME_.1707:             ; @OBJC_METH_VAR_NAME_.1707
+	.asciz	"setFont:"
 
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1712:                            ; @.str.1712
-	.asciz	"afterTestTaps"
+	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1708
+_OBJC_SELECTOR_REFERENCES_.1708:
+	.quad	l_OBJC_METH_VAR_NAME_.1707
 
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1713
-l__unnamed_cfstring_.1713:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1712
-	.quad	13                              ; 0xd
+	.section	__TEXT,__objc_methname,cstring_literals
+l_OBJC_METH_VAR_NAME_.1709:             ; @OBJC_METH_VAR_NAME_.1709
+	.asciz	"setTextAlignment:"
 
-	.section	__TEXT,__cstring,cstring_literals
-l_.str.1715:                            ; @.str.1715
-	.asciz	"beforeTouchesBegan"
+	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1710
+_OBJC_SELECTOR_REFERENCES_.1710:
+	.quad	l_OBJC_METH_VAR_NAME_.1709
 
-	.section	__DATA,__cfstring
-	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1716
-l__unnamed_cfstring_.1716:
-	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
-	.long	1992                            ; 0x7c8
-	.space	4
-	.quad	l_.str.1715
-	.quad	18                              ; 0x12
+	.section	__TEXT,__objc_methname,cstring_literals
+l_OBJC_METH_VAR_NAME_.1711:             ; @OBJC_METH_VAR_NAME_.1711
+	.asciz	"setNumberOfLines:"
+
+	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1712
+_OBJC_SELECTOR_REFERENCES_.1712:
+	.quad	l_OBJC_METH_VAR_NAME_.1711
+
+	.section	__TEXT,__objc_methname,cstring_literals
+l_OBJC_METH_VAR_NAME_.1713:             ; @OBJC_METH_VAR_NAME_.1713
+	.asciz	"setAdjustsFontSizeToFitWidth:"
+
+	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1714
+_OBJC_SELECTOR_REFERENCES_.1714:
+	.quad	l_OBJC_METH_VAR_NAME_.1713
+
+	.section	__TEXT,__objc_methname,cstring_literals
+l_OBJC_METH_VAR_NAME_.1715:             ; @OBJC_METH_VAR_NAME_.1715
+	.asciz	"addSubview:"
+
+	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1716
+_OBJC_SELECTOR_REFERENCES_.1716:
+	.quad	l_OBJC_METH_VAR_NAME_.1715
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1718:                            ; @.str.1718
-	.asciz	"afterTouchesBegan"
+	.asciz	"[touchinject] test view created: class=TouchInjectTestWindow level=%.0f class=TouchInjectTestView hidden=YES"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1719
@@ -48200,11 +48320,11 @@ l__unnamed_cfstring_.1719:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1718
-	.quad	17                              ; 0x11
+	.quad	108                             ; 0x6c
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1721:                            ; @.str.1721
-	.asciz	"matchedTestPoint"
+	.asciz	"test view: %@"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1722
@@ -48213,11 +48333,11 @@ l__unnamed_cfstring_.1722:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1721
-	.quad	16                              ; 0x10
+	.quad	13                              ; 0xd
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1724:                            ; @.str.1724
-	.asciz	"centerUprightX"
+	.asciz	"beforeTestTaps"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1725
@@ -48230,7 +48350,7 @@ l__unnamed_cfstring_.1725:
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1727:                            ; @.str.1727
-	.asciz	"centerUprightY"
+	.asciz	"afterTestTaps"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1728
@@ -48239,11 +48359,11 @@ l__unnamed_cfstring_.1728:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1727
-	.quad	14                              ; 0xe
+	.quad	13                              ; 0xd
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1730:                            ; @.str.1730
-	.asciz	"offsetX"
+	.asciz	"beforeTouchesBegan"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1731
@@ -48252,11 +48372,11 @@ l__unnamed_cfstring_.1731:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1730
-	.quad	7                               ; 0x7
+	.quad	18                              ; 0x12
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1733:                            ; @.str.1733
-	.asciz	"offsetY"
+	.asciz	"afterTouchesBegan"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1734
@@ -48265,11 +48385,11 @@ l__unnamed_cfstring_.1734:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1733
-	.quad	7                               ; 0x7
+	.quad	17                              ; 0x11
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1736:                            ; @.str.1736
-	.asciz	"requestedOffsetX"
+	.asciz	"matchedTestPoint"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1737
@@ -48282,7 +48402,7 @@ l__unnamed_cfstring_.1737:
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1739:                            ; @.str.1739
-	.asciz	"requestedOffsetY"
+	.asciz	"centerUprightX"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1740
@@ -48291,11 +48411,11 @@ l__unnamed_cfstring_.1740:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1739
-	.quad	16                              ; 0x10
+	.quad	14                              ; 0xe
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1742:                            ; @.str.1742
-	.asciz	"clamped"
+	.asciz	"centerUprightY"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1743
@@ -48304,11 +48424,11 @@ l__unnamed_cfstring_.1743:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1742
-	.quad	7                               ; 0x7
+	.quad	14                              ; 0xe
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1745:                            ; @.str.1745
-	.asciz	"expectedWindowX"
+	.asciz	"offsetX"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1746
@@ -48317,11 +48437,11 @@ l__unnamed_cfstring_.1746:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1745
-	.quad	15                              ; 0xf
+	.quad	7                               ; 0x7
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1748:                            ; @.str.1748
-	.asciz	"expectedWindowY"
+	.asciz	"offsetY"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1749
@@ -48330,11 +48450,11 @@ l__unnamed_cfstring_.1749:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1748
-	.quad	15                              ; 0xf
+	.quad	7                               ; 0x7
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.str.1751:                            ; @.str.1751
-	.asciz	"touchinject_test_tap exception: %@"
+	.asciz	"requestedOffsetX"
 
 	.section	__DATA,__cfstring
 	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1752
@@ -48343,16 +48463,81 @@ l__unnamed_cfstring_.1752:
 	.long	1992                            ; 0x7c8
 	.space	4
 	.quad	l_.str.1751
+	.quad	16                              ; 0x10
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1754:                            ; @.str.1754
+	.asciz	"requestedOffsetY"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1755
+l__unnamed_cfstring_.1755:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1754
+	.quad	16                              ; 0x10
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1757:                            ; @.str.1757
+	.asciz	"clamped"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1758
+l__unnamed_cfstring_.1758:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1757
+	.quad	7                               ; 0x7
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1760:                            ; @.str.1760
+	.asciz	"expectedWindowX"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1761
+l__unnamed_cfstring_.1761:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1760
+	.quad	15                              ; 0xf
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1763:                            ; @.str.1763
+	.asciz	"expectedWindowY"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1764
+l__unnamed_cfstring_.1764:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1763
+	.quad	15                              ; 0xf
+
+	.section	__TEXT,__cstring,cstring_literals
+l_.str.1766:                            ; @.str.1766
+	.asciz	"touchinject_test_tap exception: %@"
+
+	.section	__DATA,__cfstring
+	.p2align	3, 0x0                          ; @_unnamed_cfstring_.1767
+l__unnamed_cfstring_.1767:
+	.quad	___CFConstantStringClassReference@AUTH(da,27361,addr)
+	.long	1992                            ; 0x7c8
+	.space	4
+	.quad	l_.str.1766
 	.quad	34                              ; 0x22
 
 	.section	__TEXT,__objc_methname,cstring_literals
-l_OBJC_METH_VAR_NAME_.1753:             ; @OBJC_METH_VAR_NAME_.1753
+l_OBJC_METH_VAR_NAME_.1768:             ; @OBJC_METH_VAR_NAME_.1768
 	.asciz	"removeAllObjects"
 
 	.section	__DATA,__objc_selrefs,literal_pointers,no_dead_strip
-	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1754
-_OBJC_SELECTOR_REFERENCES_.1754:
-	.quad	l_OBJC_METH_VAR_NAME_.1753
+	.p2align	3, 0x0                          ; @OBJC_SELECTOR_REFERENCES_.1769
+_OBJC_SELECTOR_REFERENCES_.1769:
+	.quad	l_OBJC_METH_VAR_NAME_.1768
 
 .zerofill __DATA,__bss,_gSBCacheSBpid,8,3 ; @gSBCacheSBpid
 	.section	__DATA,__objc_classlist,regular,no_dead_strip
@@ -48381,9 +48566,17 @@ l_OBJC_LABEL_CLASS_$:
 	.no_dead_strip	_touchinject_test_tap_at
 	.no_dead_strip	_touchinject_test_view
 	.no_dead_strip	_touchinject_up
+	.section	__DATA,__const
+	.p2align	3, 0x0                          ; @switch.table.ti_test_touch
+l_switch.table.ti_test_touch:
+	.quad	l__unnamed_cfstring_.841
+	.quad	l__unnamed_cfstring_.844
+	.quad	l__unnamed_cfstring_.847
+	.quad	l__unnamed_cfstring_.850
+
 	.section	__TEXT,__literal16,16byte_literals
-	.p2align	2, 0x0                          ; @switch.table.ti_refresh_geometry.1757
-l_switch.table.ti_refresh_geometry.1757:
+	.p2align	2, 0x0                          ; @switch.table.ti_refresh_geometry.1772
+l_switch.table.ti_refresh_geometry.1772:
 	.long	0                               ; 0x0
 	.long	180                             ; 0xb4
 	.long	90                              ; 0x5a

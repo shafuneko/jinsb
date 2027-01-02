@@ -845,12 +845,12 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
   （旧実装は全 NOTE を 1 セクションのフッターへ連結していたため、KnivesESP の 12 欄分けが UI に反映されていなかった）。
   長い説明は先頭 1 文だけ表示し「詳しい説明を見る / 説明を閉じる」で展開。従来型の末尾 NOTE はフッターのまま。
   48 文字超または改行を含む `text` pref（TouchGuard JS の `status` 等）は編集不可の複数行ラベルで表示。
-- **AutoAim (KnivesESP v1.1.27, JS 更新のみ; 並行ワーカー finback の v1.1.26 ESP ビジュアル刷新とマージ)**: `autoAimPreset`（カスタム/控えめ/標準/強め）を追加。選ぶと
+- **AutoAim (KnivesESP v1.1.28, JS 更新のみ; 並行ワーカー finback の v1.1.26 ESP ビジュアル刷新・oyster の v1.1.28 協調スケジューラとマージ)**: `autoAimPreset`（カスタム/控えめ/標準/強め）を追加。選ぶと
   半径・最大移動量・最大角度・デッドゾーン・ヒステリシス・消失保持・最大ドラッグ量を一括設定し、手動変更で
   自動的にカスタムへ戻る。**8pt / 1.5° の安全上限はどのプリセットでも維持**。ロック中は狙点にロック色の小リング＋
   中心ドット、`showStats` 行に ` | AIM ロック中/待機/休止(理由)` を表示（AutoAim ON 時のみ）。`espStatus().autoAim.preset`、
   `autoAimApplyPreset(name)`、`autoAimPresetNames()`、`autoAimStatusLabel()`、`autoAimLockMarkerOps()` を追加。
-  prefs は 59 キー（56 既存 + `snaplineWidth` + `labelBackdrop` + `autoAimPreset`、NOTE 12 のまま）。`esp-repo` は KnivesESP 1.1.27 / TouchGuard JS 1.0.4。
+  prefs は 59 キー（56 既存 + `snaplineWidth` + `labelBackdrop` + `autoAimPreset`、NOTE 12 のまま）。`esp-repo` は KnivesESP 1.1.28 / TouchGuard JS 1.0.4。
 - **TapSpam**: ボタンにサブテキスト（通常「長押しで連打」、待機中は「長押し NN%」進捗、連打中「指を離すと停止」、
   ドラッグ「離して移動」、失敗「指を離してね」）を追加。Tweaks に「おすすめ設定」（標準/強め/控えめ）、
   形の日本語表示（丸/角丸/四角）、現在の実効レート範囲表示、物理長押し中の画面外退避の説明を追加。

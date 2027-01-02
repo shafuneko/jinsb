@@ -207,9 +207,9 @@ JS + package.json + esp-repo/default_source 再生成のみ（IPA 不要。た�
 | `jinsb/ViewController.m` | Log タブ左ナビに MCP URL + トークンのワンタップコピーボタン（`copyMCPInfo`）。 |
 | `jinsb/MCP.m` | `tapspam` 説明の旧 cancel_all フォールバック記述を削除し per-finger cancel→up・物理保持時の画面外退避・60 秒上限・範囲を明記。`touch_inject` 説明の cancel/all 旧仕様（全 finger 0..7 解放）を active-only に修正し、config の A/B 既定値と test view 表示を追記。`touchguard` 説明に録画の自動停止/画面操作不可/バッジ/停止方法を追記。 |
 | `tweak_sources/TouchInject/TouchInject.m` | テストビューラベルを「受信: N 回 / 最後: ダウン|移動|アップ|キャンセル (x, y)」と未受信時「待機中（合成タッチ待ち）」に改善。`status.testView.lastPhaseName` を追加。 |
-| `source/tweaks/KnivesESP/{tweak.js,package.json}` | v1.1.27（並行ワーカー finback の v1.1.26 ESP ビジュアル刷新（下側ラベルクラスタ、`labelBackdrop`、AutoAim レチクル破線/ロック実線）とマージ）: `autoAimPreset`（カスタム/控えめ/標準/強め）を追加（【オートエイム — 基本】の `autoAim` 直後、59 キー = 56 既存 + `snaplineWidth` + `labelBackdrop` + `autoAimPreset`）。`AUTO_AIM_PRESETS` / `autoAimHandlePresetOnPrefs` / `autoAimApplyPreset` / `autoAimPresetNames`。ロック中の狙点リング+ドット（`autoAimLockMarkerOps`、既存レチクルと併存）、`autoAimStatusLabel` をステータス行へ `| AIM ...` 表示（HUD チップ対応）。8pt/1.5° 上限・既定値・連続ドラッグ・リード・可視/死亡/ダウン除外は不変。 |
+| `source/tweaks/KnivesESP/{tweak.js,package.json}` | **v1.1.28**（並行ワーカー finback の v1.1.26 ESP ビジュアル刷新（下側ラベルクラスタ、`labelBackdrop`、AutoAim レチクル破線/ロック実線）と oyster の v1.1.28 協調スケジューラにマージ）: `autoAimPreset`（カスタム/控えめ/標準/強め）を追加（【オートエイム — 基本】の `autoAim` 直後、59 キー = 56 既存 + `snaplineWidth` + `labelBackdrop` + `autoAimPreset`）。`AUTO_AIM_PRESETS` / `autoAimHandlePresetOnPrefs` / `autoAimApplyPreset` / `autoAimPresetNames`。ロック中の狙点リング+ドット（`autoAimLockMarkerOps`、既存レチクルと併存）、`autoAimStatusLabel` をステータス行へ `| AIM ...` 表示（HUD チップ対応）。8pt/1.5° 上限・既定値・連続ドラッグ・リード・可視/死亡/ダウン除外は不変。 |
 | `source/tweaks/TouchGuard/{tweak.js,package.json}` | v1.0.4: status 文言を自然な日本語へ（遮断方式: 四角の塗りつぶし（filled-square）、遮断ウィンドウ M/N 個が作動中、捕捉用ウィンドウ: 待機（passive=YES）、遮断実績、捕捉内訳、録画中の画面操作不可・停止方法）。recording/debug/status のラベル・説明を更新。キー構成は不変。 |
-| `jinsb/default_source.json` / `esp-repo/*` | `make_source.py` で再生成（KnivesESP 1.1.27 / TouchGuard JS 1.0.4、旧 1.1.25 / 1.1.26 / 1.0.3 パッケージ削除）。 |
+| `jinsb/default_source.json` / `esp-repo/*` | `make_source.py` で再生成（KnivesESP 1.1.28 / TouchGuard JS 1.0.4、旧 1.1.25〜1.1.27 / 1.0.3 パッケージ削除）。 |
 | docs | `AUTOAIM.md` / `TAPSPAM.md` / `TOUCHGUARD.md` / `TOUCHINJECT.md` / `MCP.md`（ツール数 43 へ修正 + UX 改善節）/ `.github/workflows/mcp-overlay.yml`（Release note）。 |
 | tests | `tools/test_knivesesp.js` / `test_knivesesp_mem.js` / `test_tapspam.js` / `test_touchguard.js` / `test_touchguard_js.js` / `test_touchinject.js` を更新・追加（PrefsUI セクション/折りたたみ/複数行、AutoAim プリセット適用と上限/状態ラベル/ロックリング、TapSpam サブテキスト/進捗/プリセット/範囲/MCP 文言、TouchGuard 録画バッジ/状態要約/開発者詳細トグル/JS status/版、TouchInject テストビュー表示/MCP cancel 文言、Log タブコピー）。 |
 
@@ -223,13 +223,19 @@ JS + package.json + esp-repo/default_source 再生成のみ（IPA 不要。た�
 
 ### 7.3 ホストテスト
 
-- ローカル実行（finback v1.1.26 マージ後）: `node tools/test_knivesesp.js` **885 PASS / 0 FAIL**（`test_knivesesp_mem.js` / `test_touchguard.js` / `test_touchguard_js.js` / `test_touchinject.js` / `test_tapspam.js` を含む。TapSpam/TouchGuard/TouchInject の C コアテストは MSVC `cl` でコンパイル・実行）。
+- ローカル実行（finback v1.1.26 + oyster v1.1.28 マージ後、生成 assembly 同期後）: `node tools/test_knivesesp.js` **915 PASS / 0 FAIL**（`test_knivesesp_mem.js` / `test_touchguard.js` / `test_touchguard_js.js` / `test_touchinject.js` / `test_tapspam.js` / `test_knivesesp_scheduler.js` を含む。TapSpam/TouchGuard/TouchInject の C コアテストは MSVC `cl` でコンパイル・実行）。
 - 個別: `node tools/test_tapspam.js` 135 PASS、`node tools/test_touchguard.js` 134 PASS、`node tools/test_touchinject.js` 145 PASS。
-- 既存の ESP ビジュアル・Canvas renderer・キャプチャ保護・AutoAim mem fixture（プリセット既定/ロックリング追加チェック含む）も全通過。
+- 既存の ESP ビジュアル・協調スケジューラ・Canvas renderer・キャプチャ保護・AutoAim mem fixture（プリセット既定/ロックリング追加チェック含む）も全通過。
 
 ### 7.4 CI / IPA / Release
 
-（CI 実行後に追記）
+- **CI**: GitHub Actions run `53266350697`（https://github.com/shafuneko/jinsb/actions/runs/53266350697, `mcp-overlay-build`, push, `esp`, commit `e248fde` = 本 UX 変更 + finback v1.1.26 ビジュアル + oyster v1.1.28 協調スケジューラをマージしたコミット）**success**（Generate / Host tests / Build / Package / Publish release すべて成功）。
+- **CI host tests**: **915 PASS / 0 FAIL**（`ALL KNIVESESP HOST TESTS PASSED`）。当初のビルド失敗（`PrefsUI.m` の `[s < count && [...]]` 構文エラー）を修正して再実行で成功。
+- **IPA**: `jinsb-mcp-overlay-unsigned.ipa` **4,589,816 bytes** / SHA256 **`3217aed45d12dd5289dd4f552dc885327a5ad0fbc2e4706e7b035bed4a7d96db`**（fat arm64e + arm64e.x1、cpusubtypes [2, 12]、FAT CHECK OK、SYMBOL CHECK OK、bundle id `com.shafuneko.jinsb.mcp`）。
+- **generated-tweaks.tar.gz**: **750,329 bytes**（asset digest `sha256:fae25e345a588b3cf3ed09a3b1f8a56edde3b30397a55a939fef31842ab7938b`、Release asset digest 一致）。
+- **Release**: `mcp-overlay-latest` 更新（asset IPA / .sha256 / generated-tweaks 差し替え）。
+- **生成 assembly sync**: CI artifact から `jinsb/Tweaks/TapSpam/TapSpam_TapSpam.s`、`jinsb/Tweaks/TouchGuard/TouchGuard_TouchGuard.s`、`jinsb/Tweaks/TouchInject/TouchInject_TouchInject.s` を同期（`[skip ci]`）。`OverlayHUD` / `EspDemo` / `ScriptCanvas` は差分なし。
+- **実機 MCP**: ワーカーは実機 MCP に触れていない。新 UI（PrefsUI セクション/折りたたみ、TouchGuard 録画バッジ、TapSpam サブテキスト/プリセット、AutoAim ロックリング/AIM 表示、TouchInject テストビュー表示、Log タブ MCP コピー）の実機見た目確認はオーナー / Breaker の確認待ち。
 
 ---
 
