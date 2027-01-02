@@ -600,7 +600,9 @@ check('demo thin style: corners lw 0.55-0.9 with short len, snap default snaplin
     demoPoly.some(o => parseFloat(o.c.split(',')[3]) >= 0.75),
     JSON.stringify({ corner: demoCorners[0], snap: demoSnap[0], poly: demoPoly[0] }));
 // v1.1.25: snaplineWidth is independent (only snapline lw changes) and clamps 0.25..10; endpoint is head side/top.
-const swM = makeSandbox({ demo: true }); swM.sandbox.espSetConfig({ showBones: true }); swM.tick();
+const swFixedMs = 1767225600000;
+class SwFixedDate extends Date { constructor(...a) { super(...(a.length ? a : [swFixedMs])); } static now() { return swFixedMs; } }
+const swM = makeSandbox({ demo: true }, { Date: SwFixedDate }); swM.sandbox.espSetConfig({ showBones: true }); swM.tick();
 const snapSceneA = swM.draws[swM.draws.length - 1];
 const snapPart = (sc) => ({
     snap: sc.ops.filter(o => o.t === 'line').map(o => o.lw),
