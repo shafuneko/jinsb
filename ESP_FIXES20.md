@@ -37,7 +37,7 @@ KnivesESP v1.1.25（polyp: `snaplineWidth` 追加・スナップライン終点�
 
 ## 3. Host tests
 
-- `node tools/test_knivesesp.js`（`test_knivesesp_mem.js` を含む）: **870 PASS / 0 FAIL**（local、Windows Node v24.20.0。v1.1.25 マージ後。CI 値は §6 を参照）。
+- `node tools/test_knivesesp.js`（`test_knivesesp_mem.js` を含む）: **872 PASS / 0 FAIL**（local、Windows Node v24.20.0。v1.1.25 マージ後。CI 値は §6 を参照）。
 - 追加・更新した主な検証（詳細は [ESP_STYLE.md](ESP_STYLE.md) §7）:
   - `espLabelLayout` 純関数: 下側配置座標、名前のみ/距離のみ/両方/HP なし/hasHp=false/両方 OFF、長名 ASCII/CJK/混在/空白/制御文字、左右クランプ（左端・右端・60pt 極小画面・portrait）、下端反転（頭マーカー半径 2hr+3、頭マーカー OFF は 3pt）、クランプ
   - demo 実シーン: チップ 29/17/15pt、名前 11pt、距離 9pt mono、長名 `Enemy3_LongDisp…`、HP バー非重複（`>= b.b+9`）、ベースライン差 12 / 12.5、`labelBackdrop=false` でチップのみ消える、距離のみシーン、**32 通り組合せマトリクス**

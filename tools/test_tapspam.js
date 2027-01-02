@@ -127,6 +127,7 @@ function runTapSpamTests(check, root) {
     const tweakRT = read(root, 'jinsb/TweakRT.m');
     const mcpM = read(root, 'jinsb/MCP.m');
     const workflow = read(root, '.github/workflows/mcp-overlay.yml');
+    const workflowNotes = workflow + '\n' + read(root, '.github/release-notes.txt');
     const canvasM = read(root, 'tweak_sources/ScriptCanvas/ScriptCanvas.m');
     const touchguardM = read(root, 'tweak_sources/TouchGuard/TouchGuard.m');
     const touchinjectM = read(root, 'tweak_sources/TouchInject/TouchInject.m');
@@ -474,7 +475,7 @@ function runTapSpamTests(check, root) {
         /jinsb\/Tweaks\/TapSpam/.test(workflow) && /TapSpam\/\*/.test(workflow) &&
         /_overlay_hud_show .*_tapspam_status _tapspam_config _tapspam_set_enabled _tapspam_reset_position _tapspam_simulate _tapspam_cancel/.test(workflow) &&
         /_tsp_config_defaults _tsp_config_clamp _tsp_pick_tap_point _tsp_point_in_button _tsp_clamp_button_center _tsp_default_button_center _tsp_corner_radius _tsp_machine_begin _tsp_machine_move _tsp_machine_tick _tsp_machine_end _tsp_machine_reset _tsp_machine_down_failed _tsp_summarize _tsp_rate_lower_hz _tsp_rate_upper_hz _tsp_effective_max_hold_ms _tsp_gate_begin _tsp_gate_begin_simulated _tsp_gate_move _tsp_gate_end _tsp_gate_force_end _tsp_gate_should_pass_through _tsp_remote_class_matches _tsp_pass_through_strategy _tsp_pass_through_strategy_name _tsp_pass_through_preserves_physical_touch _tsp_park_window_origin/.test(workflow) &&
-        /'TAPSPAM\.md'/.test(workflow) && /TapSpam \(compiled tweak TapSpam\)/.test(workflow) &&
+        /'TAPSPAM\.md'/.test(workflow) && /TapSpam \(compiled tweak TapSpam\)/.test(workflowNotes) &&
         /tools\/add_tweak\.sh tweak_sources\/TouchGuard TouchGuard/.test(workflow) &&
         /tools\/add_tweak\.sh tweak_sources\/TouchInject TouchInject/.test(workflow));
     check('TAPSPAM.md report covers button/pass-through/long-press, random coords/size/shape, rate base/max/tolerance, MCP, prefs/UI, residual safety, coexistence, Breaker device test steps and CI',

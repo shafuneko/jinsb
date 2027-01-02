@@ -293,7 +293,7 @@ distY = chipY + 2 + 13 + 1 + 8.5                           // = chipY + 24.5（�
 
 ## 7. Host tests（追加・更新）
 
-実行: `node tools/test_knivesesp.js`（`test_knivesesp_mem.js` 含む全 host テスト）。v1.1.25 マージ後の本ブランチで **870 PASS / 0 FAIL**（CI 値は [ESP_FIXES20.md](ESP_FIXES20.md) / CI を参照）。
+実行: `node tools/test_knivesesp.js`（`test_knivesesp_mem.js` 含む全 host テスト）。v1.1.25 マージ後の本ブランチで **872 PASS / 0 FAIL**（CI 値は [ESP_FIXES20.md](ESP_FIXES20.md) / CI を参照）。
 
 追加した主な検証:
 
