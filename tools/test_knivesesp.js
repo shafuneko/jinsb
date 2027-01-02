@@ -1029,8 +1029,8 @@ const updPref = pkg.prefs.find((x) => x.key === 'updateHz');
 const predPref = pkg.prefs.find((x) => x.key === 'predictionMs');
 const lwPref = pkg.prefs.find((x) => x.key === 'lineWidth');
 const capPref = pkg.prefs.find((x) => x.key === 'captureProtection');
-check('package v1.1.23 prefs defaults: botColor #FF2D95, palette without green, updateHz 60 (slider 5-120), predictionMs 35 (slider 0-80, 0=OFF), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動, AutoAim defaults OFF/140/頭/bots true/downed false/visibleCheck true, drag center 0.50/0.50 + maxDragPt 120 + noTargetGrace 500ms, maxStepPx 8 (human-priority cap), userOverrideMs 0 (OFF)',
-    pkg.version === '1.1.23' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 60 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
+check('package v1.1.24 prefs defaults: botColor #FF2D95, palette without green, updateHz 60 (slider 5-120), predictionMs 35 (slider 0-80, 0=OFF), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動, AutoAim defaults OFF/140/頭/bots true/downed false/visibleCheck true, drag center 0.50/0.50 + maxDragPt 120 + noTargetGrace 500ms, maxStepPx 8 (human-priority cap), userOverrideMs 0 (OFF)',
+    pkg.version === '1.1.24' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 60 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
     !!predPref && predPref.kind === 'slider' && predPref.default === 35 && predPref.min === 0 && predPref.max === 80 && predPref.step === 1 &&
     prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' && prefDef('renderFps') === '60' &&
     !!lwPref && lwPref.min === 0.5 && lwPref.max === 3 && lwPref.step === 0.25 && lwPref.default === 1 &&
@@ -1119,35 +1119,69 @@ check('fixes18 NOTE covers Canvas 60fps (renderFps 60 cap), updateHz default 60 
     noteWith('Canvasはscene到着時に即描画（前回から4ms以内はスキップ、rAFも継続）').length >= 1 &&
     noteRows.length >= 9,
     'notes=' + noteRows.length);
-// Fixes12/13: organized prefs (8 sections + overview NOTE), all 30 keys kept in logical order, defaults unchanged.
-const expectedKeyOrder = ['demo','rotation','boxStyle','showBox','showSnapline','lineWidth',
-    'showHeadMarker','headFill','headColor','showBones',
-    'showHpBar','showNames','showDistance','distanceTopN',
-    'showTeam','hideBots','maxEntities','maxDistance',
-    'useTeamPalette','enemyColor','teammateColor','botColor','palette',
-    'showStats','showBreakdown','statsPosition','showProgress',
-    'renderFps','updateHz','predictionMs','captureProtection','captureProtectionMethod',
-    'autoAim','autoAimRadius','autoAimShowCircle','autoAimTargetPoint','autoAimIncludeBots','autoAimIncludeDowned',
-    'autoAimMaxStepPx','autoAimDeadzonePt','autoAimDragX','autoAimDragY','autoAimMaxDragPt','autoAimNoTargetGraceMs',
-    'autoAimStickyPx','autoAimPauseOnUi','autoAimPauseOnAds','autoAimMaxAngularStepDeg','autoAimUserOverrideMs',
-    'autoAimLead','autoAimBulletSpeed','autoAimLeadMaxMs','autoAimGravity',
-    'autoAimColor','autoAimLockColor','visibleCheck'];
-check('prefs organized into logical sections with NOTE headers and all 56 setting keys kept once in order',
+// v1.1.24: prefs reorganized into 12 functional sections (NOTE heading + settings), all 56 setting keys kept once.
+const expectedSections = [
+    { heading: '【基本表示】', keys: ['rotation','boxStyle','showBox','showSnapline','lineWidth','showHeadMarker','headFill','headColor','showBones','showHpBar','showNames','showDistance','distanceTopN'] },
+    { heading: '【描画対象・フィルタ】', keys: ['showTeam','hideBots','maxEntities','maxDistance'] },
+    { heading: '【カラー・チームパレット】', keys: ['useTeamPalette','enemyColor','teammateColor','botColor','palette'] },
+    { heading: '【ステータス表示】', keys: ['showStats','showBreakdown','statsPosition','showProgress'] },
+    { heading: '【パフォーマンス・更新】', keys: ['renderFps','updateHz','predictionMs'] },
+    { heading: '【可視チェック】', keys: ['visibleCheck'] },
+    { heading: '【オートエイム — 基本】', keys: ['autoAim','autoAimRadius','autoAimShowCircle','autoAimColor','autoAimLockColor','autoAimTargetPoint','autoAimIncludeBots','autoAimIncludeDowned'] },
+    { heading: '【オートエイム — 追従・強さ】', keys: ['autoAimMaxStepPx','autoAimMaxAngularStepDeg','autoAimDeadzonePt','autoAimStickyPx','autoAimNoTargetGraceMs','autoAimPauseOnUi','autoAimPauseOnAds','autoAimUserOverrideMs'] },
+    { heading: '【オートエイム — ドラッグ範囲】', keys: ['autoAimDragX','autoAimDragY','autoAimMaxDragPt'] },
+    { heading: '【オートエイム — 弾道偏差（リード）】', keys: ['autoAimLead','autoAimBulletSpeed','autoAimLeadMaxMs','autoAimGravity'] },
+    { heading: '【キャプチャ保護】', keys: ['captureProtection','captureProtectionMethod'] },
+    { heading: '【開発・デバッグ】', keys: ['demo'] }
+];
+const expectedKeyOrder = expectedSections.flatMap(s => s.keys);
+check('prefs organized into 12 logical sections with NOTE headers and all 56 setting keys kept once in order',
     prefKeys.length === expectedKeyOrder.length && JSON.stringify(prefKeys) === JSON.stringify(expectedKeyOrder) &&
-    ['【概要】','【基本表示】','【頭・ボーン】','【HP・名前・距離】','【対象】','【色】','【統計・進捗】','【性能】','【キャプチャ】','【エイムアシスト】'].every(h => notesAll.some(t => t.indexOf(h) === 0)) &&
-    pkg.prefs[0].kind === 'note' && pkg.prefs.filter(r => r.kind === 'note').length === 10,
-    JSON.stringify({ keys: prefKeys, notes: notesAll.map(t => t.slice(0, 10)) }));
-const aaNotePref = pkg.prefs.find(r => r.kind === 'note' && String(r.title || '').startsWith('【エイムアシスト】'));
-check('AutoAim NOTE documents per-tick max movement tradeoff (smaller = human priority, larger = stronger assist), defaults (8pt), no stop during aim/physical touch, and physicalActive diagnostic-only',
-    !!aaNotePref &&
-    aaNotePref.title.includes('1tickあたりの最大移動量。小さいほど人間の操作が優先され、大きいほど吸い付きが強くなる') &&
-    aaNotePref.title.includes('既定8pt') && aaNotePref.title.includes('停止せず') &&
-    aaNotePref.title.includes('自動でup→base再down') && aaNotePref.title.includes('物理タッチ検知') &&
-    aaNotePref.title.includes('停止判断には使いません') && aaNotePref.title.includes('既定120pt') &&
-    aaNotePref.title.includes('autoAimNoTargetGraceMs（既定500ms）') && aaNotePref.title.includes('連続ドラッグ') &&
-    aaNotePref.title.includes('max-hold') && aaNotePref.title.includes('deadzone-idle') &&
-    aaNotePref.title.includes('予約finger id6限定') && aaNotePref.title.includes('cancel-allは使いません'),
-    aaNotePref ? aaNotePref.title.slice(0, 160) : 'missing');
+    expectedSections.every(s => notesAll.some(t => t.indexOf(s.heading) === 0)) &&
+    pkg.prefs[0].kind === 'note' && pkg.prefs.filter(r => r.kind === 'note').length === expectedSections.length &&
+    pkg.prefs.length === prefKeys.length + expectedSections.length,
+    JSON.stringify({ keys: prefKeys.length, notes: notesAll.map(t => t.split('】')[0] + '】') }));
+const parsedSections = [];
+let parsedConsecutiveNote = false, parsedEmptySection = false, prevWasNote = false;
+for (const r of pkg.prefs) {
+    if (r.kind === 'note') {
+        if (prevWasNote) parsedConsecutiveNote = true;
+        if (parsedSections.length && parsedSections[parsedSections.length - 1].keys.length === 0) parsedEmptySection = true;
+        const m = String(r.title || '').match(/^【[^】]+】/);
+        parsedSections.push({ heading: m ? m[0] : '', title: r.title || '', keys: [] });
+        prevWasNote = true;
+    } else {
+        if (!parsedSections.length) parsedEmptySection = true;
+        else parsedSections[parsedSections.length - 1].keys.push(r.key);
+        prevWasNote = false;
+    }
+}
+if (parsedSections.length && parsedSections[parsedSections.length - 1].keys.length === 0) parsedEmptySection = true;
+check('prefs sections are clean: no consecutive NOTE delimiters, no empty sections, every section has settings and matches the expected feature grouping/order',
+    !parsedConsecutiveNote && !parsedEmptySection &&
+    JSON.stringify(parsedSections.map(s => ({ heading: s.heading, keys: s.keys }))) === JSON.stringify(expectedSections) &&
+    parsedSections.every(s => s.title.length > s.heading.length + 20) &&
+    new Set(parsedSections.map(s => s.heading)).size === parsedSections.length &&
+    new Set(settingRows.map(r => r.title)).size === settingRows.length,
+    JSON.stringify({ consecutive: parsedConsecutiveNote, empty: parsedEmptySection, sections: parsedSections.map(s => [s.heading, s.keys.length]), uniqueTitles: new Set(settingRows.map(r => r.title)).size }));
+const aaNoteRows = noteRows.filter(r => String(r.title || '').startsWith('【オートエイム — '));
+const aaNotesAll = aaNoteRows.map(r => r.title).join('\n');
+check('AutoAim NOTE sections document basic / tracking / drag / lead, per-tick max movement tradeoff, 8pt+1.5deg absolute caps, human priority, continuous drag, grace, and id6-only release',
+    aaNoteRows.length === 4 &&
+    aaNotesAll.includes('1tickあたりの最大移動量。小さいほど人間の操作が優先され、大きいほど吸い付きが強くなる') &&
+    aaNotesAll.includes('既定8pt') && aaNotesAll.includes('1.5°/tick') && aaNotesAll.includes('hypot') && aaNotesAll.includes('停止せず') &&
+    aaNotesAll.includes('自動でup→base再down') && aaNotesAll.includes('物理タッチ検知') && aaNotesAll.includes('停止判断には使いません') &&
+    aaNotesAll.includes('既定120pt') && aaNotesAll.includes('autoAimNoTargetGraceMs（既定500ms）') && aaNotesAll.includes('連続ドラッグ') &&
+    aaNotesAll.includes('max-hold') && aaNotesAll.includes('deadzone-idle') && aaNotesAll.includes('予約finger id6限定') &&
+    aaNotesAll.includes('cancel-allは使いません') && aaNotesAll.includes('autoAimUserOverrideMs') &&
+    aaNotesAll.includes('lead.appliedInAds') && aaNotesAll.includes('predictionMs') && aaNotesAll.includes('既定OFF'),
+    JSON.stringify({ notes: aaNoteRows.length, len: aaNotesAll.length }));
+const visibleNoteRow = noteRows.find(r => String(r.title || '').startsWith('【可視チェック】'));
+check('Visible-check NOTE is an independent section explaining oracle-only exclusion, fallback, AutoAim integration and room for future visibleColor/occludedColor',
+    !!visibleNoteRow && visibleNoteRow.title.includes('可視チェック（既定ON）') &&
+    visibleNoteRow.title.includes('利用できる場合のみ') && visibleNoteRow.title.includes('ESP描画・AutoAimの両方から除外') &&
+    visibleNoteRow.title.includes('フォールバック') && visibleNoteRow.title.includes('visibleColor / occludedColor'),
+    visibleNoteRow ? visibleNoteRow.title.slice(0, 120) : 'missing');
 const releaseSrc = fs.readFileSync(path.join(root, 'source/tweaks/KnivesESP/tweak.js'), 'utf8');
 const bridgeSrc = fs.readFileSync(path.join(root, 'jinsb/Script.m'), 'utf8');
 check('AutoAim release is id6-only: no cancel-all fallback, id-scoped up/cancel, id6 guard, bridge forwards id/coords and status diagnostics',
@@ -1866,11 +1900,11 @@ check('upstream 2.6.0 AppEngine regenerated with new symbols; workflow regenerat
     /python3 tools\/make_stay\.py/.test(workflowM) && /git diff --exit-code -- jinsb\/default_source\.json esp-repo jinsb\/stay\.json/.test(workflowM) &&
     /Version: jinsb 2\.6\.0 base \(upstream 34306\/jinsb 2\.6\.0, 388ee8c\) \+ fork fixes17/.test(workflowM) &&
     /KnivesESP and source\/MCP scripts/.test(workflowM));
-check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.23 auto:true kept, LabelFade updated, 9 built-ins (incl. TouchGuard JS)',
-    builtin.packages.length === 9 && builtinPkg.version === '1.1.23' && builtinPkg.auto === true &&
+check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.24 auto:true kept, LabelFade updated, 9 built-ins (incl. TouchGuard JS)',
+    builtin.packages.length === 9 && builtinPkg.version === '1.1.24' && builtinPkg.auto === true &&
     builtin.packages.some(p => p.id === 'com.shafuneko.touchguard') &&
     /function targetScale/.test(builtin.packages.find(p => p.id === 'com.34306.labelfade').script) &&
-    repoPkgFile && repoPkgFile.version === '1.1.23' && repoPkg && repoPkg.version === '1.1.23');
+    repoPkgFile && repoPkgFile.version === '1.1.24' && repoPkg && repoPkg.version === '1.1.24');
 
 // 6. Synthetic memory-image fixture test of the KnivesESP Python-heap / camera / IEntity / skeleton chains.
 require('./test_knivesesp_mem.js').runMemoryTests(tweakCode, check);

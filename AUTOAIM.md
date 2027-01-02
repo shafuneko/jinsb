@@ -1,6 +1,6 @@
-# AutoAim（KnivesESP v1.1.23）— 実測値・設計・設定・実機検証手順
+# AutoAim（KnivesESP v1.1.24）— 実測値・設計・設定・実機検証手順
 
-対象: KnivesESP 1.1.23（JS 更新、esp-repo / default_source / MCP `script_load` で反映可能。native 変更なし）。
+対象: KnivesESP 1.1.24（JS/prefs パッケージ更新、esp-repo / default_source / MCP `script_load` で反映可能。native 変更なし）。
 native `touch` JS API（v1.1.18 IPA から）と `touch.physicalActive()` / `touch.physicalStatus()`（cuttlefish input fixes の IPA から）を利用する。
 射撃は自動化しない（エイムのみ）。実機 MCP は本実装では操作していない。
 
@@ -27,6 +27,10 @@ native `touch` JS API（v1.1.18 IPA から）と `touch.physicalActive()` / `tou
 >   それも失敗した場合はローカルで `touchDown:false`・300ms クールダウン・`failures/lastError` 記録とし、
 >   残った合成 finger の解放は native cleanup に委ねる（物理/他 finger を巻き込まない）。status に
 >   `lastUpAt/lastCancelAt/lastReleaseReason/cancelAllCount`（常に 0）を追加。
+> - **v1.1.24 設定画面の整理**: 全 56 設定キー（キー名・型・既定値・範囲・選択肢は不変）を 12 の機能セクションに並び替え、
+>   NOTE 見出しを機能ごとに統一。概要は基本表示セクションに統合し、連続 NOTE 区切り・空セクションを除去。
+>   `visibleCheck` を独立セクション化、AutoAim を基本/追従・強さ/ドラッグ範囲/弾道偏差（リード）の4欄に分割、
+>   `demo` を開発・デバッグ欄へ移動。NOTE は v1.1.23 仕様（連続ドラッグ/8px・1.5°上限/リード/可視/ダウン/id6限定解放）に整合。
 
 ## 1. 実機で確認済みの前提
 
@@ -270,6 +274,26 @@ g_yaw = signX*g_yaw_mag, g_pitch = signY*g_pitch_mag   # signX=-1, signY=-1
 
 ## 10. prefs（Tweaks UI / package.json）
 
+**セクション構成（v1.1.24、package.json order＝Tweaks UI 表示順）**: 12 セクション・56 設定キー・NOTE 12（見出し行）。
+連続 NOTE 区切りなし（各 NOTE の直後に対応する設定が1件以上続く）。
+
+| # | セクション見出し | 設定キー（表示順） |
+|---|---|---|
+| 1 | 【基本表示】（概要を統合） | rotation, boxStyle, showBox, showSnapline, lineWidth, showHeadMarker, headFill, headColor, showBones, showHpBar, showNames, showDistance, distanceTopN |
+| 2 | 【描画対象・フィルタ】 | showTeam, hideBots, maxEntities, maxDistance |
+| 3 | 【カラー・チームパレット】 | useTeamPalette, enemyColor, teammateColor, botColor, palette |
+| 4 | 【ステータス表示】 | showStats, showBreakdown, statsPosition, showProgress |
+| 5 | 【パフォーマンス・更新】 | renderFps, updateHz, predictionMs |
+| 6 | 【可視チェック】（独立・将来 visibleColor/occludedColor 用） | visibleCheck |
+| 7 | 【オートエイム — 基本】 | autoAim, autoAimRadius, autoAimShowCircle, autoAimColor, autoAimLockColor, autoAimTargetPoint, autoAimIncludeBots, autoAimIncludeDowned |
+| 8 | 【オートエイム — 追従・強さ】 | autoAimMaxStepPx, autoAimMaxAngularStepDeg, autoAimDeadzonePt, autoAimStickyPx, autoAimNoTargetGraceMs, autoAimPauseOnUi, autoAimPauseOnAds, autoAimUserOverrideMs |
+| 9 | 【オートエイム — ドラッグ範囲】 | autoAimDragX, autoAimDragY, autoAimMaxDragPt |
+| 10 | 【オートエイム — 弾道偏差（リード）】 | autoAimLead, autoAimBulletSpeed, autoAimLeadMaxMs, autoAimGravity |
+| 11 | 【キャプチャ保護】 | captureProtection, captureProtectionMethod |
+| 12 | 【開発・デバッグ】 | demo |
+
+AutoAim 関連の主な設定（全 56 キーのうち AutoAim / 可視 / キャプチャ）:
+
 | key | 型 / 範囲 | 既定 | 説明 |
 |---|---|---|---|
 | `autoAim` | switch | false | オートエイム既定 OFF |
@@ -296,8 +320,13 @@ g_yaw = signX*g_yaw_mag, g_pitch = signY*g_pitch_mag   # signX=-1, signY=-1
 | `autoAimColor` / `autoAimLockColor` | text | #00E5FF / #FFD60A | 円の通常/ロック色 |
 | `visibleCheck` | switch | true | 可視チェック（oracle 利用可能時のみ hidden/unknown 除外） |
 
-NOTE【エイムアシスト】更新（「1tickあたりの最大移動量。小さいほど人間の操作が優先され、大きいほど吸い付きが強くなる」を明記）。
-設定合計 **56**、NOTE 10。`espStatus().config` に全項目を出す。
+NOTE 見出しは 【基本表示】/【描画対象・フィルタ】/【カラー・チームパレット】/【ステータス表示】/【パフォーマンス・更新】/
+【可視チェック】/【オートエイム — 基本】/【オートエイム — 追従・強さ】/【オートエイム — ドラッグ範囲】/
+【オートエイム — 弾道偏差（リード）】/【キャプチャ保護】/【開発・デバッグ】の 12 個。
+AutoAim NOTE には「1tickあたりの最大移動量。小さいほど人間の操作が優先され、大きいほど吸い付きが強くなる」、
+8pt/1.5°絶対上限、連続ドラッグ（max-hold/deadzone-idle 廃止）、grace 500ms、id6限定 up/cancel（cancel-all不使用）、
+リード（弾速pref/leadMax/重力）、可視チェック、ダウン対象などを明記。
+設定合計 **56**、NOTE **12**（prefs エントリ合計 68）。`espStatus().config` に全項目を出す。
 
 ## 11. `espStatus().autoAim` 診断（主な追加）
 
@@ -392,7 +421,7 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
 
 ## 13. ホストテスト・変更ファイル・CI
 
-- host tests（v1.1.23 実装時 local **843 PASS**、上流合流後 CI **844 PASS**。前版 v1.1.22 は local 833 PASS / CI 838 PASS）: PD 収束シミュレーション（1tick 遅延・response 1.0/0.7）、角度上限/デッドゾーン/符号反転、
+- host tests（v1.1.24 実装時 local **848 PASS**。v1.1.23 は local 843 / CI 844、v1.1.22 は local 833 / CI 838）: PD 収束シミュレーション（1tick 遅延・response 1.0/0.7）、角度上限/デッドゾーン/符号反転、
   **絶対上限テスト**（大誤差 40° + 積分 + zeroBoost=2 でも hypot ≤ 8px・角度 ≤ 1.5°）、リード式（停止0・等速 v*d/vB・
   距離/弾速/上限/重力/テレポート/速度 clamp/二重加算なし/武器フック）、sticky 0 即切替・sticky>0 境界・
   死亡/ダウン/不可視/円外/manual 理由、安全ドラッグ base 中央/旧既定のX/Y個別移行+setPref保存/クランプ/recenter、
@@ -409,7 +438,11 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
   physicalActive 維持、up失敗→cancel `{id:6}` 成功・`lastCancelAt/lastCancelOk`・cancel-allなし、up+cancel失敗→
   ローカル解放・300msクールダウンで即再downなし・`lastError` 記録・cancel-allなし、全 up/cancel ログが id6 のみ・
   `cancelAllCount:0`、Script.m の up/cancel opts.id 転送と wrapper 保持の静的テスト、NOTE の id6限定/cancel-all禁止。
-- 変更: `source/tweaks/KnivesESP/tweak.js`, `package.json`（1.1.23・prefs 56）, `jinsb/default_source.json`, `esp-repo`,
+  **v1.1.24 追加（設定画面整理）**: 56 設定キーが重複なく1回ずつ（default/kind/range/options 不変）、12 セクションの NOTE 見出しと
+  設定順序が期待どおり、連続 NOTE 区切りなし・空セクションなし・各セクション設定1件以上、全 setting タイトル日本語かつ一意、
+  AutoAim 4 セクション NOTE が 8pt/1.5°/hypot/連続ドラッグ/grace/id6限定/cancel-all不使用/リードを記載、
+  可視チェック独立セクション NOTE が oracle 利用可能時のみ除外・フォールバック・AutoAim連携・将来の visibleColor/occludedColor を記載。
+- 変更: `source/tweaks/KnivesESP/tweak.js`, `package.json`（1.1.24・prefs 56設定+12NOTE=68エントリ）, `jinsb/default_source.json`, `esp-repo`,
   `tools/test_knivesesp.js`, `tools/test_knivesesp_mem.js`, `AUTOAIM.md`, `AUTOAIM_RESEARCH.md`, `.github/workflows/mcp-overlay.yml`。
   native 変更なし（v1.1.18+ の touch JS API、cuttlefish input fixes の physical API を利用）。
 - **CI**: GitHub Actions run `53184037879`（https://github.com/shafuneko/jinsb/actions/runs/53184037879, `mcp-overlay-build`, commit `e542703` = AutoAim v1.1.21 `50a58af` + origin/esp `cf4d6db`〔BULLETSPEED investigation / native physical touch detection fix `e967d9a` 含む〕）**success**。Generate / Host tests / Build / Package / Publish release すべて成功。
@@ -425,6 +458,7 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
 - **Release**: `mcp-overlay-latest` 更新（2027-01-01T19:00:15Z）。IPA **4,527,478 bytes** / SHA256 **`4b87d0e9d508ad7246338a3147b19bb01289dc344868fe3b652e10d50f5464d2`**、generated-tweaks **728,031 bytes**。native には e967d9a（iPhone17/iOS27.2.1 向け物理タッチ検知修正: local IOHID monitor SetMatching/CreateSimpleClient + SpringBoard `IOHIDServiceClientCopyEvent` polling fallback + diagnostics）と cf4d6db（BULLETSPEED 調査ツール/弾速テーブル、JS 未接続）を含む。
   前版 v1.1.20: CI run 53182200600, host 819 PASS, IPA 4,511,588 bytes, SHA256 `51d8d3abc7f7995184eb272fce1ab3a788e1118183230fe730fab73e53403f74`。
   前版 v1.1.19 + native input fixes: CI run 53179250057, host 816 PASS, IPA 4,510,131 bytes, SHA256 `198f66c91e90f55331fdd9a4a9af3c9bae36085727ef23fc68fb5b1e6e07ae12`。
+- **CI / Release（v1.1.24 設定画面整理）**: 最終 push 後追記。
 
 ## 14. 未検証・留意点
 
