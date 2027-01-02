@@ -231,6 +231,8 @@ function runTouchInjectTests(check, root) {
         /@"matchingSet"/.test(tweak) && /@"callbackCount"/.test(tweak) && /@"polls"/.test(tweak) &&
         /@"nulls"/.test(tweak) && /@"parsed"/.test(tweak) && /@"lastChildren"/.test(tweak) &&
         /@"localPhysicalSamples"/.test(tweak) && /@"physicalSamples"/.test(tweak) && /@"clientDedicated"/.test(tweak) &&
+        /@"lastSenderID"/.test(tweak) && /@"conformServiceIds"/.test(tweak) &&
+        /dlsym\(handle, "IOHIDEventGetSenderID"\)/.test(tweak) && /IOHIDEventGetSenderID/.test(tweak) &&
         /physicalActive %d -> %d/.test(tweak) && /physical %s first event type=%d/.test(tweak) &&
         /physical monitor start:/.test(tweak) && /physical service poll ready:/.test(tweak));
     check('TouchInject tweak: physical+synthetic multi-touch — separate synthetic hand collection (index 99 / identity 0x100 by default), complete active-finger snapshot children, ZXTouch-style parent EventMask 0x23/Range/Touch, config overrides, dispatch diagnostics/physical parent logs',
@@ -570,7 +572,7 @@ function runTouchInjectTests(check, root) {
             /IOHIDEventSystemClientCreateSimpleClient/.test(asm) && /IOHIDEventSystemClientSetMatching/.test(asm) &&
             /IOHIDEventSystemClientCopyServices/.test(asm) && /IOHIDServiceClientConformsTo/.test(asm) &&
             /IOHIDServiceClientGetRegistryID/.test(asm) && /IOHIDServiceClientCopyEvent/.test(asm) &&
-            /PrimaryUsagePage/.test(asm) &&
+            /PrimaryUsagePage/.test(asm) && /IOHIDEventGetSenderID/.test(asm) &&
             /hand=%u\/0x%x children=%d activeAfter=%d/.test(asm) &&
             /physical parent \(%s\): type=%d index=%d identity=%d mask=0x%x range=%d touch=%d children=%d/.test(asm) &&
             /handIndex/.test(asm) && /handIdentity/.test(asm) && /includeActive/.test(asm) &&
