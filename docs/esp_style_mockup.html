@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KnivesESP v1.1.26 Visual Style Mockup — Before / After</title>
+<title>KnivesESP v1.1.27 Visual Style Mockup — Before / After</title>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -24,11 +24,11 @@
 </style>
 </head>
 <body>
-<h1>KnivesESP ビジュアルスタイル モックアップ <span class="pill">v1.1.24 → v1.1.26</span></h1>
+<h1>KnivesESP ビジュアルスタイル モックアップ <span class="pill">v1.1.24 → v1.1.27</span></h1>
 <div class="sub">実機スクリーンショットではなく、<code>ESP_STYLE.md</code> の座標式・色・サイズ・描画順を同一ロジックで Canvas に描いた設計モックです（ScriptCanvasHtml.m の drawOp と同じ描画意味論: shadow stroke / maxw / dash / fill）。874×402 論理座標（横向き）を等倍スケールで表示します。</div>
 <div class="bar">
   <button id="mBefore">Before (v1.1.24)</button>
-  <button id="mAfter" class="active">After (v1.1.26)</button>
+  <button id="mAfter" class="active">After (v1.1.27)</button>
   <label>背景 <select id="bg"><option value="mixed">明るい空＋草地＋建物（混在）</option><option value="bright">雪原・白い空（高輝度）</option><option value="dark">暗所・夜景</option></select></label>
   <label><input type="checkbox" id="showNames" checked> 名前</label>
   <label><input type="checkbox" id="showDistance" checked> 距離</label>
@@ -59,7 +59,7 @@
   var dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
 
-  // ---- Exact v1.1.26 constants (mirrors source/tweaks/KnivesESP/tweak.js) ----
+  // ---- Exact v1.1.27 constants (mirrors source/tweaks/KnivesESP/tweak.js) ----
   var HP_GAP = 3, HP_H = 3, HP_FILL_H = 2, HP_INSET = 0.5;
   var L_GAP = 3, L_PAD_X = 4, L_PAD_Y = 2, L_LINE_GAP = 1;
   var NAME_SIZE = 11, NAME_SLOT = 13, NAME_BASE = 10;
@@ -195,7 +195,7 @@
     return list;
   }
 
-  // ---- Ops builders: After (v1.1.26 spec) and Before (v1.1.24 current behaviour) ----
+  // ---- Ops builders: After (v1.1.27 spec) and Before (v1.1.24 current behaviour) ----
   function buildAfterOps(items, o) {
     var ops = [];
     var maxD = cfg.maxDistance > 0 ? cfg.maxDistance : 300, lwm = cfg.lineWidth || 1;

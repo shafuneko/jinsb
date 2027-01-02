@@ -5,23 +5,23 @@
   {
    "id": "com.34306.knivesesp",
    "name": "Knives Out ESP",
-   "version": "1.1.26",
+   "version": "1.1.27",
    "author": "jinsb",
    "description": "荒野行動用ESP（Canvasオーバーレイ）。jinsbのKRWエンジンで外部メモリを読み取り専用で参照し、ゲームへの注入は行いません。Sources または MCP script_load でIPAを再インストールせずに更新できます。",
    "section": "Tweaks",
    "auto": true,
-   "file": "packages/com.34306.knivesesp-1.1.26.json",
-   "sha256": "59953c4b8aba52fbc8923d7dfd990e2b3df93bdc2fc55932da89321e4b6f036e"
+   "file": "packages/com.34306.knivesesp-1.1.27.json",
+   "sha256": "70706ebaf017b84dff471abbb27b5c09533600f53e79ddc8e1547dd0abdaf567"
   },
   {
    "id": "com.shafuneko.touchguard",
    "name": "タッチバグ遮断 (JS)",
-   "version": "1.0.3",
+   "version": "1.0.4",
    "author": "jinsb",
-   "description": "ゴーストタッチ遮断（TouchGuard）の Sources JS 版。ネイティブ TouchGuard の塗りつぶし遮断枠（四角・TouchGuardBlockWindow + TouchGuardFillView）を使い、レコーディング・クラスタリング・自動検出・遮断枠管理・保存をスクリプトで行います。Inject と TouchGuard の外側スイッチ ON が必要です。Sources から IPA 再インストールなしで更新できます。",
+   "description": "ゴーストタッチ遮断（TouchGuard）の Sources JS 版。ネイティブ TouchGuard の四角い塗りつぶし遮断枠（TouchGuardBlockWindow + TouchGuardFillView）を使い、レコーディング・クラスタリング・自動検出・遮断枠管理・保存をスクリプトで行います。Inject と TouchGuard の外側スイッチ ON が必要です。Sources から IPA 再インストールなしで更新できます。",
    "section": "Tweaks",
-   "file": "packages/com.shafuneko.touchguard-1.0.3.json",
-   "sha256": "960230225bf1de08c869021fa6f1e39f9123397c5e98c9d0bea044a535e1fc07"
+   "file": "packages/com.shafuneko.touchguard-1.0.4.json",
+   "sha256": "71042650c56bba19686470521a04e2b339d979dfd15da820a4b1622fa618b699"
   }
  ],
  "icon": "icon.png"

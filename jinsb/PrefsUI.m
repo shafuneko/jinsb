@@ -26,10 +26,105 @@ static BOOL tg_control_active(UIView *v) {
     return NO;
 }
 
-@implementation TweakPrefsViewController { NSArray<NSDictionary *> *_rows; }
+// A NOTE row with a 【...】 heading starts a real table section (KnivesESP / TouchGuard JS schema). Older tweaks
+// with one explanatory NOTE at the end keep it as the section footer. Long explanations show only their first
+// sentence until the user opens "詳しい説明を見る", so a page never turns into one wall of text.
+static NSString *pref_note_heading(NSString *title) {
+    if (![title isKindOfClass:NSString.class] || title.length < 3) return nil;
+    if (![title hasPrefix:@"【"]) return nil;
+    NSRange close = [title rangeOfString:@"】"];
+    if (close.location == NSNotFound || close.location < 2) return nil;
+    return [title substringWithRange:NSMakeRange(1, close.location - 1)];
+}
+static NSString *pref_note_summary(NSString *body) {
+    NSString *s = [body stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (!s.length) return @"";
+    NSRange dot = [s rangeOfString:@"。"];
+    if (dot.location != NSNotFound && dot.location + dot.length <= 110) s = [s substringToIndex:dot.location + dot.length];
+    if (s.length > 100) s = [[s substringToIndex:99] stringByAppendingString:@"…"];
+    return s;
+}
+
+@implementation TweakPrefsViewController {
+    NSArray<NSDictionary *> *_rows;
+    NSArray<NSDictionary *> *_sections;
+    NSMutableSet<NSNumber *> *_expanded;
+}
 - (instancetype)initWithTweak:(NSString *)tweak {
-    if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) { _tweak = [tweak copy]; _rows = prefs_schema(tweak) ?: @[]; self.title = tweak; }
+    if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) {
+        _tweak = [tweak copy]; _rows = prefs_schema(tweak) ?: @[];
+        _expanded = [NSMutableSet set];
+        self.title = tweak;
+        [self buildSections];
+    }
     return self;
+}
+- (void)buildSections {
+    NSMutableArray<NSMutableDictionary *> *all = [NSMutableArray array];
+    NSMutableDictionary *cur = nil;
+    for (NSDictionary *r in _rows) {
+        if ([r[@"kind"] integerValue] == PrefNote) {
+            NSString *title = [r[@"title"] isKindOfClass:NSString.class] ? r[@"title"] : @"";
+            NSString *heading = pref_note_heading(title);
+            if (heading) {
+                NSRange close = [title rangeOfString:@"】"];
+                NSString *body = [[title substringFromIndex:close.location + close.length] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+                cur = [@{ @"header": heading, @"note": body ?: @"", @"rows": [NSMutableArray array] } mutableCopy];
+                [all addObject:cur];
+            } else if (cur) {
+                NSString *prev = [cur[@"note"] isKindOfClass:NSString.class] ? cur[@"note"] : @"";
+                cur[@"note"] = prev.length ? [prev stringByAppendingFormat:@"\n\n%@", title] : title;
+            } else {
+                cur = [@{ @"header": @"", @"note": title, @"rows": [NSMutableArray array] } mutableCopy];
+                [all addObject:cur];
+            }
+        } else {
+            if (!cur) {
+                cur = [@{ @"header": @"", @"note": @"", @"rows": [NSMutableArray array] } mutableCopy];
+                [all addObject:cur];
+            }
+            [cur[@"rows"] addObject:r];
+        }
+    }
+    // A trailing NOTE without settings (the classic single-footer schema) joins the previous section as footer
+    // text. A heading-only NOTE (e.g. an overview at the top of a JS package) stays as its own short section.
+    NSMutableArray<NSDictionary *> *out = [NSMutableArray array];
+    for (NSMutableDictionary *s in all) {
+        if (![s[@"rows"] count]) {
+            NSString *header = [s[@"header"] isKindOfClass:NSString.class] ? s[@"header"] : @"";
+            if (!header.length && out.count) {
+                NSMutableDictionary *prev = [out.lastObject mutableCopy];
+                NSString *note = s[@"note"] ?: @"";
+                if (note.length) {
+                    NSString *pn = [prev[@"note"] isKindOfClass:NSString.class] ? prev[@"note"] : @"";
+                    prev[@"note"] = pn.length ? [pn stringByAppendingFormat:@"\n\n%@", note] : note;
+                }
+                [out replaceObjectAtIndex:out.count - 1 withObject:[prev copy]];
+                continue;
+            }
+            if (!header.length && ![(NSString *)s[@"note"] length]) continue;
+        }
+        [out addObject:[s copy]];
+    }
+    _sections = out;
+}
+- (NSString *)noteForSection:(NSDictionary *)sec {
+    return [sec[@"note"] isKindOfClass:NSString.class] ? sec[@"note"] : @"";
+}
+- (BOOL)noteIsCollapsible:(NSDictionary *)sec {
+    NSString *note = [self noteForSection:sec];
+    if (note.length <= 110) return NO;
+    NSString *summary = pref_note_summary(note);
+    return summary.length + 12 < note.length;
+}
+- (NSArray<NSDictionary *> *)rowsInSection:(NSInteger)s {
+    NSDictionary *sec = _sections[s];
+    NSMutableArray<NSDictionary *> *rows = [NSMutableArray arrayWithArray:sec[@"rows"]];
+    if ([self noteIsCollapsible:sec]) {
+        BOOL open = [_expanded containsObject:@(s)];
+        [rows addObject:@{ @"kind": @(-1), @"section": @(s), @"title": open ? @"説明を閉じる" : @"詳しい説明を見る" }];
+    }
+    return rows;
 }
 - (void)viewDidLoad {
     [super viewDidLoad];
@@ -70,17 +165,35 @@ static BOOL tg_control_active(UIView *v) {
     if (_defaultsObserver) [NSNotificationCenter.defaultCenter removeObserver:_defaultsObserver];
     [_externalReloadTimer invalidate];
 }
-- (NSArray<NSDictionary *> *)settings { return [_rows filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *r, id b) { return [r[@"kind"] integerValue] != PrefNote; }]]; }
-- (NSString *)notes { NSMutableArray *a = [NSMutableArray array]; for (NSDictionary *r in _rows) if ([r[@"kind"] integerValue] == PrefNote) [a addObject:T(r[@"title"])]; return [a componentsJoinedByString:@"\n"]; }
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 1; }
-- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return [self settings].count; }
-- (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s { return [self notes]; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return (NSInteger)_sections.count; }
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return (NSInteger)[self rowsInSection:s].count; }
+- (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
+    NSString *header = [s < (NSInteger)_sections.count && [_sections[s][@"header"] isKindOfClass:NSString.class]] ? _sections[s][@"header"] : @"";
+    return header.length ? T(header) : nil;
+}
+- (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
+    if (s >= (NSInteger)_sections.count) return nil;
+    NSDictionary *sec = _sections[s];
+    NSString *note = [self noteForSection:sec];
+    if (!note.length) return nil;
+    if ([self noteIsCollapsible:sec] && ![_expanded containsObject:@(s)]) {
+        return [pref_note_summary(note) stringByAppendingString:@"…"];
+    }
+    return note;
+}
 static NSString *number_text(double v, double step) {       // as many decimals as the step has
     int n = 0; for (double s = step; n < 3 && fabs(s - round(s)) > 1e-6; s *= 10) n++;
     return [NSString stringWithFormat:@"%.*f", n, v];
 }
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
-    NSDictionary *r = [self settings][ip.row]; NSString *key = r[@"key"]; PrefKind kind = [r[@"kind"] integerValue]; id value = prefs_get(_tweak, key);
+    NSDictionary *r = [self rowsInSection:ip.section][ip.row]; PrefKind kind = [r[@"kind"] integerValue];
+    if (kind == (PrefKind)-1) {
+        UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+        cell.textLabel.text = r[@"title"]; cell.textLabel.textColor = tv.tintColor;
+        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+        return cell;
+    }
+    NSString *key = r[@"key"]; id value = prefs_get(_tweak, key);
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     cell.selectionStyle = UITableViewCellSelectionStyleNone; cell.textLabel.text = T(r[@"title"]); cell.textLabel.numberOfLines = 0;
     __weak typeof(self) me = self; NSString *tweak = _tweak;
@@ -107,6 +220,20 @@ static NSString *number_text(double v, double step) {       // as many decimals 
         [NSLayoutConstraint activateConstraints:@[[all.topAnchor constraintEqualToAnchor:g.topAnchor constant:2], [all.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-2],
             [all.leadingAnchor constraintEqualToAnchor:g.leadingAnchor], [all.trailingAnchor constraintEqualToAnchor:g.trailingAnchor]]];
     } else if (kind == PrefText) {
+        NSString *text = [value description] ?: @"";
+        BOOL multiline = text.length > 48 || [text rangeOfCharacterFromSet:NSCharacterSet.newlineCharacterSet].location != NSNotFound;
+        if (multiline) {        // script-written status/log text (e.g. TouchGuard JS): read-only multi-line label, never an editable field
+            cell.textLabel.text = nil; cell.selectionStyle = UITableViewCellSelectionStyleNone;
+            UILabel *label = [UILabel new]; label.numberOfLines = 0;
+            label.font = [UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightRegular];
+            label.textColor = UIColor.secondaryLabelColor;
+            label.text = text.length ? text : @"（空）";
+            label.translatesAutoresizingMaskIntoConstraints = NO;
+            [cell.contentView addSubview:label]; UILayoutGuide *g = cell.contentView.layoutMarginsGuide;
+            [NSLayoutConstraint activateConstraints:@[[label.topAnchor constraintEqualToAnchor:g.topAnchor constant:4], [label.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-4],
+                [label.leadingAnchor constraintEqualToAnchor:g.leadingAnchor], [label.trailingAnchor constraintEqualToAnchor:g.trailingAnchor]]];
+            return cell;
+        }
         UITextField *field = [[UITextField alloc] initWithFrame:CGRectMake(0, 0, 190, 34)]; field.text = [value description]; field.placeholder = [r[@"default"] description];
         field.textAlignment = NSTextAlignmentRight; field.autocorrectionType = UITextAutocorrectionTypeNo; field.autocapitalizationType = UITextAutocapitalizationTypeNone; field.spellCheckingType = UITextSpellCheckingTypeNo;
         field.returnKeyType = UIReturnKeyDone; field.clearButtonMode = UITextFieldViewModeWhileEditing; field.delegate = self; field.textColor = UIColor.secondaryLabelColor;
@@ -124,6 +251,14 @@ static NSString *number_text(double v, double step) {       // as many decimals 
         cell.accessoryView = button;
     }
     return cell;
+}
+- (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    [tv deselectRowAtIndexPath:ip animated:YES];
+    NSDictionary *r = [self rowsInSection:ip.section][ip.row];
+    if ([r[@"kind"] integerValue] != (PrefKind)-1) return;
+    NSNumber *s = r[@"section"];
+    if ([_expanded containsObject:s]) [_expanded removeObject:s]; else [_expanded addObject:s];
+    [tv reloadSections:[NSIndexSet indexSetWithIndex:ip.section] withRowAnimation:UITableViewRowAnimationAutomatic];
 }
 - (BOOL)textFieldShouldReturn:(UITextField *)field { [field resignFirstResponder]; return YES; }
 @end

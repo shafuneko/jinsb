@@ -1395,8 +1395,8 @@ const predPref = pkg.prefs.find((x) => x.key === 'predictionMs');
 const lwPref = pkg.prefs.find((x) => x.key === 'lineWidth');
 const slwPref = pkg.prefs.find((x) => x.key === 'snaplineWidth');
 const capPref = pkg.prefs.find((x) => x.key === 'captureProtection');
-check('package v1.1.26 prefs defaults: botColor #FF2D95, palette without green, updateHz 60 (slider 5-120), predictionMs 35 (slider 0-80, 0=OFF), renderFps 60 (default), lineWidth 0.5..3 default 1, snaplineWidth 0.25..10 step 0.25 default 1 (independent), labelBackdrop true, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動, AutoAim defaults OFF/140/頭/bots true/downed false/visibleCheck true, drag center 0.50/0.50 + maxDragPt 120 + noTargetGrace 500ms, maxStepPx 8 (human-priority cap), userOverrideMs 0 (OFF)',
-    pkg.version === '1.1.26' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 60 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
+check('package v1.1.27 prefs defaults: botColor #FF2D95, palette without green, updateHz 60 (slider 5-120), predictionMs 35 (slider 0-80, 0=OFF), renderFps 60 (default), lineWidth 0.5..3 default 1, snaplineWidth 0.25..10 step 0.25 default 1 (independent), labelBackdrop true, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動, AutoAim defaults OFF/140/頭/bots true/downed false/visibleCheck true, drag center 0.50/0.50 + maxDragPt 120 + noTargetGrace 500ms, maxStepPx 8 (human-priority cap), userOverrideMs 0 (OFF), preset カスタム',
+    pkg.version === '1.1.27' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 60 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
     !!predPref && predPref.kind === 'slider' && predPref.default === 35 && predPref.min === 0 && predPref.max === 80 && predPref.step === 1 &&
     prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' && prefDef('renderFps') === '60' &&
     !!lwPref && lwPref.min === 0.5 && lwPref.max === 3 && lwPref.step === 0.25 && lwPref.default === 1 &&
@@ -1422,6 +1422,7 @@ check('package v1.1.26 prefs defaults: botColor #FF2D95, palette without green, 
     prefDef('autoAimMaxAngularStepDeg') === 1.5 && prefDef('autoAimUserOverrideMs') === 0 &&
     prefDef('autoAimLead') === true && prefDef('autoAimBulletSpeed') === 800 && prefDef('autoAimLeadMaxMs') === 1200 && prefDef('autoAimGravity') === 0 &&
     prefDef('autoAimColor') === '#00E5FF' && prefDef('autoAimLockColor') === '#FFD60A' && prefDef('visibleCheck') === true &&
+    prefDef('autoAimPreset') === 'カスタム' && JSON.stringify(pkg.prefs.find(x => x.key === 'autoAimPreset').options) === JSON.stringify(['カスタム', '控えめ', '標準', '強め']) &&
     JSON.stringify({ v: pkg.version, bot: prefDef('botColor'), hz: prefDef('updateHz'), min: updPref.min, max: updPref.max, render: prefDef('renderFps'), stats: prefDef('statsPosition') }));
 // v1.0.7: every pref title is Japanese, choice options are Japanese labels (default is one of them), and the package
 // carries grouped NOTE rows (result previews) that the prefs UI shows in the footer.
@@ -1432,7 +1433,7 @@ check('all setting titles are Japanese and non-empty', settingRows.length >= 20 
     settingRows.filter((r) => !(typeof r.title === 'string' && jpRe.test(r.title))).map((r) => r.key + ':' + r.title).join(' | '));
 const choiceRows = settingRows.filter((r) => r.kind === 'choice');
 check('choice options are Japanese labels and every default is one of its options',
-    choiceRows.length === 7 && choiceRows.every((r) => Array.isArray(r.options) && r.options.length >= 2 && r.options.every((o) => typeof o === 'string' && o.length > 0) && r.options.includes(r.default)),
+    choiceRows.length === 8 && choiceRows.every((r) => Array.isArray(r.options) && r.options.length >= 2 && r.options.every((o) => typeof o === 'string' && o.length > 0) && r.options.includes(r.default)),
     JSON.stringify(choiceRows.map((r) => ({ k: r.key, o: r.options, d: r.default }))));
 check('choice labels: rotation 自動/0/90/180/270, boxStyle コーナー枠/四角枠, statsPosition 左上/中央上/右上, renderFps 自動/60/90/120',
     JSON.stringify(prefDef('rotation') && pkg.prefs.find((r) => r.key === 'rotation').options) === JSON.stringify(['自動', '0', '90', '180', '270']) &&
@@ -1441,6 +1442,7 @@ check('choice labels: rotation 自動/0/90/180/270, boxStyle コーナー枠/四
     JSON.stringify(pkg.prefs.find((r) => r.key === 'renderFps').options) === JSON.stringify(['自動', '60', '90', '120']) &&
     JSON.stringify(pkg.prefs.find((r) => r.key === 'captureProtection').options) === JSON.stringify(['通常（スクショ・録画に映る）', '保護（実験的・要実機確認）']) &&
     JSON.stringify(pkg.prefs.find((r) => r.key === 'captureProtectionMethod').options) === JSON.stringify(['自動', 'textfield', 'textfield_fr', 'textfield_key', 'textfield_reparent', 'textfield_root_reparent', 'textfield_sublayer', 'textfield_subview', 'textfield_pixel', 'textfield_behind', 'textfield_multi', 'window_mask', 'filters', 'all', 'window', 'layersecure']) &&
+    JSON.stringify(pkg.prefs.find((r) => r.key === 'autoAimPreset').options) === JSON.stringify(['カスタム', '控えめ', '標準', '強め']) &&
     JSON.stringify(pkg.prefs.find((r) => r.key === 'autoAimTargetPoint').options) === JSON.stringify(['頭', '胴体']));
 const notesAll = noteRows.map((r) => r.title || '');
 const noteWith = (needle) => notesAll.filter((t) => t.indexOf(needle) >= 0);
@@ -1502,8 +1504,8 @@ check('fixes18 NOTE covers Canvas 60fps (renderFps 60 cap), updateHz default 60 
     noteWith('Canvasはscene到着時に即描画（前回から4ms以内はスキップ、rAFも継続）').length >= 1 &&
     noteRows.length >= 9,
     'notes=' + noteRows.length);
-// v1.1.26: prefs reorganized into 12 functional sections (NOTE heading + settings), all 58 setting keys kept once
-// (v1.1.24 56 keys + snaplineWidth after lineWidth + labelBackdrop after distanceTopN in 基本表示).
+// v1.1.27: prefs organized into 12 functional sections (NOTE heading + settings); all 59 setting keys kept once
+// (v1.1.25's 57 keys + labelBackdrop after distanceTopN in 基本表示 + autoAimPreset after autoAim).
 const expectedSections = [
     { heading: '【基本表示】', keys: ['rotation','boxStyle','showBox','showSnapline','lineWidth','snaplineWidth','showHeadMarker','headFill','headColor','showBones','showHpBar','showNames','showDistance','distanceTopN','labelBackdrop'] },
     { heading: '【描画対象・フィルタ】', keys: ['showTeam','hideBots','maxEntities','maxDistance'] },
@@ -1511,7 +1513,7 @@ const expectedSections = [
     { heading: '【ステータス表示】', keys: ['showStats','showBreakdown','statsPosition','showProgress'] },
     { heading: '【パフォーマンス・更新】', keys: ['renderFps','updateHz','predictionMs'] },
     { heading: '【可視チェック】', keys: ['visibleCheck'] },
-    { heading: '【オートエイム — 基本】', keys: ['autoAim','autoAimRadius','autoAimShowCircle','autoAimColor','autoAimLockColor','autoAimTargetPoint','autoAimIncludeBots','autoAimIncludeDowned'] },
+    { heading: '【オートエイム — 基本】', keys: ['autoAim','autoAimPreset','autoAimRadius','autoAimShowCircle','autoAimColor','autoAimLockColor','autoAimTargetPoint','autoAimIncludeBots','autoAimIncludeDowned'] },
     { heading: '【オートエイム — 追従・強さ】', keys: ['autoAimMaxStepPx','autoAimMaxAngularStepDeg','autoAimDeadzonePt','autoAimStickyPx','autoAimNoTargetGraceMs','autoAimPauseOnUi','autoAimPauseOnAds','autoAimUserOverrideMs'] },
     { heading: '【オートエイム — ドラッグ範囲】', keys: ['autoAimDragX','autoAimDragY','autoAimMaxDragPt'] },
     { heading: '【オートエイム — 弾道偏差（リード）】', keys: ['autoAimLead','autoAimBulletSpeed','autoAimLeadMaxMs','autoAimGravity'] },
@@ -1519,7 +1521,7 @@ const expectedSections = [
     { heading: '【開発・デバッグ】', keys: ['demo'] }
 ];
 const expectedKeyOrder = expectedSections.flatMap(s => s.keys);
-check('prefs organized into 12 logical sections with NOTE headers and all 58 setting keys kept once in order',
+check('prefs organized into 12 logical sections with NOTE headers and all 59 setting keys kept once in order',
     prefKeys.length === expectedKeyOrder.length && JSON.stringify(prefKeys) === JSON.stringify(expectedKeyOrder) &&
     expectedSections.every(s => notesAll.some(t => t.indexOf(s.heading) === 0)) &&
     pkg.prefs[0].kind === 'note' && pkg.prefs.filter(r => r.kind === 'note').length === expectedSections.length &&
@@ -2292,18 +2294,40 @@ const pubIdx = workflowM.indexOf('Publish release');
 const pubRunIdx = workflowM.indexOf('run: |', pubIdx);
 const pubRunEnd = workflowM.indexOf('gh release upload', pubRunIdx);
 const pubRunLen = (pubRunIdx > 0 && pubRunEnd > pubRunIdx) ? (pubRunEnd - pubRunIdx) : 999999;
-check('workflow Publish release run block stays under the 21000-char expression limit; static notes are in .github/release-notes.txt with v1.1.25 + v1.1.26 bullets (v1.1.24 duplicate dropped)',
+check('workflow Publish release run block stays under the 21000-char expression limit; static notes are in .github/release-notes.txt with v1.1.25 + v1.1.27 visual + UX bullets (v1.1.24/v1.1.26 duplicates dropped)',
     pubRunLen < 21000 - 1000 && /cat \.github\/release-notes\.txt/.test(workflowM.slice(pubRunIdx, pubRunEnd)) &&
     releaseNotesM.includes('- KnivesESP v1.1.25 prefs cleanup + snapline fix') &&
-    releaseNotesM.includes('- KnivesESP v1.1.26 ESP visual refresh + below-box labels') &&
-    !releaseNotesM.includes('KnivesESP v1.1.24 prefs UI cleanup') &&
+    releaseNotesM.includes('- KnivesESP v1.1.27 ESP visual refresh + below-box labels') &&
+    releaseNotesM.includes('- UX improvements outside ESP') &&
+    !releaseNotesM.includes('KnivesESP v1.1.24 prefs UI cleanup') && !releaseNotesM.includes('KnivesESP v1.1.26 ESP visual refresh') &&
     releaseNotesM.split('\n').filter(l => l.startsWith('- ')).length >= 40,
     JSON.stringify({ pubRunLen, noteLines: releaseNotesM.split('\n').length }));
-check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.26 auto:true kept, LabelFade updated, 9 built-ins (incl. TouchGuard JS)',
-    builtin.packages.length === 9 && builtinPkg.version === '1.1.26' && builtinPkg.auto === true &&
+check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.27 auto:true kept, LabelFade updated, 9 built-ins (incl. TouchGuard JS)',
+    builtin.packages.length === 9 && builtinPkg.version === '1.1.27' && builtinPkg.auto === true &&
     builtin.packages.some(p => p.id === 'com.shafuneko.touchguard') &&
     /function targetScale/.test(builtin.packages.find(p => p.id === 'com.34306.labelfade').script) &&
-    repoPkgFile && repoPkgFile.version === '1.1.26' && repoPkg && repoPkg.version === '1.1.26');
+    repoPkgFile && repoPkgFile.version === '1.1.27' && repoPkg && repoPkg.version === '1.1.27');
+
+// 5b. Common PrefsUI UX (v1.1.26): NOTE headings become real sections, long notes collapse, multiline text is read-only.
+const prefsUIM = fs.readFileSync(path.join(root, 'jinsb/PrefsUI.m'), 'utf8');
+check('PrefsUI: PrefNote rows with 【...】 start real table sections (KnivesESP 12 sections), long notes collapse behind 詳しい説明を見る/説明を閉じる, legacy trailing notes stay footer text',
+    /pref_note_heading/.test(prefsUIM) && /pref_note_summary/.test(prefsUIM) && /buildSections/.test(prefsUIM) &&
+    /if \(\[r\[@"kind"\] integerValue\] == PrefNote\)/.test(prefsUIM) &&
+    /詳しい説明を見る/.test(prefsUIM) && /説明を閉じる/.test(prefsUIM) &&
+    /titleForHeaderInSection/.test(prefsUIM) && /!\[_expanded containsObject:@\(s\)\]/.test(prefsUIM) &&
+    /reloadSections:\[NSIndexSet indexSetWithIndex:ip\.section\]/.test(prefsUIM) &&
+    /numberOfSectionsInTableView:\(UITableView \*\)tv \{ return \(NSInteger\)_sections\.count; \}/.test(prefsUIM) &&
+    !/return \[self notes\];/.test(prefsUIM),
+    'PrefsUI note/section handling');
+check('PrefsUI: long or multiline PrefText values (e.g. TouchGuard JS status) render as read-only multi-line labels, short values stay editable text fields',
+    /BOOL multiline = text\.length > 48 \|\| \[text rangeOfCharacterFromSet:NSCharacterSet\.newlineCharacterSet\]\.location != NSNotFound;/.test(prefsUIM) &&
+    /if \(multiline\)/.test(prefsUIM) && /UILabel \*label = \[UILabel new\]; label\.numberOfLines = 0;/.test(prefsUIM) &&
+    /label\.text = text\.length \? text : @"（空）";/.test(prefsUIM) &&
+    /UITextField \*field = \[\[UITextField alloc\] initWithFrame:CGRectMake\(0, 0, 190, 34\)\]/.test(prefsUIM));
+check('Log tab: one-tap MCP info copy button (URL + token) on the left navigation items with a copied alert',
+    /copyMCPInfo/.test(vcM) && /systemImageNamed:@"doc\.on\.doc"/.test(vcM) &&
+    /leftBarButtonItems = @\[settingsItem, copyMCPItem\]/.test(vcM) &&
+    /UIPasteboard\.generalPasteboard\.string = info;/.test(vcM) && /MCP info copied/.test(vcM));
 
 // 6. Synthetic memory-image fixture test of the KnivesESP Python-heap / camera / IEntity / skeleton chains.
 require('./test_knivesesp_mem.js').runMemoryTests(tweakCode, check);
@@ -2661,6 +2685,61 @@ const mkAim = (id, px, py, rec, extra) => Object.assign({
         ovNonCmd.trigger && ovNonCmd.reason === 'pitch_non_commanded' &&
         ovIdle.trigger && ovIdle.reason === 'yaw_idle' && !ovJitter.trigger && !ovGrace.trigger,
         JSON.stringify({ over: ovOver.reason, lag: ovLag.trigger, wrong: ovWrong.reason, non: ovNonCmd.reason, idle: ovIdle.reason, jit: ovJitter.trigger, grace: ovGrace.trigger }));
+
+    // v1.1.26 AutoAim presets (控えめ/標準/強め): apply tuning keys via setPref, never exceed the 8pt / 1.5deg
+    // human-priority caps, and manual slider edits return the selector to カスタム.
+    const presetStore = { demo: true };
+    const presetS = makeSandbox(presetStore, { setPref: (k, v) => { presetStore[k] = v; } });
+    const presetCustom = presetS.sandbox.espStatus();
+    const presetGentle = presetS.sandbox.autoAimApplyPreset('控えめ');
+    const presetStrong = presetS.sandbox.autoAimApplyPreset('強め');
+    const presetStd = presetS.sandbox.autoAimApplyPreset('標準');
+    const presetNames = presetS.sandbox.autoAimPresetNames();
+    check('autoAim presets: default カスタム keeps existing defaults; 控えめ/強め/標準 apply coherent values via setPref and never exceed 8pt / 1.5deg caps',
+        presetCustom.config.autoAimPreset === 'カスタム' && presetCustom.autoAim.preset === 'カスタム' &&
+        presetCustom.config.autoAimMaxStepPx === 8 && presetCustom.config.autoAimMaxAngularStepDeg === 1.5 && presetCustom.config.autoAimRadius === 140 &&
+        JSON.stringify(presetNames) === JSON.stringify(['カスタム', '控えめ', '標準', '強め']) &&
+        presetGentle.autoAimPreset === '控えめ' && presetGentle.autoAimRadius === 110 && presetGentle.autoAimMaxStepPx === 5 &&
+        presetGentle.autoAimMaxAngularStepDeg === 1.0 && presetGentle.autoAimDeadzonePt === 8 && presetGentle.autoAimStickyPx === 8 &&
+        presetGentle.autoAimNoTargetGraceMs === 350 && presetGentle.autoAimMaxDragPt === 100 &&
+        presetStrong.autoAimPreset === '強め' && presetStrong.autoAimRadius === 180 && presetStrong.autoAimMaxStepPx === 8 &&
+        presetStrong.autoAimMaxAngularStepDeg === 1.5 && presetStrong.autoAimDeadzonePt === 4 && presetStrong.autoAimNoTargetGraceMs === 800 &&
+        presetStrong.autoAimMaxDragPt === 150 &&
+        presetStd.autoAimPreset === '標準' && presetStd.autoAimRadius === 140 && presetStd.autoAimMaxStepPx === 8 &&
+        presetStd.autoAimMaxAngularStepDeg === 1.5 && presetStd.autoAimDeadzonePt === 6 && presetStd.autoAimStickyPx === 0 &&
+        presetStd.autoAimNoTargetGraceMs === 500 && presetStd.autoAimMaxDragPt === 120 &&
+        [presetGentle, presetStrong, presetStd].every(c => c.autoAimMaxStepPx <= 8 && c.autoAimMaxAngularStepDeg <= 1.5) &&
+        presetS.sandbox.espStatus().config.autoAimPreset === '標準',
+        JSON.stringify({ custom: presetCustom.config.autoAimPreset, gentle: [presetGentle.autoAimRadius, presetGentle.autoAimMaxStepPx, presetGentle.autoAimMaxAngularStepDeg], strong: [presetStrong.autoAimRadius, presetStrong.autoAimMaxStepPx, presetStrong.autoAimMaxAngularStepDeg], std: presetStd.autoAimRadius }));
+    // Prefs UI changes autoAimPreset: onPrefs applies the preset; moving a tuning pref by hand returns to カスタム.
+    presetStore.autoAimPreset = '控えめ';
+    presetS.sandbox._onPrefs();
+    const presetViaPrefs = presetS.sandbox.espStatus();
+    presetStore.autoAimMaxStepPx = 12;
+    presetS.sandbox._onPrefs();
+    const presetAfterManual = presetS.sandbox.espStatus();
+    check('autoAim presets: selecting a preset from prefs applies it via onPrefs; a manual tuning change flips autoAimPreset back to カスタム without rewriting the manual value',
+        presetViaPrefs.config.autoAimPreset === '控えめ' && presetViaPrefs.config.autoAimRadius === 110 && presetViaPrefs.config.autoAimMaxStepPx === 5 &&
+        presetAfterManual.config.autoAimPreset === 'カスタム' && presetAfterManual.config.autoAimMaxStepPx === 12 &&
+        presetStore.autoAimPreset === 'カスタム',
+        JSON.stringify({ viaPrefs: [presetViaPrefs.config.autoAimPreset, presetViaPrefs.config.autoAimRadius, presetViaPrefs.config.autoAimMaxStepPx], manual: [presetAfterManual.config.autoAimPreset, presetAfterManual.config.autoAimMaxStepPx] }));
+    // In-game feedback: stats line AIM state label only when AutoAim is ON; lock marker ring/dot helper.
+    const aimOnS = makeSandbox({ demo: true });
+    aimOnS.sandbox.espSetConfig({ autoAim: true, autoAimShowCircle: true });
+    aimOnS.tick();
+    const aimOnScene = aimOnS.draws[aimOnS.draws.length - 1];
+    const aimStats = aimOnScene.ops.find((o) => o.t === 'text' && /players\s+\d+fps/.test(o.s || ''));
+    const aimOffStats = m.draws[m.draws.length - 1].ops.find((o) => o.t === 'text' && /players\s+\d+fps/.test(o.s || ''));
+    const lmOps = [];
+    const lmOk = aimOnS.sandbox.autoAimLockMarkerOps(lmOps, 437, 201, '#FFD60A', 0.95);
+    check('autoAim feedback: stats line adds " | AIM 待機/ロック中/休止理由" only when AutoAim is ON; lock marker helper draws a lock-colour ring (r=9) + filled dot at the aim point',
+        !!aimStats && / \| AIM 待機$/.test(aimStats.s) && !!aimOffStats && aimOffStats.s.indexOf('AIM') < 0 &&
+        aimOnS.sandbox.autoAimStatusLabel() === '待機' &&
+        lmOk === true && lmOps.length === 2 && lmOps[0].t === 'circle' && lmOps[0].r === 9 && lmOps[0].c.indexOf('rgba(255,214,10,') === 0 &&
+        lmOps[1].r === 1.6 && lmOps[1].fill === true && lmOps[1].x === 437 && lmOps[1].y === 201 &&
+        /if \(mp\) autoAimLockMarkerOps\(ops, mp\.x, mp\.y, cfg\.autoAimLockColor, 0\.95\);/.test(tweakCode) &&
+        /if \(cfg\.autoAim\) \{ var aimLabel = autoAimStatusLabel\(\); if \(aimLabel\) stText \+= ' \| AIM ' \+ aimLabel; \}/.test(tweakCode),
+        JSON.stringify({ on: aimStats && aimStats.s, off: aimOffStats && aimOffStats.s, lm: lmOps }));
 })();
 
 // 8b. Native touch JS bridge (Script.m / Script.h / AppDelegate.m)

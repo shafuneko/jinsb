@@ -456,12 +456,24 @@ var CONFIG_DEFAULTS = {
     autoAimStickyPx: 0, autoAimPauseOnUi: true, autoAimPauseOnAds: false,
     autoAimMaxAngularStepDeg: 1.5, autoAimUserOverrideMs: 0,
     autoAimLead: true, autoAimBulletSpeed: 800, autoAimLeadMaxMs: 1200, autoAimGravity: 0,
-    autoAimColor: '#00E5FF', autoAimLockColor: '#FFD60A', visibleCheck: true
+    autoAimColor: '#00E5FF', autoAimLockColor: '#FFD60A', visibleCheck: true, autoAimPreset: 'カスタム'
 };
 var cfg = {};
 var overrides = {};
 var palette = ['#FFFFFF'];
 var legacyDragXMigrated = false, legacyDragYMigrated = false;
+
+// AutoAim tuning presets (Tweaks: autoAimPreset). Selecting one applies the tuning keys below together; every
+// preset keeps the human-priority safety limits (maxStepPx <= 8 pt, maxAngularStepDeg <= 1.5 deg per tick).
+// カスタム (default) changes nothing, so the existing defaults and behaviour stay exactly the same.
+var AUTO_AIM_PRESETS = {
+    '控えめ': { autoAimRadius: 110, autoAimMaxStepPx: 5, autoAimMaxAngularStepDeg: 1.0, autoAimDeadzonePt: 8, autoAimStickyPx: 8, autoAimNoTargetGraceMs: 350, autoAimMaxDragPt: 100 },
+    '標準': { autoAimRadius: 140, autoAimMaxStepPx: 8, autoAimMaxAngularStepDeg: 1.5, autoAimDeadzonePt: 6, autoAimStickyPx: 0, autoAimNoTargetGraceMs: 500, autoAimMaxDragPt: 120 },
+    '強め': { autoAimRadius: 180, autoAimMaxStepPx: 8, autoAimMaxAngularStepDeg: 1.5, autoAimDeadzonePt: 4, autoAimStickyPx: 0, autoAimNoTargetGraceMs: 800, autoAimMaxDragPt: 150 }
+};
+var AUTO_AIM_PRESET_KEYS = ['autoAimRadius', 'autoAimMaxStepPx', 'autoAimMaxAngularStepDeg', 'autoAimDeadzonePt',
+    'autoAimStickyPx', 'autoAimNoTargetGraceMs', 'autoAimMaxDragPt'];
+var autoAimPresetSeen = null, autoAimPresetAppliedSig = '';
 
 function pbool(k, d) {
     var v = pref(k);
@@ -529,6 +541,69 @@ function normCaptureProtection(v) {
 function normAutoAimTargetPoint(v) {
     if (v === 'body' || v === '胴体' || v === '体' || v === '胸' || v === 'center') return 'body';
     return 'head';
+}
+function normAutoAimPreset(v) {
+    if (typeof v !== 'string') return 'カスタム';
+    var s = v.replace(/\s+/g, '');
+    if (s === '控えめ' || s === '弱め' || s === 'low' || s === 'soft') return '控えめ';
+    if (s === '標準' || s === 'ふつう' || s === '普通' || s === 'standard' || s === 'normal') return '標準';
+    if (s === '強め' || s === '強' || s === 'high' || s === 'strong') return '強め';
+    return 'カスタム';
+}
+function autoAimPresetSig(p) {
+    var out = [];
+    for (var i = 0; i < AUTO_AIM_PRESET_KEYS.length; i++) {
+        var k = AUTO_AIM_PRESET_KEYS[i];
+        var v = (overrides && Object.prototype.hasOwnProperty.call(overrides, k)) ? overrides[k] : pref(k);
+        if (v === undefined || v === null || v === '') v = CONFIG_DEFAULTS[k];
+        out.push(String(v));
+    }
+    return out.join(',');
+}
+function autoAimPresetTargetSig(p) {
+    var preset = AUTO_AIM_PRESETS[p];
+    if (!preset) return '';
+    var out = [];
+    for (var i = 0; i < AUTO_AIM_PRESET_KEYS.length; i++) out.push(String(preset[AUTO_AIM_PRESET_KEYS[i]]));
+    return out.join(',');
+}
+function applyAutoAimPresetToPrefs(p) {
+    var preset = AUTO_AIM_PRESETS[p];
+    if (!preset) return false;
+    for (var k in preset) {
+        if (Object.prototype.hasOwnProperty.call(preset, k)) {
+            try { if (typeof setPref === 'function') setPref(k, preset[k]); } catch (e) {}
+        }
+    }
+    return true;
+}
+function autoAimSyncPresetOnLoad() {
+    var p = cfg.autoAimPreset || 'カスタム';
+    autoAimPresetSeen = p;
+    autoAimPresetAppliedSig = p === 'カスタム' ? '' : autoAimPresetSig(p);
+    if (p !== 'カスタム' && AUTO_AIM_PRESETS[p] && autoAimPresetSig(p) !== autoAimPresetTargetSig(p)) {
+        // Stored preset whose values were edited individually: treat it as custom without touching those values.
+        cfg.autoAimPreset = 'カスタム'; autoAimPresetSeen = 'カスタム'; autoAimPresetAppliedSig = '';
+        try { if (typeof setPref === 'function') setPref('autoAimPreset', 'カスタム'); } catch (eP) {}
+    }
+}
+function autoAimHandlePresetOnPrefs() {
+    var p = cfg.autoAimPreset || 'カスタム';
+    if (p !== 'カスタム' && !AUTO_AIM_PRESETS[p]) p = 'カスタム';
+    if (p !== autoAimPresetSeen) {
+        autoAimPresetSeen = p;
+        if (p === 'カスタム') { autoAimPresetAppliedSig = ''; return; }
+        applyAutoAimPresetToPrefs(p);
+        loadConfig();
+        autoAimPresetAppliedSig = autoAimPresetTargetSig(p);
+        return;
+    }
+    if (p !== 'カスタム' && autoAimPresetAppliedSig && autoAimPresetSig(p) !== autoAimPresetAppliedSig) {
+        // A tuning slider/field was changed by hand after applying a preset: the selector returns to カスタム.
+        autoAimPresetSeen = 'カスタム'; autoAimPresetAppliedSig = '';
+        try { if (typeof setPref === 'function') setPref('autoAimPreset', 'カスタム'); } catch (eP2) {}
+        loadConfig();
+    }
 }
 // captureProtectionMethod: the prefs choice stores 自動 or the canonical English method token. Older/aliased values
 // and espSetConfig overrides are normalized to the same canonical token; unknown values fall back to 自動 (auto =
@@ -612,6 +687,7 @@ function loadConfig() {
     c.captureProtection = normCaptureProtection(pstr('captureProtection', CONFIG_DEFAULTS.captureProtection));
     c.captureProtectionMethod = normCaptureProtectionMethod(pstr('captureProtectionMethod', CONFIG_DEFAULTS.captureProtectionMethod));
     c.autoAim = pbool('autoAim', CONFIG_DEFAULTS.autoAim);
+    c.autoAimPreset = normAutoAimPreset(pstr('autoAimPreset', CONFIG_DEFAULTS.autoAimPreset));
     c.autoAimRadius = clamp(Math.round(pnum('autoAimRadius', CONFIG_DEFAULTS.autoAimRadius)), 30, 400);
     c.autoAimShowCircle = pbool('autoAimShowCircle', CONFIG_DEFAULTS.autoAimShowCircle);
     c.autoAimTargetPoint = normAutoAimTargetPoint(pstr('autoAimTargetPoint', CONFIG_DEFAULTS.autoAimTargetPoint));
@@ -643,9 +719,11 @@ function loadConfig() {
     c.autoAimColor = validColor(pstr('autoAimColor', CONFIG_DEFAULTS.autoAimColor), '#00E5FF');
     c.autoAimLockColor = validColor(pstr('autoAimLockColor', CONFIG_DEFAULTS.autoAimLockColor), '#FFD60A');
     c.visibleCheck = pbool('visibleCheck', CONFIG_DEFAULTS.visibleCheck);
+    c.autoAimPreset = normAutoAimPreset(c.autoAimPreset);
     for (var k in overrides) {
         if (overrides.hasOwnProperty(k)) c[k] = overrides[k];
     }
+    c.autoAimPreset = normAutoAimPreset(c.autoAimPreset);
     c.rotation = normRotation(c.rotation);
     c.boxStyle = normBoxStyle(c.boxStyle);
     c.enemyColor = validColor(c.enemyColor, '#FFFFFF');
@@ -2148,6 +2226,44 @@ function autoAimPushCircle(ops, cx, cy, r, color, lw) {
     ops.push(ring);
     ops.push({ t: 'circle', x: pad4(cx), y: pad4(cy), r: locked ? 2.6 : 1.6, c: rgba(color, locked ? 0.95 : 0.72), fill: true });
 }
+// Short Japanese state label for the ESP stats line (only added when AutoAim is ON). It makes pause reasons
+// (UI open / engine waiting / touch unavailable / ...) visible without reading autoAimStatus diagnostics.
+function autoAimStatusLabel() {
+    if (!cfg.autoAim) return '';
+    if (!autoAim.paused) return autoAim.locked ? 'ロック中' : '待機';
+    var r = autoAim.pauseReason || '';
+    if (r === 'ui_open') return '休止(UI表示中)';
+    if (r === 'engine_not_ready' || r === 'engine-not-ready') return '休止(エンジン待ち)';
+    if (r === 'camera_invalid') return '休止(カメラ待ち)';
+    if (r === 'touch_unavailable' || r === 'touch_failed') return '休止(タッチ不可)';
+    if (r === 'touch_backoff') return '休止(再試行待ち)';
+    if (r === 'no_progress') return '休止(応答なし)';
+    if (r === 'ads_settling') return 'ADS待機';
+    if (r === 'user_override') return '操作中';
+    if (r === 'no_target_grace') return 'ターゲット待ち';
+    if (r === 'manual_clear') return 'クリア';
+    if (r === 'settled') return autoAim.locked ? 'ロック中' : '待機';
+    if (r === 'disabled') return 'OFF';
+    return '待機';
+}
+// Locked target emphasis: a small ring + centre dot on the (lead-corrected) aim point, in autoAimLockColor.
+function autoAimLockMarkerOps(ops, x, y, color, alpha) {
+    if (!ops || !fin(x) || !fin(y)) return false;
+    var col = color || cfg.autoAimLockColor || '#FFD60A';
+    var a = fin(alpha) ? alpha : 0.95;
+    ops.push({ t: 'circle', x: pad4(x), y: pad4(y), r: 9, c: rgba(col, a), lw: 1.5 });
+    ops.push({ t: 'circle', x: pad4(x), y: pad4(y), r: 1.6, c: rgba(col, a), lw: 0, fill: true });
+    return true;
+}
+function autoAimTargetMarkerPoint(chosen, lead, LW, LH) {
+    if (lead && lead.aimWorld && cam.valid) {
+        var pr = w2s(lead.aimWorld[0], lead.aimWorld[1], lead.aimWorld[2]);
+        if (pr && pr.inFront && fin(pr.u) && fin(pr.v)) return { x: pr.u * LW, y: pr.v * LH };
+    }
+    var ap = chosen && chosen.c && chosen.c.aimPoint;
+    if (ap && fin(ap.x) && fin(ap.y)) return { x: ap.x, y: ap.y };
+    return null;
+}
 function autoAimDrawCircleOnly(now, ops, LW, LH) {
     autoAim.circle.x = LW / 2; autoAim.circle.y = LH / 2; autoAim.circle.r = cfg.autoAimRadius;
     autoAim.circle.show = !!(cfg.autoAim && cfg.autoAimShowCircle);
@@ -2480,6 +2596,10 @@ function autoAimTick(now, ops, LW, LH) {
         autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
         return;
     }
+    // Locked target emphasis (ring + dot on the aim point). Drawn after the raw error check so it only appears
+    // while the target is actually locked/tracked.
+    var mp = autoAimTargetMarkerPoint(chosen, lead, LW, LH);
+    if (mp) autoAimLockMarkerOps(ops, mp.x, mp.y, cfg.autoAimLockColor, 0.95);
     autoAim.errorYawDeg = rawErr.errYawDeg; autoAim.errorPitchDeg = rawErr.errPitchDeg;
     autoAim.errEmaYawDeg = autoAim.errEmaYawDeg ? autoAim.errEmaYawDeg * 0.8 + rawErr.errYawDeg * 0.2 : rawErr.errYawDeg;
     autoAim.errEmaPitchDeg = autoAim.errEmaPitchDeg ? autoAim.errEmaPitchDeg * 0.8 + rawErr.errPitchDeg * 0.2 : rawErr.errPitchDeg;
@@ -2735,6 +2855,7 @@ function buildAutoAimStatus(now) {
     try { camPredActive = !!(typeof camPred !== 'undefined' && camPred && camPred.active && camPred.valid); } catch (eCP) {}
     return {
         enabled: !!cfg.autoAim, radius: cfg.autoAimRadius, showCircle: !!cfg.autoAimShowCircle,
+        preset: cfg.autoAimPreset || 'カスタム',
         paused: !!autoAim.paused, pauseReason: autoAim.pauseReason || '', autoAimPausedReason: autoAim.autoAimPausedReason || autoAim.pauseReason || '',
         uiOpen: !!autoAim.uiOpen, uiKnown: !!autoAim.uiKnown, uiSource: autoAim.uiSource || '', uiFields: autoAim.uiFields || {},
         pauseOnUi: !!cfg.autoAimPauseOnUi, pauseOnAds: !!cfg.autoAimPauseOnAds,
@@ -5128,6 +5249,7 @@ function addChromeOps(ops, LW, LH, progress, now) {
         var n = entityStats.detected;
         var stText = n + ' players  ' + Math.round(fps) + 'fps';
         if (cfg.showBreakdown) stText += ' | team ' + entityStats.team + ' | enemy ' + entityStats.enemy + ' | bot ' + entityStats.bot;
+        if (cfg.autoAim) { var aimLabel = autoAimStatusLabel(); if (aimLabel) stText += ' | AIM ' + aimLabel; }
         // One compact line (no second centre line: the game compass / team HUD lives there). Same anchors as
         // before (left x=8 y=12 / right x=LW-8 y=12 / centre x=LW/2 y=14) with size 10 semibold on a soft dark
         // chip so it stays readable over bright sky/grass. Chip = estimated text width + 2*5 pt padding.
@@ -5671,6 +5793,7 @@ function cfgSummary() {
         headFill: cfg.headFill, headColor: cfg.headColor, statsPosition: cfg.statsPosition, captureProtection: cfg.captureProtection,
         captureProtectionMethod: cfg.captureProtectionMethod,
         autoAim: !!cfg.autoAim, autoAimRadius: cfg.autoAimRadius, autoAimShowCircle: !!cfg.autoAimShowCircle,
+        autoAimPreset: cfg.autoAimPreset || 'カスタム',
         autoAimTargetPoint: cfg.autoAimTargetPoint, autoAimIncludeBots: !!cfg.autoAimIncludeBots, autoAimIncludeDowned: !!cfg.autoAimIncludeDowned,
         autoAimMaxStepPx: cfg.autoAimMaxStepPx, autoAimDeadzonePt: cfg.autoAimDeadzonePt,
         autoAimDragX: cfg.autoAimDragX, autoAimDragY: cfg.autoAimDragY, autoAimMaxDragPt: cfg.autoAimMaxDragPt,
@@ -5946,6 +6069,27 @@ globalThis.autoAimResetCalibration = autoAimResetCalibration;
 globalThis.autoAimResetPI = autoAimResetPI;
 globalThis.autoAimSetFovMap = autoAimSetFovMap;
 globalThis.autoAimSetInputState = autoAimSetInputState;
+globalThis.autoAimStatusLabel = autoAimStatusLabel;
+globalThis.autoAimLockMarkerOps = autoAimLockMarkerOps;
+globalThis.autoAimPresetNames = function () { return ['カスタム', '控えめ', '標準', '強め']; };
+globalThis.autoAimApplyPreset = function (name) {
+    var p = normAutoAimPreset(name);
+    try { if (typeof setPref === 'function') setPref('autoAimPreset', p); } catch (eP) {}
+    if (p !== 'カスタム' && AUTO_AIM_PRESETS[p]) {
+        applyAutoAimPresetToPrefs(p);
+        autoAimPresetSeen = p; autoAimPresetAppliedSig = autoAimPresetTargetSig(p);
+    } else {
+        autoAimPresetSeen = 'カスタム'; autoAimPresetAppliedSig = '';
+    }
+    loadConfig();
+    if (cfg.autoAimPreset !== p) {
+        try { if (typeof setPref === 'function') setPref('autoAimPreset', p); } catch (eP2) {}
+        cfg.autoAimPreset = p;
+    }
+    if (!cfg.autoAim && autoAim.touchDown) autoAimReleaseTouch('config');
+    scheduleTimer();
+    return cfgSummary();
+};
 globalThis.aimEntityVisible = aimEntityVisible;
 globalThis.aimEntityDead = aimEntityDead;
 globalThis.aimEntityDowned = aimEntityDowned;
@@ -5957,6 +6101,7 @@ globalThis.espStatus = function () {
 // Start
 // ---------------------------------------------------------------------------------------------------------
 loadConfig();
+autoAimSyncPresetOnLoad();
 // Persist migrated drag defaults so the old stored 0.62/0.42 axes do not reappear in other code paths / after reload.
 if ((legacyDragXMigrated || legacyDragYMigrated) && typeof setPref === 'function') {
     try { if (legacyDragXMigrated) setPref('autoAimDragX', 0.50); } catch (eMX) {}
@@ -5964,6 +6109,7 @@ if ((legacyDragXMigrated || legacyDragYMigrated) && typeof setPref === 'function
 }
 onPrefs(function () {
     loadConfig();
+    autoAimHandlePresetOnPrefs();
     if (!cfg.autoAim && autoAim.touchDown) autoAimReleaseTouch('disabled');
     scheduleTimer();
 });
