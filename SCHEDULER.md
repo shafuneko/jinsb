@@ -145,6 +145,8 @@ hard cap（既定 2700 reads/tick）で必ず頭打ちになります（旧同�
 | 候補崩壊リカバリ | phase 単位（py→genv→space→gather→rescan） | `recover:gather`, `recover:scan:2/7` |
 | キャッシュ掃除 | 候補列挙完了時に unseen >3s を削除（従来と同じ 3s 寿命） | - |
 
+注: `p2.aim_config`（LocalConfig 解決/再設定・感度スキーム探索）と `p2.ui_probe`（UI 状態の instance 属性走査）、`p2.props` の prop chain 解決は 1 回の属性走査が原子的なため、残りスライス予算が必要量（48〜90 read）を下回る場合は開始せず次 tick に回します。実行時は走査 1 ステップ分（数十〜百 read 程度）の予算超過があり得ますが、hard cap と P0 リザーブで 1 tick 総量は保護されます（LocalConfig 解決は初回・2 秒ごと、スキーム探索は 10 秒ごと、UI プローブは 300ms ごと）。
+
 ## 7. 失敗隔離・バックオフ・タイムアウト
 
 - 各タスクは `schedRunTask` の try/catch で独立実行。例外はそのタスクのみ `errors++` / `lastError` 記録し、
