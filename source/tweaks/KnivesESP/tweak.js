@@ -810,6 +810,7 @@ var autoAim = {
     baseCfg: '', recenters: 0, lastRecenterAt: 0, noTargetSince: 0, lastContinuousMs: 0,
     moves: 0, downs: 0, ups: 0, failures: 0, touchDownAt: 0, lastMoveAt: 0, lastMovePx: [0, 0],
     lastReleaseReason: '', releaseCount: 0, touchBridgeAvailable: false,
+    lastUpAt: 0, lastCancelAt: 0, lastUpOk: null, lastCancelOk: null, cancelAllCount: 0,
     calAcc: null, lastGainUpdateAt: 0, gainUpdateCount: 0,
     adsState: 'hip', lastFov: 0, lastSensKey: '', lastSensPct: 0, adsChangeCount: 0,
     fovSettleUntil: 0, fovChangeCount: 0, adsSettling: false, adsSince: 0,
@@ -1919,22 +1920,36 @@ function autoAimRawError(world) {
 function autoAimTouchCall(method, args) {
     try {
         if (typeof touch === 'undefined' || !touch || typeof touch[method] !== 'function') return { ok: false, error: 'touch.' + method + ' unavailable' };
+        // AutoAim must never issue a cancel-all: touch.cancel({}) / {all:true} would cancel other fingers
+        // (including physical/other synthetic fingers). Only the reserved AutoAim finger id is allowed.
+        if (method === 'cancel') {
+            var copts = (args && args[0]) ? args[0] : null;
+            if (!copts || copts.id === undefined || copts.id === null || copts.id !== autoAim.fingerId || copts.all === true) {
+                return { ok: false, error: 'AutoAim cancel is restricted to its reserved finger id (cancel-all disabled)' };
+            }
+        }
         var r = touch[method].apply(touch, args || []);
         return (r && typeof r === 'object') ? r : { ok: false, error: 'touch.' + method + ' returned no result' };
     } catch (e) { return { ok: false, error: String(e) }; }
 }
 function autoAimReleaseTouch(reason) {
     if (!autoAim.touchDown) { autoAim.lastReleaseReason = reason || autoAim.lastReleaseReason; autoAim.ctl.intYawPx = 0; autoAim.ctl.intPitchPx = 0; return true; }
-    if (autoAim.touchDownAt) autoAim.lastContinuousMs = Math.max(0, Date.now() - autoAim.touchDownAt);
-    var r = autoAimTouchCall('up', [autoAim.curX, autoAim.curY, { id: autoAim.fingerId }]);
+    var nowRel = Date.now();
+    if (autoAim.touchDownAt) autoAim.lastContinuousMs = Math.max(0, nowRel - autoAim.touchDownAt);
+    var upX = autoAim.curX, upY = autoAim.curY, fid = autoAim.fingerId;
+    var r = autoAimTouchCall('up', [upX, upY, { id: fid }]);
+    autoAim.lastUpAt = nowRel; autoAim.lastUpOk = !!(r && r.ok);
     var ok = !!(r && r.ok);
     if (!ok) {
         autoAim.failures++; autoAim.lastError = 'touch.up: ' + ((r && r.error) || 'failed');
-        var c = autoAimTouchCall('cancel', [{ id: autoAim.fingerId }]);
+        // Retry only the reserved finger 6 with an id-scoped cancel. Never cancel-all ({}) because that
+        // could affect physical/other synthetic fingers; if even this fails, mark released locally and
+        // let native owner/cleanup handle any residual synthetic finger after the cooldown.
+        var c = autoAimTouchCall('cancel', [{ id: fid }]);
+        autoAim.lastCancelAt = Date.now(); autoAim.lastCancelOk = !!(c && c.ok);
         if (!(c && c.ok)) {
             autoAim.failures++; autoAim.lastError += ' / touch.cancel: ' + ((c && c.error) || 'failed');
-            var ca = autoAimTouchCall('cancel', []);
-            if (!(ca && ca.ok)) { autoAim.failures++; autoAim.lastError += ' / cancel-all: ' + ((ca && ca.error) || 'failed'); }
+            autoAim.nextTouchTryAt = Math.max(autoAim.nextTouchTryAt || 0, Date.now() + 300);
         }
     }
     autoAim.touchDown = false; autoAim.ups++; autoAim.lastReleaseReason = reason || ''; autoAim.releaseCount++;
@@ -1992,6 +2007,7 @@ function autoAimRecenterTouch(now, LW, LH, reason) {
     if (!autoAim.touchDown) return false;
     var oldContinuous = autoAim.touchDownAt ? Math.max(0, now - autoAim.touchDownAt) : 0;
     var upr = autoAimTouchCall('up', [autoAim.curX, autoAim.curY, { id: autoAim.fingerId }]);
+    autoAim.lastUpAt = now; autoAim.lastUpOk = !!(upr && upr.ok);
     if (!(upr && upr.ok)) {
         autoAim.failures++; autoAim.lastError = 'recenter up: ' + ((upr && upr.error) || 'failed');
         autoAimReleaseTouch('recenter-up-failed');
@@ -2776,6 +2792,10 @@ function buildAutoAimStatus(now) {
         buckets: bucketsCopy,
         touchDown: !!autoAim.touchDown, touchBridgeAvailable: !!autoAim.touchBridgeAvailable, touchApi: autoAim.touchApi || '',
         fingerId: autoAim.fingerId, lastReleaseReason: autoAim.lastReleaseReason || '',
+        lastUpAt: autoAim.lastUpAt || 0, lastCancelAt: autoAim.lastCancelAt || 0,
+        lastUpOk: autoAim.lastUpOk, lastCancelOk: autoAim.lastCancelOk,
+        lastUpId: autoAim.fingerId, lastCancelId: autoAim.fingerId,
+        cancelAllCount: autoAim.cancelAllCount || 0,
         dragPointBase: { x: autoAim.baseX, y: autoAim.baseY, prefX: cfg.autoAimDragX, prefY: cfg.autoAimDragY },
         dragPoint: { x: autoAim.curX, y: autoAim.curY, offX: autoAim.offX, offY: autoAim.offY },
         dragBase: { x: Math.round(bpNow.x * 100) / 100, y: Math.round(bpNow.y * 100) / 100, prefX: cfg.autoAimDragX, prefY: cfg.autoAimDragY },

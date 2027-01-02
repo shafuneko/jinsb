@@ -1029,8 +1029,8 @@ const updPref = pkg.prefs.find((x) => x.key === 'updateHz');
 const predPref = pkg.prefs.find((x) => x.key === 'predictionMs');
 const lwPref = pkg.prefs.find((x) => x.key === 'lineWidth');
 const capPref = pkg.prefs.find((x) => x.key === 'captureProtection');
-check('package v1.1.22 prefs defaults: botColor #FF2D95, palette without green, updateHz 60 (slider 5-120), predictionMs 35 (slider 0-80, 0=OFF), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動, AutoAim defaults OFF/140/頭/bots true/downed false/visibleCheck true, drag center 0.50/0.50 + maxDragPt 120 + noTargetGrace 500ms, maxStepPx 8 (human-priority cap), userOverrideMs 0 (OFF)',
-    pkg.version === '1.1.22' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 60 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
+check('package v1.1.23 prefs defaults: botColor #FF2D95, palette without green, updateHz 60 (slider 5-120), predictionMs 35 (slider 0-80, 0=OFF), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動, AutoAim defaults OFF/140/頭/bots true/downed false/visibleCheck true, drag center 0.50/0.50 + maxDragPt 120 + noTargetGrace 500ms, maxStepPx 8 (human-priority cap), userOverrideMs 0 (OFF)',
+    pkg.version === '1.1.23' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 60 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
     !!predPref && predPref.kind === 'slider' && predPref.default === 35 && predPref.min === 0 && predPref.max === 80 && predPref.step === 1 &&
     prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' && prefDef('renderFps') === '60' &&
     !!lwPref && lwPref.min === 0.5 && lwPref.max === 3 && lwPref.step === 0.25 && lwPref.default === 1 &&
@@ -1145,8 +1145,25 @@ check('AutoAim NOTE documents per-tick max movement tradeoff (smaller = human pr
     aaNotePref.title.includes('自動でup→base再down') && aaNotePref.title.includes('物理タッチ検知') &&
     aaNotePref.title.includes('停止判断には使いません') && aaNotePref.title.includes('既定120pt') &&
     aaNotePref.title.includes('autoAimNoTargetGraceMs（既定500ms）') && aaNotePref.title.includes('連続ドラッグ') &&
-    aaNotePref.title.includes('max-hold') && aaNotePref.title.includes('deadzone-idle'),
+    aaNotePref.title.includes('max-hold') && aaNotePref.title.includes('deadzone-idle') &&
+    aaNotePref.title.includes('予約finger id6限定') && aaNotePref.title.includes('cancel-allは使いません'),
     aaNotePref ? aaNotePref.title.slice(0, 160) : 'missing');
+const releaseSrc = fs.readFileSync(path.join(root, 'source/tweaks/KnivesESP/tweak.js'), 'utf8');
+const bridgeSrc = fs.readFileSync(path.join(root, 'jinsb/Script.m'), 'utf8');
+check('AutoAim release is id6-only: no cancel-all fallback, id-scoped up/cancel, id6 guard, bridge forwards id/coords and status diagnostics',
+    !/autoAimTouchCall\('cancel', \[\]\)/.test(releaseSrc) &&
+    /AutoAim cancel is restricted to its reserved finger id \(cancel-all disabled\)/.test(releaseSrc) &&
+    /autoAimTouchCall\('cancel', \[\{ id: fid \}\]\)/.test(releaseSrc) &&
+    /autoAimTouchCall\('up', \[upX, upY, \{ id: fid \}\]\)/.test(releaseSrc) &&
+    /copts\.id !== autoAim\.fingerId/.test(releaseSrc) &&
+    /lastUpAt: autoAim\.lastUpAt/.test(releaseSrc) && /lastCancelAt: autoAim\.lastCancelAt/.test(releaseSrc) &&
+    /cancelAllCount:/.test(releaseSrc) &&
+    /touch\[@"up"\] = \^JSValue \*\(JSValue \*xV, JSValue \*yV, JSValue \*opts\)/.test(bridgeSrc) &&
+    /touch\[@"cancel"\] = \^JSValue \*\(JSValue \*opts\)/.test(bridgeSrc) &&
+    /if \(!all && hasFinger\) r = touchinject_phase\(@"cancel", NAN, NAN, finger, space, api\);/.test(bridgeSrc) &&
+    /t\.cancel=function\(o\)\{return c\(o\|\|\{\}\);\};/.test(bridgeSrc) &&
+    /t\.up=function\(x,y,o\)\{return u\(x,y,o\|\|\{\}\);\};/.test(bridgeSrc),
+    JSON.stringify({ noCancelAll: !/autoAimTouchCall\('cancel', \[\]\)/.test(releaseSrc), guard: /AutoAim cancel is restricted/.test(releaseSrc) }));
 check('prefs defaults unchanged for core display/perf/capture keys',
     prefDef('demo') === false && prefDef('showBox') === true && prefDef('showSnapline') === true &&
     prefDef('showHpBar') === true && prefDef('showNames') === false && prefDef('showDistance') === false &&
@@ -1847,11 +1864,11 @@ check('upstream 2.6.0 AppEngine regenerated with new symbols; workflow regenerat
     /python3 tools\/make_stay\.py/.test(workflowM) && /git diff --exit-code -- jinsb\/default_source\.json esp-repo jinsb\/stay\.json/.test(workflowM) &&
     /Version: jinsb 2\.6\.0 base \(upstream 34306\/jinsb 2\.6\.0, 388ee8c\) \+ fork fixes17/.test(workflowM) &&
     /KnivesESP and source\/MCP scripts/.test(workflowM));
-check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.22 auto:true kept, LabelFade updated, 9 built-ins (incl. TouchGuard JS)',
-    builtin.packages.length === 9 && builtinPkg.version === '1.1.22' && builtinPkg.auto === true &&
+check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.23 auto:true kept, LabelFade updated, 9 built-ins (incl. TouchGuard JS)',
+    builtin.packages.length === 9 && builtinPkg.version === '1.1.23' && builtinPkg.auto === true &&
     builtin.packages.some(p => p.id === 'com.shafuneko.touchguard') &&
     /function targetScale/.test(builtin.packages.find(p => p.id === 'com.34306.labelfade').script) &&
-    repoPkgFile && repoPkgFile.version === '1.1.22' && repoPkg && repoPkg.version === '1.1.22');
+    repoPkgFile && repoPkgFile.version === '1.1.23' && repoPkg && repoPkg.version === '1.1.23');
 
 // 6. Synthetic memory-image fixture test of the KnivesESP Python-heap / camera / IEntity / skeleton chains.
 require('./test_knivesesp_mem.js').runMemoryTests(tweakCode, check);

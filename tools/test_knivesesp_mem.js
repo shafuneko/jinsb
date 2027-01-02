@@ -616,7 +616,7 @@ function runMemoryTests(tweakCode, check) {
     const logs = [];
     let tickFn = null;
     const touchLog = [];
-    const touchMock = { down: false, x: 0, y: 0, failNext: '', downs: 0, moves: 0, ups: 0, cancels: 0,
+    const touchMock = { down: false, x: 0, y: 0, failNext: '', failCancelNext: false, downs: 0, moves: 0, ups: 0, cancels: 0,
         physicalActive: false, simulateCamera: false, camYaw: Math.PI, camPitch: 0, lastMoveX: undefined, lastMoveY: undefined };
     function setFixtureCam(yawRad, pitchRad) {
         var cp = Math.max(-1.2, Math.min(1.2, pitchRad)), cy = yawRad;
@@ -663,7 +663,8 @@ function runMemoryTests(tweakCode, check) {
         cancel(opts) {
             touchLog.push({ m: 'cancel', opts: opts || null });
             touchMock.cancels++;
-            if (opts && opts.id === undefined) touchMock.down = false;
+            if (touchMock.failCancelNext) { touchMock.failCancelNext = false; return { ok: false, api: '', error: 'mock cancel failure' }; }
+            if (opts && (opts.id === undefined || opts.id === 6)) touchMock.down = false;
             return { ok: true, api: 'iohid_local', error: '', released: true, action: 'cancel' };
         },
         tap(x, y, dur) {
@@ -1846,8 +1847,11 @@ function runMemoryTests(tweakCode, check) {
     // pause or release AutoAim. AutoAim keeps tracking with its small per-tick cap. Camera-diff user override is
     // an optional explicit pref (default OFF = 0ms).
     function forceTouchDown() {
+        if (touchMock.down) return true;
+        img.f32(cam + 0x7C, 0.0);
+        tick(20);
         img.f32(cam + 0x7C, 0.6);
-        for (let i = 0; i < 10 && !touchMock.down; i++) tick(20);
+        for (let i = 0; i < 12 && !touchMock.down; i++) tick(20);
         return touchMock.down;
     }
     forceTouchDown();
@@ -2094,6 +2098,71 @@ function runMemoryTests(tweakCode, check) {
     aa = status().autoAim;
     check('mem autoAim/visibleCheck: OFF ignores oracle and re-acquires', aa.visibleCheckEnabled === false && aa.visibleCheckActive === false && aa.target && aa.target.id === 'enemy1',
         JSON.stringify({ en: aa.visibleCheckEnabled, t: aa.target && aa.target.id }));
+
+    // v1.1.23: release is id6-only up + id6-only cancel retry; NEVER cancel-all (physical/other finger safety).
+    for (let i = 0; i < 8 && !touchMock.down; i++) tick(20);
+    if (!touchMock.down) forceTouchDown();
+    const logRelStart = touchLog.length;
+    const cancelsBeforeRel = touchMock.cancels;
+    touchMock.physicalActive = true;
+    sandbox.autoAimUiOpen = true;
+    tick(20);
+    aa = status().autoAim;
+    const upRel = touchLog.slice(logRelStart).filter((e) => e.m === 'up');
+    const cancelRel = touchLog.slice(logRelStart).filter((e) => e.m === 'cancel');
+    check('mem autoAim release (UI pause): up is id6-only with finite current coords, no cancel-all, physicalActive unaffected; status lastUpAt/lastCancelAt/cancelAllCount',
+        aa.touchDown === false && aa.pauseReason === 'ui_open' && aa.lastReleaseReason === 'ui_open' &&
+        aa.physicalActive === true && touchMock.physicalActive === true && aa.physicalTouchDetected === true &&
+        aa.cancelAllCount === 0 && aa.lastUpAt > 0 && aa.lastUpOk === true && aa.lastUpId === 6 &&
+        upRel.length >= 1 && upRel.every((e) => e.id === 6 && Number.isFinite(e.x) && Number.isFinite(e.y) &&
+            e.x >= safeXMin - 0.01 && e.x <= safeXMax + 0.01 && e.y >= safeYMin - 0.01 && e.y <= safeYMax + 0.01) &&
+        cancelRel.length === 0 && touchMock.cancels === cancelsBeforeRel,
+        JSON.stringify({ up: upRel.slice(-1), cancels: cancelRel.length, cancelAll: aa.cancelAllCount, phys: aa.physicalActive, lastUp: [aa.lastUpAt, aa.lastUpOk, aa.lastUpId], why: aa.lastReleaseReason }));
+    delete sandbox.autoAimUiOpen;
+    tick(60); tick(60);
+    if (!touchMock.down) forceTouchDown();
+    touchMock.failNext = 'up';
+    sandbox.autoAimUiOpen = true;
+    tick(20);
+    aa = status().autoAim;
+    const lastCancel = touchLog.slice().reverse().find((e) => e.m === 'cancel');
+    check('mem autoAim release (up failure): retries id6-only cancel, no cancel-all, lastCancelAt/lastCancelOk set, physicalActive preserved',
+        aa.touchDown === false && aa.pauseReason === 'ui_open' && aa.lastReleaseReason === 'ui_open' &&
+        aa.lastUpOk === false && aa.lastCancelOk === true && aa.lastCancelAt > 0 && aa.lastCancelId === 6 &&
+        aa.cancelAllCount === 0 && touchMock.cancels === cancelsBeforeRel + 1 &&
+        lastCancel && lastCancel.opts && lastCancel.opts.id === 6 &&
+        !touchLog.some((e) => e.m === 'cancel' && (!e.opts || e.opts.id === undefined || e.opts.all === true)) &&
+        touchMock.physicalActive === true && aa.physicalActive === true && touchMock.down === false,
+        JSON.stringify({ up: aa.lastUpOk, cancel: aa.lastCancelOk, lastCancel, cancelAll: aa.cancelAllCount, phys: aa.physicalActive, down: touchMock.down }));
+    delete sandbox.autoAimUiOpen;
+    tick(60); tick(60);
+    if (!touchMock.down) forceTouchDown();
+    touchMock.failNext = 'up'; touchMock.failCancelNext = true;
+    sandbox.autoAimUiOpen = true;
+    tick(20);
+    aa = status().autoAim;
+    const downsAfterFail = touchMock.downs;
+    check('mem autoAim release (up+cancel both fail): no cancel-all fallback, local release + cooldown, error recorded, physicalActive untouched',
+        aa.touchDown === false && aa.lastUpOk === false && aa.lastCancelOk === false && aa.lastReleaseReason === 'ui_open' &&
+        aa.pauseReason === 'ui_open' && aa.cancelAllCount === 0 &&
+        aa.lastError.indexOf('touch.up:') >= 0 && aa.lastError.indexOf('touch.cancel:') >= 0 &&
+        !touchLog.some((e) => e.m === 'cancel' && (!e.opts || e.opts.id === undefined || e.opts.all === true)) &&
+        touchMock.physicalActive === true && aa.physicalActive === true,
+        JSON.stringify({ up: aa.lastUpOk, cancel: aa.lastCancelOk, err: aa.lastError, cancelAll: aa.cancelAllCount, phys: aa.physicalActive }));
+    delete sandbox.autoAimUiOpen;
+    tick(20);
+    check('mem autoAim release failure cooldown: no immediate re-down after failed up/cancel; native cleanup/backoff owns residual',
+        touchMock.downs === downsAfterFail && status().autoAim.touchDown === false,
+        JSON.stringify({ downs: touchMock.downs - downsAfterFail, down: status().autoAim.touchDown }));
+    touchMock.down = false; touchMock.failNext = ''; touchMock.failCancelNext = false; touchMock.physicalActive = false;
+    tick(400); tick(100);
+    const allUpEvents = touchLog.filter((e) => e.m === 'up');
+    const allCancelEvents = touchLog.filter((e) => e.m === 'cancel');
+    check('mem autoAim all touch releases are id6-only: every up has id6 + finite coords, every cancel has {id:6}, no cancel-all ever, cancelAllCount=0',
+        allUpEvents.length >= 3 && allUpEvents.every((e) => e.id === 6 && Number.isFinite(e.x) && Number.isFinite(e.y)) &&
+        allCancelEvents.length >= 2 && allCancelEvents.every((e) => e.opts && e.opts.id === 6 && e.opts.all !== true) &&
+        status().autoAim.cancelAllCount === 0,
+        JSON.stringify({ ups: allUpEvents.length, cancels: allCancelEvents.length, sampleUp: allUpEvents.slice(-2), sampleCancel: allCancelEvents.slice(-2) }));
 
     // OFF releases immediately and removes the circle; residual finger 0.
     forceTouchDown();
