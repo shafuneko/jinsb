@@ -1,4 +1,4 @@
-# ESP_STYLE — KnivesESP ビジュアルデザイン刷新（v1.1.24 → v1.1.25）
+# ESP_STYLE — KnivesESP ビジュアルデザイン刷新（v1.1.24 → v1.1.26）
 
 対象: KnivesESP `source/tweaks/KnivesESP/tweak.js` / `package.json`（JS + prefs のみ。native レンダラ・AutoAim 制御・可視チェック・scheduler の挙動は変更なし）。
 関連: [ESP.md](ESP.md) / [AUTOAIM.md](AUTOAIM.md) / [ESP_FIXES20.md](ESP_FIXES20.md) / モックアップ [docs/esp_style_mockup.html](docs/esp_style_mockup.html)
@@ -63,7 +63,7 @@ if (bot) lw *= 0.9
 lwm    = clamp(lineWidth, 0.25, 5)
 ```
 
-| 項目 | Before (v1.1.24) | After (v1.1.25) |
+| 項目 | Before (v1.1.24) | After (v1.1.26) |
 |---|---|---|
 | alpha（通常） | `1 - 0.60*df` → 1.00..0.40 | `1 - 0.45*df` → 1.00..0.55 |
 | alpha（bot） | ×0.72 → 最大 0.29 | ×0.80 → 最大 0.44 |
@@ -252,7 +252,7 @@ distY = chipY + 2 + 13 + 1 + 8.5                           // = chipY + 24.5（�
 
 - 既存 56 キーの意味・既定値・範囲・選択肢は不変（`enemyColor #FFFFFF` / `teammateColor #30D158` / `botColor #FF2D95` / `palette` / `headColor #FF3B30` / `headFill false` / `showHeadMarker true` / `lineWidth 1` / `boxStyle コーナー枠` / `showNames false` / `showDistance false` / `distanceTopN 5` / `showHpBar true` / `statsPosition 左上` など）。
 - **新規 pref は 1 つだけ**: `labelBackdrop`（switch、既定 **ON**、タイトル「名前・距離の背景チップ」、`基本表示` 欄の `distanceTopN` の直後）。名前/距離の背景チップのみを切り替える。OFF でもラベルは下側配置・同じベースライン・影ストローク付きで描画される。
-- `snaplineWidth` は別ワーカー polyp が追加する独立スライダー（`lineWidth` とは独立、既定 1.0）。本ブランチの `drawEntitiesOps` は `cfg.snaplineWidth` があればそれを clamp(0.25..10) して使用し、無ければ 1.0 を使うため、マージ前後どちらでも動作する。
+- `snaplineWidth`（独立スライダー、`lineWidth` とは独立、既定 1.0、`基本表示` 欄の `lineWidth` の直後）は v1.1.25 で追加され本ブランチにもマージ済み。`drawEntitiesOps` は `cfg.snaplineWidth` を clamp(0.25..10) してスナップラインの lw にのみ使用する。
 
 ### 5.2 `showNames × showDistance × showHpBar × showHeadMarker × labelBackdrop` の組合せ
 
@@ -293,7 +293,7 @@ distY = chipY + 2 + 13 + 1 + 8.5                           // = chipY + 24.5（�
 
 ## 7. Host tests（追加・更新）
 
-実行: `node tools/test_knivesesp.js`（`test_knivesesp_mem.js` 含む全 host テスト）。本ブランチ時点で **865 PASS / 0 FAIL**（マージ後の最終値は [ESP_FIXES20.md](ESP_FIXES20.md) / CI を参照）。
+実行: `node tools/test_knivesesp.js`（`test_knivesesp_mem.js` 含む全 host テスト）。v1.1.25 マージ後の本ブランチで **870 PASS / 0 FAIL**（CI 値は [ESP_FIXES20.md](ESP_FIXES20.md) / CI を参照）。
 
 追加した主な検証:
 
@@ -318,7 +318,7 @@ distY = chipY + 2 + 13 + 1 + 8.5                           // = chipY + 24.5（�
 5. **AutoAim レティクル**: 非ロック = 破線 `[6,4]`・α0.58・lw1.25・`autoAimColor`・中心ドット r1.6 α0.72、中心 = 論理画面中心、半径 = pref。ロック中の実線・太ドット・ロック色は mem fixture のロック状態で検証。
 6. **HUD**: 統計チップ（左上 x3,y2 / 右上 chip 右端 LW-3 / 中央上 x中央,y4）、サイズ 10、`showBreakdown=false` でチップ短縮、`showStats=false` でテキスト・チップとも消える。進捗チップ x3・h16・`rgba(0,0,0,0.34)`。
 7. **色/線/破線/palette**: 既存の色・palette テストを新プロファイル（bot 破線 `[4,3]`・α≤0.80）へ更新し、`lineWidth`/`snaplineWidth`/`headColor`/`headFill`/`showHeadMarker` の挙動を維持。
-8. **package/esp-repo/default_source**: v1.1.25、57 キー（56+labelBackdrop）、12 セクション順序、NOTE 文言、生成物一致。
+8. **package/esp-repo/default_source**: v1.1.26、58 キー（56 + snaplineWidth + labelBackdrop）、12 セクション順序、NOTE 文言、生成物一致。
 
 ---
 
@@ -328,11 +328,12 @@ distY = chipY + 2 + 13 + 1 + 8.5                           // = chipY + 24.5（�
   - After（混在背景）: [docs/esp_style_after.png](docs/esp_style_after.png)
   - Before（v1.1.24 再現）: [docs/esp_style_before.png](docs/esp_style_before.png)
   - After（高輝度・雪原背景）: [docs/esp_style_after_bright.png](docs/esp_style_after_bright.png)
+  - After（暗所・夜景背景）: [docs/esp_style_after_dark.png](docs/esp_style_after_dark.png)
 - モックアップは実機スクリーンショットではなく、`ESP_STYLE.md` の座標式・色・サイズ・描画順を同一ロジックで Canvas に描いた設計モック。実機での最終確認は Breaker / オーナーが行う。
 
 ### 実機確認手順（Breaker 用チェックリスト）
 
-前提: `esp-repo/repo.json` 経由または `script_load` で KnivesESP 1.1.25 を導入（native 変更なしのため既存 IPA で可）。実機 MCP は本作業では触っていない。
+前提: `esp-repo/repo.json` 経由または `script_load` で KnivesESP 1.1.26 を導入（native 変更なしのため既存 IPA で可）。実機 MCP は本作業では触っていない。
 
 1. **デモ表示**（開発・デバッグ欄の `demo` ON、または `espDemo(true)`）— KRW 不要。
    - [ ] 既定（名前/距離 OFF）: チップは統計・進捗のみ。枠・頭マーカー・HP バー・スナップラインが従来よりわずかに明瞭、ボットは破線 `[4,3]`＋半透明。
@@ -361,15 +362,15 @@ distY = chipY + 2 + 13 + 1 + 8.5                           // = chipY + 24.5（�
 ## 9. 変更ファイル一覧
 
 - `source/tweaks/KnivesESP/tweak.js` — 視覚定数・`snaplineEndPoint`/`headMarkerRadius`/`espTextWidth`/`truncateLabel`/`computeLabelLayout`/`espLabelLayout`/`espDrawItems` 追加、`drawEntitiesOps` 刷新（下側ラベル・チップ・描画順・ボーン 3 polyline・新プロファイル）、`autoAimPushCircle`、`addChromeOps`、`buildDemoItems`、`labelBackdrop` config。
-- `source/tweaks/KnivesESP/package.json` — v1.1.25、`labelBackdrop` 追加、NOTE 更新（基本表示・ステータス表示・オートエイム基本）。
-- `tools/test_knivesesp.js` / `tools/test_knivesesp_mem.js` — 新仕様への更新と v1.1.25 ビジュアルテスト追加。
+- `source/tweaks/KnivesESP/package.json` — v1.1.26、`labelBackdrop` 追加、NOTE 更新（基本表示・ステータス表示・オートエイム基本）。v1.1.25 の `snaplineWidth` / NOTE はマージで保持。
+- `tools/test_knivesesp.js` / `tools/test_knivesesp_mem.js` — 新仕様への更新と v1.1.26 ビジュアルテスト追加（v1.1.25 snapline テストを統合）。
 - `tools/measure_esp_style.js` — ops/bytes/host 時間の計測スクリプト（新規）。
 - `ESP_STYLE.md`（本ファイル）、`ESP_FIXES20.md`、`docs/esp_style_mockup.html`、`docs/esp_style_before.png` / `after.png` / `after_bright.png`。
-- `ESP.md` / `AUTOAIM.md` / `.github/workflows/mcp-overlay.yml` — 仕様・リリースノート更新。
-- `jinsb/default_source.json` / `esp-repo/` — `tools/make_source.py` で再生成（v1.1.25）。
+- `ESP.md` / `AUTOAIM.md` / `.github/workflows/mcp-overlay.yml` — 仕様・リリースノート更新（v1.1.25 の snapline 修正と v1.1.26 のビジュアル刷新を両方記載）。
+- `jinsb/default_source.json` / `esp-repo/` — `tools/make_source.py` で再生成（v1.1.26）。
 
 ### 並行ワーカーとの境界（マージメモ）
 
-- **polyp（設定整理 + スナップライン修正）**: `snaplineWidth` pref（`基本表示`、`lineWidth` の直後）、`snaplineEndPoint`（頭側終点）、NOTE のスナップライン文言を追加。本ブランチは同じ `snaplineEndPoint` 仕様を内包し、`drawEntitiesOps` は `cfg.snaplineWidth` を参照する。マージ時は package.json の NOTE/`labelBackdrop` 位置とテストのキー順（58 キー）を統合する。
+- **polyp（設定整理 + スナップライン修正）**: v1.1.25 として origin/esp に push 済み（`snaplineWidth` pref、`snaplineEndPoint` 頭側終点、NOTE スナップライン文言、853 host tests）。本ブランチにマージ済みで、`snaplineEndPoint` は 1 定義、58 キー（`snaplineWidth` は `lineWidth` 直後、`labelBackdrop` は `distanceTopN` 直後）、`drawEntitiesOps` は `cfg.snaplineWidth` を参照する。
 - **oyster（非同期スケジューラ）**: `tick`/publish 経路。本ブランチは `drawEntitiesOps`/`addChromeOps`/`buildOps` の描画部分のみで、publish ロジック・`sceneKey`・オーバーレイ送信には触れていない。
 - **VisibleCheck フック**: `aimEntityVisible` 等は未変更。occluded/visible の描画スタイルは将来 `occludedColor` 等を追加する余地を残している。

@@ -448,7 +448,7 @@ var CONFIG_DEFAULTS = {
     enemyColor: '#FFFFFF', teammateColor: '#30D158', botColor: '#FF2D95',
     palette: '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA',
     maxEntities: 24, maxDistance: 500, distanceTopN: 5, updateHz: 60, renderFps: '60',
-    boneHz: 20, statsPosition: 'topLeft', lineWidth: 1.0, showHeadMarker: true, predictionMs: 35,
+    boneHz: 20, statsPosition: 'topLeft', lineWidth: 1.0, snaplineWidth: 1.0, showHeadMarker: true, predictionMs: 35,
     headFill: false, headColor: '#FF3B30', captureProtection: '通常（スクショ・録画に映る）', captureProtectionMethod: '自動',
     autoAim: false, autoAimRadius: 140, autoAimShowCircle: true, autoAimTargetPoint: 'head',
     autoAimIncludeBots: true, autoAimIncludeDowned: false, autoAimMaxStepPx: 8, autoAimDeadzonePt: 6,
@@ -603,6 +603,7 @@ function loadConfig() {
     c.renderFps = normRenderFps((rfPref === undefined || rfPref === null || rfPref === '') ? CONFIG_DEFAULTS.renderFps : rfPref);
     c.boneHz = clamp(Math.round(pnum('boneHz', CONFIG_DEFAULTS.boneHz)), 1, 60);
     c.lineWidth = clamp(pnum('lineWidth', CONFIG_DEFAULTS.lineWidth), 0.25, 5);
+    c.snaplineWidth = clamp(pnum('snaplineWidth', CONFIG_DEFAULTS.snaplineWidth), 0.25, 10);
     c.showHeadMarker = pbool('showHeadMarker', CONFIG_DEFAULTS.showHeadMarker);
     c.predictionMs = clamp(Math.round(pnum('predictionMs', CONFIG_DEFAULTS.predictionMs)), 0, 80);
     c.headFill = pbool('headFill', CONFIG_DEFAULTS.headFill);
@@ -657,6 +658,7 @@ function loadConfig() {
     c.renderFps = normRenderFps(c.renderFps);
     c.boneHz = clamp(Math.round(c.boneHz || 20), 1, 60);
     c.lineWidth = clamp(Number(c.lineWidth) || 1, 0.25, 5);
+    c.snaplineWidth = clamp(fin(Number(c.snaplineWidth)) ? Number(c.snaplineWidth) : 1, 0.25, 10);
     c.predictionMs = clamp(Math.round(Number(c.predictionMs) || 0), 0, 80);
     c.showHeadMarker = !!c.showHeadMarker;
     c.headFill = !!c.headFill;
@@ -4764,7 +4766,7 @@ function rgba(hex, alpha) {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// ESP visual style (v1.1.25 "HUD polish"). One place for every spacing/typography constant so the entity box,
+// ESP visual style (v1.1.26 "HUD polish"). One place for every spacing/typography constant so the entity box,
 // HP bar, below-box label cluster, stats HUD and AutoAim reticle share the same rhythm. See ESP_STYLE.md.
 //   Information hierarchy: box/corners + bones + head marker (primary) > HP + name + distance (secondary) >
 //   snapline (tertiary) > stats/progress/AutoAim chrome. Painter order is far -> near so the nearest target and
@@ -5664,7 +5666,7 @@ function cfgSummary() {
         showStats: cfg.showStats, showBreakdown: cfg.showBreakdown, showProgress: cfg.showProgress, useTeamPalette: cfg.useTeamPalette,
         enemyColor: cfg.enemyColor, teammateColor: cfg.teammateColor, botColor: cfg.botColor, palette: palette,
         maxEntities: cfg.maxEntities, maxDistance: cfg.maxDistance, distanceTopN: cfg.distanceTopN, updateHz: cfg.updateHz,
-          renderFps: cfg.renderFps, boneHz: cfg.boneHz, lineWidth: cfg.lineWidth, showHeadMarker: cfg.showHeadMarker,
+          renderFps: cfg.renderFps, boneHz: cfg.boneHz, lineWidth: cfg.lineWidth, snaplineWidth: cfg.snaplineWidth, showHeadMarker: cfg.showHeadMarker,
           predictionMs: cfg.predictionMs,
         headFill: cfg.headFill, headColor: cfg.headColor, statsPosition: cfg.statsPosition, captureProtection: cfg.captureProtection,
         captureProtectionMethod: cfg.captureProtectionMethod,

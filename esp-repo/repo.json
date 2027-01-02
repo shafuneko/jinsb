@@ -5,13 +5,13 @@
   {
    "id": "com.34306.knivesesp",
    "name": "Knives Out ESP",
-   "version": "1.1.25",
+   "version": "1.1.26",
    "author": "jinsb",
    "description": "荒野行動用ESP（Canvasオーバーレイ）。jinsbのKRWエンジンで外部メモリを読み取り専用で参照し、ゲームへの注入は行いません。Sources または MCP script_load でIPAを再インストールせずに更新できます。",
    "section": "Tweaks",
    "auto": true,
-   "file": "packages/com.34306.knivesesp-1.1.25.json",
-   "sha256": "aba1645a5bfadef9938f438c48459ff2d6b520a1558f3d9e384b015dc2c09a7e"
+   "file": "packages/com.34306.knivesesp-1.1.26.json",
+   "sha256": "59953c4b8aba52fbc8923d7dfd990e2b3df93bdc2fc55932da89321e4b6f036e"
   },
   {
    "id": "com.shafuneko.touchguard",

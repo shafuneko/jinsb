@@ -594,7 +594,7 @@ check('demo colours: bots dashed pink (#FF2D95, dash [4,3], translucent <=0.80),
     demoTeam.length === 2, JSON.stringify(demoCorners.map(o => ({ d: !!o.dash, c: o.c }))));
 const demoSnap = scene.ops.filter(o => o.t === 'line');
 const demoPoly = scene.ops.filter(o => o.t === 'poly');
-check('demo v1.1.25 style: corners lw 0.70-1.05 len 4.5-12, snap 1.0pt alpha<=0.28, bones 3 polylines/entity alpha 0.82*alpha and lw 0.55-0.95pt',
+check('demo v1.1.26 style: corners lw 0.70-1.05 len 4.5-12, snap 1.0pt alpha<=0.28, bones 3 polylines/entity alpha 0.82*alpha and lw 0.55-0.95pt',
     demoCorners.length === 8 && demoCorners.every(o => o.lw >= 0.70 && o.lw <= 1.05 && o.len >= 4.5 && o.len <= 12) &&
     demoSnap.length === 8 && demoSnap.every(o => o.lw === 1.0 && parseFloat(o.c.split(',')[3]) <= 0.28) &&
     demoSnap.filter(o => Array.isArray(o.dash) && o.dash[0] === 4 && o.dash[1] === 3).length === 1 &&
@@ -603,6 +603,63 @@ check('demo v1.1.25 style: corners lw 0.70-1.05 len 4.5-12, snap 1.0pt alpha<=0.
     !demoPoly.some(o => Array.isArray(o.dash)) &&
     demoPoly.some(o => parseFloat(o.c.split(',')[3]) >= 0.75),
     JSON.stringify({ corner: demoCorners[0], snap: demoSnap[0], poly: demoPoly[0] }));
+// v1.1.25: snaplineWidth is independent (only snapline lw changes) and clamps 0.25..10; endpoint is head side/top.
+const swFixedMs = 1767225600000;
+class SwFixedDate extends Date { constructor(...a) { super(...(a.length ? a : [swFixedMs])); } static now() { return swFixedMs; } }
+const swM = makeSandbox({ demo: true }, { Date: SwFixedDate }); swM.sandbox.espSetConfig({ showBones: true }); swM.tick();
+const snapSceneA = swM.draws[swM.draws.length - 1];
+const snapPart = (sc) => ({
+    snap: sc.ops.filter(o => o.t === 'line').map(o => o.lw),
+    corners: sc.ops.filter(o => o.t === 'corners').map(o => o.lw),
+    poly: sc.ops.filter(o => o.t === 'poly').map(o => o.lw),
+    circles: sc.ops.filter(o => o.t === 'circle').map(o => o.lw)
+});
+const swA = snapPart(snapSceneA);
+swM.sandbox.espSetConfig({ snaplineWidth: 4.25 }); swM.tick();
+const swB = snapPart(swM.draws[swM.draws.length - 1]);
+const swCfg = swM.sandbox.espStatus().config;
+check('snaplineWidth default 1.0 / config / espSetConfig: changing snaplineWidth changes ONLY snapline lw (box/bone/head circle lw unchanged)',
+    swA.snap.length > 0 && swA.snap.every(l => l === 1.0) && swCfg.snaplineWidth === 4.25 &&
+    swB.snap.length === swA.snap.length && swB.snap.every(l => l === 4.25) &&
+    JSON.stringify(swB.corners) === JSON.stringify(swA.corners) &&
+    JSON.stringify(swB.poly) === JSON.stringify(swA.poly) &&
+    JSON.stringify(swB.circles) === JSON.stringify(swA.circles),
+    JSON.stringify({ defaultSnap: swA.snap[0], newSnap: swB.snap[0], cornersSame: JSON.stringify(swB.corners) === JSON.stringify(swA.corners), polySame: JSON.stringify(swB.poly) === JSON.stringify(swA.poly), circlesSame: JSON.stringify(swB.circles) === JSON.stringify(swA.circles) }));
+swM.sandbox.espSetConfig({ lineWidth: 2.0, snaplineWidth: 4.25 }); swM.tick();
+const swD = snapPart(swM.draws[swM.draws.length - 1]);
+check('lineWidth changes box/bone/head circle lw but NOT snapline lw (snaplineWidth stays 4.25); reverse independence holds',
+    swD.snap.every(l => l === 4.25) &&
+    swD.corners.some(l => l !== swA.corners[0]) && swD.poly.some(l => l !== swA.poly[0]) &&
+    swD.circles.some(l => l !== swA.circles[0]),
+    JSON.stringify({ snap: swD.snap[0], cornerA: swA.corners[0], cornerD: swD.corners[0], polyD: swD.poly[0], circleD: swD.circles[0] }));
+swM.sandbox.espSetConfig({ snaplineWidth: 99 }); swM.tick();
+const swClampHi = swM.sandbox.espStatus().config.snaplineWidth;
+const swHiLw = snapPart(swM.draws[swM.draws.length - 1]).snap[0];
+swM.sandbox.espSetConfig({ snaplineWidth: 0.1 }); swM.tick();
+const swClampLo = swM.sandbox.espStatus().config.snaplineWidth;
+const swLoLw = snapPart(swM.draws[swM.draws.length - 1]).snap[0];
+const swPref = makeSandbox({ demo: true, snaplineWidth: 3.5 }); swPref.tick();
+const swPref99 = makeSandbox({ demo: true, snaplineWidth: 99 }); swPref99.tick();
+check('snaplineWidth clamps extreme values (0.1->0.25, 99->10) and loadConfig/espStatus read pref values (3.5; 99->10); default 1.0',
+    swClampHi === 10 && swHiLw === 10 && swClampLo === 0.25 && swLoLw === 0.25 &&
+    swPref.sandbox.espStatus().config.snaplineWidth === 3.5 &&
+    swPref99.sandbox.espStatus().config.snaplineWidth === 10 &&
+    swM.sandbox.espStatus().config.lineWidth === 2.0,
+    JSON.stringify({ hi: [swClampHi, swHiLw], lo: [swClampLo, swLoLw], pref: swPref.sandbox.espStatus().config.snaplineWidth, pref99: swPref99.sandbox.espStatus().config.snaplineWidth }));
+const spSB = makeSandbox({ demo: true }); spSB.tick();
+const spFn = spSB.sandbox.snaplineEndPoint;
+const spHead = spFn({ box: { l: 400, r: 474, t: 160, b: 200 }, headPoint: { x: 437.5, y: 163.87 } });
+const spNoHead = spFn({ box: { l: 400, r: 474, t: 160, b: 200 }, headPoint: null });
+const spBadHead = spFn({ box: { l: 400, r: 474, t: 160, b: 200 }, headPoint: { x: NaN, y: 10 } });
+const spClamp = spFn({ box: { l: 400, r: 474, t: 160, b: 200 }, headPoint: { x: 900, y: 0 } });
+const spClampLo = spFn({ box: { l: 400, r: 474, t: 160, b: 200 }, headPoint: { x: -500, y: 500 } });
+check('snapline endpoint: valid headPoint -> head point (same clamp as head marker); missing/invalid -> box top centre (cx,b.t); never box bottom',
+    spHead.x === 437.5 && spHead.y === 163.87 &&
+    spNoHead.x === 437 && spNoHead.y === 160 && spBadHead.x === 437 && spBadHead.y === 160 &&
+    Math.abs(spClamp.x - 476.88) < 0.001 && Math.abs(spClamp.y - 157.12) < 0.001 &&
+    Math.abs(spClampLo.x - 397.12) < 0.001 && Math.abs(spClampLo.y - 180) < 0.001 &&
+    spNoHead.y !== 200 && spBadHead.y !== 200 && spClamp.y !== 200 && spClampLo.y !== 200,
+    JSON.stringify({ head: spHead, none: spNoHead, bad: spBadHead, clamp: spClamp, clampLo: spClampLo }));
 // Stick-figure skeleton: every chains polyline is lines only, and the head(0) -> neck(1) -> pelvis(2) chain is present.
 const demoHeadChains = demoPoly.filter(o => o.pts.length === 6 && o.pts[0] === o.pts[2] && o.pts[2] === o.pts[4] && o.pts[1] < o.pts[3] && o.pts[3] < o.pts[5]);
 check('demo bones are a stick figure: head->neck->pelvis chain in line polylines (head circle is a separate marker op)',
@@ -662,7 +719,7 @@ check('useTeamPalette colours enemy teams only; teammates remain green and palet
     !pal.sandbox.espStatus().config.palette.some(c => String(c).toLowerCase() === '#30d158'));
 
 // ============================================================================================================
-// v1.1.25 ESP visual style: below-box label cluster, chip backdrop, ellipsis, edge clamp/flip, snapline
+// v1.1.26 ESP visual style: below-box label cluster, chip backdrop, ellipsis, edge clamp/flip, snapline
 // endpoint (head side), HUD chips, AutoAim reticle states, painter order and ops/bytes budget. See ESP_STYLE.md.
 // ============================================================================================================
 const lbCore = makeSandbox({ demo: true }); lbCore.tick();
@@ -831,21 +888,6 @@ for (const showNames of [false, true]) for (const showDistance of [false, true])
 check('pref combination matrix (showNames x showDistance x showHpBar x showHeadMarker x labelBackdrop = 32 scenes): exact op counts, chips/texts in bounds, chips never overlap HP bars',
     comboResults.length === 32 && comboResults.every(Boolean), JSON.stringify(comboResults));
 
-// Snapline endpoint: head side (headPoint + same clamp as head marker) or box top centre; independent of labels.
-const spFn = lbCore.sandbox.snaplineEndPoint;
-const spHead = spFn({ box: { l: 400, r: 474, t: 160, b: 200 }, headPoint: { x: 437.5, y: 163.87 } });
-const spNoHead = spFn({ box: { l: 400, r: 474, t: 160, b: 200 }, headPoint: null });
-const spBadHead = spFn({ box: { l: 400, r: 474, t: 160, b: 200 }, headPoint: { x: NaN, y: 10 } });
-const spClamp = spFn({ box: { l: 400, r: 474, t: 160, b: 200 }, headPoint: { x: 900, y: 0 } });
-const spClampLo = spFn({ box: { l: 400, r: 474, t: 160, b: 200 }, headPoint: { x: -500, y: 500 } });
-check('snapline endpoint: valid headPoint -> head point (same clamp as head marker); missing/invalid -> box top centre (cx,b.t); never box bottom',
-    spHead.x === 437.5 && spHead.y === 163.87 &&
-    spNoHead.x === 437 && spNoHead.y === 160 && spBadHead.x === 437 && spBadHead.y === 160 &&
-    Math.abs(spClamp.x - 476.88) < 0.001 && Math.abs(spClamp.y - 157.12) < 0.001 &&
-    Math.abs(spClampLo.x - 397.12) < 0.001 && Math.abs(spClampLo.y - 180) < 0.001 &&
-    spNoHead.y !== 200 && spBadHead.y !== 200 && spClamp.y !== 200 && spClampLo.y !== 200,
-    JSON.stringify({ head: spHead, none: spNoHead, bad: spBadHead, clamp: spClamp, clampLo: spClampLo }));
-// Drawing helper (espDrawItems) tests: painter order, snapline vs labels, head marker alignment, flip above.
 const drawItemsFn = lbCore.sandbox.espDrawItems;
 function synBones(box) {
     const mid = (box.l + box.r) / 2, top = box.t, bot = box.b, bw = box.r - box.l, bh = box.b - box.t;
@@ -1319,13 +1361,16 @@ const prefDef = (k) => { const r = pkg.prefs.find((x) => x.key === k); return r 
 const updPref = pkg.prefs.find((x) => x.key === 'updateHz');
 const predPref = pkg.prefs.find((x) => x.key === 'predictionMs');
 const lwPref = pkg.prefs.find((x) => x.key === 'lineWidth');
+const slwPref = pkg.prefs.find((x) => x.key === 'snaplineWidth');
 const capPref = pkg.prefs.find((x) => x.key === 'captureProtection');
-check('package v1.1.25 prefs defaults: botColor #FF2D95, palette without green, updateHz 60 (slider 5-120), predictionMs 35 (slider 0-80, 0=OFF), renderFps 60 (default), lineWidth 0.5..3 default 1, labelBackdrop true, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動, AutoAim defaults OFF/140/頭/bots true/downed false/visibleCheck true, drag center 0.50/0.50 + maxDragPt 120 + noTargetGrace 500ms, maxStepPx 8 (human-priority cap), userOverrideMs 0 (OFF)',
-    pkg.version === '1.1.25' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 60 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
+check('package v1.1.26 prefs defaults: botColor #FF2D95, palette without green, updateHz 60 (slider 5-120), predictionMs 35 (slider 0-80, 0=OFF), renderFps 60 (default), lineWidth 0.5..3 default 1, snaplineWidth 0.25..10 step 0.25 default 1 (independent), labelBackdrop true, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動, AutoAim defaults OFF/140/頭/bots true/downed false/visibleCheck true, drag center 0.50/0.50 + maxDragPt 120 + noTargetGrace 500ms, maxStepPx 8 (human-priority cap), userOverrideMs 0 (OFF)',
+    pkg.version === '1.1.26' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 60 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
     !!predPref && predPref.kind === 'slider' && predPref.default === 35 && predPref.min === 0 && predPref.max === 80 && predPref.step === 1 &&
     prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' && prefDef('renderFps') === '60' &&
     !!lwPref && lwPref.min === 0.5 && lwPref.max === 3 && lwPref.step === 0.25 && lwPref.default === 1 &&
     prefDef('labelBackdrop') === true && pkg.prefs.find(x => x.key === 'labelBackdrop').kind === 'switch' &&
+    !!slwPref && slwPref.kind === 'slider' && slwPref.min === 0.25 && slwPref.max === 10 && slwPref.step === 0.25 && slwPref.default === 1 &&
+    prefDef('snaplineWidth') === 1 && lwPref.min === 0.5 && lwPref.max === 3 &&
     prefDef('showHeadMarker') === true && prefDef('headFill') === false && prefDef('headColor') === '#FF3B30' && prefDef('showBones') === false &&
     !!capPref && capPref.options.length === 2 && capPref.options[0] === '通常（スクショ・録画に映る）' &&
     capPref.options[1] === '保護（実験的・要実機確認）' && prefDef('captureProtection') === capPref.options[0] &&
@@ -1394,7 +1439,7 @@ check('NOTE rows cover 枠 / 色 / スナップライン / HP・名前・距離 
     noteWith('HPは取得できた対象のみバー表示').length >= 1 && noteWith('名前/距離は既定OFF').length >= 1 &&
     noteWith('検出人数とFPS').length >= 1 && noteWith('進捗を表示').length >= 1 &&
     noteWith('60推奨').length >= 1 && noteWith('5〜120').length >= 1 && noteWith('ANE接続').length >= 1 && noteWith('ダミー8体').length >= 1);
-// v1.1.25: below-box label cluster + labelBackdrop NOTE / AutoAim reticle style NOTE.
+// v1.1.26: below-box label cluster + labelBackdrop NOTE / AutoAim reticle style NOTE.
 check('NOTE explains below-box labels (box → HP → name → distance, 16-cell ellipsis, chip, clamp, flip above on bottom edge) and AutoAim reticle states',
     noteWith('名前と距離は枠の下側に中央揃えで表示').length >= 1 &&
     noteWith('HPバー表示時は枠→HPバー→名前→距離の順（重なりなし）').length >= 1 &&
@@ -1403,6 +1448,11 @@ check('NOTE explains below-box labels (box → HP → name → distance, 16-cell
     noteWith('画面左右はクランプ、下端付近は枠の上へ反転').length >= 1 &&
     noteWith('半透明の黒チップ付きで表示').length >= 1 &&
     noteWith('非ロック中は破線の細い円＋小さい中心点、ロック中は実線の太い円＋大きい中心点').length >= 1);
+check('Basic-display NOTE explains snapline head-side endpoint (box top fallback) and snaplineWidth as independent from lineWidth',
+    noteWith('終点は対象の頭側で、頭が取れない場合は枠上端中央').length >= 1 &&
+    noteWith('スナップラインの太さ（スナップライン専用・既定1.0・範囲0.25〜10・0.25刻み').length >= 1 &&
+    noteWith('線の太さとは独立してスナップラインのlwだけを変更').length >= 1 &&
+    noteWith('線の太さ（枠・ボーン・頭マーカー・円など）').length >= 1);
 check('fixes18 NOTE covers Canvas 60fps (renderFps 60 cap), updateHz default 60 (5-120), async latest-scene coalesce and ANE limits',
     noteWith('描画はCanvas(WKWebView)の安定60fps').length >= 1 && noteWith('描画FPSは60上限').length >= 1 &&
     noteWith('ProMotion端末でも90/120設定は60で動作').length >= 1 && noteWith('既定60推奨').length >= 1 &&
@@ -1420,10 +1470,10 @@ check('fixes18 NOTE covers Canvas 60fps (renderFps 60 cap), updateHz default 60 
     noteWith('Canvasはscene到着時に即描画（前回から4ms以内はスキップ、rAFも継続）').length >= 1 &&
     noteRows.length >= 9,
     'notes=' + noteRows.length);
-// v1.1.25: prefs reorganized into 12 functional sections (NOTE heading + settings), all 57 setting keys kept once
-// (v1.1.24 56 keys + labelBackdrop in 基本表示).
+// v1.1.26: prefs reorganized into 12 functional sections (NOTE heading + settings), all 58 setting keys kept once
+// (v1.1.24 56 keys + snaplineWidth after lineWidth + labelBackdrop after distanceTopN in 基本表示).
 const expectedSections = [
-    { heading: '【基本表示】', keys: ['rotation','boxStyle','showBox','showSnapline','lineWidth','showHeadMarker','headFill','headColor','showBones','showHpBar','showNames','showDistance','distanceTopN','labelBackdrop'] },
+    { heading: '【基本表示】', keys: ['rotation','boxStyle','showBox','showSnapline','lineWidth','snaplineWidth','showHeadMarker','headFill','headColor','showBones','showHpBar','showNames','showDistance','distanceTopN','labelBackdrop'] },
     { heading: '【描画対象・フィルタ】', keys: ['showTeam','hideBots','maxEntities','maxDistance'] },
     { heading: '【カラー・チームパレット】', keys: ['useTeamPalette','enemyColor','teammateColor','botColor','palette'] },
     { heading: '【ステータス表示】', keys: ['showStats','showBreakdown','statsPosition','showProgress'] },
@@ -1437,7 +1487,7 @@ const expectedSections = [
     { heading: '【開発・デバッグ】', keys: ['demo'] }
 ];
 const expectedKeyOrder = expectedSections.flatMap(s => s.keys);
-check('prefs organized into 12 logical sections with NOTE headers and all 57 setting keys kept once in order',
+check('prefs organized into 12 logical sections with NOTE headers and all 58 setting keys kept once in order',
     prefKeys.length === expectedKeyOrder.length && JSON.stringify(prefKeys) === JSON.stringify(expectedKeyOrder) &&
     expectedSections.every(s => notesAll.some(t => t.indexOf(s.heading) === 0)) &&
     pkg.prefs[0].kind === 'note' && pkg.prefs.filter(r => r.kind === 'note').length === expectedSections.length &&
@@ -1509,7 +1559,7 @@ check('prefs defaults unchanged for core display/perf/capture keys',
     prefDef('distanceTopN') === 5 && prefDef('useTeamPalette') === false && prefDef('enemyColor') === '#FFFFFF' &&
     prefDef('teammateColor') === '#30D158' && prefDef('showStats') === true && prefDef('showBreakdown') === true &&
     prefDef('showProgress') === true && prefDef('updateHz') === 60 && prefDef('renderFps') === '60' &&
-    prefDef('lineWidth') === 1 && prefDef('labelBackdrop') === true && prefDef('showHeadMarker') === true && prefDef('headFill') === false && prefDef('predictionMs') === 35 &&
+    prefDef('lineWidth') === 1 && prefDef('snaplineWidth') === 1 && prefDef('labelBackdrop') === true && prefDef('showHeadMarker') === true && prefDef('headFill') === false && prefDef('predictionMs') === 35 &&
     prefDef('headColor') === '#FF3B30' && prefDef('showBones') === false && prefDef('captureProtection') === '通常（スクショ・録画に映る）');
 const scriptLoadM = fs.readFileSync(path.join(root, 'jinsb/Script.m'), 'utf8');
 const sourcesLogM = fs.readFileSync(path.join(root, 'jinsb/Sources.m'), 'utf8');
@@ -2202,11 +2252,11 @@ check('upstream 2.6.0 AppEngine regenerated with new symbols; workflow regenerat
     /python3 tools\/make_stay\.py/.test(workflowM) && /git diff --exit-code -- jinsb\/default_source\.json esp-repo jinsb\/stay\.json/.test(workflowM) &&
     /Version: jinsb 2\.6\.0 base \(upstream 34306\/jinsb 2\.6\.0, 388ee8c\) \+ fork fixes17/.test(workflowM) &&
     /KnivesESP and source\/MCP scripts/.test(workflowM));
-check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.25 auto:true kept, LabelFade updated, 9 built-ins (incl. TouchGuard JS)',
-    builtin.packages.length === 9 && builtinPkg.version === '1.1.25' && builtinPkg.auto === true &&
+check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.26 auto:true kept, LabelFade updated, 9 built-ins (incl. TouchGuard JS)',
+    builtin.packages.length === 9 && builtinPkg.version === '1.1.26' && builtinPkg.auto === true &&
     builtin.packages.some(p => p.id === 'com.shafuneko.touchguard') &&
     /function targetScale/.test(builtin.packages.find(p => p.id === 'com.34306.labelfade').script) &&
-    repoPkgFile && repoPkgFile.version === '1.1.25' && repoPkg && repoPkg.version === '1.1.25');
+    repoPkgFile && repoPkgFile.version === '1.1.26' && repoPkg && repoPkg.version === '1.1.26');
 
 // 6. Synthetic memory-image fixture test of the KnivesESP Python-heap / camera / IEntity / skeleton chains.
 require('./test_knivesesp_mem.js').runMemoryTests(tweakCode, check);

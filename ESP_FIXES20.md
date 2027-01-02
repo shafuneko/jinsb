@@ -1,6 +1,7 @@
-# ESP_FIXES20 — KnivesESP v1.1.25 ESP ビジュアル刷新＋名前/距離の下側表示
+# ESP_FIXES20 — KnivesESP v1.1.26 ESP ビジュアル刷新＋名前/距離の下側表示（v1.1.25 スナップライン修正統合）
 
-対象: KnivesESP 1.1.25（JS + prefs パッケージのみ。native レンダラ / AutoAim 制御 / visibleCheck / scheduler の挙動は変更なし）。
+対象: KnivesESP 1.1.26（JS + prefs パッケージのみ。native レンダラ / AutoAim 制御 / visibleCheck / scheduler の挙動は変更なし）。
+KnivesESP v1.1.25（polyp: `snaplineWidth` 追加・スナップライン終点を頭側 `snaplineEndPoint` へ修正・12 セクション 57 キー）を origin/esp からマージ済みで、v1.1.26 はその上にビジュアル刷新と `labelBackdrop`（58 キー）を追加したもの。
 設計の詳細・before/after 仕様・組合せ表・実機チェックリストは [ESP_STYLE.md](ESP_STYLE.md) を参照。
 
 ## 1. オーナー依頼
@@ -17,7 +18,7 @@
 - 長い名前: 16 表示セル（CJK/全角=2）で `…` 省略。幅推定 `espTextWidth` を `maxw` に渡し、チップ外へはみ出さずチップ内で圧縮。改行/タブは空白化、空白のみの名前は非表示。
 - 画面左右: チップとテキストを同じ中心で `4..LW-4` にクランプ。極端に狭い画面では `chipW = LW-8`, `maxw = LW-16`。
 - 画面下端: 下側に入らなければ**枠の上へ反転**（頭マーカー円の最上端から `3pt` 以上、頭マーカー OFF なら `3pt`）。上下とも入らない場合のみ `4..LH-4` にクランプ。
-- **スナップライン非干渉**: 開始点 `(LW/2, 0)`、終点は `snaplineEndPoint`（`headPoint` を頭マーカーと同一 clamp、無ければ枠上端中央 `(cx, b.t)`。足元・ラベルには付かない）。ラベルの有無・配置で line op は不変。並行ワーカー polyp の snapline 修正と同仕様を内包し、`cfg.snaplineWidth` があればスナップラインの lw に使用する（無ければ 1.0）。
+- **スナップライン非干渉**: 開始点 `(LW/2, 0)`、終点は `snaplineEndPoint`（`headPoint` を頭マーカーと同一 clamp、無ければ枠上端中央 `(cx, b.t)`。足元・ラベルには付かない）。ラベルの有無・配置で line op は不変。v1.1.25 の snapline 修正（`snaplineEndPoint` 頭側終点 + 独立 `snaplineWidth` 0.25..10 / 既定 1.0）を origin/esp からマージ済みで、`drawEntitiesOps` は `cfg.snaplineWidth` をスナップラインの lw にのみ使用する。スナップラインの色は `rgba(base, 0.28 * alpha)`、bot は破線 `[4,3]`。
 
 ### 2.2 視覚デザイン刷新（ESP 全体）
 
@@ -36,7 +37,7 @@
 
 ## 3. Host tests
 
-- `node tools/test_knivesesp.js`（`test_knivesesp_mem.js` を含む）: **866 PASS / 0 FAIL**（local、Windows Node v24.20.0。マージ前の本ブランチ時点。並行ワーカーのテスト統合後の最終値は CI を参照）。
+- `node tools/test_knivesesp.js`（`test_knivesesp_mem.js` を含む）: **870 PASS / 0 FAIL**（local、Windows Node v24.20.0。v1.1.25 マージ後。CI 値は §6 を参照）。
 - 追加・更新した主な検証（詳細は [ESP_STYLE.md](ESP_STYLE.md) §7）:
   - `espLabelLayout` 純関数: 下側配置座標、名前のみ/距離のみ/両方/HP なし/hasHp=false/両方 OFF、長名 ASCII/CJK/混在/空白/制御文字、左右クランプ（左端・右端・60pt 極小画面・portrait）、下端反転（頭マーカー半径 2hr+3、頭マーカー OFF は 3pt）、クランプ
   - demo 実シーン: チップ 29/17/15pt、名前 11pt、距離 9pt mono、長名 `Enemy3_LongDisp…`、HP バー非重複（`>= b.b+9`）、ベースライン差 12 / 12.5、`labelBackdrop=false` でチップのみ消える、距離のみシーン、**32 通り組合せマトリクス**
@@ -44,19 +45,19 @@
   - 描画順 遠→近、全要素 ON 11 ops/体、24 体クラウド 262 entity ops / 29,284 B、64 KiB 未満
   - AutoAim 非ロック（破線・ドット）/ロック中（実線・太ドット・ロック色、mem fixture）
   - HUD チップ（左上/右上/中央上、showBreakdown/showStats）、進捗チップ
-  - package v1.1.25 / 57 キー / 12 セクション / NOTE / default_source / esp-repo 一致
+  - package v1.1.26 / 58 キー（56 + snaplineWidth + labelBackdrop）/ 12 セクション / NOTE / default_source / esp-repo 一致（v1.1.25 の snaplineWidth・head-side endpoint テストも統合）
 - 計測スクリプト: `node tools/measure_esp_style.js [before-tweak.js] source/tweaks/KnivesESP/tweak.js`
 
 ## 4. ドキュメント / モックアップ
 
 - [ESP_STYLE.md](ESP_STYLE.md): 現状監査・デザイン原則・before/after 仕様（座標式/色/サイズ）・下側レイアウト仕様・prefs 組合せ表・パフォーマンス・実機確認手順/チェックリスト・並行ワーカーとのマージメモ。
-- [docs/esp_style_mockup.html](docs/esp_style_mockup.html): Before/After 切替・背景 3 種・各 prefs トグル付きの設計モック（ScriptCanvasHtml.m と同じ描画意味論の Canvas）。PNG: `docs/esp_style_before.png` / `docs/esp_style_after.png` / `docs/esp_style_after_bright.png`（設計モックであり実機スクショではない）。
-- [ESP.md](ESP.md) §4.2/4.3、[AUTOAIM.md](AUTOAIM.md) を v1.1.25 仕様へ更新。
-- `.github/workflows/mcp-overlay.yml` のリリースノートに v1.1.25 の記載を追加。
+- [docs/esp_style_mockup.html](docs/esp_style_mockup.html): Before/After 切替・背景 3 種・各 prefs トグル付きの設計モック（ScriptCanvasHtml.m と同じ描画意味論の Canvas）。PNG: `docs/esp_style_before.png` / `docs/esp_style_after.png` / `docs/esp_style_after_bright.png` / `docs/esp_style_after_dark.png`（設計モックであり実機スクショではない）。
+- [ESP.md](ESP.md) §4.2/4.3、[AUTOAIM.md](AUTOAIM.md) を v1.1.26 仕様へ更新（v1.1.25 スナップライン仕様を含む）。
+- `.github/workflows/mcp-overlay.yml` のリリースノートに v1.1.25（snapline）と v1.1.26（visual refresh）の記載を追加。
 
 ## 5. 並行ワーカーとの統合メモ
 
-- polyp（設定整理 + スナップライン修正）: `snaplineWidth` pref・`snaplineEndPoint`・NOTE のスナップライン文言。本ブランチは `snaplineEndPoint` と `cfg.snaplineWidth` 参照を内包済み。マージ時に package.json（`基本表示` NOTE・`labelBackdrop`/`snaplineWidth` の位置・版番号）とテストのキー順（58 キー）を統合する。
+- polyp（設定整理 + スナップライン修正）: v1.1.25 として origin/esp に push 済み（`snaplineWidth` pref・`snaplineEndPoint`・NOTE のスナップライン文言、host tests 853 PASS、CI 53262473865、IPA 4,540,000 bytes / SHA256 b86eda7f）。本ブランチにマージ済み: `snaplineEndPoint` は 1 定義、package.json は 58 キー（`snaplineWidth` は `lineWidth` 直後、`labelBackdrop` は `distanceTopN` 直後）、`基本表示` NOTE は両方の説明を含む。mem テストのスナップライン順序検証は描画順 遠→近（v1.1.26）に合わせて更新。
 - oyster（非同期スケジューラ）: `tick`/publish 経路。本ブランチは `drawEntitiesOps`/`addChromeOps`/`buildDemoItems`/`autoAimPushCircle` と config のみで、publish/sceneKey/送信経路は未変更。
 - VisibleCheck フック（`aimEntityVisible` 等）は未変更。
 
