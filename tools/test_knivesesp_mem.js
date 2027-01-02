@@ -837,7 +837,23 @@ function runMemoryTests(tweakCode, check) {
         !!statsOp1 && statsOp1.s === '5 players  60fps | team 1 | enemy 2 | bot 2' && statsOp1.size === 9 && statsOp1.align === 'left' && statsOp1.x === 8 && statsOp1.y <= 14,
         JSON.stringify(statsOp1));
     check('mem fixture: progress line reports avatars 6 and unresolved 1', texts().some((s) => s.indexOf('ESP: engine OK / cam OK / pos OK / avatars 6 (team 1, enemy 2, bot 2) / unresolved 1') === 0), texts().filter((s) => s.indexOf('ESP:') === 0).join(' | '));
-    check('mem fixture: snap lines start at top centre of the logical screen (437, 0)', scene1.ops.filter((o) => o.t === 'line').every((o) => o.x1 === 437 && o.y1 === 0));
+    const snapLines1 = scene1.ops.filter((o) => o.t === 'line');
+    const snapExpected = st.drawnItems.map((d) => {
+        const hp = d.headPoint, w = d.box.r - d.box.l, h = d.box.b - d.box.t;
+        if (hp) {
+            let hr = Math.max(2.2, Math.min(14, h * 0.072));
+            if (w > 0.5) hr = Math.max(2.2, Math.min(14, Math.min(h * 0.072, w * 0.42)));
+            return { x: Math.max(d.box.l - hr, Math.min(d.box.r + hr, hp[0])), y: Math.max(d.box.t - hr, Math.min(d.box.t + h * 0.5, hp[1])) };
+        }
+        return { x: (d.box.l + d.box.r) / 2, y: d.box.t };
+    });
+    check('mem fixture: snap lines start at top centre (437,0) and end at the target head side (headPoint, same clamp as marker) — never at the box bottom/feet',
+        snapLines1.length === st.drawnItems.length && snapLines1.every((o, i) => o.x1 === 437 && o.y1 === 0 &&
+            Math.abs(o.x2 - snapExpected[i].x) <= 0.05 && Math.abs(o.y2 - snapExpected[i].y) <= 0.05 &&
+            Math.abs(o.y2 - st.drawnItems[i].box.b) > 1) &&
+        st.drawnItems.some((d) => !!d.headPoint) &&
+        snapLines1.some((o, i) => !!st.drawnItems[i].headPoint && Math.abs(o.y2 - st.drawnItems[i].headPoint[1]) <= 0.05 && Math.abs(o.y2 - st.drawnItems[i].box.t) > 0.2),
+        JSON.stringify({ lines: snapLines1.length, drawn: st.drawnItems.length, expected: snapExpected, actual: snapLines1.map((o) => [o.x2, o.y2]), boxes: st.drawnItems.map((d) => [d.box.t, d.box.b]) }));
     // bone resolves: 320-bone rig with FACIAL_head at index 8; bot rig with head at index 2 -> per-skeleton map
     const enemyInfo = entById(st, 'enemy1'), botInfo = entById(st, 'bot1');
     check('mem fixture: FACIAL_head alias resolves head bone by name (index 8 of 320)', enemyInfo.boneCount === 320 && enemyInfo.boneIdx && enemyInfo.boneIdx.head === 8 && enemyInfo.boneIdx.lhand === 12 && enemyInfo.boneIdx.rfoot === 7, JSON.stringify(enemyInfo.boneIdx));
@@ -879,7 +895,7 @@ function runMemoryTests(tweakCode, check) {
     const poly1 = scene1.ops.filter((o) => o.t === 'poly');
     check('mem fixture: thin box/snap style kept; bones are line-only stick-figure polylines (alpha 0.85*alpha, lw 0.7-1.0pt, head chain included) + red head circles',
         corners1.every((o) => o.len >= 4 && o.lw >= 0.55 && o.lw <= 0.9) &&
-        snap1.length > 0 && snap1.every((o) => o.lw === 0.5 && parseFloat(o.c.split(',')[3]) <= 0.3) &&
+        snap1.length > 0 && snap1.every((o) => o.lw === 1.0 && parseFloat(o.c.split(',')[3]) <= 0.3) &&
         poly1.length === 5 * 6 && poly1.every((o) => o.lw >= 0.7 && o.lw <= 1.0 && parseFloat(o.c.split(',')[3]) <= 0.85 && (o.pts.length === 6 || o.pts.length === 8)) &&
         poly1.filter((o) => o.pts.length === 6 && o.pts[0] === o.pts[2] && o.pts[2] === o.pts[4]).length >= 5 &&
         poly1.some((o) => parseFloat(o.c.split(',')[3]) >= 0.75) && scene1.ops.filter((o) => o.t === 'circle').length === 5 &&

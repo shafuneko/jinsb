@@ -448,7 +448,7 @@ var CONFIG_DEFAULTS = {
     enemyColor: '#FFFFFF', teammateColor: '#30D158', botColor: '#FF2D95',
     palette: '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA',
     maxEntities: 24, maxDistance: 500, distanceTopN: 5, updateHz: 60, renderFps: '60',
-    boneHz: 20, statsPosition: 'topLeft', lineWidth: 1.0, showHeadMarker: true, predictionMs: 35,
+    boneHz: 20, statsPosition: 'topLeft', lineWidth: 1.0, snaplineWidth: 1.0, showHeadMarker: true, predictionMs: 35,
     headFill: false, headColor: '#FF3B30', captureProtection: '通常（スクショ・録画に映る）', captureProtectionMethod: '自動',
     autoAim: false, autoAimRadius: 140, autoAimShowCircle: true, autoAimTargetPoint: 'head',
     autoAimIncludeBots: true, autoAimIncludeDowned: false, autoAimMaxStepPx: 8, autoAimDeadzonePt: 6,
@@ -602,6 +602,7 @@ function loadConfig() {
     c.renderFps = normRenderFps((rfPref === undefined || rfPref === null || rfPref === '') ? CONFIG_DEFAULTS.renderFps : rfPref);
     c.boneHz = clamp(Math.round(pnum('boneHz', CONFIG_DEFAULTS.boneHz)), 1, 60);
     c.lineWidth = clamp(pnum('lineWidth', CONFIG_DEFAULTS.lineWidth), 0.25, 5);
+    c.snaplineWidth = clamp(pnum('snaplineWidth', CONFIG_DEFAULTS.snaplineWidth), 0.25, 10);
     c.showHeadMarker = pbool('showHeadMarker', CONFIG_DEFAULTS.showHeadMarker);
     c.predictionMs = clamp(Math.round(pnum('predictionMs', CONFIG_DEFAULTS.predictionMs)), 0, 80);
     c.headFill = pbool('headFill', CONFIG_DEFAULTS.headFill);
@@ -656,6 +657,7 @@ function loadConfig() {
     c.renderFps = normRenderFps(c.renderFps);
     c.boneHz = clamp(Math.round(c.boneHz || 20), 1, 60);
     c.lineWidth = clamp(Number(c.lineWidth) || 1, 0.25, 5);
+    c.snaplineWidth = clamp(fin(Number(c.snaplineWidth)) ? Number(c.snaplineWidth) : 1, 0.25, 10);
     c.predictionMs = clamp(Math.round(Number(c.predictionMs) || 0), 0, 80);
     c.showHeadMarker = !!c.showHeadMarker;
     c.headFill = !!c.headFill;
@@ -4754,8 +4756,24 @@ function rgba(hex, alpha) {
     return 'rgba(' + r + ',' + g + ',' + b + ',' + (Math.round(alpha * 100) / 100) + ')';
 }
 
+// Snapline endpoint: the target's head side (same clamp as the head marker), or the top-centre of the box when
+// no valid head point is available. It must never attach to the box bottom (feet).
+function snaplineEndPoint(it) {
+    if (!it || !it.box) return null;
+    var b = it.box, w = b.r - b.l, h = b.b - b.t;
+    if (!(w > 0) || !(h > 0)) return { x: (b.l + b.r) / 2, y: b.t };
+    var hp = it.headPoint;
+    if (hp && fin(hp.x) && fin(hp.y)) {
+        var hr = clamp(h * 0.072, 2.2, 14);
+        if (w > 0.5) hr = clamp(Math.min(h * 0.072, w * 0.42), 2.2, 14);
+        return { x: clamp(hp.x, b.l - hr, b.r + hr), y: clamp(hp.y, b.t - hr, b.t + h * 0.5) };
+    }
+    return { x: (b.l + b.r) / 2, y: b.t };
+}
+
 function drawEntitiesOps(items, ops, LW, LH) {
     var maxD = cfg.maxDistance > 0 ? cfg.maxDistance : 300;
+    var snaplineW = clamp(fin(cfg.snaplineWidth) ? cfg.snaplineWidth : 1, 0.25, 10);
     for (var i = 0; i < items.length; i++) {
         var it = items[i], b = it.box;
         if (!b || !(b.r > b.l) || !(b.b > b.t)) continue;
@@ -4773,7 +4791,8 @@ function drawEntitiesOps(items, ops, LW, LH) {
         var dash = it.isBot ? [3, 3] : null;
         var cx = (b.l + b.r) / 2;
         if (cfg.showSnapline) {
-            ops.push({ t: 'line', x1: pad4(LW / 2), y1: 0, x2: pad4(cx), y2: pad4(b.b), c: rgba(base, 0.30 * alpha), lw: pad4(0.5 * lwm) });
+            var sp = snaplineEndPoint(it) || { x: cx, y: b.t };
+            ops.push({ t: 'line', x1: pad4(LW / 2), y1: 0, x2: pad4(sp.x), y2: pad4(sp.y), c: rgba(base, 0.30 * alpha), lw: pad4(snaplineW) });
         }
         if (cfg.showBox) {
             if (cfg.boxStyle === 'box') {
@@ -5464,7 +5483,7 @@ function cfgSummary() {
         showStats: cfg.showStats, showBreakdown: cfg.showBreakdown, showProgress: cfg.showProgress, useTeamPalette: cfg.useTeamPalette,
         enemyColor: cfg.enemyColor, teammateColor: cfg.teammateColor, botColor: cfg.botColor, palette: palette,
         maxEntities: cfg.maxEntities, maxDistance: cfg.maxDistance, distanceTopN: cfg.distanceTopN, updateHz: cfg.updateHz,
-          renderFps: cfg.renderFps, boneHz: cfg.boneHz, lineWidth: cfg.lineWidth, showHeadMarker: cfg.showHeadMarker,
+          renderFps: cfg.renderFps, boneHz: cfg.boneHz, lineWidth: cfg.lineWidth, snaplineWidth: cfg.snaplineWidth, showHeadMarker: cfg.showHeadMarker,
           predictionMs: cfg.predictionMs,
         headFill: cfg.headFill, headColor: cfg.headColor, statsPosition: cfg.statsPosition, captureProtection: cfg.captureProtection,
         captureProtectionMethod: cfg.captureProtectionMethod,
@@ -5735,6 +5754,7 @@ globalThis.autoAimWeaponBulletSpeed = autoAimWeaponBulletSpeed;
 globalThis.autoAimCycleTarget = autoAimCycleTarget;
 globalThis.autoAimClearTarget = autoAimClearTarget;
 globalThis.autoAimOverrideAnomaly = autoAimOverrideAnomaly;
+globalThis.snaplineEndPoint = snaplineEndPoint;
 globalThis.autoAimCalSample = autoAimCalSample;
 globalThis.autoAimResetCalibration = autoAimResetCalibration;
 globalThis.autoAimResetPI = autoAimResetPI;
