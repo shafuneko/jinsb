@@ -122,6 +122,7 @@ function runTouchInjectTests(check, root) {
     const mcpM = read(root, 'jinsb/MCP.m');
     const tweakRT = read(root, 'jinsb/TweakRT.m');
     const workflow = read(root, '.github/workflows/mcp-overlay.yml');
+    const workflowNotes = workflow + '\n' + read(root, '.github/release-notes.txt');
     const canvasM = read(root, 'tweak_sources/ScriptCanvas/ScriptCanvas.m');
     const touchguardM = read(root, 'tweak_sources/TouchGuard/TouchGuard.m');
     const knivesJS = read(root, 'source/tweaks/KnivesESP/tweak.js');
@@ -540,9 +541,9 @@ function runTouchInjectTests(check, root) {
         /jinsb\/Tweaks\/TouchInject/.test(workflow) && /TouchInject\/\*/.test(workflow) &&
         /_touchinject_status _touchinject_tap _touchinject_tap_ex _touchinject_down _touchinject_move _touchinject_up _touchinject_cancel _touchinject_cancel_all _touchinject_phase _touchinject_test_view _touchinject_test_tap _touchinject_test_tap_at _touchinject_test_drag _ti_convert_point _ti_pack_finger_frame _ti_pack_parent_frame/.test(workflow) &&
         /_touchinject_physical_active _touchinject_physical_status _ti_finger_index _ti_finger_identity _ti_finger_role_name _ti_physical_init _ti_physical_update _ti_physical_active _ti_physical_count _ti_physical_snapshot/.test(workflow) &&
-        /'TOUCHINJECT\.md'/.test(workflow) && /TouchInject safety: bks_send REMOVED/.test(workflow) &&
-        /bks_send REMOVED/.test(workflow) && /auto = iohid_local -> iohid_sb only/.test(workflow) &&
-        /cancel-all cleanup/.test(workflow) && /cancel\/cancel_all/.test(workflow) &&
+        /'TOUCHINJECT\.md'/.test(workflow) && /TouchInject safety: bks_send REMOVED/.test(workflowNotes) &&
+        /bks_send REMOVED/.test(workflowNotes) && /auto = iohid_local -> iohid_sb only/.test(workflowNotes) &&
+        /cancel-all cleanup/.test(workflowNotes) && /cancel\/cancel_all/.test(workflowNotes) &&
         /tools\/add_tweak\.sh tweak_sources\/TouchGuard TouchGuard/.test(workflow));
     check('TOUCHINJECT.md report covers safe APIs (bks_send removal reason), MCP usage, coordinate systems/test view fix, device test steps (Breaker), limitations and CI results',
         docs.length > 4000 &&

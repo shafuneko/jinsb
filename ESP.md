@@ -325,7 +325,7 @@ script_stop    {"name":"com.34306.knivesesp"}
   `#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA`）。線は細め（枠 0.70〜1.05pt、スナップ α0.28/1.0pt、骨は α0.82・0.55〜0.95pt、頭マーカー lw×1.15 で 0.85〜1.25pt）。
   - 遠距離フェード（v1.1.26）: `alpha = 1 - 0.45 * min(1, dist / (maxDistance || 300))`（1.00→0.55、bot は ×0.80）、線幅 `(0.70 + 0.35*(1-df)) * lineWidth`。ラベルの文字 alpha は `0.60 + 0.40*alpha`、チップ alpha は `0.42*(0.65+0.35*alpha)`。
   - 描画順（v1.1.26）: 候補配列（近い順）を末尾から走査し **遠→近** の順に push。近い対象とそのラベルが混雑時も上に描かれる。1 体の中は スナップ→枠→ボーン→頭→HP→チップ→名前→距離。
-  - AutoAim 円（v1.1.26、描画のみ）: 非ロック中は破線 `[6,4]`・α0.58・lw1.25 のリング＋小さい中心ドット（r1.6、α0.72）。ロック中は実線・α0.92・lw1.6 のリング＋大きい中心ドット（r2.6、α0.95）をロック色で描く。半径・中心・色・制御（8pt/1.5°・指 id6）は不変。
+  - AutoAim 円（v1.1.26、描画のみ）: 非ロック中は破線 `[6,4]`・α0.58・lw1.25 のリング＋小さい中心ドット（r1.6、α0.72）。ロック中は実線・α0.92・lw1.6 のリング＋大きい中心ドット（r2.6、α0.95）をロック色で描く。半径・中心・色・制御（8pt/1.5°・指 id6）は不変。v1.1.27 ではさらに AutoAim ON 時のみ、ロック中に狙点（リード補正済み aim point）へロック色の小リング（r=9・lw1.5）＋中心ドット（r=1.6・fill）を重ね、統計行へ `| AIM ロック中/待機/休止(...)` の状態ラベルを表示する（v1.1.27 UX、描画のみ）。
 - デモデータ: `demo` pref ON または `espDemo(true)` で 8 体（team2/enemy5/bot1）のダミーを同じ描画経路で表示
   （メモリ読みなし、レンダラ・向き・色・トグルの確認用）。v1.1.26 で 3 体目のデモ名を `Enemy3_LongDisplayName` にし、長名の `…` 省略・チップ・下側配置・反転をデモで確認できる。
 - **更新コスト最適化（v1.0.6）**: カメラ・entity world 位置・箱・スナップは毎 tick。骨 local 読みは上記 `boneHz` で
@@ -463,9 +463,10 @@ script_stop    {"name":"com.34306.knivesesp"}
 （tweak.js の `normRotation` / `normBoxStyle` / `normStatsPosition` が日本語ラベルと旧英語値の両方を正規化する。
 既存インストールの保存値 `auto` / `corners` / `topLeft` 等もそのまま有効）。
 
-**v1.1.25 → v1.1.26**: prefs は 12 の機能セクション（NOTE 見出し）に整理済み（v1.1.24 の 56 キーは意味・既定値・範囲・選択肢を不変のまま維持）。
+**v1.1.25 → v1.1.26 → v1.1.27**: prefs は 12 の機能セクション（NOTE 見出し）に整理済み（v1.1.24 の 56 キーは意味・既定値・範囲・選択肢を不変のまま維持）。
 v1.1.25 で `snaplineWidth`（slider 0.25..10 / 既定 1.0 / `基本表示` 欄の `lineWidth` の直後）とスナップライン頭側終点を追加。
-v1.1.26 で `labelBackdrop`（switch、既定 ON、`基本表示` 欄の `distanceTopN` の直後）を追加し、合計 58 キー。
+v1.1.26 で `labelBackdrop`（switch、既定 ON、`基本表示` 欄の `distanceTopN` の直後）を追加。
+v1.1.27 で `autoAimPreset`（choice カスタム/控えめ/標準/強め、既定 カスタム、`オートエイム — 基本` 欄の `autoAim` の直後）を追加し、合計 **59 キー**（NOTE 12 行、prefs エントリ 71）。
 
 | key | 日本語タイトル | 値（表示 → 内部） | 既定 |
 |---|---|---|---|
@@ -500,6 +501,7 @@ v1.1.26 で `labelBackdrop`（switch、既定 ON、`基本表示` 欄の `distan
 | `updateHz` | 更新レート(Hz) | 5..120（ANE 接続時は 15〜20 推奨、`espStatus().engine.recommendedUpdateHz`） | 60 |
 | `predictionMs` | 速度予測 (ms・0=OFF) | 0..80 | 35 |
 | `visibleCheck` | 可視チェック（壁裏・不可視を除外） | ON/OFF（oracle がある場合のみ有効） | ON |
+| `autoAimPreset` | おすすめプリセット（選ぶと推奨値を自動設定） | `カスタム`/`控えめ`/`標準`/`強め`（v1.1.27 新規。8pt/1.5°上限は維持） | `カスタム` |
 | `autoAim` 他の AutoAim キー | オートエイム — 基本 / 追従・強さ / ドラッグ範囲 / 弾道偏差（リード） | [AUTOAIM.md](AUTOAIM.md) 参照 | 既定 OFF |
 | `captureProtection` | 画面キャプチャ保護 | `通常（スクショ・録画に映る）` / `保護（実験的・要実機確認）` | `通常（スクショ・録画に映る）` |
 | `captureProtectionMethod` | キャプチャ保護方式（検証用） | `自動` + `textfield` / `textfield_fr` / `textfield_key` / `textfield_reparent` / `textfield_root_reparent` / `textfield_sublayer` / `textfield_subview` / `textfield_pixel` / `textfield_behind` / `textfield_multi` / `window_mask` / `filters` / `all` / `window` / `layersecure`（旧英語値・別名も正規化、未知値は `自動`） | `自動` |

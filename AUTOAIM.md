@@ -517,7 +517,7 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
 - **Release**: `mcp-overlay-latest` 更新（2027-01-02T06:54:05Z）。IPA **4,540,000 bytes** / SHA256 **`b86eda7f23c0d796a78669d07a632f82ed60421eefe47022bbd074c17bae5eb2`**、generated-tweaks **741,401 bytes**。
 
 **v1.1.27 追加（AutoAim プリセット + ロック対象リング + AIM 状態表示 / finback の v1.1.26 ESP ビジュアル刷新と合流）**:
-- host tests（ローカル、finback マージ後）: `node tools/test_knivesesp.js` **885 PASS / 0 FAIL**（AutoAim プリセット
+- host tests（ローカル、finback マージ後）: `node tools/test_knivesesp.js` **885 PASS / 0 FAIL**（finback の release-notes 分離・決定論テスト追加後は **887 PASS**。AutoAim プリセット
   控えめ/標準/強め の値・8pt/1.5° 上限維持・`onPrefs` 適用・手動変更でカスタム復帰・ロック対象リング/ドット・
   `AIM ロック中` ステータス行・メモリフィクスチャでのロック対象強調、PrefsUI NOTE セクション/折りたたみ/複数行
   読み取り専用表示、TapSpam サブテキスト/進捗/プリセット/範囲統一、TouchGuard 録画バッジ/日本語状態/開発者詳細、

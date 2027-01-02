@@ -798,7 +798,7 @@ check('vertical edge: near bottom flips above the box clearing the head marker b
     nearN(layClamp.chipY, 369) && clampHr > 2.2,
     JSON.stringify({ flip: layFlip && { p: layFlip.placement, y: layFlip.chipY, bottom: layFlip.chipY + layFlip.chipH }, noHead: layFlipNoHead && { p: layFlipNoHead.placement, y: layFlipNoHead.chipY }, clamp: layClamp && { p: layClamp.placement, y: layClamp.chipY } }));
 // Scene integration: demo with names + distance + backdrop on -> chips/texts strictly below boxes (or flipped), no overlap with HP bars.
-const lsd = makeSandbox({ demo: true }); lsd.sandbox.espSetConfig({ showBones: true, showNames: true, showDistance: true });
+const lsd = makeSandbox({ demo: true }, { Date: SwFixedDate }); lsd.sandbox.espSetConfig({ showBones: true, showNames: true, showDistance: true });
 lsd.tick(); lsd.tick();
 const lsdScene = lsd.draws[lsd.draws.length - 1];
 const lsdCorners = lsdScene.ops.filter(o => o.t === 'corners');
@@ -815,20 +815,52 @@ check('demo scene with labels: 5 both-label chips (29 pt) + 3 name-only chips (1
     lsdNames.some(o => o.s === 'Enemy3_LongDisp…') && lsdDists.some(o => o.s === '18m' || /^\d+m$/.test(o.s)),
     JSON.stringify({ chips29: lsdChips.filter(o => o.h === 29).length, chips17: lsdChips.filter(o => o.h === 17).length, names: lsdNames.map(o => o.s), dists: lsdDists.map(o => o.s) }));
 const lsdHpBars = lsdScene.ops.filter(o => o.t === 'rect' && o.fill === true && (o.h === 2 || o.h === 3));
-const lsdLayoutOk = lsdChips.every(ch => {
-    const ccx = ch.x + ch.w / 2;
-    const c = lsdCorners.find(c => nearN((c.x + c.w / 2), ccx));
-    if (!c) return false;
-    const boxB = c.y + c.h;
-    const hpTrack = lsdHpBars.find(r => r.h === 3 && nearN(r.x, c.x) && nearN(r.y, boxB + 3));
-    const nameOp = lsdNames.find(o => nearN(o.x, ccx) && o.y > ch.y && o.y < ch.y + ch.h);
-    const distOp = lsdDists.find(o => nearN(o.x, ccx) && o.y > ch.y && o.y < ch.y + ch.h);
-    return !!hpTrack && !!nameOp && ch.y >= boxB + 9 - 0.001 && ch.y > hpTrack.y + hpTrack.h &&
-        ch.y >= 4 && ch.y + ch.h <= 402 - 4 && nearN(nameOp.y - ch.y, 12) &&
-        (ch.h === 17 ? !distOp : (!!distOp && nearN(distOp.y - nameOp.y, 12.5) && nearN(distOp.y - ch.y, 24.5)));
+const lsdDemoNames = ['Ally1', 'Enemy2', 'Enemy3_LongDisplayName', 'Ally4', 'Enemy5', 'Bot6', 'Enemy7', 'Enemy8'];
+const lsdPlacements = [];
+const lsdLayoutOk = lsdCorners.every((c, ci) => {
+    const itemIdx = 7 - ci;                         // buildDemoItems nearest-first, drawn far -> near (frozen clock)
+    const box = { l: c.x, r: c.x + c.w, t: c.y, b: c.y + c.h };
+    const ccx = (box.l + box.r) / 2;
+    const swT = swFixedMs / 1000;
+    const dist = 18 + itemIdx * 22 + 6 * Math.sin(swT * 0.9 + itemIdx);
+    const hasDist = itemIdx < 5;                    // distanceTopN default 5
+    const exp = lsd.sandbox.espLabelLayout(box, 874, 402, { cx: ccx, showNames: true, showDistance: hasDist, showHpBar: true, hasHp: true, showHeadMarker: true, name: lsdDemoNames[itemIdx], dist: dist, distText: hasDist });
+    if (!exp) return false;
+    lsdPlacements.push(exp.placement);
+    const chip = lsdChips.find(ch => nearN(ch.x, exp.chipX) && nearN(ch.y, exp.chipY) && nearN(ch.w, exp.chipW) && nearN(ch.h, exp.chipH));
+    const nameOp = lsdNames.find(o => o.s === exp.nameS && nearN(o.x, exp.nameX) && nearN(o.y, exp.nameY) && nearN(o.maxw, exp.maxw));
+    const distOp = hasDist ? lsdDists.find(o => o.s === exp.distS && nearN(o.x, exp.distX) && nearN(o.y, exp.distY) && nearN(o.maxw, exp.maxw)) : null;
+    const hpTrack = lsdHpBars.find(r => r.h === 3 && nearN(r.x, box.l) && nearN(r.y, box.b + 3));
+    const headOp = lsdScene.ops.find(o => o.t === 'circle' && nearN(o.x, ccx) && nearN(o.y, box.t + exp.headRadius * 0.9));
+    const belowOk = exp.placement !== 'below' || (chip && chip.y >= box.b + 9 - 0.001 && chip.y > hpTrack.y + hpTrack.h);
+    const aboveOk = exp.placement !== 'above' || (chip && chip.y + chip.h < box.t && (headOp.y - headOp.r) - (chip.y + chip.h) >= 3 - 0.001);
+    return !!chip && !!nameOp && (!hasDist || !!distOp) && !!hpTrack && !!headOp &&
+        nearN(nameOp.y - chip.y, 12) && (!hasDist || nearN(distOp.y - nameOp.y, 12.5)) &&
+        chip.y >= 4 - 0.001 && chip.y + chip.h <= 402 - 4 + 0.001 && belowOk && aboveOk;
 });
-check('demo scene: every label chip sits below its box + HP bar (>= b.b+9, gap 3 after the 6 pt HP block), name baseline +12 and distance +12.5 below name, nothing leaves the screen',
-    lsdLayoutOk && lsdHpBars.filter(o => o.h === 3 && o.c.indexOf('rgba(0,0,0,0.55)') === 0).length === 8, JSON.stringify({ ok: lsdLayoutOk, n: lsdChips.length }));
+check('demo scene (frozen clock): every chip/name/distance matches espLabelLayout exactly; all 8 below the box+HP (>= b.b+9, gap 3 after the 6 pt HP block); name +12 and distance +12.5 below name; all inside the screen',
+    lsdLayoutOk && lsdPlacements.filter(p => p === 'below').length === 8 &&
+    lsdHpBars.filter(o => o.h === 3 && o.c.indexOf('rgba(0,0,0,0.55)') === 0).length === 8,
+    JSON.stringify({ ok: lsdLayoutOk, n: lsdChips.length, placements: lsdPlacements }));
+// distanceTopN=8 on the frozen clock makes the lowest demo target flip its label above the box (chip 29 pt would end at 398.2 > LH-4).
+const lsdFlipDemo = makeSandbox({ demo: true }, { Date: SwFixedDate });
+lsdFlipDemo.sandbox.espSetConfig({ showNames: true, showDistance: true, distanceTopN: 8 });
+lsdFlipDemo.tick(); lsdFlipDemo.tick();
+const lsdFlipScene = lsdFlipDemo.draws[lsdFlipDemo.draws.length - 1];
+const lsdFlipCorners = lsdFlipScene.ops.filter(o => o.t === 'corners');
+const lsdFlipChips = lsdFlipScene.ops.filter(o => o.t === 'rect' && o.fill === true && o.h === 29);
+const lsdFlipCircles = lsdFlipScene.ops.filter(o => o.t === 'circle');
+const lsdFlipInfo = lsdFlipCorners.map(c => {
+    const boxB = c.y + c.h, ccx = c.x + c.w / 2;
+    const ch = lsdFlipChips.find(ch => nearN(ch.x + ch.w / 2, ccx));
+    const circ = lsdFlipCircles.find(o => nearN(o.x, ccx));
+    return ch ? { above: ch.y + ch.h < c.y, below: ch.y >= boxB + 9 - 0.001, clear: circ ? (circ.y - circ.r) - (ch.y + ch.h) : -1 } : null;
+});
+check('demo scene distanceTopN=8 (frozen clock): the lowest target flips its 29 pt chip above the box with >=3 pt clearance from the head circle while the other 7 stay below',
+    lsdFlipChips.length === 8 && lsdFlipInfo.every(Boolean) &&
+    lsdFlipInfo.filter(x => x.above && x.clear >= 3 - 0.001).length === 1 && lsdFlipInfo.filter(x => x.below).length === 7 &&
+    lsdFlipScene.ops.filter(o => o.t === 'text' && /^\d+m$/.test(o.s)).length === 8,
+    JSON.stringify(lsdFlipInfo));
 // labelBackdrop OFF: no label chips, labels still below boxes (same baselines), HP/HUD chips remain.
 lsd.sandbox.espSetConfig({ labelBackdrop: false }); lsd.tick();
 const lsdOffScene = lsd.draws[lsd.draws.length - 1];
@@ -846,7 +878,7 @@ check('labelBackdrop OFF hides only the label chips (no 29/17/15 pt chips); labe
     lbCore.sandbox.espStatus().config.labelBackdrop === true &&
     (lsd.sandbox.espStatus().config.labelBackdrop === false) && (lsd.sandbox.espResetConfig(), lsd.sandbox.espStatus().config.labelBackdrop === true));
 // Distance-only names-off combination in a real demo scene: 8 chips 15 pt, only distance texts (9 mono) below the boxes.
-const lsdD = makeSandbox({ demo: true }); lsdD.sandbox.espSetConfig({ showNames: false, showDistance: true, distanceTopN: 8 });
+const lsdD = makeSandbox({ demo: true }, { Date: SwFixedDate }); lsdD.sandbox.espSetConfig({ showNames: false, showDistance: true, distanceTopN: 8 });
 lsdD.tick(); lsdD.tick();
 const lsdDScene = lsdD.draws[lsdD.draws.length - 1];
 check('distance-only scene: 8 chips 15 pt, 8 distance texts, no name texts',
@@ -857,7 +889,7 @@ check('distance-only scene: 8 chips 15 pt, 8 distance texts, no name texts',
 // overlap the HP bar region and stay inside the logical screen.
 const comboResults = [];
 for (const showNames of [false, true]) for (const showDistance of [false, true]) for (const showHpBar of [false, true]) for (const showHeadMarker of [false, true]) for (const labelBackdrop of [false, true]) {
-    const cb = makeSandbox({ demo: true });
+    const cb = makeSandbox({ demo: true }, { Date: SwFixedDate });
     cb.sandbox.espSetConfig({ showNames, showDistance, showHpBar, showHeadMarker, labelBackdrop, distanceTopN: 8, showStats: false, showProgress: false });
     cb.tick(); cb.tick();
     const ops = cb.draws[cb.draws.length - 1].ops;
@@ -959,7 +991,7 @@ check('ops/bytes budget: 24 crowded all-on targets = 262 entity ops (23*11 + 9 w
     JSON.stringify({ ops: crowdOps.length, bytes: crowdBytes }));
 
 // AutoAim reticle: unlocked = dashed soft ring (alpha 0.58, lw 1.25) + small filled centre dot (1.6); radius/centre/colour preserved.
-const aaRet = makeSandbox({ demo: true, autoAim: true, autoAimShowCircle: true, autoAimRadius: 200, autoAimColor: '#00E5FF' });
+const aaRet = makeSandbox({ demo: true, autoAim: true, autoAimShowCircle: true, autoAimRadius: 200, autoAimColor: '#00E5FF' }, { Date: SwFixedDate });
 aaRet.tick();
 const aaRetOps = aaRet.draws[aaRet.draws.length - 1].ops.filter(o => o.t === 'circle');
 const aaRing = aaRetOps.find(o => o.r === 200);
@@ -2212,6 +2244,7 @@ check('upstream 2.3.0 runtime guards merged: keyboard/live target paths, rl_star
 const readSrc = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const residentM = readSrc('jinsb/Resident.m'), keepM = readSrc('jinsb/KeepRunning.m'), lastCallM = readSrc('jinsb/LastCall.m');
 const sourcesM = readSrc('jinsb/Sources.m'), workflowM = readSrc('.github/workflows/mcp-overlay.yml'), kernelM = readSrc('jinsb/Kernel.m');
+const releaseNotesM = readSrc('.github/release-notes.txt');
 const mcpMerged = readSrc('jinsb/MCP.m'), hookMerged = readSrc('jinsb/Hook.m'), vcMerged = readSrc('jinsb/ViewController.m');
 const stayJson = JSON.parse(readSrc('jinsb/stay.json'));
 check('upstream 2.6.0 resident engine present: Resident/KeepRunning/LastCall sources, resident.js/stay.json in sync with stay.js',
@@ -2253,7 +2286,22 @@ check('upstream 2.6.0 AppEngine regenerated with new symbols; workflow regenerat
         .every(s => new RegExp('#define ' + s + ' ae1_' + s).test(appEngine1)) &&
     /python3 tools\/make_stay\.py/.test(workflowM) && /git diff --exit-code -- jinsb\/default_source\.json esp-repo jinsb\/stay\.json/.test(workflowM) &&
     /Version: jinsb 2\.6\.0 base \(upstream 34306\/jinsb 2\.6\.0, 388ee8c\) \+ fork fixes17/.test(workflowM) &&
-    /KnivesESP and source\/MCP scripts/.test(workflowM));
+    /KnivesESP and source\/MCP scripts/.test(releaseNotesM));
+// v1.1.26 CI fix: the Publish release run block must stay under GitHub's 21000-char expression length limit (a push
+// instantly failed with "Exceeded max expression length 21000" when historical bullets pushed it to 23050 chars), so
+// the static release-note bullets live in .github/release-notes.txt and are appended with cat.
+const pubIdx = workflowM.indexOf('Publish release');
+const pubRunIdx = workflowM.indexOf('run: |', pubIdx);
+const pubRunEnd = workflowM.indexOf('gh release upload', pubRunIdx);
+const pubRunLen = (pubRunIdx > 0 && pubRunEnd > pubRunIdx) ? (pubRunEnd - pubRunIdx) : 999999;
+check('workflow Publish release run block stays under the 21000-char expression limit; static notes are in .github/release-notes.txt with v1.1.25 + v1.1.27 visual + UX bullets (v1.1.24/v1.1.26 duplicates dropped)',
+    pubRunLen < 21000 - 1000 && /cat \.github\/release-notes\.txt/.test(workflowM.slice(pubRunIdx, pubRunEnd)) &&
+    releaseNotesM.includes('- KnivesESP v1.1.25 prefs cleanup + snapline fix') &&
+    releaseNotesM.includes('- KnivesESP v1.1.27 ESP visual refresh + below-box labels') &&
+    releaseNotesM.includes('- UX improvements outside ESP') &&
+    !releaseNotesM.includes('KnivesESP v1.1.24 prefs UI cleanup') && !releaseNotesM.includes('KnivesESP v1.1.26 ESP visual refresh') &&
+    releaseNotesM.split('\n').filter(l => l.startsWith('- ')).length >= 40,
+    JSON.stringify({ pubRunLen, noteLines: releaseNotesM.split('\n').length }));
 check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.27 auto:true kept, LabelFade updated, 9 built-ins (incl. TouchGuard JS)',
     builtin.packages.length === 9 && builtinPkg.version === '1.1.27' && builtinPkg.auto === true &&
     builtin.packages.some(p => p.id === 'com.shafuneko.touchguard') &&
