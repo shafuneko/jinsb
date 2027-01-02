@@ -457,6 +457,13 @@
 
 ## 9. ビルド・CI・成果物
 
+### 9.4 最新（up/cancel 物理非干渉 / active-only cancel_all / AutoAim v1.1.23 合流, 2027-01-01）
+
+- **CI**: run `53260030088`（https://github.com/shafuneko/jinsb/actions/runs/53260030088, commit `fc22ef8`）**success**。native up/cancel isolation `cf4d13d` + TapSpam per-finger id5 only + AutoAim v1.1.23 合流。
+- **Release**: `mcp-overlay-latest` 更新。**IPA 4,538,952 bytes / SHA256 `4ef04e4b8224bc8e1398f748e86f234be6a912742f4cbebf10788cf44a228c2c`**、generated-tweaks 741,407 bytes。
+- **host tests**: CI **846 PASS / 0 FAIL**。TapSpam 生成 assembly **1,055,575 bytes**、TouchInject **1,424,765 bytes** 同期。
+- **実機検証（Breaker）**: 物理射撃押下中に TapSpam 物理長押し（id5 連打）や合成 cancel を実行し、`[tapspam] pending release`/`session end` と `touch.status().dispatch.last` を確認。TapSpam は blind cancel_all を一切使わず、`cancel` は pending がある時だけ id5 を単独 cancel（`fingerCancelOk`, `fingerCancelSent`, `cancelAllDisabled:true`）。成功/失敗時は §2.10/§2.11 の status・ログを共有。
+
 ### 9.3 最新（物理+合成 HID マルチタッチ修正 / 物理診断 / AutoAim v1.1.22 合流, 2027-01-01）
 
 - **CI**: run `53258407524`（https://github.com/shafuneko/jinsb/actions/runs/53258407524, commit `b3956f9`）**success**（Actions 再認証後の workflow_dispatch）。AutoAim v1.1.22 + cuttlefish `08d4ced`（物理+合成 HID マルチタッチ修正） + `9841ab5`（物理 sender diagnostics）。

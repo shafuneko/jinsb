@@ -555,6 +555,14 @@ MCP / C API の `x,y` は既定で **upright logical points**（現在の UI 向
 
 ## 10. ビルド・CI・成果物
 
+### 10.4 最新（合成 up/cancel 物理非干渉 / active-only cancel_all / AutoAim v1.1.23 合流, 2027-01-01）
+
+- **CI**: GitHub Actions run `53260030088`（https://github.com/shafuneko/jinsb/actions/runs/53260030088, `mcp-overlay-build`, `esp`, commit `fc22ef8` = native up/cancel isolation `cf4d13d`/`fba8038` + AutoAim v1.1.23 `1616009` 合流）**success**（Generate / Host tests / Build / Package / Publish release）。
+- **Release**: `mcp-overlay-latest` 更新。**IPA 4,538,952 bytes / SHA256 `4ef04e4b8224bc8e1398f748e86f234be6a912742f4cbebf10788cf44a228c2c`**、generated-tweaks **741,407 bytes**。
+- **host tests**: CI **846 PASS / 0 FAIL**（local 844 + 生成 assembly）。TouchInject C コア 90、TapSpam C コア 88、up/cancel mask=Touch(2)・parent Range/Touch=1・active-only cancel_all・Script owned-only cancel・AutoAim id6-only up/cancel（cancel-all 禁止）テストを含む。
+- **生成 assembly sync**: `TouchInject_TouchInject.s` **1,424,765 bytes**、`TapSpam_TapSpam.s` **1,055,575 bytes**（`[skip ci]`）。
+- **実機検証（Breaker / オーナー）**: 新 IPA（SHA256 `4ef04e4b…`）で §2.4.5 の手順を確認する。物理射撃ボタン押下中に合成 id6 を down→（moveなし）→up して物理射撃が継続・カメラ/武器不変、`dispatch.last` が up で `targetFinger:6, phase:2, parentMask:0x23, parentRange:1, parentTouch:1`, 子 id6 が `eventMask:2, range:0, touch:0`。物理のみ押下中の `cancel_all` は `fingerCount:0, skippedInactive:8, sent:0, noBlindEvents:true`、`initCleanup.sent:0`。物理押下中の id6 down→move→up→再down で合成 drag（yaw>15°）と物理操作が両立し residual 0。改善しない場合は `dispatch.last` / `physicalDetect`（`servicePoll/hidMonitor` の events, lastParentIndex/Identity/lastSenderID/conformServiceIds）とログを共有。
+
 ### 10.3 最新（物理指+合成 finger 同時マルチタッチ修正 / 物理親 diagnostics / AutoAim v1.1.22 合流, 2027-01-01）
 
 - **CI**: GitHub Actions run `53258407524`（https://github.com/shafuneko/jinsb/actions/runs/53258407524, `mcp-overlay-build`, `esp`, commit `b3956f9` = AutoAim v1.1.22 `0f718c7` + cuttlefish `08d4ced` HID マルチタッチ修正 + `9841ab5` 物理 sender diagnostics + `947080c` 合流）**success**（Generate / Host tests / Build / Package / Publish release すべて成功。なお fork の Actions が自動無効化されていたため、GitHub の fork バナーから手動で再有効化して workflow_dispatch 実行した）。
