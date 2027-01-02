@@ -168,8 +168,11 @@ static NSString *pref_note_summary(NSString *body) {
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return (NSInteger)_sections.count; }
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return (NSInteger)[self rowsInSection:s].count; }
 - (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s {
-    NSString *header = [s < (NSInteger)_sections.count && [_sections[s][@"header"] isKindOfClass:NSString.class]] ? _sections[s][@"header"] : @"";
-    return header.length ? T(header) : nil;
+    if (s < 0 || s >= (NSInteger)_sections.count) return nil;
+    NSDictionary *sec = _sections[(NSUInteger)s];
+    id headerValue = sec[@"header"];
+    if (![headerValue isKindOfClass:NSString.class] || ![(NSString *)headerValue length]) return nil;
+    return T((NSString *)headerValue);
 }
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     if (s >= (NSInteger)_sections.count) return nil;
