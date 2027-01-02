@@ -392,7 +392,7 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
 
 ## 13. ホストテスト・変更ファイル・CI
 
-- host tests（v1.1.23 実装時 local **843 PASS**。前版 v1.1.22 は local 833 PASS / CI 838 PASS）: PD 収束シミュレーション（1tick 遅延・response 1.0/0.7）、角度上限/デッドゾーン/符号反転、
+- host tests（v1.1.23 実装時 local **843 PASS**、上流合流後 CI **844 PASS**。前版 v1.1.22 は local 833 PASS / CI 838 PASS）: PD 収束シミュレーション（1tick 遅延・response 1.0/0.7）、角度上限/デッドゾーン/符号反転、
   **絶対上限テスト**（大誤差 40° + 積分 + zeroBoost=2 でも hypot ≤ 8px・角度 ≤ 1.5°）、リード式（停止0・等速 v*d/vB・
   距離/弾速/上限/重力/テレポート/速度 clamp/二重加算なし/武器フック）、sticky 0 即切替・sticky>0 境界・
   死亡/ダウン/不可視/円外/manual 理由、安全ドラッグ base 中央/旧既定のX/Y個別移行+setPref保存/クランプ/recenter、
@@ -417,7 +417,9 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
   （push イベントの workflow run が表示されなかったため、同じ commit に対して workflow_dispatch で実行した。）
 - **host tests**: **838 PASS / 0 FAIL**（`ALL KNIVESESP HOST TESTS PASSED`。v1.1.22 の連続保持/ターゲット切替/ADS/感度キー/grace/recenter テスト、v1.1.21 の絶対上限・人間優先・物理非停止、既存 AutoAim/TouchInject/TapSpam/ESP/Bulletspeed helper テストを含む）。
 - **Release**: `mcp-overlay-latest` 更新（2027-01-02T06:15:28Z）。IPA **4,538,111 bytes** / SHA256 **`8475bd85b236b316a92ff51e514f4b4e1f4a72c6b20a8bd9e8b1fc269b054fdc`**、generated-tweaks **740,687 bytes**。native には `08d4ced`（物理+合成 HID マルチタッチ修正: 合成 hand collection 99/0x100・active-finger snapshot・dispatch diagnostics）、`9841ab5`（物理イベント senderID/service 診断）、`ef01237`（BulletSpeed v2 helper）を同梱。
-- **CI / Release（v1.1.23）**: 最終 push 後追記。
+- **CI（v1.1.23）**: GitHub Actions run `53259485541`（https://github.com/shafuneko/jinsb/actions/runs/53259485541, `mcp-overlay-build`, push, commit `58af771` = AutoAim v1.1.23 `1616009` + origin/esp `5f87350`〔TouchInject assembly sync〕）**success**。Generate / Host tests / Build / Package / Publish release すべて成功。
+- **host tests**: **844 PASS / 0 FAIL**（`ALL KNIVESESP HOST TESTS PASSED`。v1.1.23 の id6限定 up/cancel・cancel-all禁止・失敗時ローカル解放/クールダウン・Script.m 引数転送テスト、v1.1.22 連続ドラッグ、v1.1.21 人間優先、既存 AutoAim/TouchInject/TapSpam/ESP テストを含む）。
+- **Release**: `mcp-overlay-latest` 更新（2027-01-02T06:24:37Z）。IPA **4,538,486 bytes** / SHA256 **`67c8dba4565b6c9d1f77f030d6e540fa840b52e393a4bff0bd758fdc67e76aa1`**、generated-tweaks **740,684 bytes**。
 - **host tests**: **827 PASS / 0 FAIL**（`ALL KNIVESESP HOST TESTS PASSED`。v1.1.21 の絶対上限・人間 march・物理診断・既定 OFF override テスト、既存 AutoAim/TouchInject/TapSpam/ESP テストを含む）。
 - **Release**: `mcp-overlay-latest` 更新（2027-01-01T19:00:15Z）。IPA **4,527,478 bytes** / SHA256 **`4b87d0e9d508ad7246338a3147b19bb01289dc344868fe3b652e10d50f5464d2`**、generated-tweaks **728,031 bytes**。native には e967d9a（iPhone17/iOS27.2.1 向け物理タッチ検知修正: local IOHID monitor SetMatching/CreateSimpleClient + SpringBoard `IOHIDServiceClientCopyEvent` polling fallback + diagnostics）と cf4d6db（BULLETSPEED 調査ツール/弾速テーブル、JS 未接続）を含む。
   前版 v1.1.20: CI run 53182200600, host 819 PASS, IPA 4,511,588 bytes, SHA256 `51d8d3abc7f7995184eb272fce1ab3a788e1118183230fe730fab73e53403f74`。

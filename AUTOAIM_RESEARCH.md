@@ -1274,4 +1274,10 @@ v1.1.18 実機でロック・追従自体は動作したが、ドラッグ開始
   既存の連続ドラッグ/8px・1.5°上限/人間優先/物理非停止/リード/UI/可視/死亡/ダウン/残留 0 を維持。
 - **実機手順（AUTOAIM.md §12 1c）**: 物理射撃/移動押下中に UI/OFF/grace 超過で安全解放させ、`lastUpAt`・
   `lastReleaseReason`・`cancelAllCount:0`・`lastUpId:6`、`touch.status().downFingers` から id6 のみ消え物理操作が継続、
-  他 finger が消えないことを確認。CI/Release は最終 push 後に追記。
+  他 finger が消えないことを確認。
+
+### v1.1.23 CI / Release
+
+- CI run `53259485541`（mcp-overlay-build, push, commit `58af771` = v1.1.23 `1616009` + origin/esp `5f87350` TouchInject assembly sync）: **success**、host tests **844 PASS**。
+- `mcp-overlay-latest` 更新（2027-01-02T06:24:37Z）: IPA **4,538,486 bytes** / SHA256 `67c8dba4565b6c9d1f77f030d6e540fa840b52e393a4bff0bd758fdc67e76aa1`、generated-tweaks 740,684 bytes。
+- 実機確認: 物理射撃/移動中に UI/OFF/grace 超過等で安全解放しても id6 のみが up/cancel され、物理操作・他 finger が継続すること（`lastUpAt/lastCancelAt/lastReleaseReason/cancelAllCount:0/lastUpId:6`、`touch.status().downFingers`）。
