@@ -2280,6 +2280,14 @@ check('Log tab: one-tap MCP info copy button (URL + token) on the left navigatio
     /copyMCPInfo/.test(vcM) && /systemImageNamed:@"doc\.on\.doc"/.test(vcM) &&
     /leftBarButtonItems = @\[settingsItem, copyMCPItem\]/.test(vcM) &&
     /UIPasteboard\.generalPasteboard\.string = info;/.test(vcM) && /MCP info copied/.test(vcM));
+const mcpDocText = fs.readFileSync(path.join(root, 'MCP.md'), 'utf8');
+const mcpRegisteredNames = Array.from((fs.readFileSync(path.join(root, 'jinsb/MCP.m'), 'utf8').matchAll(/MCPRegisterTool\(@"([a-zA-Z0-9_]+)"/g) || [])).map((x) => x[1]);
+check('MCP.md tool count matches the registered tool set (43) and the UX section lists the TouchGuard/TouchInject/TapSpam descriptions',
+    mcpRegisteredNames.length === 43 && new Set(mcpRegisteredNames).size === 43 &&
+    /### ツール一覧（43 個）/.test(mcpDocText) && mcpDocText.indexOf('tools/list`（43 tools）') >= 0 &&
+    /## 追加（UX改善, 2027-01-02）/.test(mcpDocText) && /UX_REVIEW\.md/.test(mcpDocText) &&
+    /TouchGuardBlockWindow/.test(mcpDocText) && /現在アクティブな合成 finger のみ/.test(mcpDocText) && /非干渉バッジ/.test(mcpDocText),
+    JSON.stringify({ registered: mcpRegisteredNames.length, unique: new Set(mcpRegisteredNames).size }));
 
 // 6. Synthetic memory-image fixture test of the KnivesESP Python-heap / camera / IEntity / skeleton chains.
 require('./test_knivesesp_mem.js').runMemoryTests(tweakCode, check);
