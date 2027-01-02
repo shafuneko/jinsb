@@ -294,32 +294,40 @@ script_stop    {"name":"com.34306.knivesesp"}
 
 ### 4.2 描画（すべて JS 側）
 
-- 上部 stats（1 行・サイズ 9）: `N players  FPS | team T | enemy E | bot B`（内訳は `showBreakdown` で OFF 可、
+- 上部 stats（1 行・サイズ 10・weight 600、v1.1.26）: `N players  FPS | team T | enemy E | bot B`（内訳は `showBreakdown` で OFF 可、
   OFF 時は `N players  FPS`）。`statsPosition`（prefs 表示は `左上`（既定）/ `中央上` / `右上`、内部値 `topLeft` / `topCenter` / `topRight`）で位置を変更でき、
   既定は上部左端（x=8, y=12）。旧来の上中央 2 行表示はゲームのコンパス/チーム HUD/NetHUD と重なるため廃止した。
+  半透明の黒チップ（`rgba(0,0,0,0.38)`、高さ 16、左上 x=3,y=2 / 右上 chip 右端=LW-3 / 中央上 y=4）を文字の背面に描き、明るい背景でも読める。
   FPS は内蔵レンダラの `document.title`（rAF fps / draw ms）を `overlay.title()` から 0.5 秒毎に取得。取れない間はループ Hz。
 - 下端（物理的な画面端）の progress: `ESP: engine OK / cam OK / pos OK / avatars N (team T, enemy E, bot B)`
   （未解決のプレースホルダ等がいれば ` / unresolved M`）、失敗時は `[reason]` 付き。`showProgress` で切替。
-  論理座標で描くので landscape では物理下端、portrait では物理下端に来る。
+  論理座標で描くので landscape では物理下端、portrait では物理下端に来る。v1.1.26: size 9 / mono / weight 500、x=8, y=LH-8 の
+  文字に黒チップ（`rgba(0,0,0,0.34)`、x=3, y=LH-19, 高さ 16、`maxw=chipW-10`）を付ける。
 - エンティティ: 生存者のみ（HP 既知で 0 は除外）、自分除外、`hideBots`、`showTeam`、`maxDistance` (m, 0=無制限)、
   距離昇順で `maxEntities` 体まで、画面外（margin 20%）除外。
-  - スナップライン: 論理上端中央 `(LW/2, 0)` → 箱の下端中央。細線 0.8、チーム色、遠いほど薄い。
-  - 箱: `corners`（既定、細いコーナーブラケット）または `box`（細枠）。ボーンがあれば骨格の投影範囲から箱を算出
+  - スナップライン（v1.1.25）: 論理上端中央 `(LW/2, 0)` → 対象の**頭側**（`headPoint` を頭マーカーと同じ clamp で丸めた点、無ければ枠上端中央 `(cx, b.t)`。足元やラベルには付かない）。
+    色 `rgba(base, 0.28 * alpha)`、太さは `snaplineWidth`（独立スライダー、既定 1.0、0.25..10）または 1.0。bot は破線 `[4,3]`。ラベルの有無・配置で line op は変化しない。
+  - 箱: `corners`（既定、細いコーナーブラケット）または `box`（細枠）。`len = clamp(min(w*0.28, h*0.12), 4.5, 12)`、lw `(0.70 + 0.35*(1-df)) * lineWidth`（1.05→0.70pt）。ボーンがあれば骨格の投影範囲から箱を算出
     （骨が読めない/壊れている個体は足元投影 + 距離ベースの箱にフォールバック）。
-  - ボーン（v1.0.7）: **線だけの棒人間**。関節 polyline は `[0,1,2]`（頭→首→腰）/ `[3,1,6]`（肩→首→肩）/
-    `[3,4,5]`・`[6,7,8]`（両腕）/ `[2,9,10,11]`・`[2,12,13,14]`（両脚）。**頭の丸（circle）は描かず**、
-    頭は頭→首ラインの端点（頭ボーンが無い個体は neck+0.22m の推定頭）で表現する。線は alpha `0.85 * alpha`、
-    太さ `clamp(lw * 1.1, 0.7, 1.0)` pt（枠・スナップの細さは従来どおり）。近いほど太く/濃く、遠いほど細く/薄く。
-- HP バー: 箱のすぐ下、fill 高さ 2pt（背景 3pt）、割合で長さ、`>0.5 緑 / >0.25 黄 / それ以下 赤`。数値なし。既定 ON（HP が取れる場合のみ表示）。
-  - 名前: 箱上 15pt、既定 OFF（`showNames`）。
-  - 距離: 近い順 `distanceTopN` 体だけ箱上に `Nm`、既定 OFF（`showDistance`）。
-- 色: bot=`botColor`（既定 `#FF2D95` ピンク、破線 `[3,3]` + 0.72 透明度 + 細線）、味方=`teammateColor`（常に既定 `#30D158` 緑）、
+  - ボーン（v1.1.26）: **線だけの棒人間**を 3 本の polyline で描く: `[0,1,2]`（頭→首→腰）/ `[5,4,3,1,6,7,8]`（両腕＋肩→首）/
+    `[11,10,9,2,12,13,14]`（両脚＋骨盤）。線分は v1.0.7 の 6 本と同一で ops は 6→3。**頭の丸（circle）は描かず**、
+    頭は頭→首ラインの端点（頭ボーンが無い個体は neck+0.22m の推定頭）で表現する。線は alpha `0.82 * alpha`、
+    太さ `clamp(lw * 0.9, 0.55*lwm, 0.95*lwm)` pt（枠より細く、主従を明確化）。近いほど太く/濃く、遠いほど細く/薄く。bot の骨は実線。
+- HP バー（v1.1.26）: 箱のすぐ下（`b.b+3`）、黒トラック 3pt（`rgba(0,0,0,0.55)`）の内側に 0.5pt インセットした塗り 2pt（`x=b.l+0.5, y=b.b+3.5, w=(w-1)*hp`）、割合で長さ、`>0.5 緑 / >0.25 黄 / それ以下 赤`。数値なし。既定 ON（HP が取れる場合のみ表示）。
+  - 名前（v1.1.26）: **箱の下側**（HP バーがあればその下 3pt、無ければ `b.b+3`）。size 11 / weight 600 / 白 / 中央揃え、チップ内ベースライン `chipY+12`。
+    16 表示セル（全角=2）超は `…` 省略、`maxw=chipW-8`。既定 OFF（`showNames`）。
+  - 距離（v1.1.26）: 近い順 `distanceTopN` 体だけ箱下に `NNm`（size 9 mono / weight 600 / 白 α0.88 / 中央揃え）。名前があればその下 1pt スロット間隔（ベースライン差 12.5）、無ければ `chipY+10.5`。既定 OFF（`showDistance`）。
+  - 下側ラベルクラスタ（v1.1.26）: `枠 →（HPバー）→ 3pt → 背景チップ（labelBackdrop 既定 ON、黒 α0.40..0.42）→ 名前 → 距離`。チップ高さは both 29pt / 名前のみ 17pt / 距離のみ 15pt。
+    左右は画面端 4pt でクランプ（テキストもチップ中央へ追従）、下端で切れる場合は枠の上へ反転（頭マーカー円の最上端から 3pt 以上確保。無ければ枠上 3pt）、上下とも入らない場合のみ画面内にクランプ。詳細は [ESP_STYLE.md](ESP_STYLE.md)。
+- 色: bot=`botColor`（既定 `#FF2D95` ピンク、破線 `[4,3]`（枠＋スナップライン） + 0.80 透明度 + 細線 ×0.9）、味方=`teammateColor`（常に既定 `#30D158` 緑）、
   敵=`enemyColor`（既定 `#FFFFFF` 白）。`useTeamPalette` ON なら**敵チームのみ** `palette[abs(team) % len]`
   （チーム ID が取れた場合）。`palette` はカンマ区切り hex（既定は緑を含まない
-  `#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA`）。線は細め（枠 0.55〜0.9pt、スナップ α0.30/0.5pt、骨は視認性優先で α0.85・0.7〜1.0pt）。
-  - 遠距離フェード: `alpha = 1 - 0.6 * min(1, dist / (maxDistance || 300))`、線幅 `0.9 + 0.7*(1-df)`。
+  `#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA`）。線は細め（枠 0.70〜1.05pt、スナップ α0.28/1.0pt、骨は α0.82・0.55〜0.95pt、頭マーカー lw×1.15 で 0.85〜1.25pt）。
+  - 遠距離フェード（v1.1.26）: `alpha = 1 - 0.45 * min(1, dist / (maxDistance || 300))`（1.00→0.55、bot は ×0.80）、線幅 `(0.70 + 0.35*(1-df)) * lineWidth`。ラベルの文字 alpha は `0.60 + 0.40*alpha`、チップ alpha は `0.42*(0.65+0.35*alpha)`。
+  - 描画順（v1.1.26）: 候補配列（近い順）を末尾から走査し **遠→近** の順に push。近い対象とそのラベルが混雑時も上に描かれる。1 体の中は スナップ→枠→ボーン→頭→HP→チップ→名前→距離。
+  - AutoAim 円（v1.1.26、描画のみ）: 非ロック中は破線 `[6,4]`・α0.58・lw1.25 のリング＋小さい中心ドット（r1.6、α0.72）。ロック中は実線・α0.92・lw1.6 のリング＋大きい中心ドット（r2.6、α0.95）をロック色で描く。半径・中心・色・制御（8pt/1.5°・指 id6）は不変。
 - デモデータ: `demo` pref ON または `espDemo(true)` で 8 体（team2/enemy5/bot1）のダミーを同じ描画経路で表示
-  （メモリ読みなし、レンダラ・向き・色・トグルの確認用）。
+  （メモリ読みなし、レンダラ・向き・色・トグルの確認用）。v1.1.26 で 3 体目のデモ名を `Enemy3_LongDisplayName` にし、長名の `…` 省略・チップ・下側配置・反転をデモで確認できる。
 - **更新コスト最適化（v1.0.6）**: カメラ・entity world 位置・箱・スナップは毎 tick。骨 local 読みは上記 `boneHz` で
   キャッシュ。`overlay.draw(scene)` は **前回描画と ops/rotation が完全に同一ならスキップ**する（`cfg.demo` 中は
   常に描画、64KiB 超もスキップしない、復旧後/`onSwitch`/対象変更後は必ず再描画）。`espStatus().diag` に
@@ -455,17 +463,28 @@ script_stop    {"name":"com.34306.knivesesp"}
 （tweak.js の `normRotation` / `normBoxStyle` / `normStatsPosition` が日本語ラベルと旧英語値の両方を正規化する。
 既存インストールの保存値 `auto` / `corners` / `topLeft` 等もそのまま有効）。
 
+**v1.1.25 → v1.1.26**: prefs は 12 の機能セクション（NOTE 見出し）に整理済み（v1.1.24 の 56 キーは意味・既定値・範囲・選択肢を不変のまま維持）。
+v1.1.25 で `snaplineWidth`（slider 0.25..10 / 既定 1.0 / `基本表示` 欄の `lineWidth` の直後）とスナップライン頭側終点を追加。
+v1.1.26 で `labelBackdrop`（switch、既定 ON、`基本表示` 欄の `distanceTopN` の直後）を追加し、合計 58 キー。
+
 | key | 日本語タイトル | 値（表示 → 内部） | 既定 |
 |---|---|---|---|
 | `demo` | デモ表示（ゲームなしで見た目確認） | OFF/ON | OFF |
 | `rotation` | 画面の回転 | `自動`/`0`/`90`/`180`/`270` → `auto`/`0`/`90`/`180`/`270` | `自動` |
 | `boxStyle` | 枠のスタイル | `コーナー枠`/`四角枠` → `corners`/`box` | `コーナー枠` |
 | `showBox` | 枠を表示 | ON/OFF | ON |
-| `showBones` | ボーン（骨格ライン）を表示 | ON/OFF | ON |
+| `showBones` | ボーン（骨格ライン）を表示 | ON/OFF | OFF |
 | `showHpBar` | HPバーを表示 | ON/OFF | ON |
 | `showSnapline` | スナップライン（上中央から） | ON/OFF | ON |
-| `showNames` | 名前を表示 | ON/OFF | OFF |
-| `showDistance` | 距離を表示 | ON/OFF | OFF |
+| `lineWidth` | 線の太さ（枠・ボーン・頭・円） | 0.5..3（0.25 刻み） | 1 |
+| `snaplineWidth` | スナップラインの太さ（スナップライン専用） | 0.25..10（0.25 刻み、`lineWidth` と独立） | 1.0 |
+| `showHeadMarker` | 頭マーカー（丸）を表示 | ON/OFF | ON |
+| `headFill` | 頭マーカーを塗りつぶす | ON/OFF | OFF |
+| `headColor` | 頭マーカーの色 | `#RRGGBB` | `#FF3B30` |
+| `showNames` | 名前を表示 | ON/OFF（下側に表示） | OFF |
+| `showDistance` | 距離を表示 | ON/OFF（下側に `NNm`） | OFF |
+| `distanceTopN` | 距離表示の対象数（近い順） | 1..32 | 5 |
+| `labelBackdrop` | 名前・距離の背景チップ | ON/OFF（v1.1.26 新規） | ON |
 | `hideBots` | ボットを隠す | ON/OFF | OFF |
 | `showTeam` | 味方を表示 | ON/OFF | ON |
 | `showStats` | 検出人数とFPSを表示 | ON/OFF | ON |
@@ -477,9 +496,11 @@ script_stop    {"name":"com.34306.knivesesp"}
 | `palette` | チームパレット | `#hex,...` | `#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA` |
 | `maxEntities` | 最大表示数 | 1..64 | 24 |
 | `maxDistance` | 最大距離(m) | 0..1000（10 刻み、0=無制限） | 500 |
-| `distanceTopN` | 距離表示：近い順N体 | 1..32 | 5 |
-| `renderFps` | 描画FPS（リフレッシュレート） | `自動`/`60`/`90`/`120` → `auto`/`60`/`90`/`120`（端末の `maximumFramesPerSecond` で cap） | `自動` |
-| `updateHz` | 更新レート(Hz) | 5..120（ANE 接続時は 15〜20 推奨、`espStatus().engine.recommendedUpdateHz`） | 30 |
+| `renderFps` | 描画FPS（60上限） | `自動`/`60`/`90`/`120` → `auto`/`60`/`90`/`120`（Canvas は 60 上限） | `60` |
+| `updateHz` | 更新レート(Hz) | 5..120（ANE 接続時は 15〜20 推奨、`espStatus().engine.recommendedUpdateHz`） | 60 |
+| `predictionMs` | 速度予測 (ms・0=OFF) | 0..80 | 35 |
+| `visibleCheck` | 可視チェック（壁裏・不可視を除外） | ON/OFF（oracle がある場合のみ有効） | ON |
+| `autoAim` 他の AutoAim キー | オートエイム — 基本 / 追従・強さ / ドラッグ範囲 / 弾道偏差（リード） | [AUTOAIM.md](AUTOAIM.md) 参照 | 既定 OFF |
 | `captureProtection` | 画面キャプチャ保護 | `通常（スクショ・録画に映る）` / `保護（実験的・要実機確認）` | `通常（スクショ・録画に映る）` |
 | `captureProtectionMethod` | キャプチャ保護方式（検証用） | `自動` + `textfield` / `textfield_fr` / `textfield_key` / `textfield_reparent` / `textfield_root_reparent` / `textfield_sublayer` / `textfield_subview` / `textfield_pixel` / `textfield_behind` / `textfield_multi` / `window_mask` / `filters` / `all` / `window` / `layersecure`（旧英語値・別名も正規化、未知値は `自動`） | `自動` |
 
