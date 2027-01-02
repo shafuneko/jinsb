@@ -516,6 +516,17 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
 - **host tests**: **853 PASS / 0 FAIL**（`ALL KNIVESESP HOST TESTS PASSED`。v1.1.25 の snapline endpoint/headPoint/box上端/足非接続、snaplineWidth default/clamp/独立性/loadConfig/status、12セクション・57キー・連続NOTEなし・空セクションなし・NOTE整合、既存 AutoAim/TouchInject/TapSpam/ESP テストを含む）。
 - **Release**: `mcp-overlay-latest` 更新（2027-01-02T06:54:05Z）。IPA **4,540,000 bytes** / SHA256 **`b86eda7f23c0d796a78669d07a632f82ed60421eefe47022bbd074c17bae5eb2`**、generated-tweaks **741,401 bytes**。
 
+**v1.1.27 追加（AutoAim プリセット + ロック対象リング + AIM 状態表示 / finback の v1.1.26 ESP ビジュアル刷新と合流）**:
+- host tests（ローカル、finback マージ後）: `node tools/test_knivesesp.js` **885 PASS / 0 FAIL**（finback の release-notes 分離・決定論テスト追加後は **887 PASS**。AutoAim プリセット
+  控えめ/標準/強め の値・8pt/1.5° 上限維持・`onPrefs` 適用・手動変更でカスタム復帰・ロック対象リング/ドット・
+  `AIM ロック中` ステータス行・メモリフィクスチャでのロック対象強調、PrefsUI NOTE セクション/折りたたみ/複数行
+  読み取り専用表示、TapSpam サブテキスト/進捗/プリセット/範囲統一、TouchGuard 録画バッジ/日本語状態/開発者詳細、
+  TouchInject テストビュー表示/MCP cancel 文言、Log タブ MCP コピー、finback の ESP ビジュアル/`labelBackdrop`/
+  レチクル/ラベルクラスタ/ESP_STYLE テストを含む）。
+- 変更: `source/tweaks/KnivesESP/{tweak.js,package.json}`（v1.1.27、59 キー）、`esp-repo/packages/com.34306.knivesesp-1.1.27.json`、
+  `jinsb/default_source.json`、`jinsb/PrefsUI.m`、`tools/test_knivesesp.js` / `test_knivesesp_mem.js`、`AUTOAIM.md`、
+  `UX_REVIEW.md`。既存の AutoAim 制御（8pt/1.5°上限、連続ドラッグ、id6 限定解放、リード、可視/死亡/ダウン除外）は不変。
+
 ## 14. 未検証・留意点
 
 - **物理 + 合成 HID マルチタッチ**: 合成 2 本（id0+id6）は実機で正常確認済み。物理指 + 合成指の同時配送は cuttlefish が
