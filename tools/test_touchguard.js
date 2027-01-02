@@ -277,13 +277,29 @@ function runTouchGuardTests(check, root) {
         /gState\.failsafe = YES;[\s\S]*?gState\.mode = 0;/.test(tweak) &&
         /tg_enter_failsafe\(@?"hit-test\/touch handler failure/.test(tweak) || /hit-test\/touch handler failure \(failures=%d\)/.test(tweak) &&
         /tg_window_show\(NO\);/.test(tweak) && /catch \(id e\) \{[\s\S]*?tg_note_hit_failure\(\);/.test(tweak));
-    check('TouchGuard UI: status shows capture breakdown and the script prefs page reloads external (script-driven) changes safely',
-        /捕捉内訳: hitTest/.test(read(root, 'jinsb/TouchGuardUI.m')) && /塗りつぶし遮断:/.test(read(root, 'jinsb/TouchGuardUI.m')) &&
-        /TouchGuardBlockWindow/.test(read(root, 'jinsb/TouchGuardUI.m')) &&
+    check('TouchGuard UI: status shows natural Japanese summary + expandable developer diagnostics and the script prefs page reloads external (script-driven) changes safely',
+        /捕捉内訳: hitTest/.test(read(root, 'jinsb/TouchGuardUI.m')) && /遮断方式: 四角の塗りつぶし/.test(read(root, 'jinsb/TouchGuardUI.m')) &&
+        /TouchGuardBlockWindow/.test(read(root, 'jinsb/TouchGuardUI.m')) && /開発者向け詳細を表示/.test(read(root, 'jinsb/TouchGuardUI.m')) &&
+        /if \(self\.showDiagnostics\)/.test(read(root, 'jinsb/TouchGuardUI.m')) && /捕捉用ウィンドウ: %@（passive=%@）/.test(read(root, 'jinsb/TouchGuardUI.m')) &&
         !/円内|円外|遮断円|候補円/.test(read(root, 'jinsb/TouchGuardUI.m')) && !/円内|円外|遮断円|候補円/.test(read(root, 'jinsb/Prefs.m')) &&
         /四角|遮断枠/.test(read(root, 'jinsb/TouchGuardUI.m')) &&
         /NSUserDefaultsDidChangeNotification/.test(prefsUI) && /tg_control_active/.test(prefsUI) &&
         /externalReloadTimer/.test(prefsUI) && /reloadData/.test(prefsUI));
+    check('TouchGuard UI UX: recording explanation (auto stop + MCP touchguard stop / JS, screen taps recorded), debug-ring condition note, natural detection rows, stop-method text replaces misleading stop button hint',
+        /設定時間で自動停止/.test(read(root, 'jinsb/TouchGuardUI.m')) && /途中停止は MCP の touchguard stop または JS から/.test(read(root, 'jinsb/TouchGuardUI.m')) &&
+        /画面の操作はできません/.test(read(root, 'jinsb/TouchGuardUI.m')) && /画面タップをすべて記録に使う/.test(read(root, 'jinsb/TouchGuardUI.m')) &&
+        /デバッグ枠（半透明の赤い塗り＋緑の枠）は「遮断を有効」ON・遮断枠 1 個以上のときに表示/.test(read(root, 'jinsb/TouchGuardUI.m')) &&
+        /検出候補 %ld: %ld 回タップ・中心/.test(read(root, 'jinsb/TouchGuardUI.m')) &&
+        /遮断枠 %ld: 中心/.test(read(root, 'jinsb/TouchGuardUI.m')) &&
+        !/■ 停止で途中終了も可/.test(read(root, 'jinsb/TouchGuardUI.m')) &&
+        /残り秒数のバッジが表示されます/.test(read(root, 'jinsb/TouchGuardUI.m')));
+    check('TouchGuard native recording HUD: non-interactive countdown badge inside the capture-all window (● レコーディング中 残り N 秒（画面タップは記録されます）), hidden when not recording/failsafe/hidden, updated every 0.5s tick, retired with window proxies',
+        /static UILabel \*gRecordBadge;/.test(tweak) && /tg_sync_record_badge\(void\)/.test(tweak) &&
+        /● レコーディング中 残り %d 秒（画面タップは記録されます）/.test(tweak) &&
+        /badge\.userInteractionEnabled = NO;/.test(tweak) && /badge\.layer\.zPosition = 1000\.0;/.test(tweak) &&
+        /if \(!rec \|\| failsafe \|\| !shown\)/.test(tweak) && /gRecordBadge\.hidden = YES;/.test(tweak) &&
+        /\[root addSubview:badge\];/.test(tweak) && /if \(gRecordBadge\) \[gRetiredProxies addObject:gRecordBadge\];/.test(tweak) &&
+        /tg_sync_record_badge\(\);\s*\n\s*if \(failsafe \|\| \(!active && !recording\)\) return;/.test(tweak));
     check('TouchGuard tweak: never steals key window; dead-man hides tweak windows; no makeKeyWindow/keyWindow calls',
         !/makeKeyWindow|makeKeyAndVisible|becomeFirstResponder/.test(tweak) &&
         /@interface TouchGuardWindow : UIWindow/.test(tweak) && /\[window addSubview:root\];/.test(tweak) &&
@@ -321,7 +337,7 @@ function runTouchGuardTests(check, root) {
         /@"検出結果（件数順）"/.test(uiM) && /@"検出候補を遮断枠に追加"/.test(uiM) && /touchguard_apply_detection_to_circles\(\)/.test(uiM) &&
         /@"＋ 手動追加（画面中央に枠を追加）"/.test(uiM) && /@"全消去"/.test(uiM) && /touchguard_add_circle\(/.test(uiM) &&
         /touchguard_clear_circles\(\)/.test(uiM) && /touchguard_remove_circle\(/.test(uiM) && /touchguard_update_circle\(/.test(uiM) &&
-        /@"デバッグ枠を表示（遮断枠の塗りつぶし＋輪郭・既定 OFF）"/.test(uiM) &&
+        /@"デバッグ枠を表示（遮断枠を赤い塗り＋緑の枠で表示・既定 OFF）"/.test(uiM) &&
         /@"レコーディング時間 \(秒\)"/.test(uiM) && /@"クラスタリング半径 \(pt\)"/.test(uiM) &&
         /@"最小検出件数 \(件\)"/.test(uiM) && /@"候補枠の半径（半分の辺長） \(pt\)"/.test(uiM) &&
         /@interface TouchGuardCircleViewController : UITableViewController/.test(uiM) && /@"この遮断枠を削除"/.test(uiM) &&
@@ -342,6 +358,10 @@ function runTouchGuardTests(check, root) {
         /prefs_set\(@"TouchGuard", @"enabled"/.test(mcpM) &&
         /filled per-square SpringBoard blocker windows/.test(mcpM) && /half-side r \(square = x±r, y±r\)/.test(mcpM) &&
         /add_square/.test(mcpM) && /Blocking square center X/.test(mcpM));
+    check('TouchGuard MCP UX: description documents capture-all recording (screen cannot be operated), automatic stop, countdown badge, MCP/JS early stop, debug ring visibility condition',
+        /while recording every screen tap is recorded and swallowed, so the device screen cannot be operated, and a countdown badge is shown/.test(mcpM) &&
+        /stops early or after the automatic stop/.test(mcpM) &&
+        /debug red fill \+ green outline; visible while enabled with >=1 square or while recording/.test(mcpM));
     check('TouchGuard CI workflow: builds tweak assembly, packs/upload artifact, checks symbols, publishes branch release tag',
         /branches: \[mcp-overlay, esp, "shafuneko\/touchguard"\]/.test(workflow) &&
         /tools\/add_tweak\.sh tweak_sources\/TouchGuard TouchGuard/.test(workflow) &&

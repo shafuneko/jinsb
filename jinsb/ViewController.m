@@ -294,8 +294,11 @@ static void log_device(void) {
     [self.view addSubview:_stopButton];
     _tv = [[UITextView alloc] initWithFrame:self.view.bounds]; _tv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _tv.editable = NO; _tv.delegate = self; _tv.font = [UIFont monospacedSystemFontOfSize:10 weight:UIFontWeightRegular]; [self.view addSubview:_tv];
-    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"gearshape"] style:UIBarButtonItemStylePlain target:self action:@selector(openSettings)];
-    self.navigationItem.leftBarButtonItem.accessibilityLabel = T(@"Settings");
+    UIBarButtonItem *settingsItem = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"gearshape"] style:UIBarButtonItemStylePlain target:self action:@selector(openSettings)];
+    settingsItem.accessibilityLabel = T(@"Settings");
+    UIBarButtonItem *copyMCPItem = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"doc.on.doc"] style:UIBarButtonItemStylePlain target:self action:@selector(copyMCPInfo)];
+    copyMCPItem.accessibilityLabel = T(@"Copy MCP URL and token");
+    self.navigationItem.leftBarButtonItems = @[settingsItem, copyMCPItem];
     self.navigationItem.rightBarButtonItems = @[
         [[UIBarButtonItem alloc] initWithTitle:T(@"Inject") style:UIBarButtonItemStyleDone target:self action:@selector(inject)],
         [[UIBarButtonItem alloc] initWithTitle:T(@"Respring") style:UIBarButtonItemStylePlain target:self action:@selector(respring)],
@@ -354,6 +357,12 @@ static void log_device(void) {
     _tv.frame = CGRectMake(0, top + h + 4, w, self.view.bounds.size.height - top - h - 4 - in.bottom);
 }
 - (void)openSettings { [self.navigationController pushViewController:[JinsbSettingsViewController new] animated:YES]; }
+- (void)copyMCPInfo {          // one-tap copy of the MCP endpoint URL + per-launch token shown in the header
+    NSString *info = [[JinsbMCP shared] uiText] ?: @"";
+    if (!info.length) info = @"MCP server: off";
+    UIPasteboard.generalPasteboard.string = info;
+    [self alert:T(@"MCP info copied") text:info action:nil];
+}
 - (void)viewDidAppear:(BOOL)animated { [super viewDidAppear:animated]; keep_still_here(); [self showCrash]; }
 - (void)showCrash {         // once, when the user looks at this page
     NSString *who = nil, *what = nil; if (!_crashed && last_call_stayed(&who, &what)) { rl_log(@"[JS %@] SpringBoard ended while this tweak was calling %@", who, what); _crashed = who; _crashCall = what; }

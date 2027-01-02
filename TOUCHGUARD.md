@@ -59,8 +59,8 @@ IPA だけでは Sources の JS 版は動かない（`touchguard` プリミテ�
 > GitHub raw（`raw.githubusercontent.com/.../esp/esp-repo/repo.json`）は CDN キャッシュで数分ほど旧内容
 > （KnivesESP のみ）を返すことがある。Sources 追加直後に TouchGuard が出ない場合は少し待ってから
 > Pull to refresh（Sources の再読込）をやり直す。パッケージ実体
-> `packages/com.shafuneko.touchguard-1.0.2.json` は新規パスなので即時取得できる（旧 1.0.0 / 1.0.1 は削除済み。
-> 既に旧版をインストール済みの端末では Sources の Update で 1.0.2 に更新できる）。
+> `packages/com.shafuneko.touchguard-1.0.4.json` は新規パスなので即時取得できる（旧 1.0.0〜1.0.3 は削除済み）。
+> 既に旧版をインストール済みの端末では Sources の Update で 1.0.4 に更新できる。
 
 ### 0.1 ネイティブ compiled tweak と Sources JS の排他設計（二重ウィンドウ防止）
 
@@ -168,6 +168,12 @@ hit testing** で枠内のタッチを捕捉する。
     画面全体を capture-all する（`hitTest` → root、root `touchesBegan:` 記録、さらに §2.3.1 の
     SpringBoard `UIApplication -sendEvent:` フックがタッチイベント自体を飲み込む）。この間ブロッカー小窓は
     すべて非表示。
+  - **録画中バッジ（v1.1.26 UX）**: レコーディングモードでは root に非干渉の `UILabel`（`gRecordBadge`、
+    `userInteractionEnabled = NO`、`layer.zPosition = 1000`）を 1 個重ね、画面上部中央に
+    `● レコーディング中 残り N 秒（画面タップは記録されます）` を表示する。0.5 秒タイマー（`tg_timer_tick`）と
+    ウィンドウ表示切替（`tg_window_show`）で残り秒数と表示/非表示を同期し、録画停止・フェイルセーフ・
+    ウィンドウ非表示では即 `hidden = YES`。既に capture-all しているウィンドウ内の表示ラベルなので、タッチの
+    捕捉/貫通・`sendEvent` フック・ブロッカーには一切影響しない（`tg_retire_window_objects` で他 proxy と同様に退役）。
   - 機能 OFF（`enabled=false`）・枠 0 個・フェイルセーフ中（`mode = 0`）: フルスクリーン窓・ブロッカー小窓を
     すべて `hidden = YES` / `userInteractionEnabled = NO` にして完全素通し。
 - **更新とライフサイクル**: ブロッカー小窓・fill view・`CAShapeLayer` は
@@ -402,16 +408,21 @@ jinsb 起動 → Log タブで **Inject**。TouchGuard は既定で Inject 時�
 1. **Inject** 後、Tweaks タブ → **タッチバグ遮断** を開く。
 2. まずデバッグ枠で位置合わせを試す場合: 「＋ 手動追加」で枠を 1 個作り、枠をタップ → スライダーで X/Y/半径を
    調整しながら「デバッグ枠を表示」を ON。緑の輪郭＋半透明の赤い塗りつぶしが目的の液晶位置に出ることを
-   確認（向きを変えても同じ物理位置に出る）。確認後いったん「全消去」または枠を削除してよい。
-3. **レコーディング**: 「● レコーディング開始」を押すと 45 秒（設定可）カウントダウン開始。**画面に触らず**
-   待つ（ゴーストタッチが発生すると「捕捉 N 件」が増える）。ゴーストタッチが十分起きたら「■ レコーディング停止」
-   で途中終了してもよいし、自動停止を待ってもよい。
+   確認（向きを変えても同じ物理位置に出る）。**デバッグ枠は「遮断を有効」ON・遮断枠 1 個以上のときだけ表示される**
+   （OFF のままでは見えない）。確認後いったん「全消去」または枠を削除してよい。
+3. **レコーディング**: 「● レコーディング開始」を押すと 45 秒（設定可）で自動停止する録画が始まり、画面上部に
+   `● レコーディング中 残り N 秒（画面タップは記録されます）` のバッジが出る。**録画中は全画面のタッチが記録に
+   吸われるため、画面の操作は一切できない**（jinsb の UI ボタン/スイッチも押せない）。ゴーストタッチが
+   発生すると「捕捉 N 件」が増えるので、そのまま自動停止を待つ。**途中で止めたい場合は MCP
+   `{"name":"touchguard","arguments":{"action":"stop"}}`（または JS 版の `setPref('recording', false)`）を使う**。
 4. 停止後、「検出結果（件数順）」に候補が件数付きで並び、`autoAdd` ON なら自動で遮断枠に追加される
    （既存枠と近いものは重複扱いでスキップ）。候補が未追加なら「検出候補を遮断枠に追加」を押す。
 5. **有効化**: 「遮断を有効（遮断枠の内側のタッチを吸収）」を ON。状態行が「遮断中」になり、
-   **枠ごとの塗りつぶし遮断窓 `TouchGuardBlockWindow` が枠数分表示される**（状態欄
-   「塗りつぶし遮断窓: N/N 表示」、`blockerWindowsShown == circleCount`、`blockerActive=true`、level 2012）。
+   **枠ごとの塗りつぶし遮断窓 `TouchGuardBlockWindow` が枠数分表示される**（状態欄の要約は
+   「遮断ウィンドウ: 表示中（N/N 個が作動中）」、`blockerWindowsShown == circleCount`、`blockerActive=true`、level 2012）。
    フルスクリーンの `TouchGuardWindow` はデバッグ枠用の受動窓（`windowUserInteractionEnabled=false`）になる。
+   開発者向けの内訳（`TouchGuardBlockWindow` / `filled-square` / `passive=YES` / hitTest 等）は
+   「開発者向け詳細を表示（診断情報）」を ON にしたときだけ表示される。
 6. **調整**: 遮断枠の各枠をタップし、X / Y / 半径を微調整。不要な枠は削除、必要なら手動追加。枠が 0 個に
    なると自動で完全素通しに戻る。
 7. **確認**: 枠の内側をタップしてもホーム画面/アプリ/ゲームに反応しないこと、枠の外は通常どおり操作できる
@@ -468,9 +479,13 @@ jinsb 起動 → Log タブで **Inject**。TouchGuard は既定で Inject 時�
 
 ## 5. 設定画面の構成
 
-- **操作**: 遮断を有効 / ● レコーディング開始（レコーディング中は ■ 停止）/ 状態（複数行: モード、枠数、
-  塗りつぶし遮断窓の表示数・level、デバッグ/捕捉窓の表示・passive、座標系、検出数、吸収/貫通カウンタ、
-  遮断窓ヒット/タッチ、残り秒、lastError）/ デバッグ枠を表示（塗りつぶし＋輪郭）。
+- **操作（v1.1.26 UX）**: 遮断を有効 / ● レコーディング開始（レコーディング中は ■ 停止。ただし録画中は
+  画面タッチが吸われるため、実際の途中停止は自動停止待ち・MCP `touchguard stop`・JS から）/
+  状態（自然な日本語の要約: 状態、遮断枠数とデバッグ枠 ON/OFF、遮断ウィンドウ表示と作動数、座標と回転、
+  検出/吸収/通過/遮断の回数、録画中は残り秒と捕捉数、エラー）/
+  デバッグ枠を表示（半透明の赤い塗り＋緑の枠。遮断を有効 ON・枠 1 個以上で表示）/
+  開発者向け詳細を表示（既定 OFF。`遮断方式: 四角の塗りつぶし（filled-square）`、`捕捉内訳: hitTest ...`、
+  `TouchGuardBlockWindow`、`passive=YES` 等の診断情報を展開）。
 - **検出結果（件数順）**: 候補ごとの件数・中心・半径・ばらつき・追加状態 + 「検出候補を遮断枠に追加」。
 - **遮断枠**: 枠一覧（自然座標 x,y,r）、＋ 手動追加、全消去、左スワイプ削除。枠タップでエディタ
   （X / Y / 半径スライダー、座標系説明、削除）。
@@ -485,10 +500,11 @@ jinsb 起動 → Log タブで **Inject**。TouchGuard は既定で Inject 時�
 
 - 概要/操作/ESP 共存の NOTE
 - **遮断を有効（枠内のタッチを吸収）**（switch, 既定 OFF）
-- **レコーディング（ONで開始 / OFFで停止・解析）**（switch, 既定 OFF）— ON で capture 開始、OFF または
-  `recordSeconds` 経過で停止・クラスタリング・自動候補追加。自動停止時はスクリプトが `recording` を OFF に戻す
-  （設定ページは外部 prefs 変更を自動再読込するため、表示中でもスイッチが OFF に戻る）
-- **デバッグ枠を表示（遮断枠の塗りつぶし表示＋輪郭・既定OFF）**（switch, 既定 OFF）— OFF でも塗りつぶし
+- **レコーディング（ONで開始 / 設定秒数で自動停止・解析）**（switch, 既定 OFF）— ON で capture 開始、
+  `recordSeconds` 経過で自動停止・クラスタリング・自動候補追加（途中停止は MCP `touchguard stop` または JS）。
+  録画中は画面タップがすべて記録に吸われて画面操作はできず、画面上部に残り秒数のバッジが出る。自動停止時は
+  スクリプトが `recording` を OFF に戻す（設定ページは外部 prefs 変更を自動再読込するため、表示中でもスイッチが OFF に戻る）
+- **デバッグ枠を表示（遮断枠を赤い塗り＋緑の枠で表示・既定OFF）**（switch, 既定 OFF）— OFF でも塗りつぶし
   ビューはヒット対象として存在する（塗りつぶし alpha 0.02 でほぼ不可視、ON で alpha 0.24 ＋ 緑輪郭）
 - **検出候補を自動追加**（switch, 既定 ON）— 検出候補を空きスロットへ件数順に追加（既存枠と
   `max(12, clusterRadius)` pt 以内は重複スキップ）
@@ -496,12 +512,13 @@ jinsb 起動 → Log タブで **Inject**。TouchGuard は既定で Inject 時�
 - **全遮断枠を消去（実行）**（switch）— 全スロットを OFF にして自動で OFF に戻る
 - `recordSeconds`（10〜120 秒、既定 45）/ `clusterRadius`（6〜80 pt、既定 24）/ `minCount`（1〜30、既定 3）/
   `circleRadius`（6〜120 pt、既定 24）のスライダー
-- **状態 / 検出結果**（text）— 状態、枠数、塗りつぶし遮断（`filled-square`、遮断窓 M/N 表示、
-  TouchGuardBlockWindow level、窓ヒット/窓タッチ、捕捉窓 passive）、レコーディング残り秒/捕捉数、
-  捕捉内訳（記録/バッファ/ドロップ/重複、hitTest/touchesBegan/sendEvent の入力数、ヒットテスト数、フック状態）、
-  検出結果の件数順サマリー、座標系、
-  スクリプト/ネイティブのエラーをスクリプトが書き込む。表示中の text 欄は `PrefsUI` の外部変更リロードで
-  0.35 秒以内に最新になる（操作中コントロールがある間は保留）。ログ `[TouchGuardJS] detect #N count=...` にも出る
+- **状態・検出結果（自動表示）**（text）— 自然な日本語の要約（状態、枠数、デバッグ枠、遮断方式:
+  四角の塗りつぶし（`filled-square`）・遮断ウィンドウ M/N 個が作動中（TouchGuardBlockWindow, レベル 2012）、
+  遮断実績、捕捉用ウィンドウ passive、捕捉内訳（hitTest/touchesBegan/sendEvent/記録/バッファ/ドロップ/重複/
+  フック）、レコーディング残り秒/捕捉数と画面操作不可・停止方法の注記、検出結果の件数順サマリー、座標系、
+  スクリプト/ネイティブのエラー）をスクリプトが書き込む。**v1.1.26 の PrefsUI は 48 文字超または改行を含む
+  text pref を読み取り専用の複数行ラベルで表示する**ため、この欄は編集欄ではなく読みやすい状態表示になる
+  （表示中の更新は 0.35 秒以内、操作中コントロールがある間は保留）。ログ `[TouchGuardJS] detect #N count=...` にも出る
 - **枠1〜枠6**: 各スロットに「使用」switch、X（0〜1600 pt）、Y（0〜1600 pt）、半径（4〜160 pt）スライダー。
   自動検出は空きスロットへ X/Y/半径を設定して「使用」を ON にする。手動追加は空きスロットを ON にして
   スライダーで位置・半径を設定。削除は「使用」OFF。座標は自然向き（ポートレート）pt。
@@ -521,8 +538,8 @@ jinsb 起動 → Log タブで **Inject**。TouchGuard は既定で Inject 時�
 // 状態
 {"name":"touchguard","arguments":{"action":"status"}}
 // レコーディング
-{"action":"start"}                          // 開始（recordSeconds 後に自動停止）
-{"action":"stop"}                           // 停止 + クラスタリング + 検出保存 + autoAdd
+{"action":"start"}                          // 開始（recordSeconds 後に自動停止。録画中は画面タップを吸収し、上部に残り秒数バッジ）
+{"action":"stop"}                           // 途中停止 / 停止 + クラスタリング + 検出保存 + autoAdd
 // 設定
 {"action":"set_enabled","enabled":true}
 {"action":"set_debug","enabled":true}

@@ -259,6 +259,7 @@ static void (*gSendEventOrigFn)(id, SEL, UIEvent *);        // %orig trampoline 
 static BOOL gInstalled;
 static TouchGuardWindow *gWin;
 static TouchGuardRootView *gRoot;
+static UILabel *gRecordBadge;                                // recording countdown HUD (non-interactive; shown only while recording)
 static NSMutableArray *gRingLayers;
 static NSMutableArray *gBlockWindows;                        // TouchGuardBlockWindow (one filled window per square)
 static NSMutableArray *gBlockFills;                          // TouchGuardFillView (filled hit-target subview)
@@ -915,8 +916,24 @@ static BOOL tg_window_ensure(void) {
         root.userInteractionEnabled = NO;
         root.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         [window addSubview:root];
+        UILabel *badge = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 320, 32)];
+        badge.backgroundColor = [UIColor colorWithRed:0.07 green:0.07 blue:0.09 alpha:0.80];
+        badge.textColor = [UIColor whiteColor];
+        badge.font = [UIFont boldSystemFontOfSize:13.0];
+        badge.textAlignment = NSTextAlignmentCenter;
+        badge.numberOfLines = 1;
+        badge.adjustsFontSizeToFitWidth = YES;
+        badge.minimumScaleFactor = 0.6;
+        badge.layer.cornerRadius = 16.0;
+        badge.layer.masksToBounds = YES;
+        badge.layer.zPosition = 1000.0;
+        badge.userInteractionEnabled = NO;
+        badge.hidden = YES;
+        badge.text = @"● レコーディング中";
+        [root addSubview:badge];
         gWin = window;
         gRoot = root;
+        gRecordBadge = badge;
         gBounds = window.bounds;
         gClearColor = [UIColor clearColor];
         gRingColor = [UIColor colorWithRed:0.10 green:0.95 blue:0.55 alpha:0.95];
@@ -941,7 +958,7 @@ static BOOL tg_window_ensure(void) {
         return YES;
     } @catch (id e) {
         gLastError = [NSString stringWithFormat:@"window: %@", e];
-        gWin = nil; gRoot = nil; gRingLayers = nil; gBlockWindows = nil; gBlockFills = nil; gBlockLayers = nil;
+        gWin = nil; gRoot = nil; gRecordBadge = nil; gRingLayers = nil; gBlockWindows = nil; gBlockFills = nil; gBlockLayers = nil;
         gBlockerShownCount = 0; gWindowShown = NO;
         return NO;
     }
@@ -1064,6 +1081,37 @@ static void tg_update_blockers_now(void) {
     gBlockerShownCount = shown;
 }
 
+// Recording HUD: a single non-interactive label inside the (already capture-all) recording window. It only
+// tells the user that recording is active and how many seconds remain; it never receives touches or changes
+// the capture/pass-through behaviour. Hidden whenever the window is hidden, not recording, or in failsafe.
+static void tg_sync_record_badge(void) {
+    if (!gWin || !gRoot || !gRecordBadge) return;
+    BOOL rec = NO, failsafe = NO, shown = NO;
+    double deadline = 0.0;
+    pthread_mutex_lock(&gLock);
+    rec = gState.recording && gState.mode == 2;
+    deadline = gState.recordDeadline;
+    failsafe = gState.failsafe;
+    pthread_mutex_unlock(&gLock);
+    shown = gWindowShown;
+    @try {
+        if (!rec || failsafe || !shown) {
+            if (!gRecordBadge.hidden) gRecordBadge.hidden = YES;
+            return;
+        }
+        int remain = (int)ceil(deadline - CACurrentMediaTime());
+        if (remain < 0) remain = 0;
+        gRecordBadge.text = [NSString stringWithFormat:@"● レコーディング中 残り %d 秒（画面タップは記録されます）", remain];
+        CGRect rb = gRoot.bounds;
+        if (rb.size.width <= 1.0 || rb.size.height <= 1.0) rb = gBounds;
+        double w = fmin(fmax(rb.size.width - 24.0, 200.0), 420.0);
+        double top = 28.0;
+        @try { if (gRoot.safeAreaInsets.top > 0.0) top = gRoot.safeAreaInsets.top + 6.0; } @catch (id eSA) {}
+        gRecordBadge.frame = CGRectMake((rb.size.width - w) / 2.0, top, w, 32.0);
+        gRecordBadge.hidden = NO;
+    } @catch (id e) {}
+}
+
 static void tg_window_show(BOOL visible) {
     if (!gWin || !gRoot) return;
     @try {
@@ -1092,9 +1140,11 @@ static void tg_window_show(BOOL visible) {
             gLastError = [NSString stringWithFormat:@"blockers: %@", eb];
             rl_log(@"[touchguard] blocker update exception: %@", eb);
         }
+        tg_sync_record_badge();
     } @catch (id e) {
         gLastError = [NSString stringWithFormat:@"window show/hide: %@", e];
         gWindowShown = NO;
+        @try { if (gRecordBadge) gRecordBadge.hidden = YES; } @catch (id e2) {}
     }
 }
 
@@ -1195,7 +1245,7 @@ static void tg_enter_failsafe(NSString *reason) {
         if (gSendEventInstalled) @try { tg_send_event_set_active(NO); } @catch (id e2) {}
     } else {
         tg_retire_window_objects();
-        gWin = nil; gRoot = nil; gRingLayers = nil; gBlockWindows = nil; gBlockFills = nil; gBlockLayers = nil;
+        gWin = nil; gRoot = nil; gRecordBadge = nil; gRingLayers = nil; gBlockWindows = nil; gBlockFills = nil; gBlockLayers = nil;
         gBlockerShownCount = 0; gWindowShown = NO; gRingBroken = NO; gRingUpdatePending = NO; gWindowSBpid = 0;
         tg_send_event_reset();
     }
@@ -1250,6 +1300,7 @@ static void tg_retire_window_objects(void) {
     if (!gRetiredProxies) gRetiredProxies = [NSMutableArray array];
     if (gWin) [gRetiredProxies addObject:gWin];
     if (gRoot) [gRetiredProxies addObject:gRoot];
+    if (gRecordBadge) [gRetiredProxies addObject:gRecordBadge];
     if (gRingLayers.count) [gRetiredProxies addObjectsFromArray:gRingLayers];
     if (gBlockWindows.count) [gRetiredProxies addObjectsFromArray:gBlockWindows];
     if (gBlockFills.count) [gRetiredProxies addObjectsFromArray:gBlockFills];
@@ -1266,7 +1317,7 @@ static void tg_retire_window_objects(void) {
 static void tg_forget_window(void) {
     tg_send_event_reset();
     tg_retire_window_objects();
-    gWin = nil; gRoot = nil; gRingLayers = nil; gBlockWindows = nil; gBlockFills = nil; gBlockLayers = nil;
+    gWin = nil; gRoot = nil; gRecordBadge = nil; gRingLayers = nil; gBlockWindows = nil; gBlockFills = nil; gBlockLayers = nil;
     gBlockerShownCount = 0;
     gClearColor = nil; gRingColor = nil; gFillColor = nil; gFillColorDebug = nil; gFillViewTint = nil; gFillViewTintDebug = nil;
     gWindowShown = NO; gRingUpdatePending = NO; gRingBroken = NO;
@@ -1477,6 +1528,7 @@ static void tg_timer_tick(void) {
         pthread_mutex_lock(&gLock);
         recording = gState.recording; deadline = gState.recordDeadline; failsafe = gState.failsafe; active = (gState.mode != 0);
         pthread_mutex_unlock(&gLock);
+        tg_sync_record_badge();
         if (failsafe || (!active && !recording)) return;
         if (tg_refresh_geometry() > 0) tg_schedule_rings();
         if (recording) {
@@ -2273,7 +2325,7 @@ static void tg_reset_runtime(void) {
     gTimerStarted = NO;
     if (gTimer) { dispatch_source_cancel(gTimer); gTimer = nil; }
     tg_send_event_reset();
-    gWin = nil; gRoot = nil; gRingLayers = nil; gBlockWindows = nil; gBlockFills = nil; gBlockLayers = nil;
+    gWin = nil; gRoot = nil; gRecordBadge = nil; gRingLayers = nil; gBlockWindows = nil; gBlockFills = nil; gBlockLayers = nil;
     gBlockerShownCount = 0;
     gClearColor = nil; gRingColor = nil; gFillColor = nil; gFillColorDebug = nil; gFillViewTint = nil; gFillViewTintDebug = nil;
     gRingBroken = NO; gRingUpdatePending = NO; gWindowShown = NO; gBounds = CGRectZero;

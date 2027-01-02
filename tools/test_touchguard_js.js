@@ -196,8 +196,9 @@ function runTouchGuardJsTests(check, root) {
         const statusDuring = String(h.pref('status'));
         check('TouchGuard JS: watchdog keeps capturing while native reports recording and status shows capture breakdown/sources/hook',
             h.ctx.capturing === true && h.state.recording === true && statusDuring.indexOf('捕捉内訳') >= 0 &&
-            statusDuring.indexOf('記録 12') >= 0 && statusDuring.indexOf('hitTest=2') >= 0 && statusDuring.indexOf('touchesBegan=3') >= 0 &&
-            statusDuring.indexOf('sendEvent=5') >= 0 && statusDuring.indexOf('hook=ON') >= 0);
+            statusDuring.indexOf('記録 12') >= 0 && statusDuring.indexOf('hitTest 2') >= 0 && statusDuring.indexOf('touchesBegan 3') >= 0 &&
+            statusDuring.indexOf('sendEvent 5') >= 0 && statusDuring.indexOf('フック ON') >= 0 &&
+            statusDuring.indexOf('画面の操作はできません') >= 0 && statusDuring.indexOf('MCP touchguard stop') >= 0);
         h.setPref('recording', false);
         h.drain();
         const c1on = h.pref('c1On'), c2on = h.pref('c2On'), c3on = h.pref('c3On');
@@ -210,7 +211,7 @@ function runTouchGuardJsTests(check, root) {
             h.state.configured.circles[0].x === h.pref('c1X') && h.state.configured.circles[0].r === 24);
         check('TouchGuard JS: detection results are logged count-sorted and shown in status',
             h.logs.some(l => l.indexOf('detect #1 count=8') >= 0) && h.logs.some(l => l.indexOf('detect #2 count=4') >= 0) &&
-            String(h.pref('status')).indexOf('#1 8件') >= 0 && String(h.pref('status')).indexOf('停止中') >= 0);
+            String(h.pref('status')).indexOf('#1 8回') >= 0 && String(h.pref('status')).indexOf('停止中') >= 0);
 
         // enabling applies the circles as blocking state
         h.setPref('enabled', true);
@@ -221,11 +222,11 @@ function runTouchGuardJsTests(check, root) {
         h.state.stats.blockerTouches = 2;
         h.ctx.updateStatus();
         const fillStatus = String(h.pref('status'));
-        check('TouchGuard JS: status shows filled square blocker windows (TouchGuardBlockWindow), blocker hits/touches and passive capture window',
-            fillStatus.indexOf('遮断枠: 2 個') >= 0 && fillStatus.indexOf('塗りつぶし遮断: filled-square') >= 0 &&
-            fillStatus.indexOf('遮断窓 2/2 表示') >= 0 && fillStatus.indexOf('四角/表示＝吸収') >= 0 &&
-            fillStatus.indexOf('窓ヒット 5') >= 0 && fillStatus.indexOf('窓タッチ 2') >= 0 &&
-            fillStatus.indexOf('passive=YES') >= 0);
+        check('TouchGuard JS: status shows natural Japanese summary + filled-square wording (TouchGuardBlockWindow), blocker hits/touches and passive capture window',
+            fillStatus.indexOf('遮断枠: 2 個') >= 0 && fillStatus.indexOf('遮断方式: 四角の塗りつぶし（filled-square）') >= 0 &&
+            fillStatus.indexOf('遮断ウィンドウ 2/2 個が作動中') >= 0 && fillStatus.indexOf('TouchGuardBlockWindow') >= 0 &&
+            fillStatus.indexOf('遮断実績: 枠内で吸収 6 回 / 遮断窓ヒット 5 / 遮断窓タッチ 2') >= 0 &&
+            fillStatus.indexOf('捕捉用ウィンドウ: 待機（passive=YES）') >= 0 && fillStatus.indexOf('送信フック: 未使用') >= 0);
         h.setPref('debugRings', true);
         h.drain();
         check('TouchGuard JS: debugRings pref is forwarded to the native primitive', h.state.configured.debugRings === true);
@@ -277,7 +278,7 @@ function runTouchGuardJsTests(check, root) {
         h.tick();
         check('TouchGuard JS: native auto-stop is detected by the watchdog and analyzed without hanging',
             h.ctx.capturing === false && h.pref('recording') === false && h.pref('c1On') === false &&
-            String(h.pref('status')).indexOf('#1 4件') >= 0);
+            String(h.pref('status')).indexOf('#1 4回') >= 0);
         h.setPref('addDetected', true);
         h.drain();
         check('TouchGuard JS: addDetected action fills a free slot from the last detection and resets itself',
@@ -340,8 +341,8 @@ function runTouchGuardJsTests(check, root) {
         const pkgText = read(root, 'source/tweaks/TouchGuard/package.json');
         let pkg = null;
         try { pkg = JSON.parse(pkgText); } catch (e) {}
-        check('TouchGuard JS: package.json valid with id com.shafuneko.touchguard, version 1.0.3 (square wording) and schema keys',
-            !!pkg && pkg.id === 'com.shafuneko.touchguard' && pkg.version === '1.0.3' && Array.isArray(pkg.prefs) &&
+        check('TouchGuard JS: package.json valid with id com.shafuneko.touchguard, version 1.0.4 (square wording) and schema keys',
+            !!pkg && pkg.id === 'com.shafuneko.touchguard' && pkg.version === '1.0.4' && Array.isArray(pkg.prefs) &&
             ['enabled', 'recording', 'debugRings', 'autoAdd', 'addDetected', 'clearAll', 'recordSeconds', 'clusterRadius', 'minCount', 'circleRadius', 'status', 'c1On', 'c1X', 'c1Y', 'c1R', 'c6On', 'c6X', 'c6Y', 'c6R']
                 .every(k => pkg.prefs.some(r => r.key === k)));
         const usedKeys = new Set();

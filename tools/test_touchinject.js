@@ -350,6 +350,11 @@ function runTouchInjectTests(check, root) {
         /@"screenX": @\(lsx\), @"screenY": @\(lsy\)/.test(tweak) &&
         /d\[@"windowFrame"\] = @\{@"x": @\(winF\[0\]\)/.test(tweak) &&
         /pthread_mutex_trylock\(&gLock\) != 0\) return;/.test(tweak) && /TouchInject テスト/.test(tweak));
+    check('TouchInject tweak UX: test view label shows 受信 N 回 / 最後: ダウン|移動|アップ|キャンセル (x, y) / 待機中（合成タッチ待ち）, testView exposes lastPhaseName, label resets on show',
+        /TouchInject テスト\\n受信: 0 回\\n待機中（合成タッチ待ち）/.test(tweak) &&
+        /受信: %lld 回\\n最後: %@ \(%\.0f, %\.0f\)/.test(tweak) && /@"ダウン"/.test(tweak) && /@"移動"/.test(tweak) &&
+        /@"アップ"/.test(tweak) && /@"キャンセル"/.test(tweak) && /d\[@"lastPhaseName"\] = @\(ti_phase_name\(\(int\)lphase\)\);/.test(tweak) &&
+        /ti_test_update_label\(taps, ux, uy, phase\)/.test(tweak));
     check('TouchInject tweak: test_tap / test_tap_at clamp offsets inside the box, tap the exact upright point, wait and report deliveredToTestView + matchedTestPoint + expectedWindowX/Y',
         /ti_test_tap_at_impl\(NSString \*api, double offsetX, double offsetY\)/.test(tweak) &&
         /NSDictionary \*touchinject_test_tap\(NSString \*api\)/.test(tweak) &&
@@ -519,6 +524,11 @@ function runTouchInjectTests(check, root) {
         /apiLower.*bks_send/.test(mcpM) && /api bks_send is disabled/.test(mcpM) &&
         /nothing was sent\. Use iohid_local or iohid_sb \(auto\)/.test(mcpM) &&
         /ONLY iohid_local -> iohid_sb/.test(mcpM) && !/tries iohid_local -> iohid_sb -> sb_enqueue -> bks_send/.test(mcpM));
+    check('TouchInject MCP UX: cancel/cancel_all descriptions match active-only implementation (no stale "ALL synthetic fingers 0..7"), config A/B defaults (handIndex 99 / handIdentity 0x100 / includeActive true) documented, test_show label hints',
+        !/releases ALL synthetic fingers 0\.\.7/.test(mcpM) && !/forces cancel of all synthetic fingers 0\.\.7/.test(mcpM) &&
+        /cancels ONLY currently active synthetic fingers/.test(mcpM) && /never physical fingers, no blind events for inactive ids/.test(mcpM) &&
+        /A\/B defaults: handIndex 99, handIdentity 0x100, includeActive true/.test(mcpM) &&
+        /受信 count and last phase\/point/.test(mcpM));
     check('TouchInject tweak is on by default at Inject (TweakRT kTweaksOnByDefault) while TouchGuard stays listed',
         /kTweaksOnByDefault = @" 2nd NetHUD MilkyWay TouchGuard TouchInject TapSpam ";/.test(tweakRT));
     check('TouchInject project wiring: sources live in the synchronized jinsb folder (no pbxproj edits needed)',

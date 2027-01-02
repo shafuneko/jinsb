@@ -257,6 +257,7 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
 @property (nonatomic, copy) NSString *structureKey;
 @property (nonatomic, copy) NSString *statusText;
 @property (nonatomic, copy) NSString *recordText;
+@property (nonatomic, assign) BOOL showDiagnostics;          // developer details: hidden by default, user can expand
 @end
 
 @implementation TouchGuardPrefsViewController
@@ -350,12 +351,12 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
 
 - (NSString *)recordDetailTextFor:(NSDictionary *)st {
     if ([st[@"recording"] boolValue]) {
-        return [NSString stringWithFormat:@"残り %.0f 秒 / 捕捉 %lld 件（最大 %.0f 秒で自動停止）",
+        return [NSString stringWithFormat:@"残り %.0f 秒 / 捕捉 %lld 件（%.0f 秒で自動停止・画面操作は無効・途中停止は MCP touchguard stop / JS）",
                 [st[@"recordRemaining"] doubleValue], [st[@"recordedTouches"] longLongValue],
                 [st[@"recordSeconds"] doubleValue] > 0 ? [st[@"recordSeconds"] doubleValue] : TGPrefDouble(@"recordSeconds", 45.0)];
     }
     double secs = [st[@"recordSeconds"] doubleValue] > 0 ? [st[@"recordSeconds"] doubleValue] : TGPrefDouble(@"recordSeconds", 45.0);
-    return [NSString stringWithFormat:@"%.0f 秒間タッチを記録して頻発位置を検出（■ 停止で途中終了も可）", secs];
+    return [NSString stringWithFormat:@"%.0f 秒間タッチを記録して頻発位置を検出（自動停止・録画中は画面操作できません）", secs];
 }
 
 - (NSString *)statusTextFor:(NSDictionary *)st {
@@ -380,24 +381,30 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
     NSInteger absorbed = [st[@"hitAbsorb"] integerValue], passed = [st[@"hitPass"] integerValue], blocked = [st[@"blockedTouches"] integerValue];
     NSDictionary *det = [st[@"detection"] isKindOfClass:NSDictionary.class] ? st[@"detection"] : @{};
     NSInteger clusters = [det[@"clusters"] isKindOfClass:NSArray.class] ? (NSInteger)[det[@"clusters"] count] : 0;
+    BOOL debug = [st[@"debugRings"] boolValue];
+    BOOL rec = [st[@"recording"] boolValue];
     NSMutableArray *lines = [NSMutableArray array];
     [lines addObject:[NSString stringWithFormat:@"状態: %@", modeJP]];
-    [lines addObject:[NSString stringWithFormat:@"遮断枠: %ld 個 ・ 塗りつぶし遮断窓: %ld/%ld 表示（TouchGuardBlockWindow, level %.0f）・ 捕捉/デバッグ窓: %@（%@）",
-                           (long)n, (long)bShown, (long)bWin, [st[@"blockerLevel"] doubleValue], shown ? @"表示中" : @"非表示", st[@"windowClass"] ?: @"TouchGuardWindow"]];
-    [lines addObject:[NSString stringWithFormat:@"座標: 自然 %.0f×%.0f pt ・ 画面回転 %ld° ・ 変換 %@", nw, nh, (long)rot, winMode]];
-    [lines addObject:[NSString stringWithFormat:@"検出: クラスタ %ld 個 ・ 枠内吸収 %ld / 枠外貫通 %ld / 遮断タッチ %ld", (long)clusters, (long)absorbed, (long)passed, (long)blocked]];
-    [lines addObject:[NSString stringWithFormat:@"塗りつぶし遮断: %@ ・ 遮断窓ヒット %lld / 遮断タッチ %lld ・ 捕捉/デバッグ窓 passive=%@",
-                           [st[@"blockerHitMode"] isKindOfClass:NSString.class] ? st[@"blockerHitMode"] : @"filled-square",
-                           bHit, bTouch, [st[@"windowPassive"] boolValue] ? @"YES" : @"NO"]];
-    [lines addObject:[NSString stringWithFormat:@"捕捉内訳: hitTest %lld / touchesBegan %lld (cb %lld) / sendEvent %lld ・ ドロップ %lld / 重複 %lld ・ ヒットテスト %lld ・ 送信イベント %lld ・ フック %@",
-                           [st[@"hitRecorded"] longLongValue], [st[@"touchRecorded"] longLongValue], [st[@"touchCallbacks"] longLongValue],
-                           [st[@"sendEventRecorded"] longLongValue], [st[@"recordedDropped"] longLongValue], [st[@"recordedDuplicates"] longLongValue],
-                           [st[@"hitTests"] longLongValue], [st[@"sendEventEvents"] longLongValue],
-                           [st[@"sendEventHookActive"] boolValue] ? @"ON" : ([st[@"sendEventHookInstalled"] boolValue] ? @"待機" : @"未使用")]];
-    if ([st[@"recording"] boolValue]) {
-        [lines addObject:[NSString stringWithFormat:@"レコーディング残り %.0f 秒 ・ 捕捉 %lld 件 (バッファ %lld / ドロップ %lld / 重複 %lld)",
-                               [st[@"recordRemaining"] doubleValue], [st[@"recordedTouches"] longLongValue], [st[@"recordBuffered"] longLongValue],
+    [lines addObject:[NSString stringWithFormat:@"遮断枠: %ld 個（デバッグ枠: %@）", (long)n, debug ? @"ON" : @"OFF"]];
+    [lines addObject:[NSString stringWithFormat:@"遮断ウィンドウ: %@（%ld/%ld 個が作動中）", shown ? @"表示中" : @"非表示", (long)bShown, (long)bWin]];
+    [lines addObject:[NSString stringWithFormat:@"座標: 自然 %.0f×%.0f pt・画面回転 %ld°（%@）", nw, nh, (long)rot, winMode]];
+    [lines addObject:[NSString stringWithFormat:@"検出: 候補 %ld 個・枠内で吸収 %ld 回 / 枠外へ通過 %ld 回 / 遮断したタッチ %ld 回", (long)clusters, (long)absorbed, (long)passed, (long)blocked]];
+    if (rec) {
+        [lines addObject:[NSString stringWithFormat:@"レコーディング: 残り %.0f 秒・捕捉 %lld 件（ドロップ %lld / 重複 %lld）",
+                               [st[@"recordRemaining"] doubleValue], [st[@"recordedTouches"] longLongValue],
                                [st[@"recordedDropped"] longLongValue], [st[@"recordedDuplicates"] longLongValue]]];
+    }
+    if (self.showDiagnostics) {
+        NSString *hook = [st[@"sendEventHookActive"] boolValue] ? @"ON" : ([st[@"sendEventHookInstalled"] boolValue] ? @"待機" : @"未使用");
+        [lines addObject:[NSString stringWithFormat:@"遮断方式: 四角の塗りつぶし（%@）・遮断窓ヒット %lld / 遮断タッチ %lld・捕捉用ウィンドウ: %@（passive=%@）",
+                               [st[@"blockerHitMode"] isKindOfClass:NSString.class] ? st[@"blockerHitMode"] : @"filled-square",
+                               bHit, bTouch, [st[@"windowPassive"] boolValue] ? @"待機" : @"操作可能", [st[@"windowPassive"] boolValue] ? @"YES" : @"NO"]];
+        [lines addObject:[NSString stringWithFormat:@"捕捉内訳: hitTest %lld / touchesBegan %lld（コールバック %lld）/ sendEvent %lld・ドロップ %lld / 重複 %lld・ヒットテスト %lld・送信イベント %lld・フック %@",
+                               [st[@"hitRecorded"] longLongValue], [st[@"touchRecorded"] longLongValue], [st[@"touchCallbacks"] longLongValue],
+                               [st[@"sendEventRecorded"] longLongValue], [st[@"recordedDropped"] longLongValue], [st[@"recordedDuplicates"] longLongValue],
+                               [st[@"hitTests"] longLongValue], [st[@"sendEventEvents"] longLongValue], hook]];
+        [lines addObject:[NSString stringWithFormat:@"遮断ウィンドウ: %@（レベル %.0f）・捕捉/デバッグ窓: %@（%@）",
+                               @"TouchGuardBlockWindow", [st[@"blockerLevel"] doubleValue], st[@"windowClass"] ?: @"TouchGuardWindow", shown ? @"表示中" : @"非表示"]];
     }
     NSString *err = [st[@"lastError"] isKindOfClass:NSString.class] ? st[@"lastError"] : @"";
     if (err.length) [lines addObject:[NSString stringWithFormat:@"エラー: %@", err]];
@@ -469,7 +476,7 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
 
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s {
     NSDictionary *st = self.status ?: @{};
-    if (s == 0) return 4;
+    if (s == 0) return 5;
     if (s == 1) {
         NSDictionary *det = [st[@"detection"] isKindOfClass:NSDictionary.class] ? st[@"detection"] : @{};
         NSArray *clusters = [det[@"clusters"] isKindOfClass:NSArray.class] ? det[@"clusters"] : @[];
@@ -494,7 +501,7 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     switch (s) {
         case 0:
-        return @"「遮断を有効」にすると遮断枠（四角）の内側だけタッチを吸収し、枠外は下の画面（ESP オーバーレイ・ゲーム・ホーム画面）へそのまま通します。遮断枠が 0 個のとき・オフのときはウィンドウ自体を表示せず完全に素通しします。レコーディング中は画面全体のタッチを捕捉して記録するので、レコーディング中は画面に触らないでください。";
+        return @"「遮断を有効」にすると遮断枠（四角）の内側だけタッチを吸収し、枠外は下の画面（ESP オーバーレイ・ゲーム・ホーム画面）へそのまま通します。遮断枠が 0 個のとき・オフのときはウィンドウ自体を表示せず完全に素通しします。\nレコーディングは設定時間で自動停止し、録画中は画面タップをすべて記録に使うため画面の操作はできません（途中停止は MCP の touchguard stop または JS から）。録画中は画面上部に残り秒数のバッジが表示されます。\nデバッグ枠（半透明の赤い塗り＋緑の枠）は「遮断を有効」ON・遮断枠 1 個以上のときに表示されます（録画中も表示）。";
         case 1:
         return @"レコーディング終了時に頻発位置をクラスタリングし、件数が多い順に表示して候補枠（中心＋半径＝半分の辺長、正方形は x±r, y±r）を自動作成します（自動追加 ON のとき）。既存の遮断枠と近い候補は重複追加しません。";
         case 2:
@@ -537,9 +544,19 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
             cell.textLabel.numberOfLines = 0;
             return cell;
         }
-        return [self switchCellWithTitle:@"デバッグ枠を表示（遮断枠の塗りつぶし＋輪郭・既定 OFF）" on:[st[@"debugRings"] boolValue] handler:^(BOOL v) {
-            prefs_set(kTGTweakID, @"debugRings", @(v));
-            [weakSelf refreshNow];
+        if (ip.row == 3) {
+            return [self switchCellWithTitle:@"デバッグ枠を表示（遮断枠を赤い塗り＋緑の枠で表示・既定 OFF）" on:[st[@"debugRings"] boolValue] handler:^(BOOL v) {
+                prefs_set(kTGTweakID, @"debugRings", @(v));
+                [weakSelf refreshNow];
+            }];
+        }
+        return [self switchCellWithTitle:@"開発者向け詳細を表示（診断情報）" on:self.showDiagnostics handler:^(BOOL v) {
+            TouchGuardPrefsViewController *me = weakSelf;
+            if (!me) return;
+            me.showDiagnostics = v;
+            me.structureKey = nil;
+            [me applyStatus:me.status ?: @{}];
+            (void)v;
         }];
     }
     if (ip.section == 1) {
@@ -563,7 +580,7 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
         UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         cell.textLabel.numberOfLines = 0;
-        cell.textLabel.text = [NSString stringWithFormat:@"候補 %ld: %ld 件  (x=%.1f, y=%.1f)  r=%.0fpt  ばらつき %.1fpt",
+        cell.textLabel.text = [NSString stringWithFormat:@"検出候補 %ld: %ld 回タップ・中心 (%.1f, %.1f)・半径（半分の辺長） %.0fpt・ばらつき %.1fpt",
                                (long)(ip.row + 1), (long)[c[@"count"] integerValue], [c[@"x"] doubleValue], [c[@"y"] doubleValue],
                                [c[@"r"] doubleValue], [c[@"spread"] doubleValue]];
         BOOL added = [c[@"added"] boolValue], exists = [c[@"exists"] boolValue];
@@ -575,7 +592,7 @@ static NSDictionary *TGStatusDictionary(NSDictionary *st) {
         if (ip.row < (NSInteger)circles.count) {
             NSDictionary *c = circles[ip.row];
             UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
-            cell.textLabel.text = [NSString stringWithFormat:@"枠 %ld: (x=%.1f, y=%.1f)  r=%.0fpt（半分の辺長）",
+            cell.textLabel.text = [NSString stringWithFormat:@"遮断枠 %ld: 中心 (%.1f, %.1f)・半径（半分の辺長） %.0fpt",
                                    (long)(ip.row + 1), [c[@"x"] doubleValue], [c[@"y"] doubleValue], [c[@"r"] doubleValue]];
             cell.detailTextLabel.text = @"タップで位置・半径を微調整 / 削除（左スワイプでも削除）";
             cell.detailTextLabel.textColor = UIColor.secondaryLabelColor;

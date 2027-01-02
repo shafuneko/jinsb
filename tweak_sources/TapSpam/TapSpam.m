@@ -229,6 +229,8 @@ static NSString *gRotationSource = @"none";
 static TapSpamButtonWindow *gButtonWin;
 static TapSpamButtonView *gButtonView;
 static UILabel *gButtonLabel;
+static UILabel *gButtonSubLabel;
+static int gLastWaitPct = -1;
 static uint64_t gButtonWindowSBpid;
 static BOOL gWindowModeKnown;
 static int gWindowMode;
@@ -874,7 +876,9 @@ static void tsp_button_retire(void) {
     if (gButtonWin) tsp_retire_object(gButtonWin);
     if (gButtonView) tsp_retire_object(gButtonView);
     if (gButtonLabel) tsp_retire_object(gButtonLabel);
-    gButtonWin = nil; gButtonView = nil; gButtonLabel = nil;
+    if (gButtonSubLabel) tsp_retire_object(gButtonSubLabel);
+    gButtonWin = nil; gButtonView = nil; gButtonLabel = nil; gButtonSubLabel = nil;
+    gLastWaitPct = -1;
     gButtonShown = NO;
     gButtonWindowSBpid = 0;
     gWindowModeKnown = NO;
@@ -929,11 +933,37 @@ static void tsp_apply_button_style(void) {
         gButtonLabel.text = text;
         double fs = fmax(11.0, fmin(26.0, gCfg.buttonSizePt * 0.19));
         @try { gButtonLabel.font = [UIFont boldSystemFontOfSize:fs]; } @catch (id e) {}
+        if (gButtonSubLabel) {
+            // Sub-label: tells a first-time user that the button is a long-press button, shows the long-press
+            // progress while waiting, and explains the next action in every state.
+            NSString *sub = @"長押しで連打";
+            if (gSpamFault) sub = @"指を離してね";
+            else if (drag) sub = @"離して移動";
+            else if (spam || tsp_machine_spamming(&gMachine)) sub = @"指を離すと停止";
+            else if (holding) { sub = (gLastWaitPct >= 0) ? [NSString stringWithFormat:@"長押し %d%%", gLastWaitPct] : @"長押し…"; }
+            gButtonSubLabel.text = sub;
+            double sfs = fmax(8.0, fmin(12.0, gCfg.buttonSizePt * 0.15));
+            @try { gButtonSubLabel.font = [UIFont systemFontOfSize:sfs weight:UIFontWeightSemibold]; } @catch (id e2) {}
+        }
     } @catch (id e) {}
 }
 
+static void tsp_update_wait_progress(double now) {
+    if (!gButtonSubLabel || !gSessionActive) return;
+    if (gMachine.state != TSP_STATE_WAITING) return;
+    double delay = gCfg.longPressDelayMs > 0.0 ? gCfg.longPressDelayMs : TSP_DEFAULT_LONG_PRESS_MS;
+    double elapsed = (now - gMachine.pressStartAt) * 1000.0;
+    if (!isfinite(elapsed) || elapsed < 0.0) elapsed = 0.0;
+    int pct = (int)(elapsed * 100.0 / delay);
+    if (pct < 0) pct = 0;
+    if (pct > 99) pct = 99;
+    if (gLastWaitPct >= 0 && pct / 5 == gLastWaitPct / 5) return;
+    gLastWaitPct = pct;
+    @try { gButtonSubLabel.text = [NSString stringWithFormat:@"長押し %d%%", pct]; } @catch (id e) {}
+}
+
 static BOOL tsp_button_ensure(void) {
-    if (gButtonWin && gButtonView && gButtonLabel) return YES;
+    if (gButtonWin && gButtonView && gButtonLabel && gButtonSubLabel) return YES;
     if (!gInstalled || g_rl_ready == 0 || g_inj_ready == 0) return NO;
     @try {
         UIWindowScene *scene = tsp_active_scene();
@@ -967,8 +997,20 @@ static BOOL tsp_button_ensure(void) {
         label.userInteractionEnabled = NO;
         label.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         [view addSubview:label];
+        UILabel *subLabel = [[UILabel alloc] initWithFrame:CGRectMake(4, size * 0.62, size - 8, size * 0.28)];
+        subLabel.backgroundColor = [UIColor clearColor];
+        subLabel.text = @"長押しで連打";
+        subLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.92];
+        subLabel.font = [UIFont systemFontOfSize:fmax(8.0, fmin(12.0, size * 0.15)) weight:UIFontWeightSemibold];
+        subLabel.textAlignment = NSTextAlignmentCenter;
+        subLabel.numberOfLines = 1;
+        subLabel.adjustsFontSizeToFitWidth = YES;
+        subLabel.minimumScaleFactor = 0.5;
+        subLabel.userInteractionEnabled = NO;
+        subLabel.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        [view addSubview:subLabel];
         [window addSubview:view];
-        gButtonWin = window; gButtonView = view; gButtonLabel = label;
+        gButtonWin = window; gButtonView = view; gButtonLabel = label; gButtonSubLabel = subLabel;
         gButtonWindowSBpid = g_inj_sbpid;
         gWindowModeKnown = NO; gWindowMode = 0;
         gButtonShown = NO;
@@ -987,7 +1029,7 @@ static BOOL tsp_button_ensure(void) {
 }
 
 static void tsp_layout_button(void) {
-    if (!gButtonWin || !gButtonView || !gButtonLabel) return;
+    if (!gButtonWin || !gButtonView || !gButtonLabel || !gButtonSubLabel) return;
     if (g_rl_ready == 0 || g_inj_ready == 0) return;
     if (!gHaveGeometry) return;
     @try {
@@ -1033,7 +1075,8 @@ static void tsp_layout_button(void) {
         CGRect wf = CGRectMake(wx - size / 2.0, wy - size / 2.0, size, size);
         gButtonWin.frame = wf;
         gButtonView.frame = CGRectMake(0.0, 0.0, size, size);
-        gButtonLabel.frame = CGRectMake(6.0, 6.0, size - 12.0, size - 12.0);
+        gButtonLabel.frame = CGRectMake(4.0, size * 0.20, size - 8.0, size * 0.50);
+        gButtonSubLabel.frame = CGRectMake(4.0, size * 0.62, size - 8.0, size * 0.28);
         gButtonView.layer.cornerRadius = tsp_corner_radius(gCfg.shape, size);
         pthread_mutex_lock(&gLock);
         gShared.natW = gNatW; gShared.natH = gNatH; gShared.rotation = gRotation;
@@ -1515,6 +1558,7 @@ static void tsp_begin_session(int gen, double ux, double uy, BOOL simulated, dou
     gConsecutiveFailures = 0;
     gPendingDown = NO;
     gLastDownAt = 0.0;
+    gLastWaitPct = -1;
     gLastRecord = nil;
     gSessionStartDowns = gMachine.downCount;
     gSessionStartUps = gMachine.upCount;
@@ -1678,6 +1722,7 @@ static void tsp_tick_spam(void) {
         tsp_machine_move(&gMachine, now, curUx, curUy, gCfg.dragThresholdPt);
         if (!tsp_machine_spamming(&gMachine)) { tsp_apply_button_style(); return; }
     }
+    if (gMachine.state == TSP_STATE_WAITING && !dragMode && !simulated) tsp_update_wait_progress(now);
     BOOL wasSpamming = tsp_machine_spamming(&gMachine) ? YES : NO;
     TspAction act = TSP_ACTION_NONE;
     int has = tsp_machine_tick(&gMachine, now, &gCfg, tsp_rand01(), tsp_rand01(), tsp_rand01(), &act);
@@ -2276,7 +2321,7 @@ __attribute__((used)) NSDictionary *tapspam_cancel(void) {
 
 // ---------------- constructor ----------------
 static void tsp_reset_runtime(void) {
-    if (gButtonWin || gButtonView || gButtonLabel) tsp_button_retire();
+    if (gButtonWin || gButtonView || gButtonLabel || gButtonSubLabel) tsp_button_retire();
     if (gFastTimer) { dispatch_source_cancel(gFastTimer); gFastTimer = nil; }
     if (gIdleTimer) { dispatch_source_cancel(gIdleTimer); gIdleTimer = nil; }
     gEnabledPref = NO; gButtonShown = NO; gHasSavedPos = NO;

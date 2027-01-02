@@ -1654,6 +1654,14 @@ function runMemoryTests(tweakCode, check) {
         Math.abs(aa.safeRect.xMin - safeXMin) < 0.05 && Math.abs(aa.safeRect.yMin - safeYMin) < 0.05 &&
         scene().ops.some((o) => o.t === 'circle' && o.r === 400 && o.c.indexOf('rgba(255,214,10,') === 0),
         JSON.stringify({ ok: aa.readOk, s: aa.sensitivity, base: aa.dragBase, finger: aa.touchFingerId, t: aa.target && aa.target.id }));
+    check('mem autoAim v1.1.26 feedback: locked target draws a lock-colour ring (r=9) + filled dot at the aim point, stats line shows AIM ロック中, preset defaults to カスタム',
+        scene().ops.some((o) => o.t === 'circle' && o.r === 9 && o.c.indexOf('rgba(255,214,10,') === 0) &&
+        scene().ops.some((o) => o.t === 'circle' && o.r === 1.6 && o.fill === true && o.c.indexOf('rgba(255,214,10,') === 0) &&
+        sandbox.autoAimStatusLabel() === 'ロック中' &&
+        scene().ops.some((o) => o.t === 'text' && /\| AIM ロック中$/.test(o.s || '')) &&
+        aaSt.config.autoAimPreset === 'カスタム' && aaSt.autoAim.preset === 'カスタム',
+        JSON.stringify({ label: sandbox.autoAimStatusLabel(), rings: scene().ops.filter((o) => o.t === 'circle' && o.r === 9).length,
+            stats: (scene().ops.find((o) => o.t === 'text' && /players\s+\d+fps/.test(o.s || '')) || {}).s }));
     const down0 = touchLog.find((e) => e.m === 'down');
     check('mem autoAim: continuous drag uses reserved finger 6, holds down across moves toward target, every finger coordinate inside ±120pt / central safe rect',
         touchMock.down === true && aa.touchDown === true && aa.touchBridgeAvailable === true &&
