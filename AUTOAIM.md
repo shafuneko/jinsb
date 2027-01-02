@@ -303,15 +303,15 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
   cycle/clear、touch.move 失敗復帰、可視/死亡/ダウン/残留0、既存 TouchGuard/TouchInject/TapSpam。
 - 変更: `source/tweaks/KnivesESP/tweak.js`, `package.json`（1.1.21・prefs 55）, `jinsb/default_source.json`, `esp-repo`,
   `tools/test_knivesesp.js`, `tools/test_knivesesp_mem.js`, `AUTOAIM.md`, `AUTOAIM_RESEARCH.md`, `.github/workflows/mcp-overlay.yml`。
-  native 変更なし（v1.1.18+ の touch JS API、cuttlefish input fixes の physical API を利用）。
-- **CI / Release（v1.1.21）**: 最終 push 後追記。
+  native 変更なし（v1.1.18+ の touch JS API、cuttlefish input fixes の physical API を利用。同一 IPA `e542703` に cuttlefish の physical 検知修正 `e967d9a` を同梱）。
+- **CI / Release（v1.1.21）**: CI run `53184037879`（commit `e542703`, AutoAim v1.1.21 + cuttlefish native 物理検知修正 `e967d9a` 合流）**success**、host tests **827 PASS / 0 FAIL**。`mcp-overlay-latest` 更新: IPA **4,527,478 bytes** / SHA256 **`4b87d0e9d508ad7246338a3147b19bb01289dc344868fe3b652e10d50f5464d2`**、generated-tweaks 728,031 bytes。native の `touch.physicalActive()` / `touch.physicalStatus()` が修正済み（TOUCHINJECT.md §2.3.7）で、v1.1.21 の `espStatus().autoAim.physicalActive/physicalTouchCount/physicalDetect` に診断値が入る。
   前版 v1.1.20: CI run 53182200600, host 819 PASS, IPA 4,511,588 bytes, SHA256 `51d8d3abc7f7995184eb272fce1ab3a788e1118183230fe730fab73e53403f74`。
   前版 v1.1.19 + native input fixes: CI run 53179250057, host 816 PASS, IPA 4,510,131 bytes, SHA256 `198f66c91e90f55331fdd9a4a9af3c9bae36085727ef23fc68fb5b1e6e07ae12`。
 
 ## 14. 未検証・留意点
 
 - **物理 + 合成 HID マルチタッチ**: 合成 2 本（id0+id6）は実機で正常確認済み。物理指 + 合成指の同時配送は cuttlefish が
-  修正・検証中。native 物理検知（`physicalActive`）は実機 v1.1.19 で events=0 のため、v1.1.21 は停止判断に使わず
+  native 修正済み（TOUCHINJECT.md §2.3.7: SetMatching + SpringBoard IOHIDServiceClientCopyEvent polling）。実機 v1.1.19 で events=0 だったため v1.1.21 は停止判断に使わず
   status 診断のみ。HID 修正後も AutoAim は物理操作中に停止しない方針（人間優先は 8px/1.5° の上限で確保）。
 - **UI 状態**: 単一の確定フィールドなし。フック + 候補属性のみ。実機で `uiKnown/uiFields` を確認し、確定フィールドが
   見つかれば `autoAimUiProbe` へ追加する。

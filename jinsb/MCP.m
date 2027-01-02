@@ -1343,12 +1343,14 @@ static NSDictionary *MCPToolTouchInject(NSDictionary *arguments, BOOL *isError) 
         NSString *t = [(NSString *)senderValue stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         if (t.length) { senderOverride = strtoull(t.UTF8String, NULL, 0); hasSender = YES; }
     }
+    NSMutableDictionary *touchConfigOpts = [NSMutableDictionary dictionary];
+    if (hasSender) touchConfigOpts[@"senderId"] = [NSString stringWithFormat:@"0x%llx", (unsigned long long)senderOverride];
+    if (MCPHasArg(arguments, @"handIndex")) touchConfigOpts[@"handIndex"] = @(MCPIntegerArg(arguments, @"handIndex", 99));
+    if (MCPHasArg(arguments, @"handIdentity")) touchConfigOpts[@"handIdentity"] = @(MCPIntegerArg(arguments, @"handIdentity", 0x100));
+    if (MCPHasArg(arguments, @"includeActive")) touchConfigOpts[@"includeActive"] = @(MCPBoolArg(arguments, @"includeActive", YES) ? YES : NO);
     NSDictionary *result = MCPOnTweakQueue(^NSDictionary *{
         @try {
-            if (hasSender) {
-                NSString *hex = [NSString stringWithFormat:@"0x%llx", (unsigned long long)senderOverride];
-                (void)touchinject_config(@{@"senderId": hex});
-            }
+            if (touchConfigOpts.count) (void)touchinject_config(touchConfigOpts);
             if ([action isEqualToString:@"status"]) return touchinject_status();
             if ([action isEqualToString:@"test_show"] || [action isEqualToString:@"show_test"] || [action isEqualToString:@"show_test_view"]) {
                 return touchinject_test_view(YES);
@@ -1366,9 +1368,7 @@ static NSDictionary *MCPToolTouchInject(NSDictionary *arguments, BOOL *isError) 
                 return touchinject_test_drag(api, fromDx, fromDy, toDx, toDy, dragSteps, stepMs);
             }
             if ([action isEqualToString:@"config"] || [action isEqualToString:@"set_sender"]) {
-                NSMutableDictionary *opts = [NSMutableDictionary dictionary];
-                if (hasSender) opts[@"senderId"] = senderOverride ? @(senderOverride) : @(0);
-                return touchinject_config(opts);
+                return touchinject_config(touchConfigOpts);
             }
             if ([action isEqualToString:@"tap"]) {
                 if (!presentX || !presentY) {
@@ -1727,8 +1727,11 @@ static void MCPRegisterTools(void) {
               @"durationMs": @{@"type": @"number", @"description": @"Tap down-up hold in ms (default 30, clamped 1..5000)"},
               @"id": @{@"type": @"integer", @"description": @"Finger id 0..7 (default 0 for tap/down/move/up; for cancel, omitting id cancels ALL fingers; IOHID index = id+1, identity = id+3; reserved: 5=TapSpam, 6=AutoAim, 7=extra so synthetic fingers do not collide with physical fingers)"},
               @"all": @{@"type": @"boolean", @"description": @"cancel: true forces cancel of all synthetic fingers 0..7"},
-              @"api": @{@"type": @"string", @"description": @"auto (default; iohid_local -> iohid_sb only) | iohid_local | iohid_sb | sb_enqueue (experimental manual-only; bks_send is disabled and rejected)"},
-              @"senderId": @{@"type": @"string", @"description": @"Optional override for the HID sender ID (decimal or 0x hex; 0 = auto-discover)"}},
+@"api": @{@"type": @"string", @"description": @"auto (default; iohid_local -> iohid_sb only) | iohid_local | iohid_sb | sb_enqueue (experimental manual-only; bks_send is disabled and rejected)"},
+@"senderId": @{@"type": @"string", @"description": @"Optional override for the HID sender ID (decimal or 0x hex; 0 = auto-discover)"},
+@"handIndex": @{@"type": @"integer", @"description": @"Synthetic digitizer hand/collection index (default 99; distinct from the physical hand 0/1; config/status)"},
+@"handIdentity": @{@"type": @"integer", @"description": @"Synthetic digitizer hand/collection identity (default 256/0x100; distinct from the physical hand identity 1; config/status)"},
+@"includeActive": @{@"type": @"boolean", @"description": @"true (default): every synthetic hand event includes all active synthetic fingers; false: only the changed finger (A/B test)"}},
             @[], ^NSDictionary *(NSDictionary *a, BOOL *e) { return MCPToolTouchInject(a, e); });
 
         // ---- TapSpam long-press auto-tap floating button (compiled tweak "TapSpam") ----

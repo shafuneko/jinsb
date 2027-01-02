@@ -233,6 +233,32 @@ function runTouchInjectTests(check, root) {
         /@"localPhysicalSamples"/.test(tweak) && /@"physicalSamples"/.test(tweak) && /@"clientDedicated"/.test(tweak) &&
         /physicalActive %d -> %d/.test(tweak) && /physical %s first event type=%d/.test(tweak) &&
         /physical monitor start:/.test(tweak) && /physical service poll ready:/.test(tweak));
+    check('TouchInject tweak: physical+synthetic multi-touch — separate synthetic hand collection (index 99 / identity 0x100 by default), complete active-finger snapshot children, ZXTouch-style parent EventMask 0x23/Range/Touch, config overrides, dispatch diagnostics/physical parent logs',
+        /typedef struct \{[\s\S]{0,500}TiDispatchPlan/.test(tweak) &&
+        /ti_build_dispatch_plan/.test(tweak) && /plan->handIndex = gSyntheticHandIndex/.test(tweak) &&
+        /plan->handIdentity = gSyntheticHandIdentity/.test(tweak) &&
+        /gSyntheticHandIndex = 99/.test(tweak) && /gSyntheticHandIdentity = 0x100/.test(tweak) &&
+        /gSyntheticIncludeActive = 1/.test(tweak) &&
+        /targetFingerId = fingerId/.test(tweak) && /gState\.fingerActive\[id\]/.test(tweak) &&
+        /gState\.fingerRawX\[id\]/.test(tweak) &&
+        /fp->eventMask = TI_DIGITIZER_EVENT_RANGE \| TI_DIGITIZER_EVENT_TOUCH;/.test(tweak) &&
+        /plan->parentMask = TI_DIGITIZER_EVENT_RANGE \| TI_DIGITIZER_EVENT_TOUCH \| TI_DIGITIZER_EVENT_IDENTITY;/.test(tweak) &&
+        /plan->parentRange = plan->activeAfter \? 1 : 0;/.test(tweak) &&
+        /plan->parentTouch = plan->activeAfter \? 1 : 0;/.test(tweak) &&
+        /ti_local_make_parent/.test(tweak) && /ti_local_make_finger/.test(tweak) &&
+        /ti_sb_create_parent_plan/.test(tweak) && /ti_sb_create_finger_plan/.test(tweak) &&
+        /gLocalHID\.appendEvent\(hand, children\[i\], 0\)/.test(tweak) &&
+        /ti_sb_call\(fnAppend, parent, finger, 1 \/\* copy \*\/, 3, &callOk\)/.test(tweak) &&
+        /TI_FIELD_DIGITIZER_EVENT_MASK, plan->parentMask/.test(tweak) &&
+        /TI_FIELD_DIGITIZER_RANGE, plan->parentRange/.test(tweak) &&
+        /TI_FIELD_DIGITIZER_TOUCH, plan->parentTouch/.test(tweak) &&
+        /gState\.fingerRawX\[fingerId\] = conv\.rawX/.test(tweak) &&
+        /gDispatchDiag/.test(tweak) && /@"dispatch"\]/.test(tweak) && /@"handIndex"\] = @\(plan\.handIndex\)/.test(tweak) &&
+        /@"childrenCount"\]/.test(tweak) && /@"children"\] = planChildren/.test(tweak) &&
+        /options\[@"handIndex"\]/.test(tweak) && /options\[@"handIdentity"\]/.test(tweak) &&
+        /options\[@"includeActive"\]/.test(tweak) &&
+        /lastParentType/.test(tweak) && /lastParentIndex/.test(tweak) && /lastParentIdentity/.test(tweak) &&
+        /physical parent \(%s\): type=%d index=%d identity=%d mask=0x%x range=%d touch=%d children=%d/.test(tweak));
     check('TouchInject tweak: 本命 IOHID API — IOHIDEventSystemClientCreate/DispatchEvent + DigitizerEvent/FingerEvent + fields + senderID',
         /ti_attempt_iohid_local/.test(tweak) && /ti_attempt_iohid_sb/.test(tweak) &&
         /IOHIDEventSystemClientCreate/.test(tweak) && /IOHIDEventSystemClientDispatchEvent/.test(tweak) &&
@@ -396,6 +422,8 @@ function runTouchInjectTests(check, root) {
         /@"physicalActive"/.test(tweak) && /@"physicalTouchCount"/.test(tweak) && /@"physicalFingerIds"/.test(tweak) &&
         /@"physicalFingers"/.test(tweak) && /@"physicalDetect"/.test(tweak) && /@"reservedIds"/.test(tweak) &&
         /@"fingerMap"/.test(tweak) && /@"tapspam": @\(TI_FINGER_ID_TAPSPAM\)/.test(tweak) && /@"autoaim": @\(TI_FINGER_ID_AUTOAIM\)/.test(tweak) &&
+        /@"dispatch"/.test(tweak) && /@"handIndex"/.test(tweak) && /@"children"/.test(tweak) &&
+        /@"lastParentIndex"/.test(tweak) && /@"lastParentIdentity"/.test(tweak) &&
         /ti_phys_monitor_start\(\);/.test(tweak) &&
         /int touchinject_physical_active\(void\)/.test(tweak) && /NSDictionary \*touchinject_physical_status\(void\)/.test(tweak) &&
         /touchinject_physical_active/.test(scriptM) && /touch\[@"physicalActive"\]/.test(scriptM) &&
@@ -465,6 +493,13 @@ function runTouchInjectTests(check, root) {
         /@"durationMs"/.test(mcpM) && /@"space"/.test(mcpM) && /@"api"/.test(mcpM) && /@"senderId"/.test(mcpM) &&
         /@"touch_inject": touchinject_status\(\)/.test(mcpM) && /d\[@"touch_inject"\]/.test(mcpM) &&
         /MCPRegisterTool\(@"touchguard"/.test(mcpM) && /MCPRegisterTool\(@"touch_inject"/.test(mcpM));
+    check('TouchInject MCP config exposes handIndex/handIdentity/includeActive for physical+synthetic multi-touch A/B tests',
+        /touchConfigOpts\[@"handIndex"\]/.test(mcpM) && /touchConfigOpts\[@"handIdentity"\]/.test(mcpM) &&
+        /touchConfigOpts\[@"includeActive"\]/.test(mcpM) && /MCPIntegerArg\(arguments, @"handIndex", 99\)/.test(mcpM) &&
+        /MCPIntegerArg\(arguments, @"handIdentity", 0x100\)/.test(mcpM) &&
+        /MCPBoolArg\(arguments, @"includeActive", YES\)/.test(mcpM) &&
+        /@"handIndex"/.test(mcpM) && /@"handIdentity"/.test(mcpM) && /@"includeActive"/.test(mcpM) &&
+        /touchinject_config\(touchConfigOpts\)/.test(mcpM));
     check('TouchInject MCP rejects api bks_send immediately (no tweak call) and auto description lists only iohid_local -> iohid_sb',
         /apiLower.*bks_send/.test(mcpM) && /api bks_send is disabled/.test(mcpM) &&
         /nothing was sent\. Use iohid_local or iohid_sb \(auto\)/.test(mcpM) &&
@@ -505,6 +540,11 @@ function runTouchInjectTests(check, root) {
         /SetMatching/.test(docs) && /CreateSimpleClient/.test(docs) && /IOHIDServiceClientCopyEvent/.test(docs) &&
         /servicePoll/.test(docs) && /CopyServices/.test(docs) && /iPhone17|iOS27\.2\.1/.test(docs) &&
         /physicalActive %d -> %d|physical service poll ready|physical monitor start/.test(docs));
+    check('TOUCHINJECT.md documents physical+synthetic multi-touch fix (hand 99/0x100 collection separation, active-finger snapshot children, config A/B tests, dispatch diagnostics, Breaker steps)',
+        /2\.4 物理指 \+ 合成 finger の同時マルチタッチ修正/.test(docs) &&
+        /handIndex=99/.test(docs) && /handIdentity=0x100/.test(docs) && /includeActive/.test(docs) &&
+        /TiDispatchPlan/.test(docs) && /children/.test(docs) && /0x8000000817319372/.test(docs) &&
+        /yaw -0\.14/.test(docs) && /dispatch\.last/.test(docs) && /physical parent \(servicePoll\)/.test(docs));
     check('Existing host test suite invokes the TouchInject tests (tools/test_knivesesp.js requires test_touchinject.js)',
         /require\('\.\/test_touchinject\.js'\)\.runTouchInjectTests\(check, root\)/.test(read(root, 'tools/test_knivesesp.js')));
 
@@ -531,6 +571,9 @@ function runTouchInjectTests(check, root) {
             /IOHIDEventSystemClientCopyServices/.test(asm) && /IOHIDServiceClientConformsTo/.test(asm) &&
             /IOHIDServiceClientGetRegistryID/.test(asm) && /IOHIDServiceClientCopyEvent/.test(asm) &&
             /PrimaryUsagePage/.test(asm) &&
+            /hand=%u\/0x%x children=%d activeAfter=%d/.test(asm) &&
+            /physical parent \(%s\): type=%d index=%d identity=%d mask=0x%x range=%d touch=%d children=%d/.test(asm) &&
+            /handIndex/.test(asm) && /handIdentity/.test(asm) && /includeActive/.test(asm) &&
             /IOHIDEventCreateDigitizerFingerEvent/.test(asm) && /IOHIDEventSystemClientDispatchEvent/.test(asm) &&
             /AppleMultitouchDevice/.test(asm) && /_enqueueHIDEvent:/.test(asm) &&
             !/BackBoardServices/.test(asm) && !/_ti_attempt_bks_send/.test(asm) && !/_ti_sb_sym.*BKSHID/.test(asm) &&
