@@ -771,6 +771,17 @@ function loadConfig() {
     c.labelBackdrop = !!c.labelBackdrop;
     palette = parsePalette(c.palette, CONFIG_DEFAULTS.palette);
     cfg = c;
+    cfgVer++;
+    if (typeof SCHED !== 'undefined' && SCHED && SCHED.byName) {
+        var __sn = ['p2.props', 'p2.visuals', 'p1.aim_refresh'];
+        for (var __si = 0; __si < __sn.length; __si++) {
+            var __st = SCHED.byName[__sn[__si]];
+            if (__st && __st.state) { __st.state.list = null; __st.state.i = 0; }
+        }
+        if (prevShowBones !== c.showBones || (!c.showBones && prevShowHeadMarker !== c.showHeadMarker)) {
+            BONEMAP_SCAN = null; HEAD_RIG_SCAN = null;
+        }
+    }
     if (c.predictionMs <= 0) { try { resetCameraPrediction('prediction off', Date.now()); } catch (eP) {} }
     renderInfo.lastTitleAt = 0;
     updatePropNeeds();
@@ -793,6 +804,7 @@ function loadConfig() {
             if (prevShowBones !== c.showBones || (!c.showBones && prevShowHeadMarker !== c.showHeadMarker)) {
                 resetModelResolution(r);
                 r.headPoint = null; r.headLocal = null; r.neckLocal = null; r.headLocalReady = false; r.headLocalAt = 0;
+                r.boneRefresh = null;
             }
         });
     }
@@ -832,7 +844,7 @@ var camPredState = {
 };
 var predictionStats = { entityPredicted: 0, entityResetCount: 0, entityVelValid: 0, lastLeadMs: 0 };
 var camPtr = 0, camChainAt = 0;
-var py = { ok: false, runtime: 0, interp: 0, builtins: 0, genv: 0, slots: null, lastTry: 0, lastCollect: 0, lastError: '' };
+var py = { ok: false, runtime: 0, interp: 0, builtins: 0, genv: 0, slots: null, lastTry: 0, lastCollect: 0, lastError: '', resolveState: null, resolvePending: false };
 // AutoAim (v1.1.18): circle/candidate diagnostics + closed-loop synthetic drag through the persistent-script
 // `touch` bridge. Settings come from gclient.config.LocalConfig via sys.modules.
 // Device measurements 2027-01-02 (sight_sensitivity=85, 240pt horizontal):
@@ -909,7 +921,8 @@ var autoAim = {
     physicalReleaseAt: 0, noProgressSince: 0, noProgressCount: 0, noProgressBackoffUntil: 0, lastNoProgressAt: 0,
     overrideReason: '', overrideCheck: null, overrideExpected: null, overrideMeasured: null,
     manualSwitchPending: false, usesPredictedWorld: false, baseWorldSource: 'world', switchReason: '', touchFingerId: AUTO_AIM_FINGER_ID,
-    circle: { x: 0, y: 0, r: 140, show: false, color: '#00E5FF', lockedColor: '#FFD60A' }
+    circle: { x: 0, y: 0, r: 140, show: false, color: '#00E5FF', lockedColor: '#FFD60A' },
+    weaponSpeed: null
 };
 var autoAimFovMap = [];
 var spaceState = { obj: 0, slots: null, avatarsDict: 0, entitiesDict: 0, lookupDict: 0, robotsDict: 0, lastCollectAt: 0 };
@@ -933,7 +946,7 @@ var detectStats = { resolvedCount: 0, delaySum: 0, delayMaxMs: 0, lastDelayMs: -
     lastRecoveryReason: '', lastRecoveryAt: 0, lastCollapseAt: 0, nextRecoveryAt: 0, lastRecoveryResult: '',
     prevAvatars: 0, lastAvatars: 0, lastHealthyAvatars: 0, lastHealthyAt: 0 };
 var renderInfo = { fps: 0, draw: 0, ops: 0, title: '', lastTitleAt: 0, drawFps: 0, targetFps: 0,
-    native: null, renderScale: 0, jsBuildMs: 0, jsDrawMs: 0 };
+    native: null, renderScale: 0, jsBuildMs: 0, jsDrawMs: 0, jsStringifyMs: 0, sceneBytes: 0 };
 var recordInfo = { recording: false, captureProtection: '通常（スクショ・録画に映る）', captureProtected: false, captureConfigured: false, captureVerified: false, captureSupported: false, captureDisabled: true, visible: true, renderer: '', driver: '', driverReason: '', displayLinkValid: false, lastTickAgeMs: -1, displayLinkTicks: 0, displayLinkProbe: false, displayLinkSilentRecreates: 0, driverFallbackCount: 0, driverRunloop: '', lastLinkTickAgeMs: -1, nativeStarted: false, mode: '', engine: '', sendEngine: '', htmlMode: '', pushes: 0, sends: 0, evalSceneSends: 0, coalesced: 0, sceneSeq: 0, sentSeq: 0, pending: false, inFlight: false, scheduled: false, delayedSends: 0, sendTimeouts: 0, lastSceneAgeMs: -1, loopHz: 0, sendRttMs: 0, sendEwmaMs: 0, lastSendMs: 0, lastSendAgeMs: -1, method: '', methodHint: '', firstResponder: false, windowKey: false, fieldAlpha: 0, fieldHidden: true, fieldFrame: '', fieldCount: 0, fieldTextLen: 0, inputViewEmpty: false, hierarchy: '', fieldInfo: '', fieldMode: '', windowLayerReparented: false, canvasReparented: false, layerReparentKind: '', mask: '', maskApplied: false, windowSetter: '', layerSetter: '', filters: '', restore: '', note: '', candidates: '' };
 var lastLogAt = 0, tickCount = 0, loopMsAvg = 0, loopFps = 0, progressText = '';
 var lastTickTime = 0, timerStop = null, started = false, lastTickError = '';
@@ -943,6 +956,10 @@ var readStats = { lastReads: 0, lastSkelReads: 0, readsAvg: 0, readsMax: 0, skel
     lastSkelRefresh: 0, lastSkelCached: 0, lastHeadRefresh: 0, lastHeadOnlyReads: 0, headOnlyReads: 0,
     headOnlyReadsAvg: 0, headOnlyRefreshes: 0, refreshes: 0, headRefreshes: 0, cacheHits: 0 };
 var drawCount = 0, drawSkipped = 0, lastSceneKey = '', lastSceneDrawnOk = false, lastDrawSkippedAt = 0;
+// Scheduler slice states (orchestrator): candidate gather cursor, prop class-map build cursor, skeleton scans.
+var cfgVer = 0;
+var candidateGatherState = null, PROP_MAP_STATE = null, BONEMAP_SCAN = null, HEAD_RIG_SCAN = null;
+var activeCandidatePtrs = new Set();
 
 function resetAllCaches() {
     typeCache = {};
@@ -953,12 +970,25 @@ function resetAllCaches() {
     boneMapCache = new Map();
     entityCache = new Map();
     PROP_CLASS_MAPS = new Map();
-    py = { ok: false, runtime: 0, interp: 0, builtins: 0, genv: 0, slots: null, lastTry: 0, lastCollect: 0, lastError: '' };
+    py = { ok: false, runtime: 0, interp: 0, builtins: 0, genv: 0, slots: null, lastTry: 0, lastCollect: 0, lastError: '', resolveState: null, resolvePending: false };
     spaceState = { obj: 0, slots: null, avatarsDict: 0, entitiesDict: 0, lookupDict: 0, robotsDict: 0, lastCollectAt: 0 };
     selfState = { obj: 0, slots: null, modelObj: 0, native: 0, world: null, ok: false, lastScan: 0, lastResolve: 0 };
     camPtr = 0;
     camChainAt = 0;
     cam.valid = false;
+    candidateGatherState = null; candidateGatherAt = 0; candidateGatherList = [];
+    activeCandidatePtrs = new Set();
+    PROP_MAP_STATE = null; BONEMAP_SCAN = null; HEAD_RIG_SCAN = null;
+    if (typeof SCHED !== 'undefined' && SCHED && SCHED.byName) {
+        var __names = ['p2.props', 'p2.visuals', 'p1.aim_refresh', 'p3.candidates', 'p3.recovery'];
+        for (var __i = 0; __i < __names.length; __i++) {
+            var __t = SCHED.byName[__names[__i]];
+            if (__t && __t.state) {
+                __t.state.list = null; __t.state.i = 0; __t.state.scan = null; __t.state.recover = null;
+                if (__names[__i] === 'p3.candidates') __t.state.gather = null;
+            }
+        }
+    }
     resetCameraPrediction('resetAllCaches', Date.now());
     predictionStats.entityPredicted = 0; predictionStats.entityVelValid = 0;
     skeletonLogged = false;
@@ -1603,7 +1633,9 @@ var AUTO_AIM_UI_OPEN_ATTRS = {
     is_show_ui: 1, show_ui: 1, in_map: 1, is_map_open: 1, map_open: 1, is_paused: 1, in_pause: 1,
     is_result_open: 1, show_result: 1, is_observe: 1, is_observing: 1
 };
-function autoAimUiProbe(now) {
+// Fast global-hook probe (pure JS, no memory reads): evaluated every tick inside P0 so {autoAimUiOpen} /
+// autoAimUiOpenProvider changes take effect immediately. The heavy instance-attribute probe is P2 (ui_probe).
+function autoAimUiProbeHook(now) {
     var open = false, known = false, source = '', fields = {};
     try {
         var g = (typeof globalThis !== 'undefined') ? globalThis : null;
@@ -1617,13 +1649,21 @@ function autoAimUiProbe(now) {
             } else if (typeof g.autoAimUiOpen === 'boolean') { open = g.autoAimUiOpen; known = true; source = 'global.autoAimUiOpen'; }
         }
     } catch (eU) {}
-    if (known) {
-        autoAim.uiProbedAt = now;
-        autoAim.uiFields = fields; autoAim.uiOpen = open; autoAim.uiKnown = true; autoAim.uiSource = source;
-        return open;
-    }
+    if (!known) return false;
+    autoAim.uiProbedAt = now;
+    autoAim.uiFields = fields; autoAim.uiOpen = open; autoAim.uiKnown = true; autoAim.uiSource = source;
+    return true;
+}
+function autoAimUiProbeFast(now) {
+    autoAimUiProbeHook(now);
+    return autoAim.uiOpen;
+}
+// Heavy memory probe (P2 task): instance attributes of genv/player/combat_player/input every TTL (300 ms).
+function autoAimUiProbeMem(now) {
+    if (autoAimUiProbeHook(now)) return autoAim.uiOpen;
     if (now - (autoAim.uiProbedAt || 0) < AUTO_AIM_UI_PROBE_TTL_MS) return autoAim.uiOpen;
     autoAim.uiProbedAt = now;
+    var open = false, known = false, source = '', fields = {};
     if (!known && py.ok) {
         var targets = [];
         if (isPtr(py.genv)) targets.push({ name: 'genv', ptr: py.genv });
@@ -1661,6 +1701,10 @@ function autoAimUiProbe(now) {
     }
     autoAim.uiFields = fields; autoAim.uiOpen = open; autoAim.uiKnown = known; autoAim.uiSource = source;
     return open;
+}
+function autoAimUiProbe(now) {
+    if (autoAimUiProbeHook(now)) return autoAim.uiOpen;
+    return autoAimUiProbeMem(now);
 }
 
 // ---- Gain calibration (EMA per state bucket) ----
@@ -1950,34 +1994,29 @@ function autoAimAimWorld(rec, now) {
 function autoAimBuildCandidates(now, LW, LH, centerX, centerY) {
     var out = [], radius = cfg.autoAimRadius;
     entityCache.forEach(function (rec) {
-        if (!rec || rec.isSelf || !rec.resolved || !rec.hasWorld || !rec.world) return;
-        if (!rec.lastSeen || now - rec.lastSeen > 1200) return;
-        if (rec.isTeammate === true) return;
-        if (rec.isBot && !cfg.autoAimIncludeBots) {
-            out.push({ rec: rec, id: rec.id, type: rec.typeName, isBot: true, isTeammate: false, kind: 'bot', aimPoint: null });
+        // P0 control reads ONLY the last atomically committed record snapshot: background slices may be mid-update
+        // on the working record, but the published snapshot stays consistent (previous valid data keeps AutoAim going).
+        var s = rec && rec.snap;
+        if (!s || s.isSelf || !s.resolved || !s.modelResolved || !s.hasWorld || !s.world) return;
+        if (!s.lastSeen || now - s.lastSeen > 1200) return;
+        if (s.isTeammate === true) return;
+        if (s.isBot && !cfg.autoAimIncludeBots) {
+            out.push({ rec: s, id: s.id, type: s.typeName, isBot: true, isTeammate: false, kind: 'bot', aimPoint: null });
             return;
         }
-        var aw = autoAimAimWorld(rec, now);
+        var aw = autoAimAimWorld(s, now);
         if (!aw) return;
         var pr = w2s(aw.world[0], aw.world[1], aw.world[2]);
         if (!pr || !pr.inFront || !fin(pr.u) || !fin(pr.v)) return;
         var px = pr.u * LW, py = pr.v * LH;
         var dist = Math.sqrt((px - centerX) * (px - centerX) + (py - centerY) * (py - centerY));
-        if (dist <= radius + 80 || rec.alive === false || rec.isDying === true) {
-            updateDrawCandidateProps(rec, now);
-            aw = autoAimAimWorld(rec, now);
-            if (!aw) return;
-            pr = w2s(aw.world[0], aw.world[1], aw.world[2]);
-            if (!pr || !pr.inFront || !fin(pr.u) || !fin(pr.v)) return;
-            px = pr.u * LW; py = pr.v * LH;
-            dist = Math.sqrt((px - centerX) * (px - centerX) + (py - centerY) * (py - centerY));
-        }
+        // Property/health reads for in-circle or dead/dying candidates are done by P2 props / P1 aim_refresh.
         out.push({
-            rec: rec, id: rec.id, type: rec.typeName, isBot: !!rec.isBot, isTeammate: !!rec.isTeammate, isSelf: !!rec.isSelf,
-            kind: rec.isBot ? 'bot' : (rec.isTeammate ? 'team' : 'enemy'),
+            rec: s, id: s.id, type: s.typeName, isBot: !!s.isBot, isTeammate: !!s.isTeammate, isSelf: !!s.isSelf,
+            kind: s.isBot ? 'bot' : (s.isTeammate ? 'team' : 'enemy'),
             aimPoint: { x: px, y: py }, baseAimWorld: aw.world, aimWorld: aw.world, part: aw.part, depth: pr.depth, dist: rec.dist,
-            predActive: !!rec.predActive, predWorldUsed: !!(rec.predActive && rec.predWorld && rec.world),
-            worldSource: (rec.predActive && rec.predWorld && rec.world) ? 'predWorld' : 'world'
+            predActive: !!s.predActive, predWorldUsed: !!(s.predActive && s.predWorld && s.world),
+            worldSource: (s.predActive && s.predWorld && s.world) ? 'predWorld' : 'world'
         });
     });
     return out;
@@ -2000,6 +2039,7 @@ function autoAimRawError(world) {
     return { errYawDeg: errYaw, errPitchDeg: errPitch, targetDist: tn };
 }
 function autoAimTouchCall(method, args) {
+    var __t0 = Date.now();
     try {
         if (typeof touch === 'undefined' || !touch || typeof touch[method] !== 'function') return { ok: false, error: 'touch.' + method + ' unavailable' };
         // AutoAim must never issue a cancel-all: touch.cancel({}) / {all:true} would cancel other fingers
@@ -2011,6 +2051,12 @@ function autoAimTouchCall(method, args) {
             }
         }
         var r = touch[method].apply(touch, args || []);
+        // Native touch bridge timing (P0 critical path): exposes slow native/IOHID dispatch in status/diagnostics.
+        var __ms = Math.max(0, Date.now() - __t0);
+        autoAim.touchCallCount = (autoAim.touchCallCount || 0) + 1;
+        autoAim.touchCallLastMs = __ms;
+        autoAim.touchCallTotalMs = (autoAim.touchCallTotalMs || 0) + __ms;
+        if (__ms > (autoAim.touchCallMaxMs || 0)) autoAim.touchCallMaxMs = __ms;
         return (r && typeof r === 'object') ? r : { ok: false, error: 'touch.' + method + ' returned no result' };
     } catch (e) { return { ok: false, error: String(e) }; }
 }
@@ -2184,8 +2230,7 @@ function updateAutoAim(now) {
         autoAim.adsState = newAdsState;
     }
     autoAim.adsSettling = now < autoAim.fovSettleUntil;
-    if (autoAim.localConfig && (now - autoAim.lastReadAt >= AUTO_AIM_READ_TTL_MS || !autoAim.ok)) autoAimRefreshSettings(now, false);
-    else if (cfg.autoAim && !autoAim.localConfig) autoAimEnsure(now);
+    // LocalConfig/sensitivity/scheme reads are a P2 task (aim_config); P0 only applies the cached settings here.
     var ki = autoAimSelectKey();
     autoAim.activeKey = ki.key; autoAim.sensPct = ki.sens; autoAim.sensSource = ki.source;
     autoAimApplyGains();
@@ -2213,7 +2258,7 @@ function updateAutoAim(now) {
         autoAim.lastCamM = cam.m.slice(); autoAim.lastCamAt = now;
     } else { autoAim.camStep = null; autoAim.lastCamM = null; autoAim.lastCamAt = 0; }
     if (!cfg.autoAim && autoAim.touchDown) autoAimReleaseTouch('disabled');
-    autoAimUpdateAdsFlags(now);
+    // ADS flag reads (cam+0x464/+0x468) are refreshed by the P2 aim_config task; P0 reads the cached values.
 }
 // AutoAim reticle style (drawing only; the aim loop, 8pt/1.5deg caps and finger-id6 handling are untouched):
 // unlocked = soft dashed ring + small centre dot (searching), locked = solid stronger ring + larger filled centre
@@ -2307,6 +2352,32 @@ function autoAimCompactPhysicalDetect(d) {
     } catch (eC) {}
     return out;
 }
+// Rich physical-touch diagnostic snapshot (native touch bridge): P1 task (100 ms throttle). Not needed for the
+// per-tick active flag (autoAimPhysicalActive calls the cheap touch.physicalActive() getter in P0).
+function autoAimPhysicalStatusProbe(now) {
+    try {
+        if (typeof touch === 'undefined' || !touch) return;
+        if (now - (autoAim.physStatusAt || 0) < 100) return;
+        autoAim.physStatusAt = now;
+        var st = null;
+        try {
+            if (typeof touch.physicalStatus === 'function') st = touch.physicalStatus();
+            else if (typeof touch.status === 'function') st = touch.status();
+        } catch (eS) { st = null; }
+        if (st && typeof st === 'object') {
+            if (typeof st.physicalActive === 'boolean') { autoAim.physStatusActive = st.physicalActive; autoAim.physStatusValueAt = now; }
+            else if (st.physical && typeof st.physical.active === 'boolean') { autoAim.physStatusActive = st.physical.active; autoAim.physStatusValueAt = now; }
+            else if (st.active === true) { autoAim.physStatusActive = true; autoAim.physStatusValueAt = now; }
+            autoAim.physicalTouchCount = fin(st.physicalTouchCount) ? st.physicalTouchCount : (st.physicalFingers && st.physicalFingers.length ? st.physicalFingers.length : 0);
+            autoAim.physicalFingerIds = Array.isArray(st.physicalFingerIds) ? st.physicalFingerIds.slice() : [];
+            var det = autoAimCompactPhysicalDetect(st.physicalDetect);
+            if (det) {
+                autoAim.physicalDetect = det;
+                autoAim.physicalSource = det.source || (autoAim.physicalFingerIds.length ? 'touch_status' : 'none');
+            }
+        }
+    } catch (e) {}
+}
 function autoAimPhysicalActive(now) {
     var active = false;
     try {
@@ -2322,28 +2393,6 @@ function autoAimPhysicalActive(now) {
                         else if (typeof r.physicalActive === 'boolean') { active = r.physicalActive; hasFast = true; }
                     }
                 } catch (eF) {}
-            }
-            // Rich diagnostic snapshot (counts/fingers/detect) at 100ms; also serves as a fallback active flag
-            // when touch.physicalActive() is not available.
-            if (now - (autoAim.physStatusAt || 0) >= 100) {
-                autoAim.physStatusAt = now;
-                var st = null;
-                try {
-                    if (typeof touch.physicalStatus === 'function') st = touch.physicalStatus();
-                    else if (typeof touch.status === 'function') st = touch.status();
-                } catch (eS) { st = null; }
-                if (st && typeof st === 'object') {
-                    if (typeof st.physicalActive === 'boolean') { autoAim.physStatusActive = st.physicalActive; autoAim.physStatusValueAt = now; }
-                    else if (st.physical && typeof st.physical.active === 'boolean') { autoAim.physStatusActive = st.physical.active; autoAim.physStatusValueAt = now; }
-                    else if (st.active === true) { autoAim.physStatusActive = true; autoAim.physStatusValueAt = now; }
-                    autoAim.physicalTouchCount = fin(st.physicalTouchCount) ? st.physicalTouchCount : (st.physicalFingers && st.physicalFingers.length ? st.physicalFingers.length : 0);
-                    autoAim.physicalFingerIds = Array.isArray(st.physicalFingerIds) ? st.physicalFingerIds.slice() : [];
-                    var det = autoAimCompactPhysicalDetect(st.physicalDetect);
-                    if (det) {
-                        autoAim.physicalDetect = det;
-                        autoAim.physicalSource = det.source || (autoAim.physicalFingerIds.length ? 'touch_status' : 'none');
-                    }
-                }
             }
         }
         if (!hasFast && autoAim.physStatusValueAt && now - autoAim.physStatusValueAt < 350) active = !!autoAim.physStatusActive;
@@ -2432,7 +2481,7 @@ function autoAimTick(now, ops, LW, LH) {
     autoAim.paused = false; autoAim.pauseReason = ''; autoAim.autoAimPausedReason = '';
     autoAim.touchFingerId = autoAim.fingerId;
     updateAutoAim(now);
-    autoAimUiProbe(now);
+    autoAimUiProbeFast(now);
     var emptyCounts = { valid: 0, visible: 0, hidden: 0, unknown: 0, excludedDead: 0, excludedDowned: 0, excludedTeam: 0, excludedBot: 0, excludedManual: 0, outside: 0, entities: 0 };
     function clearTarget() {
         autoAim.target = null; autoAim.targetId = ''; autoAim.targetVisible = null; autoAim.locked = false; autoAim.inDeadzone = false;
@@ -2571,7 +2620,9 @@ function autoAimTick(now, ops, LW, LH) {
     autoAim.target = chosen; autoAim.targetId = newId; autoAim.locked = true;
     autoAim.targetVisible = (chosen.vis && chosen.vis.available) ? chosen.vis.visible : null;
     // 5. Ballistic lead: base aim point is the ESP latency-predicted world; add v*tFlight once.
-    var wpn = autoAimWeaponBulletSpeed(chosen.rec);
+    var wsc = autoAim.weaponSpeed;
+    var wid = chosen.rec.id || '';
+    var wpn = (wsc && wsc.targetId === wid && now - wsc.at <= 500) ? wsc : autoAimWeaponBulletSpeed(chosen.rec);
     var baseAim = chosen.c.baseAimWorld || chosen.c.aimWorld;
     var lead = autoAimComputeLead(baseAim, chosen.rec, [cam.ox, cam.oy, cam.oz], {
         enabled: cfg.autoAimLead, bulletSpeed: wpn.speed, bulletSpeedSource: wpn.source, weapon: wpn.weapon, weaponId: wpn.weaponId,
@@ -2880,6 +2931,10 @@ function buildAutoAimStatus(now) {
         manualCycleCount: autoAim.manualCycleCount || 0, manualClearCount: autoAim.manualClearCount || 0,
         manualExcludeId: autoAim.manualExcludeId || '', manualExcludeRemainingMs: Math.round(manualExRemain), manualClearRemainingMs: Math.round(manualClearRemain),
         touchFingerId: autoAim.fingerId, touchBridgeAvailable: !!autoAim.touchBridgeAvailable,
+        touchCallMs: {
+            calls: autoAim.touchCallCount || 0, lastMs: autoAim.touchCallLastMs || 0, maxMs: autoAim.touchCallMaxMs || 0,
+            avgMs: autoAim.touchCallCount ? Math.round((autoAim.touchCallTotalMs || 0) / autoAim.touchCallCount * 1000) / 1000 : 0
+        },
         usesPredictedWorld: !!autoAim.usesPredictedWorld, baseWorldSource: autoAim.baseWorldSource || 'world', lead: leadOut,
         circle: {
             centerX: Math.round(autoAim.circle.x * 10) / 10, centerY: Math.round(autoAim.circle.y * 10) / 10,
@@ -2967,29 +3022,102 @@ function buildAutoAimStatus(now) {
 }
 
 var GENV_ATTRS = ['player', 'combat_player', 'space', 'camera'];
-function resolvePython(now) {
+// Chunked PyDict lookup with a resumable cursor (used for builtins['genv'] during Python heap resolution). Reads
+// entries in <=192-entry chunks so a huge builtins dict never exceeds the read-size cap and can be sliced across
+// ticks by the scheduler budget. Returns the slot, null when not found, or ORCH_PENDING_MAP when ctx yielded.
+function dictFindSlice(dictPtr, name, state, ctx) {
+    if (!isPtr(dictPtr)) return null;
+    if (!state.find) {
+        var hdr = blob(dictPtr + 0x10, 0x20);
+        if (!hdr) return null;
+        var keys = le64(hdr, 0x10), values = le64(hdr, 0x18);
+        if (!isPtr(keys)) return null;
+        var kh = blob(keys + 0x08, 0x20);
+        if (!kh) return null;
+        var log2Index = kh[1], kind = kh[2], nentries = le64(kh, 0x10);
+        if (log2Index > 20 || nentries < 0 || nentries > 8192) return null;
+        var entriesAddr = keys + 0x20 + Math.pow(2, log2Index);
+        var split = !!values || kind === 2;
+        var capacity = 0, valid = 0;
+        if (split && isPtr(values)) { var vh = blob(values, 4); if (vh) { capacity = vh[0]; valid = vh[3]; } }
+        var n = Math.min(nentries, 8192);
+        if (split && (!valid || !capacity)) return null;
+        if (split) n = Math.min(n, capacity);
+        state.find = { split: split, n: n, i: 0, kind: kind, values: values, entriesAddr: entriesAddr,
+            stride: kind === 0 ? 24 : 16, chunkStart: -1, chunkN: 0, eb: null, vb: null };
+    }
+    var f = state.find;
+    var CHUNK = 192;
+    for (; f.i < f.n; f.i++) {
+        if (f.i < f.chunkStart || f.i >= f.chunkStart + f.chunkN) {
+            if (ctx && ctx.items > 0 && (ctx.remainingReads() < 4 || ctx.hardReadsLeft() < 4)) { state.cursor = f.i; return ORCH_PENDING_MAP; }
+            f.chunkStart = f.i;
+            f.chunkN = Math.min(CHUNK, f.n - f.i);
+            if (!f.split) {
+                f.eb = blob(f.entriesAddr + f.i * f.stride, f.chunkN * f.stride);
+                if (!f.eb) return null;
+            } else {
+                f.eb = blob(f.entriesAddr + f.i * 16, f.chunkN * 16);
+                f.vb = isPtr(f.values) ? blob(f.values + 8 + 8 * f.i, f.chunkN * 8) : null;
+                if (!f.eb || !f.vb) return null;
+            }
+        }
+        var off = f.i - f.chunkStart;
+        var kp, keySlot, valSlot;
+        if (!f.split) {
+            kp = le64(f.eb, off * f.stride + (f.stride === 24 ? 8 : 0));
+            keySlot = f.entriesAddr + f.i * f.stride + (f.stride === 24 ? 8 : 0);
+            valSlot = f.entriesAddr + f.i * f.stride + (f.stride - 8);
+        } else {
+            kp = le64(f.eb, off * 16);
+            keySlot = f.entriesAddr + f.i * 16;
+            valSlot = f.values + 8 + 8 * f.i;
+        }
+        if (!isPtr(kp)) { if (ctx && ctx.step()) { state.cursor = f.i + 1; return ORCH_PENDING_MAP; } continue; }
+        var nm = keyNameOf(kp);
+        if (nm !== name) {
+            if (nm === null) {
+                nm = pyUnicode(kp, 128);
+                if (nm === name) return { keyObj: kp, keySlot: keySlot, valSlot: valSlot, valid: true };
+            }
+            if (ctx && ctx.step()) { state.cursor = f.i + 1; return ORCH_PENDING_MAP; }
+            continue;
+        }
+        if (ctx) ctx.step();
+        return { keyObj: kp, keySlot: keySlot, valSlot: valSlot, valid: true };
+    }
+    return null;
+}
+function resolvePython(now, ctx) {
     lastErrors.py = '';
     if (!BASE) return false;
     if (py.ok) return true;
-    if (now - py.lastTry < 1000) return false;
-    py.lastTry = now;
-    var rt = BASE + RVA_PY_RUNTIME;
-    if (cstr(rt, 8) !== 'xdebugpy') { lastErrors.py = 'bad _PyRuntime cookie'; return false; }
-    var version = u64(rt + 0x08);
-    if (version !== PY_VERSION) { lastErrors.py = 'CPython version mismatch'; return false; }
-    var headOff = u64(rt + 0x28), builtinsOff = u64(rt + 0x70);
-    if (!(headOff > 0x100 && headOff < 0x10000) || !(builtinsOff > 0x100 && builtinsOff < 0x10000)) { lastErrors.py = 'bad debug offsets'; return false; }
-    var interp = u64(rt + headOff);
-    if (!isPtr(interp)) { lastErrors.py = 'interp NULL'; return false; }
-    var builtins = u64(interp + builtinsOff);
-    if (!isPtr(builtins) || typeName(builtins) !== 'dict') { lastErrors.py = 'builtins not a dict'; return false; }
-    var gs = dictFind(builtins, 'genv');
+    if (!py.resolveState) {
+        if (now - py.lastTry < 1000) return false;
+        py.lastTry = now;
+        var rt = BASE + RVA_PY_RUNTIME;
+        if (cstr(rt, 8) !== 'xdebugpy') { lastErrors.py = 'bad _PyRuntime cookie'; return false; }
+        var version = u64(rt + 0x08);
+        if (version !== PY_VERSION) { lastErrors.py = 'CPython version mismatch'; return false; }
+        var headOff = u64(rt + 0x28), builtinsOff = u64(rt + 0x70);
+        if (!(headOff > 0x100 && headOff < 0x10000) || !(builtinsOff > 0x100 && builtinsOff < 0x10000)) { lastErrors.py = 'bad debug offsets'; return false; }
+        var interp = u64(rt + headOff);
+        if (!isPtr(interp)) { lastErrors.py = 'interp NULL'; return false; }
+        var builtins = u64(interp + builtinsOff);
+        if (!isPtr(builtins) || typeName(builtins) !== 'dict') { lastErrors.py = 'builtins not a dict'; return false; }
+        py.resolveState = { builtins: builtins, interp: interp, rt: rt, find: null, cursor: 0 };
+    }
+    var rs = py.resolveState;
+    var gs = dictFindSlice(rs.builtins, 'genv', rs, ctx);
+    if (gs === ORCH_PENDING_MAP) { py.resolvePending = true; return false; }
+    py.resolvePending = false;
+    py.resolveState = null;
     var genv = slotGet(gs);
     if (!isPtr(genv)) { lastErrors.py = 'builtins[genv] missing'; return false; }
     var slots = {};
     instanceCollect(genv, GENV_ATTRS, slots);
     if (!slots['space'] && !slots['combat_player']) { lastErrors.py = 'genv attrs missing'; return false; }
-    py.ok = true; py.runtime = rt; py.interp = interp; py.builtins = builtins; py.genv = genv; py.slots = slots; py.lastCollect = now;
+    py.ok = true; py.runtime = rs.rt; py.interp = rs.interp; py.builtins = rs.builtins; py.genv = genv; py.slots = slots; py.lastCollect = now;
     return true;
 }
 
@@ -3004,7 +3132,7 @@ function readGenvPointers(now) {
         if (fresh['space'] || fresh['combat_player']) py.slots = fresh;
         else {
             // The genv attribute dict could not be collected (moved/reused memory): force a full PY re-resolve.
-            py.ok = false; py.slots = null; py.lastTry = 0; py.lastCollect = 0;
+            py.ok = false; py.slots = null; py.lastTry = 0; py.lastCollect = 0; py.resolveState = null; py.resolvePending = false;
             return;
         }
     }
@@ -3043,10 +3171,10 @@ function readGenvPointers(now) {
     }
     for (var k in py.slots) {
         if (py.slots.hasOwnProperty(k) && py.slots[k] && py.slots[k].valid === false) {
-            py.ok = false; py.slots = null; py.lastTry = 0; break;
+            py.ok = false; py.slots = null; py.lastTry = 0; py.resolveState = null; py.resolvePending = false; break;
         }
     }
-    if (needPyResolve) { py.ok = false; py.slots = null; py.lastTry = 0; py.lastCollect = 0; }
+    if (needPyResolve) { py.ok = false; py.slots = null; py.lastTry = 0; py.lastCollect = 0; py.resolveState = null; py.resolvePending = false; }
 }
 
 var SPACE_ATTRS = ['avatars', 'entities', 'lookup_entities', 'robots'];
@@ -3311,17 +3439,16 @@ function boneNameForBinfo(bp) {
     var nm = '';
     var nrec = u64(bp + 0x58);
     if (isPtr(nrec)) {
-        var lb = blob(nrec + 0x0C, 4);
+        // One 0x34-byte read covers length (+0x0C) and the inline name chars (+0x18..+0x40, max 0x28 bytes):
+        // saves one socket read per bone compared with separate length/chars reads.
+        var lb = blob(nrec + 0x0C, 0x34);
         if (lb) {
             var len = le32(lb, 0);
             if (len > 0 && len <= 0x28) {
-                var sb = blob(nrec + 0x18, len);
-                if (sb) {
-                    for (var c = 0; c < len; c++) {
-                        var chc = sb[c];
-                        if (!chc) break;
-                        nm += String.fromCharCode(chc);
-                    }
+                for (var c = 0; c < len && (0x0C + c) < lb.length; c++) {
+                    var chc = lb[0x0C + c];
+                    if (!chc) break;
+                    nm += String.fromCharCode(chc);
                 }
             }
         }
@@ -3333,32 +3460,14 @@ function boneNameForBinfo(bp) {
 
 // Parse the bone names of one skeleton. The bone array entries are 0xA0 bytes; each entry has its own binfo
 // pointer at +0x88 (binfos are NOT one contiguous array indexed by i*0x88). Names are cached by binfo pointer.
-function boneMapFor(begin, count) {
-    var cached = boneMapCache.get(begin);
-    if (cached && cached.count === count) return cached;
-    // Never parse several new rigs in the same tick/instant (a fresh rig reads one binfo/name record per bone).
-    var nowMs = Date.now();
-    if (nowMs - lastNewBoneMapAt < 250) return null;
-    lastNewBoneMapAt = nowMs;
-    var map = {}, all = [];
-    // One 8-byte read per bone for its binfo pointer (a 5 KiB chunk would cost hundreds of 8-byte socket recvs).
-    for (var i = 0; i < count; i++) {
-        var bp = u64(begin + i * 0xA0 + 0x88);
-        if (!isPtr(bp)) continue;
-        var s = boneNameForBinfo(bp);
-        if (!s.length) continue;
-        var lk = s.toLowerCase();
-        if (!map.hasOwnProperty(lk)) map[lk] = i;
-        if (all.length < 500) all.push(s);
-        // Early exit once every joint used by the stick figure + tight box has been found (limb bones can be
-        // far into 300-bone rigs, so most rigs stop well before the end).
-        if (i >= 32 && (i & 15) === 0) {
-            var t = pickBones(map);
-            if (t.head >= 0 && t.neck >= 0 && t.pelvis >= 0 && t.lsh >= 0 && t.rsh >= 0 && t.lel >= 0 && t.rel >= 0 &&
-                t.lhand >= 0 && t.rhand >= 0 && t.lhip >= 0 && t.rhip >= 0 && t.lknee >= 0 && t.rknee >= 0 &&
-                t.lfoot >= 0 && t.rfoot >= 0) break;
-        }
-    }
+function boneMapJointsComplete(map) {
+    var t = pickBones(map);
+    return t.head >= 0 && t.neck >= 0 && t.pelvis >= 0 && t.lsh >= 0 && t.rsh >= 0 && t.lel >= 0 && t.rel >= 0 &&
+        t.lhand >= 0 && t.rhand >= 0 && t.lhip >= 0 && t.rhip >= 0 && t.lknee >= 0 && t.rknee >= 0 &&
+        t.lfoot >= 0 && t.rfoot >= 0;
+}
+function boneMapFinishScan(s) {
+    var begin = s.begin, count = s.count, map = s.map, all = s.all;
     if (!all.length) return null;
     var idx = pickBones(map);
     var info = { map: map, idx: idx, count: count, all: all, markers: null, score: 0, major: false };
@@ -3384,6 +3493,60 @@ function boneMapFor(begin, count) {
             + ' major=' + (info.major ? 1 : 0) + ' score=' + info.score + ' markers=' + JSON.stringify(mk)
             + ' names=[' + biped.join(', ') + ']');
     }
+    return info;
+}
+// Sliceable bone-name parser: one rig at a time (rate-limited to one new rig per 250 ms), resumable via the
+// BONEMAP_SCAN cursor. With ctx, yields ORCH_PENDING_MAP when the slice read/ms budget is spent and resumes on the
+// next tick/slice; without ctx (legacy synchronous callers) it runs to completion in one call.
+function boneMapFor(begin, count) {
+    var cached = boneMapCache.get(begin);
+    if (cached && cached.count === count) return cached;
+    var ctx = (arguments.length >= 4) ? arguments[3] : null;
+    var nowArg = (arguments.length >= 3 && typeof arguments[2] === 'number' && fin(arguments[2])) ? arguments[2] : Date.now();
+    var s = BONEMAP_SCAN;
+    if (s && (s.begin !== begin || s.count !== count)) {
+        // Another rig scan is in progress (or was abandoned): do not start a second new rig in the same slice.
+        if (ctx) return ORCH_PENDING_MAP;
+        var finInfo = boneMapFinishScan(s);
+        BONEMAP_SCAN = null;
+        var c2 = boneMapCache.get(begin);
+        if (c2 && c2.count === count) return c2;
+        if (!finInfo && s.begin !== begin) { /* fall through to start requested rig */ }
+        s = null;
+    }
+    if (!s) {
+        // Never parse several new rigs in the same tick/instant (a fresh rig reads one binfo/name record per bone).
+        if (nowArg - lastNewBoneMapAt < 250) return null;
+        lastNewBoneMapAt = nowArg;
+        s = BONEMAP_SCAN = { begin: begin, count: count, i: 0, map: {}, all: [], startedAt: nowArg };
+    }
+    // One 8-byte read per bone for its binfo pointer (a 5 KiB chunk would cost hundreds of 8-byte socket recvs).
+    while (s.i < s.count) {
+        if (ctx && ctx.items > 0 && (ctx.remainingReads() < 8 || ctx.hardReadsLeft() < 8 || ctx.shouldYield())) {
+            ctx.setCursor('bonemap:' + s.i + '/' + s.count);
+            return ORCH_PENDING_MAP;
+        }
+        var ii = s.i;
+        var bp = u64(begin + ii * 0xA0 + 0x88);
+        if (isPtr(bp)) {
+            var nm = boneNameForBinfo(bp);
+            if (nm.length) {
+                var lk = nm.toLowerCase();
+                if (!s.map.hasOwnProperty(lk)) s.map[lk] = ii;
+                if (s.all.length < 500) s.all.push(nm);
+            }
+        }
+        s.i = ii + 1;
+        // Early exit once every joint used by the stick figure + tight box has been found (limb bones can be
+        // far into 300-bone rigs, so most rigs stop well before the end).
+        if (ii >= 32 && (ii & 15) === 0 && boneMapJointsComplete(s.map)) break;
+        if (ctx && ctx.step()) {
+            ctx.setCursor('bonemap:' + s.i + '/' + s.count);
+            return ORCH_PENDING_MAP;
+        }
+    }
+    var info = boneMapFinishScan(s);
+    BONEMAP_SCAN = null;
     return info;
 }
 
@@ -3416,10 +3579,11 @@ function entityOtherSkeletons(rec, primary) {
     }
     return out;
 }
-function skeletonCandidateInfo(skel) {
+function skeletonCandidateInfo(skel, now, ctx) {
     var ch = skeletonChainFor(skel);
     if (!ch) return null;
-    var info = boneMapFor(ch.begin, ch.count);
+    var info = (ctx || now !== undefined) ? boneMapFor(ch.begin, ch.count, now === undefined ? Date.now() : now, ctx) : boneMapFor(ch.begin, ch.count);
+    if (info === ORCH_PENDING_MAP) return ORCH_PENDING_MAP;
     return { skel: skel, ch: ch, info: info, major: !!(info && info.major), score: info ? info.score : 0,
         known: ch.knownVptr ? 1 : 0, count: ch.count };
 }
@@ -3431,7 +3595,7 @@ function betterSkeleton(a, b) {
     if (a.count !== b.count) return a.count > b.count;
     return false;
 }
-function chooseSkeletonNative(rec, attrNative, primary, others) {
+function chooseSkeletonNative(rec, attrNative, primary, others, now, ctx) {
     if (primary === undefined) primary = entityPrimarySkeleton(rec);
     var list = [];
     var best = null;
@@ -3439,18 +3603,20 @@ function chooseSkeletonNative(rec, attrNative, primary, others) {
         if (!isPtr(sk)) return;
         for (var i = 0; i < list.length; i++) if (list[i] === sk) return;
         list.push(sk);
-        var ci = skeletonCandidateInfo(sk);
+        var ci = skeletonCandidateInfo(sk, now, ctx);
+        if (ci === ORCH_PENDING_MAP) return ORCH_PENDING_MAP;
         // Only validated full biped rigs are accepted; a smaller/partial skeleton is skipped (never a fallback).
         if (ci && ci.major && betterSkeleton(ci, best)) best = ci;
+        return true;
     }
     // The entity's Skeleton component is canonical; the `_skeleton` attribute is the fallback and can point to a
     // smaller attachment skeleton on some costumes.
-    consider(primary);
-    consider(attrNative);
+    if (consider(primary) === ORCH_PENDING_MAP) return ORCH_PENDING_MAP;
+    if (consider(attrNative) === ORCH_PENDING_MAP) return ORCH_PENDING_MAP;
     // Also scan the other component slots: some rigs keep the full biped skeleton in a different slot than +0xa1
     // or expose a tiny secondary skeleton there. Biped Pelvis/Neck/Spine + limb markers + full count win.
     if (others === undefined) others = entityOtherSkeletons(rec, primary);
-    for (var j = 0; j < others.length; j++) consider(others[j]);
+    for (var j = 0; j < others.length; j++) if (consider(others[j]) === ORCH_PENDING_MAP) return ORCH_PENDING_MAP;
     return (best && best.skel) ? best.skel : 0;
 }
 function skeletonSourceFor(rec, skel) {
@@ -3462,7 +3628,7 @@ function skeletonSourceFor(rec, skel) {
 
 // The entity component / _skeleton attribute can be recreated; re-read them from the model dict slots when the
 // chain is missing or when validateSkeleton asks (throttled), and re-choose if the candidate pointers changed.
-function refreshSkeletonNative(rec, now, force) {
+function refreshSkeletonNative(rec, now, force, ctx) {
     if (!isPtr(rec.modelObj)) return;
     if (!rec.modelSlots || now - (rec.lastModelSlots || 0) >= 1000) {
         rec.lastModelSlots = now;
@@ -3493,13 +3659,15 @@ function refreshSkeletonNative(rec, now, force) {
     rec.skeletonWrapper = wrapper;
     rec.skeletonAttrNative = attrNative;
     rec.skeletonCompNative = primary;
-    var best = chooseSkeletonNative(rec, attrNative, primary, others);
+    var best = chooseSkeletonNative(rec, attrNative, primary, others, now, ctx);
+    if (best === ORCH_PENDING_MAP) return ORCH_PENDING_MAP;
     if (best !== rec.skeletonNative) {
         rec.skeletonNative = best;
         rec.skeletonSource = skeletonSourceFor(rec, best);
         rec.lastSkelTry = 0;
         invalidateSkeleton(rec);
     }
+    return true;
 }
 
 function invalidateSkeleton(rec) {
@@ -3514,36 +3682,45 @@ function invalidateSkeleton(rec) {
     rec.headOnlyBegin = 0; rec.headOnlyCount = 0; rec.lastHeadChainCheck = 0; rec.lastHeadSkelTry = 0;
     rec.boneOrder = null;
     rec.boneLocals = null; rec.boneLocalAt = 0; rec.boneLocalReady = false;
+    rec.boneRefresh = null;
 }
 
 // Skeletons are regenerated during a match (holder/bones move, old pointers become invalid). Re-validate the
 // chain once a second and drop the cached pointers when the holder/count changed or the rig is no longer a
 // full biped rig (e.g. an unloaded 50/80-bone skeleton); it is then re-chosen or retried after 1 s (box fallback).
-function validateSkeleton(rec, now) {
+function validateSkeleton(rec, now, ctx) {
     if (now - (rec.lastSkelCheck || 0) < 1000) return;
     rec.lastSkelCheck = now;
-    refreshSkeletonNative(rec, now, false);
+    var rs = refreshSkeletonNative(rec, now, false, ctx);
+    if (rs === ORCH_PENDING_MAP) return ORCH_PENDING_MAP;
     if (!isPtr(rec.skeletonNative) || !rec.boneResolved) return;
     var ch = skeletonChain(rec);
     if (!ch || ch.begin !== rec.boneBegin || ch.count !== rec.boneCount || ch.count < SKEL_MAJOR_MIN_BONES) {
         invalidateSkeleton(rec);
     }
+    return true;
 }
 
-function resolveSkeleton(rec, now) {
+function resolveSkeleton(rec, now, ctx) {
     if (rec.boneResolved) return true;
-    if (rec.lastSkelTry && now - rec.lastSkelTry < 1000) return false;
+    var resuming = !!BONEMAP_SCAN;
+    if (rec.lastSkelTry && now - rec.lastSkelTry < 1000 && !resuming) return false;
     rec.lastSkelTry = now;
-    if (!isPtr(rec.skeletonNative)) refreshSkeletonNative(rec, now, true);
+    if (!isPtr(rec.skeletonNative)) {
+        var r0 = refreshSkeletonNative(rec, now, true, ctx);
+        if (r0 === ORCH_PENDING_MAP) return ORCH_PENDING_MAP;
+    }
     if (!isPtr(rec.skeletonNative)) return false;
     var ch = skeletonChain(rec);
     if (!ch) {
-        refreshSkeletonNative(rec, now, true);
+        var r1 = refreshSkeletonNative(rec, now, true, ctx);
+        if (r1 === ORCH_PENDING_MAP) return ORCH_PENDING_MAP;
         if (!isPtr(rec.skeletonNative)) return false;
         ch = skeletonChain(rec);
         if (!ch) return false;
     }
-    var info = boneMapFor(ch.begin, ch.count);
+    var info = boneMapFor(ch.begin, ch.count, now, ctx);
+    if (info === ORCH_PENDING_MAP) return ORCH_PENDING_MAP;
     if (!info || !info.major) return false;      // reject small / non-biped rigs; retried after 1 s
     var idx = info.idx;
     rec.boneBegin = ch.begin; rec.boneCount = ch.count;
@@ -3586,20 +3763,32 @@ function headIntervalMs() {
     var hz = Math.min(Math.max(1, cfg.boneHz || 20), Math.max(1, cfg.updateHz || 60));
     return 1000 / hz;
 }
-function refreshBoneLocals(rec, now) {
+function refreshBoneLocals(rec, now, ctx) {
     var order = rec.boneOrder, idx = rec.boneIdx;
     if (!order || !idx || !isPtr(rec.boneBegin)) return false;
-    var locals = new Array(order.length), badLocals = 0, good = 0;
-    for (var i = 0; i < order.length; i++) {
-        var loc = readBoneLocal(rec, order[i]);
-        if (!loc) {
-            if (order[i] >= 0) badLocals++;
-            locals[i] = null;
-            continue;
+    var br = rec.boneRefresh;
+    if (!br) br = rec.boneRefresh = { i: 0, locals: new Array(order.length), badLocals: 0, good: 0 };
+    while (br.i < order.length) {
+        if (ctx && ctx.items > 0 && (ctx.remainingReads() < 6 || ctx.hardReadsLeft() < 6 || ctx.shouldYield())) {
+            ctx.setCursor('bonelocals:' + br.i + '/' + order.length);
+            return ORCH_PENDING_MAP;
         }
-        locals[i] = loc;
-        good++;
+        var i = br.i, loc = readBoneLocal(rec, order[i]);
+        if (!loc) {
+            if (order[i] >= 0) br.badLocals++;
+            br.locals[i] = null;
+        } else {
+            br.locals[i] = loc;
+            br.good++;
+        }
+        br.i = i + 1;
+        if (ctx && ctx.step()) {
+            ctx.setCursor('bonelocals:' + br.i + '/' + order.length);
+            return ORCH_PENDING_MAP;
+        }
     }
+    var locals = br.locals, badLocals = br.badLocals, good = br.good;
+    rec.boneRefresh = null;
     rec.boneLocalAt = now;
     readStats.refreshes++;
     if (badLocals >= 8 || good === 0) {
@@ -3659,27 +3848,54 @@ function headOnlyIntervalMs() {
     hz = Math.min(hz, Math.max(1, cfg.updateHz || 60));
     return 1000 / Math.max(1, hz);
 }
+function finishHeadRigScan(s) {
+    var info = { begin: s.begin, count: s.count, head: s.head, neck: s.neck, at: s.at };
+    headRigCache.set(s.begin, info);
+    if (headRigCache.size > 128) { var oldest = headRigCache.keys().next().value; if (oldest !== undefined) headRigCache.delete(oldest); }
+    return info;
+}
 function scanHeadRig(begin, count, now) {
+    var ctx = (arguments.length >= 4) ? arguments[3] : null;
     var key = begin;
     var hit = headRigCache.get(key);
     if (hit && hit.count === count) return hit;
-    if (now - lastNewHeadRigAt < 250) return null;       // rate-limit new rig scans
-    lastNewHeadRigAt = now;
-    var head = -1, neck = -1, bestScore = 99;
-    for (var i = 0; i < count; i++) {
-        var bp = u64(begin + i * 0xA0 + 0x88);
-        if (!isPtr(bp)) continue;
-        var nm = boneNameForBinfo(bp);
-        if (!nm) continue;
-        var lk = nm.toLowerCase();
-        if (neck < 0 && /(^|[^a-z])neck([^a-z]|$)/.test(lk)) neck = i;
-        var sc = headBoneScore(lk);
-        if (sc < bestScore) { bestScore = sc; head = i; }
-        if (sc <= 3) break;                              // first head-like bone found: early stop
+    var s = HEAD_RIG_SCAN;
+    if (s && (s.begin !== begin || s.count !== count)) {
+        if (ctx) return ORCH_PENDING_MAP;
+        finishHeadRigScan(s);
+        HEAD_RIG_SCAN = null;
+        hit = headRigCache.get(key);
+        if (hit && hit.count === count) return hit;
+        s = null;
     }
-    var info = { begin: begin, count: count, head: head, neck: neck, at: now };
-    headRigCache.set(key, info);
-    if (headRigCache.size > 128) { var oldest = headRigCache.keys().next().value; if (oldest !== undefined) headRigCache.delete(oldest); }
+    if (!s) {
+        if (now - lastNewHeadRigAt < 250) return null;       // rate-limit new rig scans
+        lastNewHeadRigAt = now;
+        s = HEAD_RIG_SCAN = { begin: begin, count: count, i: 0, head: -1, neck: -1, bestScore: 99, at: now };
+    }
+    while (s.i < s.count) {
+        if (ctx && ctx.items > 0 && (ctx.remainingReads() < 8 || ctx.hardReadsLeft() < 8 || ctx.shouldYield())) {
+            ctx.setCursor('headrig:' + s.i + '/' + s.count);
+            return ORCH_PENDING_MAP;
+        }
+        var ii = s.i;
+        var bp = u64(begin + ii * 0xA0 + 0x88);
+        s.i = ii + 1;
+        var nm = isPtr(bp) ? boneNameForBinfo(bp) : '';
+        if (nm) {
+            var lk = nm.toLowerCase();
+            if (s.neck < 0 && /(^|[^a-z])neck([^a-z]|$)/.test(lk)) s.neck = ii;
+            var sc = headBoneScore(lk);
+            if (sc < s.bestScore) { s.bestScore = sc; s.head = ii; }
+            if (sc <= 3) { s.i = s.count; break; }        // first head-like bone found: early stop
+        }
+        if (ctx && ctx.step()) {
+            ctx.setCursor('headrig:' + s.i + '/' + s.count);
+            return ORCH_PENDING_MAP;
+        }
+    }
+    var info = finishHeadRigScan(s);
+    HEAD_RIG_SCAN = null;
     return info;
 }
 function resolveHeadOnlySkeleton(rec, now) {
@@ -3939,44 +4155,75 @@ function propResolveChain(E) {
 }
 
 // Traverse the class property-index hash map once per class (P3) and cache only the wanted names.
+// Sliceable class property-index hash map walk. Cached per P3; a build in progress is stored in PROP_MAP_STATE with
+// bucket/chain cursors and resumed on the next slice/tick (returns ORCH_PENDING_MAP when ctx yields).
 function propClassMap(P3, nb, buckets, count) {
+    var ctx = (arguments.length >= 6) ? arguments[5] : null;
     var wantKey = PROP_WANT_KEY;
     if (!wantKey) return { count: count, nb: nb, wantKey: '', names: {}, nodes: 0, ok: false, at: Date.now() };
     var hit = PROP_CLASS_MAPS.get(P3);
     if (hit && hit.count === count && hit.nb === nb && hit.wantKey === wantKey && (hit.ok || Date.now() - hit.at < 5000)) return hit;
-    var info = { count: count, nb: nb, wantKey: wantKey, names: {}, nodes: 0, ok: false, at: Date.now() };
-    var bb = blob(buckets, nb * 8);
-    if (!bb) {
-        PROP_STATS.mapFails++;
-        PROP_CLASS_MAPS.set(P3, info);
-        return info;
+    var nowMs = Date.now();
+    var st = PROP_MAP_STATE;
+    if (!st || st.P3 !== P3 || st.nb !== nb || st.buckets !== buckets || st.count !== count || st.wantKey !== wantKey) {
+        if (ctx && (ctx.remainingReads() < 12 || ctx.hardReadsLeft() < 12)) {
+            if (!ctx.yieldReason) ctx.yield('reads');
+            return ORCH_PENDING_MAP;
+        }
+        var info = { count: count, nb: nb, wantKey: wantKey, names: {}, nodes: 0, ok: false, at: nowMs };
+        var bb = blob(buckets, nb * 8);
+        if (!bb) {
+            PROP_STATS.mapFails++;
+            PROP_CLASS_MAPS.set(P3, info);
+            return info;
+        }
+        var want = {};
+        for (var w = 0; w < PROP_WANT.length; w++) want[PROP_WANT[w]] = true;
+        st = PROP_MAP_STATE = { P3: P3, nb: nb, buckets: buckets, count: count, wantKey: wantKey, bb: bb, want: want,
+            remaining: PROP_WANT.length, seen: new Set(), bi: 0, node: 0, chain: 0, info: info };
     }
-    var want = {};
-    for (var w = 0; w < PROP_WANT.length; w++) want[PROP_WANT[w]] = true;
-    var remaining = PROP_WANT.length, seen = new Set();
-    for (var bi = 0; bi < nb && remaining > 0; bi++) {
-        var node = le64(bb, bi * 8);
-        var chain = 0;
-        while (isPtr(node) && !seen.has(node) && chain < 4000) {
-            seen.add(node); chain++; info.nodes++;
+    if (ctx && (ctx.shouldYield() || ctx.remainingReads() < 8 || ctx.hardReadsLeft() < 8)) return ORCH_PENDING_MAP;
+    var info = st.info;
+    while (st.bi < st.nb && st.remaining > 0) {
+        var node = st.node;
+        if (!node) {
+            node = le64(st.bb, st.bi * 8);
+            if (!isPtr(node)) { st.bi++; continue; }
+        }
+        while (isPtr(node) && !st.seen.has(node) && st.chain < 4000) {
+            st.seen.add(node); st.chain++; info.nodes++;
             var qw = blob(node, 0x20);
-            if (!qw) break;
+            if (!qw) { node = 0; break; }
             var nxt = le64(qw, 0), key = le64(qw, 0x10), pi = le64(qw, 0x18);
-            if (!isPtr(key) || !isPtr(pi)) break;
+            if (!isPtr(key) || !isPtr(pi)) { node = 0; break; }
             var name = keyNameOf(key);
             if (name === null) name = pyUnicode(key, 96);
-            if (name !== null && want[name] && !info.names[name]) {
+            if (name !== null && st.want[name] && !info.names[name]) {
                 var piq = blob(pi, 8);
                 if (piq) {
                     var td = u64(pi + 0x30);
                     var tdTag = null;
                     if (isPtr(td)) { var tb = u8(td + 8); if (tb !== null) tdTag = tb; }
                     info.names[name] = { slot: le32(piq, 0), flags: le32(piq, 4), tdTag: tdTag };
-                    remaining--;
+                    st.remaining--;
                     PROP_STATS.slotReads++;
                 }
             }
             node = nxt;
+            st.node = node;
+            if (st.remaining <= 0) break;
+            if (ctx && ctx.step()) {
+                st.node = node;
+                ctx.setCursor('propmap:' + st.bi + ':' + st.chain);
+                return ORCH_PENDING_MAP;
+            }
+        }
+        if (st.remaining <= 0) break;
+        // Chain ended (null/garbage/cycle) or hit the 4000-node cap: advance to the next bucket.
+        if (!isPtr(node) || st.seen.has(node) || st.chain >= 4000) { st.node = 0; st.bi++; }
+        if (ctx && (ctx.shouldYield() || ctx.remainingReads() < 8 || ctx.hardReadsLeft() < 8)) {
+            ctx.setCursor('propmap:' + st.bi + ':' + st.chain);
+            return ORCH_PENDING_MAP;
         }
     }
     // Usable when at least one of the currently needed properties was found.
@@ -3985,6 +4232,7 @@ function propClassMap(P3, nb, buckets, count) {
     PROP_STATS.mapBuilds++;
     PROP_CLASS_MAPS.set(P3, info);
     if (PROP_CLASS_MAPS.size > 16) { var first = PROP_CLASS_MAPS.keys().next().value; PROP_CLASS_MAPS.delete(first); }
+    PROP_MAP_STATE = null;
     return info;
 }
 
@@ -4043,7 +4291,7 @@ function applyHealthReading(rec, hp, mhp, nowMs) {
 }
 
 // Called every second from entityStaticUpdate(): refresh the chain, class map and the slow-changing properties.
-function entityPropsUpdate(rec, now) {
+function entityPropsUpdate(rec, now, ctx) {
     var wantNames = !!cfg.showNames, wantTeam = !!cfg.useTeamPalette;
     if (!propEnsureChain(rec, now)) {
         rec.propChain = null; rec.propMapOk = false; rec.propMapNames = null;
@@ -4054,7 +4302,8 @@ function entityPropsUpdate(rec, now) {
         return;
     }
     var ch = rec.propChain;
-    var cm = propClassMap(ch.P3, ch.nb, ch.buckets, ch.count);
+    var cm = propClassMap(ch.P3, ch.nb, ch.buckets, ch.count, now, ctx || null);
+    if (cm === ORCH_PENDING_MAP) return ORCH_PENDING_MAP;
     rec.propMapOk = cm.ok; rec.propMapNames = cm.names;
     if (!cm.ok) {
         rec.hasHp = false; rec.propHealth = null; rec.propMaxHealth = null;
@@ -4252,40 +4501,128 @@ function avatarCandidatesFromDict(dictPtr, maxEntries) {
     return arr;
 }
 
-function gatherCandidates() {
-    // Gather the AOI object list at ~10 Hz instead of every tick: option dict headers/entries cost many small reads.
-    if (candidateGatherList.length && Date.now() - candidateGatherAt < 150) return candidateGatherList;
-    var out = [], seen = new Map();
-    function add(list) {
-        for (var i = 0; i < list.length; i++) {
-            var c = list[i];
-            if (seen.has(c.ptr)) continue;
-            seen.set(c.ptr, 1);
-            out.push(c);
+// Candidate enumeration (P3) as a resumable step machine: AOI dicts + lookup_entities index are scanned at ~10 Hz
+// (150 ms throttle, same as before) with per-entry cursors so large dicts / many entity entries are sliced across
+// ticks by the scheduler budget. The previous complete candidate list stays published until a new pass completes.
+var GATHER_SRC_DEFS = [
+    { key: 'avatarsDict', max: 64 },
+    { key: 'entitiesDict', max: 1024 },
+    { key: 'robotsDict', max: 256 }
+];
+function gatherSourceStart(dictPtr, maxEntries, g) {
+    if (!isPtr(dictPtr)) return null;
+    var entries = dictEntries(dictPtr);
+    if (!entries) return null;
+    var hit = candidateCache.get(dictPtr);
+    if (hit && hit.scanSeq === entries.scanSeq && hit.version === entries.version && hit.keys === entries.keys && hit.values === entries.values && hit.used === entries.used) {
+        var arr = hit.avatars || [];
+        for (var a = 0; a < arr.length; a++) {
+            var c0 = arr[a];
+            if (!c0 || !isPtr(c0.ptr) || g.seen.has(c0.ptr)) continue;
+            g.seen.add(c0.ptr);
+            g.out.push(c0);
         }
+        return null;
     }
-    add(avatarCandidatesFromDict(spaceState.avatarsDict, 64));
-    add(avatarCandidatesFromDict(spaceState.entitiesDict, 1024));
-    // space.robots holds the bot models (HelenBattleRoyaleModel etc.) that are not always in entities/avatars.
-    if (isPtr(spaceState.robotsDict)) add(avatarCandidatesFromDict(spaceState.robotsDict, 256));
-    // space.lookup_entities is a defaultdict(type name -> {id: entity}) index of the same AOI entities. Use it
-    // as an additional index (space.avatars is only a dynamic subset and entities may lag).
-    if (isPtr(spaceState.lookupDict)) {
-        var lk = dictEntries(spaceState.lookupDict);
-        if (lk) {
-            for (var i = 0; i < lk.entries.length; i++) {
-                var e = lk.entries[i];
-                if (!isPtr(e.val)) continue;
-                var kn = keyNameOf(e.key);
-                if (kn && isAvatarTypeName(kn)) add(avatarCandidatesFromDict(e.val, 1024));
+    return { kind: 'dict', dictPtr: dictPtr, maxEntries: maxEntries, entries: entries, i: 0, arr: [], byVal: new Map(),
+        prev: hit && hit.byVal ? hit.byVal : null, at: Date.now() };
+}
+function gatherCandidatesStep(now, ctx) {
+    // Gather the AOI object list at ~10 Hz instead of every tick: option dict headers/entries cost many small reads.
+    if (!candidateGatherState && candidateGatherList.length && (now - candidateGatherAt) < 150) return true;
+    var g = candidateGatherState;
+    if (!g) g = candidateGatherState = { out: [], seen: new Set(), phase: 'dicts', srcIdx: 0, cur: null, lookupEntries: null, lookupI: 0, startedAt: now };
+    function pushCand(ptr, key, tn) {
+        if (!isPtr(ptr) || g.seen.has(ptr)) return;
+        g.seen.add(ptr);
+        g.out.push({ ptr: ptr, key: key, typeName: tn });
+    }
+    while (true) {
+        if (g.cur) {
+            var src = g.cur;
+            var lim = Math.min(src.entries.entries.length, src.maxEntries);
+            while (src.i < lim) {
+                if (ctx && ctx.items > 0 && (ctx.remainingReads() < 4 || ctx.hardReadsLeft() < 4)) {
+                    if (!ctx.yieldReason) ctx.yield('reads');
+                    ctx.setCursor('gather:' + g.phase + ':' + g.srcIdx + ':' + src.i);
+                    return ORCH_CONTINUE;
+                }
+                var e = src.entries.entries[src.i];
+                if (isPtr(e.val)) {
+                    // The same value pointer + key object in the dict means the same live object, so its type is
+                    // unchanged and need not be re-read. New/changed entries read ob_type (one fast read).
+                    var old = src.prev ? src.prev.get(e.val) : null;
+                    var tn = (old && old.key === e.key) ? old.tn : objTypeName(e.val);
+                    src.byVal.set(e.val, { key: e.key, tn: tn });
+                    if (isAvatarTypeName(tn)) {
+                        src.arr.push({ ptr: e.val, key: e.key, typeName: tn });
+                        pushCand(e.val, e.key, tn);
+                    }
+                }
+                src.i++;
+                if (ctx && ctx.step()) {
+                    ctx.setCursor('gather:' + g.phase + ':' + g.srcIdx + ':' + src.i);
+                    return ORCH_CONTINUE;
+                }
             }
+            candidateCache.set(src.dictPtr, { version: src.entries.version, keys: src.entries.keys, values: src.entries.values, used: src.entries.used, scanSeq: src.entries.scanSeq, avatars: src.arr, byVal: src.byVal, at: Date.now() });
+            if (candidateCache.size > 128) { var oldestCand = candidateCache.keys().next().value; if (oldestCand !== undefined) candidateCache.delete(oldestCand); }
+            g.cur = null;
+            continue;
         }
+        if (g.phase === 'dicts') {
+            if (g.srcIdx < GATHER_SRC_DEFS.length) {
+                var def = GATHER_SRC_DEFS[g.srcIdx];
+                g.srcIdx++;
+                g.cur = gatherSourceStart(spaceState[def.key], def.max, g);
+                continue;
+            }
+            // space.lookup_entities is a defaultdict(type name -> {id: entity}) index of the same AOI entities.
+            g.phase = 'lookup';
+            g.lookupI = 0;
+            g.lookupEntries = [];
+            if (isPtr(spaceState.lookupDict)) {
+                var lk = dictEntries(spaceState.lookupDict);
+                if (lk && lk.entries) g.lookupEntries = lk.entries.slice();
+            }
+            if (ctx && ctx.step()) { ctx.setCursor('gather:lookup:0'); return ORCH_CONTINUE; }
+            continue;
+        }
+        if (g.phase === 'lookup') {
+            if (g.lookupI >= g.lookupEntries.length) { g.phase = 'done'; continue; }
+            var le = g.lookupEntries[g.lookupI];
+            g.lookupI++;
+            if (isPtr(le.val)) {
+                if (ctx && ctx.items > 0 && (ctx.remainingReads() < 4 || ctx.hardReadsLeft() < 4)) {
+                    g.lookupI--;
+                    if (!ctx.yieldReason) ctx.yield('reads');
+                    ctx.setCursor('gather:lookup:' + g.lookupI);
+                    return ORCH_CONTINUE;
+                }
+                var kn = keyNameOf(le.key);
+                if (kn && isAvatarTypeName(kn)) {
+                    if (ctx && ctx.step()) { g.lookupI--; ctx.setCursor('gather:lookup:' + g.lookupI); return ORCH_CONTINUE; }
+                    g.cur = gatherSourceStart(le.val, 1024, g);
+                } else if (ctx && ctx.step()) { ctx.setCursor('gather:lookup:' + g.lookupI); return ORCH_CONTINUE; }
+            }
+            continue;
+        }
+        break;
     }
     // Always cache the latest result (including an empty list) for the 150 ms throttle window: an empty scan must
     // not fall back to returning a previous non-empty list, and repeated empty ticks must not rescan every tick.
     candidateGatherAt = Date.now();
-    candidateGatherList = out;
-    return out;
+    candidateGatherList = g.out;
+    activeCandidatePtrs = new Set();
+    for (var __a = 0; __a < g.out.length; __a++) activeCandidatePtrs.add(g.out[__a].ptr);
+    candidateGatherState = null;
+    return true;
+}
+function gatherCandidates() {
+    // Legacy synchronous wrapper (recovery helpers/status/tests): run the step machine to completion.
+    var guard = 0;
+    while (gatherCandidatesStep(Date.now(), null) !== true) { if (++guard > 16) break; }
+    return candidateGatherList;
 }
 
 function isSelfAvatar(ptr, tn) {
@@ -4482,7 +4819,7 @@ function forceCandidateRescan(now) {
     dictScanCache = new Map();
     keyNameCache = new Map();
     // 2. Forget genv/space/self slot caches so they are re-collected from memory.
-    py.ok = false; py.slots = null; py.lastTry = 0; py.lastCollect = 0;
+    py.ok = false; py.slots = null; py.lastTry = 0; py.lastCollect = 0; py.resolveState = null; py.resolvePending = false;
     spaceState.obj = 0; spaceState.slots = null; spaceState.avatarsDict = 0; spaceState.entitiesDict = 0;
     spaceState.lookupDict = 0; spaceState.robotsDict = 0; spaceState.lastCollectAt = 0;
     selfState.slots = null; selfState.lastScan = 0;
@@ -5243,7 +5580,6 @@ function pollRenderTitle(now) {
 }
 
 function addChromeOps(ops, LW, LH, progress, now) {
-    pollRenderTitle(now);
     var fps = renderInfo.fps > 0 ? renderInfo.fps : loopFps;
     if (cfg.showStats) {
         var n = entityStats.detected;
@@ -5315,11 +5651,14 @@ function buildDemoItems(now, LW, LH) {
 // Props/HP/name/faction are read for draw candidates and AutoAim circle candidates. HP/is_dying state is always
 // read (even with showHpBar/showNames OFF) so confirmed dead entities leave ESP/AutoAim immediately; names/faction
 // are only read when their display/team-palette settings need them.
-function updateDrawCandidateProps(rec, now) {
+// Sliceable variant used by the P2 props task: returns ORCH_PENDING_MAP when the class-map build yielded (the
+// record's working props are left untouched and the caller retries the same record on the next slice).
+function updateDrawCandidatePropsStep(rec, now, ctx) {
     if (rec.propWantKey !== PROP_WANT_KEY || now - (rec.lastPropsRead || 0) >= 1500) {
+        var upd = entityPropsUpdate(rec, now, ctx || null);
+        if (upd === ORCH_PENDING_MAP) return ORCH_PENDING_MAP;
         rec.propWantKey = PROP_WANT_KEY;
         rec.lastPropsRead = now;
-        entityPropsUpdate(rec, now);
     }
     // Poll faster once HP=0 is seen so death is confirmed after the 300 ms stable-zero guard (~400 ms total),
     // instead of waiting for the old 1 s record-age / draw-skip delays.
@@ -5328,6 +5667,10 @@ function updateDrawCandidateProps(rec, now) {
         rec.lastHealthRead = now;
         refreshEntityHealth(rec);
     }
+    return true;
+}
+function updateDrawCandidateProps(rec, now) {
+    updateDrawCandidatePropsStep(rec, now, null);
 }
 
 function buildOps(now) {
@@ -5358,37 +5701,28 @@ function buildOps(now) {
         addChromeOps(ops, LW, LH, 'ESP: demo data (renderer test) / avatars ' + st.avatars + ' (team ' + st.team + ', enemy ' + st.enemy + ', bot ' + st.bot + ')', now);
         return ops;
     }
-    var candidates = [];
-    entityCache.forEach(function (r) {
-        if (!r.resolved || !r.hasWorld || !r.proj || !r.proj.inFront || !r.onScreenMargin) return;
-        // Avatars that left the AOI dicts keep their last projection for a short cache lifetime; never draw a
-        // stale ghost after they disappeared from the candidate lists.
-        if (!r.lastSeen || now - r.lastSeen > 1200) return;
-        if (r.isSelf) return;
-        if (cfg.hideBots && r.isBot) return;
-        if (!cfg.showTeam && r.isTeammate) return;
-        if (cfg.maxDistance > 0 && r.dist > cfg.maxDistance) return;
-        candidates.push(r);
-    });
-    candidates.sort(function (a, b) { return a.dist - b.dist; });
+    // P0 rendering consumes ONLY atomically committed, immutable record snapshots (rec.snap) and recomputes the
+    // projection/box purely from the current camera: no memory reads happen in the P0 scene-build path.
+    var candidates = collectDrawCandidateRecords(now);
     var items = [];
     var excludedDead = 0;
     for (var i = 0; i < candidates.length && items.length < cfg.maxEntities; i++) {
-        var rr = candidates[i];
-        updateDrawCandidateProps(rr, now);
+        var ci = candidates[i], rr = ci.s;
         // Confirmed dead (alive=false is only set after the stable-zero + min-age guard): exclude immediately
         // from drawing/statistics and do not let it consume one of the maxEntities slots.
         if (aimEntityDead(rr)) { excludedDead++; continue; }
-        var vis = buildEntityVisual(rr, now);
+        var vis = computeEntityVisualFromSnap(rr, now, ci.view);
         if (!vis || !vis.box) continue;
+        var wrec = entityCache.get(rr.ptr);
+        if (wrec) wrec.headPoint = vis.headPoint;
         items.push({
             isBot: rr.isBot, isTeammate: rr.isTeammate, isEnemy: rr.isEnemy, hasTeam: rr.hasTeam, team: rr.team,
-            box: vis.box, bones: vis.bones, hp: rr.hp, hasHp: rr.hasHp, name: rr.name, dist: rr.dist, distText: i < cfg.distanceTopN,
+            box: vis.box, bones: vis.bones, hp: rr.hp, hasHp: rr.hasHp, name: rr.name, dist: ci.view.dist, distText: i < cfg.distanceTopN,
             headPoint: vis.headPoint, headApprox: !!vis.headApprox, faction: rr.faction
         });
         lastDrawnItems.push({
             id: rr.id, type: rr.typeName, kind: rr.isBot ? 'bot' : (rr.isTeammate ? 'team' : 'enemy'),
-            dist: Math.round(rr.dist * 10) / 10, box: vis.box, bones: vis.bones ? vis.bones.length : 0,
+            dist: Math.round(ci.view.dist * 10) / 10, box: vis.box, bones: vis.bones ? vis.bones.length : 0,
             hasHp: rr.hasHp, hp: rr.hasHp ? Math.round(rr.hp * 100) / 100 : -1, name: rr.name || '',
             headPoint: vis.headPoint ? [pad4(vis.headPoint.x), pad4(vis.headPoint.y)] : null,
             headApprox: !!vis.headApprox, faction: rr.faction, propMapOk: !!rr.propMapOk
@@ -5397,7 +5731,10 @@ function buildOps(now) {
     entityStats.drawn = items.length;
     entityStats.excludedDead = excludedDead;
     drawEntitiesOps(items, ops, LW, LH);
-    autoAimTick(now, ops, LW, LH);
+    // AutoAim control already ran in the P0 pre phase (touch safety + target selection). Its circle op is appended
+    // here so the op order stays identical to the previous synchronous pipeline (entities -> AutoAim -> chrome).
+    var autoOps = (SCHED && SCHED.rt && SCHED.rt.autoOps) ? SCHED.rt.autoOps : null;
+    if (autoOps) for (var ao = 0; ao < autoOps.length; ao++) ops.push(autoOps[ao]);
     var engOk = mem.engineReady() && PID > 0;
     var camOk = cam.valid;
     var avOk = py.ok && spaceState.obj > 0;
@@ -5411,6 +5748,1531 @@ function buildOps(now) {
     prog += ' / loop ' + (loopFps > 0 ? loopFps.toFixed(0) : '?') + 'Hz';
     addChromeOps(ops, LW, LH, prog, now);
     return ops;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Snapshot layer: background tasks mutate working entity records; P0 readers (AutoAim control, scene build) only
+// ever read the last atomically committed snapshot object (rec.snap). A slice that throws or yields mid-record
+// leaves the previous snapshot untouched, so AutoAim/draw keep working on the last valid data.
+// ---------------------------------------------------------------------------------------------------------
+function commitSnapshot(rec, now, groups) {
+    if (!rec) return null;
+    if (now === undefined) now = Date.now();
+    var prev = rec.snap;
+    var g = groups || 'all';
+    var all = (g === 'all') || !prev;
+    var s;
+    if (prev) {
+        s = {};
+        for (var k in prev) if (Object.prototype.hasOwnProperty.call(prev, k)) s[k] = prev[k];
+        s.gen = (prev.gen || 0) + 1;
+        s.at = now;
+    } else {
+        s = { gen: 1, at: now, ptr: rec.ptr, id: rec.id, typeName: rec.typeName, initAt: rec.initAt || 0, resolvedAt: rec.resolvedAt || 0 };
+    }
+    var gs = {};
+    var parts = String(g).split(',');
+    for (var p = 0; p < parts.length; p++) gs[parts[p]] = true;
+    if (all) { gs.pos = gs.static = gs.props = gs.visual = gs.seen = true; }
+    if (gs.pos) {
+        s.hasWorld = !!rec.hasWorld;
+        s.world = rec.world ? [rec.world[0], rec.world[1], rec.world[2]] : null;
+        s.rot = rec.rot ? [rec.rot[0], rec.rot[1], rec.rot[2], rec.rot[3], rec.rot[4], rec.rot[5], rec.rot[6], rec.rot[7], rec.rot[8]] : null;
+        s.vel = rec.vel ? [rec.vel[0], rec.vel[1], rec.vel[2]] : null;
+        s.velValid = !!rec.velValid;
+        s.predWorld = rec.predWorld ? [rec.predWorld[0], rec.predWorld[1], rec.predWorld[2]] : (rec.world ? [rec.world[0], rec.world[1], rec.world[2]] : null);
+        s.predActive = !!rec.predActive;
+        s.dist = rec.dist || 0;
+        s.proj = rec.proj || null;
+        s.projRaw = rec.projRaw || null;
+        s.inFront = !!rec.inFront;
+        s.onScreen = !!rec.onScreen;
+        s.onScreenMargin = !!rec.onScreenMargin;
+        s.rawInFront = !!rec.rawInFront;
+        s.rawOnScreen = !!rec.rawOnScreen;
+        s.rawOnScreenMargin = !!rec.rawOnScreenMargin;
+    }
+    if (gs.static) {
+        s.resolved = !!rec.resolved;
+        s.modelResolved = !!rec.modelResolved;
+        s.isSelf = !!rec.isSelf;
+        s.isBot = !!rec.isBot;
+        s.isTeammate = !!rec.isTeammate;
+        s.isEnemy = !!rec.isEnemy;
+        s.baseBot = !!rec.baseBot;
+        s.robotFlag = !!rec.robotFlag;
+        s.inTeamKnown = !!rec.inTeamKnown;
+        s.isInTeam = !!rec.isInTeam;
+        s.oriName = rec.oriName || '';
+        s.id = rec.id;
+        s.typeName = rec.typeName;
+        s.visible = rec.visible;
+        s.vis = rec.vis;
+        s.visibleKnown = rec.visibleKnown;
+        s.visKnown = rec.visKnown;
+        s.visState = rec.visState;
+    }
+    if (gs.props) {
+        s.alive = rec.alive !== false;
+        s.dead = aimEntityDead(rec);
+        s.downed = aimEntityDowned(rec);
+        s.downedKnown = !!rec.downedKnown;
+        s.downedState = rec.downedState;
+        s.isDying = !!rec.isDying;
+        s.hasHp = !!rec.hasHp;
+        s.hp = rec.hp;
+        s.propHealth = (rec.propHealth === undefined ? null : rec.propHealth);
+        s.propMaxHealth = (rec.propMaxHealth === undefined ? null : rec.propMaxHealth);
+        s.name = rec.name || '';
+        s.propName = rec.propName || '';
+        s.faction = (rec.faction === undefined ? null : rec.faction);
+        s.hasTeam = !!rec.hasTeam;
+        s.team = rec.team || 0;
+        s.teamFromFaction = !!rec.teamFromFaction;
+        s.roleId = rec.roleId || '';
+        s.headUrl = rec.headUrl || '';
+        s.propMapOk = !!rec.propMapOk;
+        s.propChainOk = !!rec.propChain;
+    }
+    if (gs.visual) {
+        s.headLocal = rec.headLocal ? [rec.headLocal[0], rec.headLocal[1], rec.headLocal[2]] : null;
+        s.neckLocal = rec.neckLocal ? [rec.neckLocal[0], rec.neckLocal[1], rec.neckLocal[2]] : null;
+        s.headLocalReady = !!rec.headLocalReady;
+        s.headLocalAt = rec.headLocalAt || 0;
+        s.headApprox = !!rec.headApprox;
+        s.skeletonNative = rec.skeletonNative || 0;
+        s.skeletonSource = rec.skeletonSource || '';
+        s.boneResolved = !!rec.boneResolved;
+        s.boneBegin = rec.boneBegin || 0;
+        s.boneCount = rec.boneCount || 0;
+        if (rec.boneIdx) {
+            var bi = {};
+            for (var bk in rec.boneIdx) if (Object.prototype.hasOwnProperty.call(rec.boneIdx, bk)) bi[bk] = rec.boneIdx[bk];
+            s.boneIdx = bi;
+        } else s.boneIdx = null;
+        s.boneOrder = rec.boneOrder ? rec.boneOrder.slice() : null;
+        s.boneLocals = rec.boneLocals ? rec.boneLocals.map(function (v) { return v ? [v[0], v[1], v[2]] : null; }) : null;
+        s.boneLocalReady = !!rec.boneLocalReady;
+        s.boneLocalAt = rec.boneLocalAt || 0;
+        s.headOnlyBegin = rec.headOnlyBegin || 0;
+        s.headOnlyCount = rec.headOnlyCount || 0;
+    }
+    if (gs.seen) s.lastSeen = rec.lastSeen || 0;
+    rec.snap = s;
+    rec.snapGen = s.gen;
+    SCHED.snapStats.commits++;
+    SCHED.snapStats.lastGen = s.gen;
+    return s;
+}
+
+// Pure projection of a snapshot with the CURRENT camera (raw + predicted camera via w2s), mirroring the old
+// scanEntityCandidates math without any memory reads.
+function computeSnapshotProjection(s, now) {
+    if (!s || !s.hasWorld || !s.world || !cam.valid) return null;
+    var w = s.world;
+    var rawProj = w2sRaw(w[0], w[1], w[2]);
+    var rawOnScreen = false, rawMargin = false, rawInFront = false, rawDist = 0;
+    if (rawProj) {
+        rawInFront = rawProj.inFront;
+        rawOnScreen = rawInFront && rawProj.u >= 0 && rawProj.u <= 1 && rawProj.v >= 0 && rawProj.v <= 1;
+        rawMargin = rawInFront && rawProj.u >= -0.2 && rawProj.u <= 1.2 && rawProj.v >= -0.2 && rawProj.v <= 1.2;
+        var rdx = w[0] - cam.ox, rdy = w[1] - cam.oy, rdz = w[2] - cam.oz;
+        rawDist = Math.sqrt(rdx * rdx + rdy * rdy + rdz * rdz) * WORLD_TO_M;
+    }
+    var predW = (s.predActive && s.predWorld) ? s.predWorld : w;
+    var predProj = w2s(predW[0], predW[1], predW[2]);
+    var view = { proj: predProj || null, projRaw: rawProj || null, rawInFront: rawInFront, rawOnScreen: rawOnScreen,
+        rawOnScreenMargin: rawMargin, dist: rawDist, inFront: false, onScreen: false, onScreenMargin: false };
+    if (predProj) {
+        view.inFront = predProj.inFront;
+        view.onScreen = predProj.inFront && predProj.u >= 0 && predProj.u <= 1 && predProj.v >= 0 && predProj.v <= 1;
+        view.onScreenMargin = predProj.inFront && predProj.u >= -0.2 && predProj.u <= 1.2 && predProj.v >= -0.2 && predProj.v <= 1.2;
+    }
+    return view;
+}
+
+// Draw candidate selection from committed snapshots (sorted by distance to camera, filters identical to buildOps).
+function collectDrawCandidateRecords(now, forBackground) {
+    var out = [];
+    entityCache.forEach(function (rec) {
+        var s = rec && rec.snap;
+        if (!s) return;
+        if (!s.resolved || !s.modelResolved || !s.hasWorld || !s.world) return;
+        // Avatars that left the AOI dicts keep their last projection for a short cache lifetime; never draw a
+        // stale ghost after they disappeared from the candidate lists.
+        if (forBackground) {
+            // Background prop/visual refresh follows the latest completed candidate gather (active set), so a fake
+            // clock jump / deferred P3 slice does not drop entities from P2 just because snapshot.lastSeen is old.
+            if (!activeCandidatePtrs.has(s.ptr)) return;
+        } else if (!s.lastSeen || now - s.lastSeen > 1200) return;
+        if (s.isSelf) return;
+        if (cfg.hideBots && s.isBot) return;
+        if (!cfg.showTeam && s.isTeammate) return;
+        var view = computeSnapshotProjection(s, now);
+        if (!view || !view.proj || !view.inFront || !view.onScreenMargin) return;
+        if (cfg.maxDistance > 0 && view.dist > cfg.maxDistance) return;
+        out.push({ rec: rec, s: s, view: view });
+    });
+    out.sort(function (a, b) { return a.view.dist - b.view.dist; });
+    return out;
+}
+
+// Entity records whose props/health the AutoAim pipeline needs refreshed (inside aim circle+margin or already
+// dead/dying), mirroring the old updateDrawCandidateProps call inside autoAimBuildCandidates.
+function collectAimCandidateRecords(now, forBackground) {
+    var out = [];
+    if (!cfg.autoAim) return out;
+    var LW = rotationState.logicalW, LH = rotationState.logicalH;
+    var cx = LW / 2, cy = LH / 2, radius = cfg.autoAimRadius;
+    entityCache.forEach(function (rec) {
+        var s = rec && rec.snap;
+        if (!s || !s.resolved || !s.modelResolved || !s.hasWorld || !s.world) return;
+        if (forBackground) { if (!activeCandidatePtrs.has(s.ptr)) return; }
+        else if (!s.lastSeen || now - s.lastSeen > 1200) return;
+        if (s.isSelf || s.isTeammate === true) return;
+        if (s.isBot && !cfg.autoAimIncludeBots) return;
+        var aw = autoAimAimWorld(s, now);
+        if (!aw) return;
+        var pr = w2s(aw.world[0], aw.world[1], aw.world[2]);
+        if (!pr || !pr.inFront || !fin(pr.u) || !fin(pr.v)) return;
+        var px = pr.u * LW, py = pr.v * LH;
+        var dist = Math.sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));
+        if (dist <= radius + 80 || s.alive === false || s.isDying === true) out.push(rec);
+    });
+    return out;
+}
+
+// Draw candidates (live ones up to maxEntities, dead encountered first still refreshed) + AutoAim candidates.
+function collectPropCandidateRecords(now) {
+    var out = [], seen = new Set();
+    var list = collectDrawCandidateRecords(now, true);
+    var live = 0;
+    for (var i = 0; i < list.length && live < cfg.maxEntities; i++) {
+        var it = list[i];
+        if (!it.rec || seen.has(it.rec.ptr)) continue;
+        seen.add(it.rec.ptr);
+        out.push(it.rec);
+        if (!aimEntityDead(it.s)) live++;
+    }
+    var aim = collectAimCandidateRecords(now, true);
+    for (var j = 0; j < aim.length; j++) {
+        var r = aim[j];
+        if (!r || seen.has(r.ptr)) continue;
+        seen.add(r.ptr);
+        out.push(r);
+    }
+    return out;
+}
+
+// Pure box / bone / head projection from a committed snapshot and the current camera. Mirrors buildEntityVisual
+// math exactly (tight bone-box, head marker from real head local or neck+0.22m estimate, entity-height fallback).
+function computeEntityVisualFromSnap(s, now, viewArg) {
+    if (!s || !s.world) return null;
+    var view = viewArg || computeSnapshotProjection(s, now);
+    if (!view || !view.proj) return null;
+    var LW = rotationState.logicalW, LH = rotationState.logicalH;
+    var p = view.proj;
+    var feetX = p.u * LW, feetY = p.v * LH;
+    var box = null, bonePts = null, headPoint = null;
+    var headWanted = cfg.showHeadMarker !== false && cfg.showHeadMarker !== 0;
+    if (cfg.showBones) {
+        if (s.boneResolved && s.boneIdx && isPtr(s.boneBegin) && s.rot) {
+            if (headWanted && s.headLocal && s.rot && s.world) {
+                var hw0 = boneWorld(s.rot, s.world, s.headLocal);
+                var hpr0 = w2s(hw0[0], hw0[1], hw0[2]);
+                if (hpr0 && hpr0.inFront) headPoint = { x: hpr0.u * LW, y: hpr0.v * LH };
+            }
+            if (s.boneResolved && s.boneLocalReady && s.boneLocals && s.boneOrder && s.boneIdx) {
+                var idx = s.boneIdx, order = s.boneOrder, locals = s.boneLocals;
+                var screen = [], okAny = false, neckLocal = null;
+                for (var i = 0; i < order.length; i++) {
+                    var loc = locals[i];
+                    if (!loc) { screen.push(null); continue; }
+                    if (idx.neck >= 0 && order[i] === idx.neck) neckLocal = loc;
+                    var w = boneWorld(s.rot, s.world, loc);
+                    var pr = w2s(w[0], w[1], w[2]);
+                    if (pr && pr.inFront) { screen.push({ x: pr.u * LW, y: pr.v * LH }); okAny = true; }
+                    else screen.push(null);
+                }
+                // Some costume rigs have no head bone at all (only biped Neck + FACIAL_* bones): estimate the head
+                // as neck local + HEAD_NECK_OFFSET_Y along model-space +Y and transform it with R_entity.
+                if (!screen[0] && idx.neck >= 0 && neckLocal) {
+                    var hl = [neckLocal[0], neckLocal[1] + HEAD_NECK_OFFSET_Y, neckLocal[2]];
+                    var hw = boneWorld(s.rot, s.world, hl);
+                    var hpr = w2s(hw[0], hw[1], hw[2]);
+                    if (hpr && hpr.inFront) {
+                        screen[0] = { x: hpr.u * LW, y: hpr.v * LH };
+                        okAny = true;
+                    }
+                }
+                if (!screen[4] && screen[3] && screen[5]) screen[4] = { x: (screen[3].x + screen[5].x) / 2, y: (screen[3].y + screen[5].y) / 2 };
+                if (!screen[7] && screen[6] && screen[8]) screen[7] = { x: (screen[6].x + screen[8].x) / 2, y: (screen[6].y + screen[8].y) / 2 };
+                if (headPoint && !screen[0]) screen[0] = headPoint;
+                if (okAny) {
+                    bonePts = screen;
+                    var minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9, cnt = 0;
+                    for (var q = 0; q < screen.length; q++) {
+                        if (!screen[q]) continue;
+                        var qq = screen[q];
+                        if (qq.x < minX) minX = qq.x;
+                        if (qq.x > maxX) maxX = qq.x;
+                        if (qq.y < minY) minY = qq.y;
+                        if (qq.y > maxY) maxY = qq.y;
+                        cnt++;
+                    }
+                    if (cnt >= 3 && maxY > minY) {
+                        var padX = 1.5, padT = 1.5, padB = 1.0;
+                        box = { l: minX - padX, r: maxX + padX, t: minY - padT, b: maxY + padB };
+                    }
+                }
+            }
+        }
+    }
+    if (!cfg.showBones && headWanted) {
+        // Head-only lightweight path: head local (real head bone or neck + 0.22 m estimate) refreshed by P2 visuals.
+        if (s.rot && s.world && s.headLocal && s.headLocalReady) {
+            var hwOnly = boneWorld(s.rot, s.world, s.headLocal);
+            var hpOnly = w2s(hwOnly[0], hwOnly[1], hwOnly[2]);
+            if (hpOnly && hpOnly.inFront) headPoint = { x: hpOnly.u * LW, y: hpOnly.v * LH };
+        }
+    }
+    if (!box) {
+        var cot = 1 / Math.tan(cam.fov * Math.PI / 360);
+        var depth = Math.max(p.depth, 0.5);
+        var hn = 0.5 * ENTITY_HEIGHT * cot / depth;
+        var wn = hn * (52 / 180) * (cam.h / cam.w);
+        var heightPx = hn * LH, widthPx = Math.max(2, wn * LW);
+        if (heightPx < 6) heightPx = 6;
+        if (widthPx < 3) widthPx = 3;
+        box = { l: feetX - widthPx / 2, r: feetX + widthPx / 2, t: feetY - heightPx, b: feetY };
+    }
+    return { box: box, bones: bonePts, headPoint: headPoint, headApprox: !!s.headApprox, proj: p, dist: view.dist };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Cooperative per-feature orchestrator (scheduler): priority classes P0..P3, per-tick read/ms budgets, slice
+// cursors, failure isolation/backoff, lag watchdog with P2/P3 shedding, and espStatus().scheduler diagnostics.
+// ---------------------------------------------------------------------------------------------------------
+var ORCH_CONTINUE = { orchContinue: true };
+var ORCH_PENDING_MAP = { orchPending: true };
+var SCHED = {
+    enabled: true, tick: 0, tasks: [], byName: {}, startedAt: 0,
+    snapStats: { commits: 0, lastGen: 0 },
+    limits: {
+        totalReads: 2700, p0ReserveReads: 260, p1Reads: 520, p2Reads: 1250, p3Reads: 450,
+        bgMsFrac: 0.42, maxSliceMs: 2.4, hardMarginReads: 64, p0PostReserveReads: 24
+    },
+    adapt: { level: 0, slowStreak: 0, fastStreak: 0, shedCount: 0, restoreCount: 0, lastShedAt: 0, lastRestoreAt: 0, reason: '',
+             autoAimLocked: false, lockPriority: false, p1Rate: 1, p2Rate: 1, p3Rate: 1, p2Paused: false, p3Paused: false,
+             p1ReadScale: 1, p2ReadScale: 1, p3ReadScale: 1, lastSlowTrigger: false },
+    lastTick: { reads: 0, readsP0: 0, readsP1: 0, readsP2: 0, readsP3: 0, msP0: 0, msP1: 0, msP2: 0, msP3: 0, workMs: 0,
+        readsMax: 0, deferred: 0, skipped: 0, budgetHits: 0, errors: 0, shed: false, capHit: false,
+        readsBudgetTotal: 0, p0Reserve: 0, p1ReadsBudget: 0, p2ReadsBudget: 0, p3ReadsBudget: 0,
+        p1MsBudget: 0, p2MsBudget: 0, p3MsBudget: 0, bgMsBudget: 0, readCapTotal: 0, hardCapMargin: 64 },
+    ewma: { p0Ms: 0, p1Ms: 0, p2Ms: 0, p3Ms: 0, readsP0: 0, readsP1: 0, readsP2: 0, readsP3: 0, workMs: 0,
+        p0MsMax: 0, p1MsMax: 0, p2MsMax: 0, p3MsMax: 0, readsP0Max: 0, readsP1Max: 0, readsP2Max: 0, readsP3Max: 0 },
+    budgets: null, rt: null, prevAvatarsAtTick: 0, pendingRecovery: null, lastPeriodMs: 16.7, slowThresholdMs: 9, lastReadCap: 0
+};
+function round1(v) { return Math.round((v || 0) * 10) / 10; }
+function round2(v) { return Math.round((v || 0) * 100) / 100; }
+function round3(v) { return Math.round((v || 0) * 1000) / 1000; }
+function schedLimit(k, d) {
+    if (typeof overrides !== 'undefined' && overrides && Object.prototype.hasOwnProperty.call(overrides, k)) {
+        var ov = overrides[k];
+        if (typeof ov === 'number' && fin(ov)) return ov;
+    }
+    if (typeof cfg !== 'undefined' && cfg && typeof cfg[k] === 'number' && fin(cfg[k])) return cfg[k];
+    return d;
+}
+function schedFlag(k, d) {
+    if (typeof overrides !== 'undefined' && overrides && Object.prototype.hasOwnProperty.call(overrides, k)) {
+        var ov = overrides[k];
+        if (typeof ov === 'boolean' || typeof ov === 'number') return ov !== false && ov !== 0;
+    }
+    return !!d;
+}
+function schedBaseLimits() {
+    var L = SCHED.limits, enabled = schedFlag('schedEnabled', true);
+    var total = clamp(Math.round(schedLimit('schedTotalReads', L.totalReads)), 160, 60000);
+    var p0Res = clamp(Math.round(schedLimit('schedP0ReserveReads', L.p0ReserveReads)), 24, Math.max(24, total - 120));
+    var p1 = Math.max(0, Math.round(schedLimit('schedP1Reads', L.p1Reads)));
+    var p2 = Math.max(0, Math.round(schedLimit('schedP2Reads', L.p2Reads)));
+    var p3 = Math.max(0, Math.round(schedLimit('schedP3Reads', L.p3Reads)));
+    var margin = clamp(Math.round(schedLimit('schedHardMargin', L.hardMarginReads)), 8, 512);
+    if (!enabled) { p1 = 6000; p2 = 6000; p3 = 6000; total = 40000; p0Res = 1000; margin = 8; }
+    var bgCap = Math.max(0, total - p0Res);
+    var sum = p1 + p2 + p3;
+    if (sum > bgCap && sum > 0) { var k = bgCap / sum; p1 = Math.floor(p1 * k); p2 = Math.floor(p2 * k); p3 = Math.floor(p3 * k); }
+    var period = 1000 / clamp(Math.round(cfg.updateHz || 60), 5, 120);
+    var bgMsFrac = L.bgMsFrac;
+    var p1Ms = Math.min(L.maxSliceMs, period * bgMsFrac * 0.42);
+    var p2Ms = Math.min(L.maxSliceMs, period * bgMsFrac * 0.32);
+    var p3Ms = Math.min(L.maxSliceMs, period * bgMsFrac * 0.32);
+    return { enabled: enabled, total: total, p0Reserve: p0Res, p1: p1, p2: p2, p3: p3, p1Ms: p1Ms, p2Ms: p2Ms, p3Ms: p3Ms,
+        period: period, bgMs: p1Ms + p2Ms + p3Ms, hardMargin: margin, p0PostReserve: L.p0PostReserveReads };
+}
+function schedComputeBudgets(now) {
+    var b = schedBaseLimits(), ad = SCHED.adapt;
+    var locked = !!(typeof autoAim !== 'undefined' && autoAim && (autoAim.locked || autoAim.touchDown));
+    ad.autoAimLocked = locked;
+    var p1r = b.p1, p2r = b.p2, p3r = b.p3, p1m = b.p1Ms, p2m = b.p2Ms, p3m = b.p3Ms;
+    var p1Rate = 1, p2Rate = 1, p3Rate = 1, p2Paused = false, p3Paused = false;
+    var s2 = 1, s3 = 1;
+    if (ad.level === 1) { p2Rate = 1.5; p3Rate = 2.5; s2 = 0.8; s3 = 0.6; p2m *= 0.8; p3m *= 0.6; }
+    else if (ad.level === 2) { p2Rate = 2.5; p3Rate = 4; s2 = 0.55; s3 = 0.25; p2m *= 0.6; p3m *= 0.35; }
+    else if (ad.level >= 3) { p2Rate = 4; p3Paused = true; s2 = 0.25; s3 = 0; p2m *= 0.35; p3m = 0; }
+    ad.lockPriority = locked;
+    if (locked) {
+        // AutoAim locked/held: prioritise P0/P1 — keep P1 full, trim P2/P3 read budgets and run them less often.
+        s2 *= 0.8; s3 *= 0.6; p2Rate *= 1.2; p3Rate *= 1.35;
+        if (p3Paused) s3 = 0;
+    }
+    if (!b.enabled) { p1r = b.p1; p2r = b.p2; p3r = b.p3; p1m = b.p1Ms; p2m = b.p2Ms; p3m = b.p3Ms; p1Rate = p2Rate = p3Rate = 1; p2Paused = p3Paused = false; s2 = s3 = 1; }
+    ad.p1Rate = p1Rate; ad.p2Rate = p2Rate; ad.p3Rate = p3Rate; ad.p1ReadScale = 1; ad.p2ReadScale = s2; ad.p3ReadScale = s3;
+    ad.p2Paused = p2Paused; ad.p3Paused = p3Paused;
+    SCHED.enabled = b.enabled;
+    SCHED.budgets = { enabled: b.enabled, total: b.total, p0Reserve: b.p0Reserve, p1: Math.round(p1r * 1), p2: Math.round(p2r * s2), p3: Math.round(p3r * s3),
+        p1Ms: p1m, p2Ms: p2m, p3Ms: p3m, bgMs: p1m + p2m + p3m, period: b.period, hardMargin: b.hardMargin, p0PostReserve: b.p0PostReserve };
+    SCHED.lastPeriodMs = b.period;
+    SCHED.slowThresholdMs = Math.max(2.0, Math.min(b.period * 0.55, 12));
+    return SCHED.budgets;
+}
+function schedUpdateWatchdog(now) {
+    var ad = SCHED.adapt, b = schedBaseLimits(), L = SCHED.lastTick;
+    var period = b.period;
+    var work = L.workMs || 0;
+    var readsAvg = readStats.readsAvg || 0;
+    var workThr = Math.max(2.0, Math.min(period * 0.55, 12));
+    var workHigh = work > workThr;
+    var loopHigh = loopMsAvg > Math.max(period * 1.5, period + 4) && work > 1.2;
+    var readsHigh = readsAvg > b.total * 0.7;
+    var slow = b.enabled && (workHigh || loopHigh || readsHigh);
+    var fast = b.enabled && !slow && work <= Math.max(1.0, period * 0.35) && readsAvg <= b.total * 0.5;
+    if (!b.enabled) { ad.level = 0; ad.slowStreak = 0; ad.fastStreak = 0; ad.reason = 'disabled'; ad.lastSlowTrigger = false; return; }
+    if (slow) {
+        ad.slowStreak++; ad.fastStreak = 0; ad.lastSlowTrigger = true;
+        ad.reason = workHigh ? ('workMs ' + round2(work) + ' > ' + round2(workThr)) : (loopHigh ? ('loopMs ' + round2(loopMsAvg) + ' slow') : ('readsAvg ' + round1(readsAvg) + ' high'));
+        if (ad.level < 3 && (workHigh || ad.slowStreak >= 2 || loopHigh || readsHigh)) {
+            ad.level++; ad.shedCount++; ad.lastShedAt = now;
+        }
+    } else {
+        ad.slowStreak = 0; ad.lastSlowTrigger = false;
+        if (ad.level > 0) {
+            if (fast) ad.fastStreak++;
+            if (ad.fastStreak >= 6) { ad.level--; ad.fastStreak = 0; ad.restoreCount++; ad.lastRestoreAt = now; ad.reason = 'restored'; }
+        } else ad.fastStreak = 0;
+    }
+}
+function makeTaskRecord(def) {
+    return {
+        name: String(def.name), priority: def.priority | 0, phase: def.phase || ((def.priority | 0) === 0 ? 'post' : 'bg'),
+        intervalMs: Math.max(0, Number(def.intervalMs) || 0), budgetMs: Math.max(0, Number(def.budgetMs) || 0),
+        maxReads: def.maxReads === undefined ? 0 : Math.max(0, Number(def.maxReads) || 0),
+        deadlineMs: Math.max(0, Number(def.deadlineMs) || 0), sliceable: !!def.sliceable,
+        run: def.run, enabled: def.enabled !== false,
+        backoffMs: Math.max(0, Number(def.backoffMs) || 100), backoffMaxMs: Math.max(0, Number(def.backoffMaxMs) || 5000),
+        maxErrors: Math.max(1, Number(def.maxErrors) || 6), errorDisableMs: Math.max(0, Number(def.errorDisableMs) || 15000),
+        pending: false, cursor: null, sliceCursor: null, disabled: false, disabledUntil: 0, disabledReason: '',
+        lastRunAt: 0, lastDoneAt: 0, consecutiveErrors: 0, state: {},
+        stats: { runs: 0, slices: 0, completed: 0, budgetHits: 0, deferred: 0, skipped: 0, errors: 0, timeouts: 0, deadlineMisses: 0,
+            lastMs: 0, avgMs: 0, maxMs: 0, lastReads: 0, readsAvg: 0, readsMax: 0, backoffUntil: 0, lastError: '', lastYieldReason: '',
+            sliceCursor: null, consecutiveErrors: 0 }
+    };
+}
+function defineSchedulerTask(def) {
+    if (!def || typeof def.run !== 'function' || !def.name) return null;
+    if (SCHED.byName[String(def.name)]) removeSchedulerTask(String(def.name));
+    var t = makeTaskRecord(def);
+    SCHED.tasks.push(t);
+    SCHED.byName[t.name] = t;
+    return t;
+}
+function removeSchedulerTask(name) {
+    var t = SCHED.byName[name];
+    if (!t) return false;
+    t.enabled = false;
+    delete SCHED.byName[name];
+    for (var i = SCHED.tasks.length - 1; i >= 0; i--) if (SCHED.tasks[i] === t) SCHED.tasks.splice(i, 1);
+    return true;
+}
+function schedTaskInterval(t, ad) {
+    if (!t.intervalMs) return 0;
+    var rate = t.priority === 2 ? ad.p2Rate : (t.priority === 3 ? ad.p3Rate : 1);
+    return t.intervalMs * rate;
+}
+function schedTaskDue(t, now, ad) {
+    if (t.pending) return true;
+    if (!t.intervalMs) return true;
+    if (!t.lastRunAt) return true;
+    return (now - t.lastRunAt) >= schedTaskInterval(t, ad) - 0.0001;
+}
+function schedEffectiveDeadline(t, now, ad) {
+    if (!t.deadlineMs) return Infinity;
+    var last = t.lastDoneAt || t.lastRunAt || 0;
+    return last + schedTaskInterval(t, ad) + t.deadlineMs;
+}
+function schedCheckDeadline(t, now, ad) {
+    if (!t.deadlineMs) return;
+    var last = t.lastDoneAt || t.lastRunAt || 0;
+    if (now - last > schedTaskInterval(t, ad) + t.deadlineMs) t.stats.deadlineMisses++;
+}
+function schedRunTask(t, now, opts) {
+    var st = t.stats, rt = SCHED.rt;
+    var readsStart = readCounter, startMs = Date.now();
+    var ctx = {
+        name: t.name, priority: t.priority, now: now, tick: SCHED.tick, task: t, state: t.state,
+        maxReads: opts.maxReads || 0, maxMs: opts.maxMs || 0, deadlineAt: opts.deadlineAt || 0,
+        items: 0, yieldReason: '', cursor: null, isP0: !!opts.isP0,
+        readsUsed: function () { return readCounter - readsStart; },
+        elapsedMs: function () { return Date.now() - startMs; },
+        remainingReads: function () { return this.maxReads > 0 ? Math.max(0, this.maxReads - (readCounter - readsStart)) : 1e9; },
+        hardReadsLeft: function () { return opts.hardReadCap ? Math.max(0, opts.hardReadCap - (readCounter - opts.tickReads0)) : 1e9; },
+        setCursor: function (c) { this.cursor = c; t.sliceCursor = c; st.sliceCursor = c; },
+        yield: function (reason) {
+            if (!this.yieldReason) this.yieldReason = reason || 'yield';
+            if (opts.hardReadCap && (opts.hardReadCap - (readCounter - opts.tickReads0)) <= 16) {
+                this.yieldReason = 'tickReads';
+                if (rt) rt.capHit = true;
+            }
+            return ORCH_CONTINUE;
+        },
+        shouldYield: function () {
+            if (this.yieldReason) return true;
+            if (opts.hardReadCap && (opts.hardReadCap - (readCounter - opts.tickReads0)) <= 0) { this.yieldReason = 'tickReads'; if (rt) rt.capHit = true; return true; }
+            if (this.maxReads > 0 && (readCounter - readsStart) >= this.maxReads) { this.yieldReason = 'reads'; return true; }
+            if (this.maxMs > 0 && (Date.now() - startMs) >= this.maxMs) { this.yieldReason = 'time'; return true; }
+            if (this.deadlineAt && Date.now() >= this.deadlineAt) { this.yieldReason = 'deadline'; return true; }
+            return false;
+        },
+        step: function (n) { this.items += (n === undefined ? 1 : n); return this.shouldYield(); }
+    };
+    var threw = null, res;
+    try { res = t.run(now, ctx); } catch (e) { threw = e; }
+    var elapsed = Math.max(0, Date.now() - startMs), reads = readCounter - readsStart;
+    if (rt) {
+        rt.phaseReads[t.priority] = (rt.phaseReads[t.priority] || 0) + reads;
+        rt.phaseMs[t.priority] = (rt.phaseMs[t.priority] || 0) + elapsed;
+    }
+    st.lastMs = elapsed;
+    st.avgMs = st.avgMs ? st.avgMs * 0.85 + elapsed * 0.15 : elapsed;
+    if (elapsed > st.maxMs) st.maxMs = elapsed;
+    st.lastReads = reads;
+    st.readsAvg = st.readsAvg ? st.readsAvg * 0.85 + reads * 0.15 : reads;
+    if (reads > st.readsMax) st.readsMax = reads;
+    st.runs++; st.slices = st.runs;
+    t.lastRunAt = now;
+    if (threw) {
+        st.errors++; st.consecutiveErrors = (st.consecutiveErrors || 0) + 1; t.consecutiveErrors = st.consecutiveErrors;
+        st.lastError = String(threw); st.lastYieldReason = 'error';
+        st.backoffUntil = now + Math.min(t.backoffMaxMs, t.backoffMs * Math.pow(2, Math.min(10, st.consecutiveErrors - 1)));
+        if (st.consecutiveErrors >= t.maxErrors) {
+            t.disabled = true; t.disabledUntil = now + t.errorDisableMs;
+            t.disabledReason = 'errors=' + st.consecutiveErrors + ' last=' + st.lastError;
+            st.backoffUntil = Math.max(st.backoffUntil, t.disabledUntil);
+        }
+        if (rt) { rt.errors++; rt.phaseErrors = (rt.phaseErrors || 0) + 1; }
+        // Failure isolation: AutoAim control errors always release the reserved finger and clear the target.
+        if (t.name === 'p0.autoaim') {
+            try {
+                if (autoAim.touchDown) autoAimReleaseTouch('autoaim-error');
+                autoAim.target = null; autoAim.targetId = ''; autoAim.locked = false;
+                autoAim.paused = true; autoAim.pauseReason = 'error'; autoAim.lastError = 'autoaim task error: ' + st.lastError;
+            } catch (e2) {}
+        }
+        if (t.name === 'p0.target_camera') { cam.valid = false; }
+        return 'error';
+    }
+    var continued = (res === ORCH_CONTINUE || res === false);
+    if (!continued && opts.maxMs > 0 && elapsed > opts.maxMs * 2 + 6) {
+        st.timeouts++;
+        if (!opts.isP0) {
+            st.backoffUntil = Math.max(st.backoffUntil, now + Math.min(t.backoffMaxMs, t.backoffMs * Math.pow(2, Math.min(6, st.timeouts - 1))));
+            st.lastYieldReason = 'timeout';
+        }
+    }
+    if (continued) {
+        t.pending = true;
+        st.budgetHits++; st.deferred++;
+        st.lastYieldReason = ctx.yieldReason || 'yield';
+        if (ctx.cursor !== null && ctx.cursor !== undefined) { t.sliceCursor = ctx.cursor; st.sliceCursor = ctx.cursor; }
+        if (rt) { rt.budgetHits++; rt.deferred++; if (rt.phaseBudgetHits !== undefined) rt.phaseBudgetHits++; }
+        return 'continue';
+    }
+    t.pending = false; t.cursor = null; t.sliceCursor = null; st.sliceCursor = null; st.lastYieldReason = '';
+    st.completed++;
+    t.lastDoneAt = now;
+    t.consecutiveErrors = 0; st.consecutiveErrors = 0;
+    if (t.disabled && now >= t.disabledUntil) { t.disabled = false; t.disabledReason = ''; }
+    return 'done';
+}
+function schedRunPhase(phase, now) {
+    var i, j, list = [];
+    for (i = 0; i < SCHED.tasks.length; i++) { if (SCHED.tasks[i].phase === phase) list.push(SCHED.tasks[i]); }
+    var rt = SCHED.rt;
+    for (j = 0; j < list.length; j++) {
+        var t = list[j];
+        if (!t.enabled) continue;
+        var st = t.stats;
+        if (t.disabledUntil && now >= t.disabledUntil) { t.disabled = false; t.disabledReason = ''; st.backoffUntil = 0; }
+        if (t.disabled || (st.backoffUntil && now < st.backoffUntil)) {
+            st.skipped++; rt.skipped++; rt.phaseSkipped = (rt.phaseSkipped || 0) + 1;
+            if (t.name === 'p0.autoaim') { try { if (autoAim.touchDown) autoAimReleaseTouch('autoaim-backoff'); } catch (eAB) {} }
+            continue;
+        }
+        schedRunTask(t, now, { maxReads: t.maxReads || 0, maxMs: t.budgetMs || 0, isP0: true, hardReadCap: 0, tickReads0: rt.reads0, deadlineAt: 0 });
+    }
+}
+function schedRunBackground(now) {
+    var b = SCHED.budgets, rt = SCHED.rt, ad = SCHED.adapt;
+    if (!b) return;
+    var tickReadsStart = rt.reads0;
+    var hardCap = b.total - (b.p0PostReserve + b.hardMargin);
+    for (var pr = 1; pr <= 3; pr++) {
+        var rate = pr === 2 ? ad.p2Rate : (pr === 3 ? ad.p3Rate : 1);
+        var paused = (pr === 2 && ad.p2Paused) || (pr === 3 && ad.p3Paused);
+        var priBudget = pr === 1 ? b.p1 : (pr === 2 ? b.p2 : b.p3);
+        var priMs = pr === 1 ? b.p1Ms : (pr === 2 ? b.p2Ms : b.p3Ms);
+        var priReadsStart = readCounter;
+        var priStartMs = Date.now();
+        // Gather due tasks of this priority: pending first, then earliest effective deadline, then most overdue,
+        // then definition order (priority + deadline/interval ordering).
+        var due = [];
+        for (var i = 0; i < SCHED.tasks.length; i++) {
+            var tt = SCHED.tasks[i];
+            if (tt.phase !== 'bg' || tt.priority !== pr || !tt.enabled) continue;
+            if (!schedTaskDue(tt, now, ad)) continue;
+            var effIv = schedTaskInterval(tt, ad);
+            due.push({ t: tt, idx: i, deadlineAt: schedEffectiveDeadline(tt, now, ad),
+                overdue: tt.pending ? 1e9 : (now - (tt.lastRunAt || 0) - effIv) });
+        }
+        due.sort(function (a, c) {
+            if (a.t.pending !== c.t.pending) return a.t.pending ? -1 : 1;
+            if (a.deadlineAt !== c.deadlineAt) return a.deadlineAt - c.deadlineAt;
+            if (a.overdue !== c.overdue) return c.overdue - a.overdue;
+            return a.idx - c.idx;
+        });
+        for (var d = 0; d < due.length; d++) {
+            var t = due[d].t, st = t.stats;
+            if (t.disabledUntil && now >= t.disabledUntil) { t.disabled = false; t.disabledReason = ''; st.backoffUntil = 0; }
+            if (t.disabled || (st.backoffUntil && now < st.backoffUntil)) {
+                st.skipped++; rt.skipped++; rt.phaseSkipped = (rt.phaseSkipped || 0) + 1;
+                continue;
+            }
+            if (paused) {
+                st.skipped++; st.deferred++; rt.skipped++; rt.deferred++; rt.phaseSkipped = (rt.phaseSkipped || 0) + 1;
+                schedCheckDeadline(t, now, ad);
+                continue;
+            }
+            var readsUsedPri = readCounter - priReadsStart;
+            var readsUsedTotal = readCounter - tickReadsStart;
+            var hardLeft = hardCap - readsUsedTotal;
+            var priLeft = priBudget - readsUsedPri;
+            var nowMs = Date.now();
+            var sliceMsLeft = priMs - (nowMs - priStartMs);
+            var sliceReads = Math.min(t.maxReads > 0 ? t.maxReads : priBudget, priLeft, hardLeft);
+            if (sliceReads <= 0 || sliceMsLeft <= 0) {
+                st.deferred++; st.skipped++; rt.deferred++; rt.skipped++; rt.phaseSkipped = (rt.phaseSkipped || 0) + 1;
+                if (hardLeft <= 0) rt.capHit = true;
+                schedCheckDeadline(t, now, ad);
+                continue;
+            }
+            var sliceMs = Math.min(t.budgetMs > 0 ? t.budgetMs : sliceMsLeft, sliceMsLeft);
+            schedRunTask(t, now, { maxReads: sliceReads, maxMs: sliceMs, isP0: false, hardReadCap: hardCap, tickReads0: tickReadsStart, deadlineAt: 0 });
+        }
+    }
+}
+function schedBeginTick(now, shown) {
+    SCHED.tick++;
+    if (!SCHED.startedAt) SCHED.startedAt = now;
+    SCHED.rt = {
+        now: now, startMs: now, reads0: readCounter, skel0: skelReadCounter, shown: !!shown,
+        targetOk: false, autoOps: [], scene: null, sceneKey: '', sceneJson: '',
+        phaseReads: [0, 0, 0, 0], phaseMs: [0, 0, 0, 0],
+        deferred: 0, skipped: 0, budgetHits: 0, errors: 0, phaseSkipped: 0, phaseBudgetHits: 0, phaseErrors: 0, capHit: false
+    };
+    SCHED.prevAvatarsAtTick = entityStats ? (entityStats.avatars || 0) : 0;
+    schedUpdateWatchdog(now);
+    schedComputeBudgets(now);
+}
+function schedEndTick(now) {
+    var rt = SCHED.rt, L = SCHED.lastTick, b = SCHED.budgets || {};
+    if (!rt) return;
+    var totalMs = Math.max(0, Date.now() - rt.startMs);
+    L.reads = readCounter - rt.reads0;
+    L.readsP0 = rt.phaseReads[0]; L.readsP1 = rt.phaseReads[1]; L.readsP2 = rt.phaseReads[2]; L.readsP3 = rt.phaseReads[3];
+    L.msP0 = rt.phaseMs[0]; L.msP1 = rt.phaseMs[1]; L.msP2 = rt.phaseMs[2]; L.msP3 = rt.phaseMs[3];
+    L.workMs = totalMs;
+    L.deferred = rt.deferred; L.skipped = rt.skipped; L.budgetHits = rt.budgetHits; L.errors = rt.errors;
+    L.p0Reserve = b.p0Reserve || 0; L.p1ReadsBudget = b.p1 || 0; L.p2ReadsBudget = b.p2 || 0; L.p3ReadsBudget = b.p3 || 0;
+    L.p1MsBudget = b.p1Ms || 0; L.p2MsBudget = b.p2Ms || 0; L.p3MsBudget = b.p3Ms || 0; L.bgMsBudget = b.bgMs || 0;
+    L.readsBudgetTotal = b.total || 0; L.readCapTotal = b.total || 0; L.hardCapMargin = b.hardMargin || 0;
+    if (L.reads > (L.readsMax || 0)) L.readsMax = L.reads;
+    L.capHit = !!rt.capHit;
+    L.shed = SCHED.adapt.level > 0;
+    var E = SCHED.ewma, k = 0.15;
+    E.p0Ms = E.p0Ms ? E.p0Ms * (1 - k) + L.msP0 * k : L.msP0;
+    E.p1Ms = E.p1Ms ? E.p1Ms * (1 - k) + L.msP1 * k : L.msP1;
+    E.p2Ms = E.p2Ms ? E.p2Ms * (1 - k) + L.msP2 * k : L.msP2;
+    E.p3Ms = E.p3Ms ? E.p3Ms * (1 - k) + L.msP3 * k : L.msP3;
+    E.readsP0 = E.readsP0 ? E.readsP0 * (1 - k) + L.readsP0 * k : L.readsP0;
+    E.readsP1 = E.readsP1 ? E.readsP1 * (1 - k) + L.readsP1 * k : L.readsP1;
+    E.readsP2 = E.readsP2 ? E.readsP2 * (1 - k) + L.readsP2 * k : L.readsP2;
+    E.readsP3 = E.readsP3 ? E.readsP3 * (1 - k) + L.readsP3 * k : L.readsP3;
+    E.workMs = E.workMs ? E.workMs * (1 - k) + L.workMs * k : L.workMs;
+    if (L.msP0 > E.p0MsMax) E.p0MsMax = L.msP0;
+    if (L.msP1 > E.p1MsMax) E.p1MsMax = L.msP1;
+    if (L.msP2 > E.p2MsMax) E.p2MsMax = L.msP2;
+    if (L.msP3 > E.p3MsMax) E.p3MsMax = L.msP3;
+    if (L.readsP0 > E.readsP0Max) E.readsP0Max = L.readsP0;
+    if (L.readsP1 > E.readsP1Max) E.readsP1Max = L.readsP1;
+    if (L.readsP2 > E.readsP2Max) E.readsP2Max = L.readsP2;
+    if (L.readsP3 > E.readsP3Max) E.readsP3Max = L.readsP3;
+}
+function buildSchedulerStatus(now) {
+    var ad = SCHED.adapt, L = SCHED.lastTick, E = SCHED.ewma, b = SCHED.budgets || {};
+    var tasks = {}, list = [];
+    for (var i = 0; i < SCHED.tasks.length; i++) {
+        var t = SCHED.tasks[i], st = t.stats;
+        var effIv = schedTaskInterval(t, ad);
+        var rec = {
+            name: t.name, priority: t.priority, phase: t.phase, intervalMs: t.intervalMs, effectiveIntervalMs: round2(effIv),
+            budgetMs: t.budgetMs, maxReads: t.maxReads, deadlineMs: t.deadlineMs, sliceable: !!t.sliceable, enabled: !!t.enabled,
+            runs: st.runs, slices: st.slices, completed: st.completed,
+            avgMs: round3(st.avgMs), maxMs: round3(st.maxMs), lastMs: round3(st.lastMs),
+            lastReads: st.lastReads, readsAvg: round1(st.readsAvg), readsMax: st.readsMax,
+            budgetHits: st.budgetHits, deferred: st.deferred, skipped: st.skipped, errors: st.errors, timeouts: st.timeouts,
+            deadlineMisses: st.deadlineMisses, backoffUntil: st.backoffUntil,
+            backoffRemainingMs: st.backoffUntil ? Math.max(0, Math.round(st.backoffUntil - now)) : 0,
+            disabled: !!t.disabled || (t.disabledUntil > now), disabledReason: t.disabledReason || '',
+            lastRunAt: t.lastRunAt, lastRunAgeMs: t.lastRunAt ? Math.max(0, now - t.lastRunAt) : -1,
+            lastDoneAt: t.lastDoneAt, lastDoneAgeMs: t.lastDoneAt ? Math.max(0, now - t.lastDoneAt) : -1,
+            pending: !!t.pending, sliceCursor: (st.sliceCursor === undefined ? null : st.sliceCursor),
+            lastYieldReason: st.lastYieldReason || '', lastError: st.lastError || '',
+            due: schedTaskDue(t, now, ad)
+        };
+        tasks[t.name] = rec;
+        list.push(rec);
+    }
+    return {
+        enabled: !!b.enabled, tick: SCHED.tick, tickAt: SCHED.rt ? SCHED.rt.now : 0,
+        tasks: tasks, list: list,
+        budgets: {
+            totalReads: b.total || 0, p0ReserveReads: b.p0Reserve || 0, hardMarginReads: b.hardMargin || 0,
+            p1Reads: b.p1 || 0, p2Reads: b.p2 || 0, p3Reads: b.p3 || 0,
+            p1Ms: round3(b.p1Ms || 0), p2Ms: round3(b.p2Ms || 0), p3Ms: round3(b.p3Ms || 0), bgMs: round3(b.bgMs || 0),
+            periodMs: round2(SCHED.lastPeriodMs || 0)
+        },
+        tick: {
+            reads: L.reads, readsP0: L.readsP0, readsP1: L.readsP1, readsP2: L.readsP2, readsP3: L.readsP3,
+            msP0: round3(L.msP0), msP1: round3(L.msP1), msP2: round3(L.msP2), msP3: round3(L.msP3), workMs: round3(L.workMs),
+            readsMax: L.readsMax, deferred: L.deferred, skipped: L.skipped, budgetHits: L.budgetHits, errors: L.errors, capHit: !!L.capHit
+        },
+        ewma: {
+            p0Ms: round3(E.p0Ms), p1Ms: round3(E.p1Ms), p2Ms: round3(E.p2Ms), p3Ms: round3(E.p3Ms), workMs: round3(E.workMs),
+            p0MsMax: round3(E.p0MsMax), p1MsMax: round3(E.p1MsMax), p2MsMax: round3(E.p2MsMax), p3MsMax: round3(E.p3MsMax),
+            readsP0: round1(E.readsP0), readsP1: round1(E.readsP1), readsP2: round1(E.readsP2), readsP3: round1(E.readsP3),
+            readsP0Max: E.readsP0Max, readsP1Max: E.readsP1Max, readsP2Max: E.readsP2Max, readsP3Max: E.readsP3Max
+        },
+        shedding: {
+            active: ad.level > 0, level: ad.level, reason: ad.reason || '', autoAimLocked: !!ad.autoAimLocked, lockPriority: !!ad.lockPriority,
+            p1Rate: ad.p1Rate, p2Rate: round2(ad.p2Rate), p3Rate: round2(ad.p3Rate), p2Paused: !!ad.p2Paused, p3Paused: !!ad.p3Paused,
+            p2ReadScale: round2(ad.p2ReadScale), p3ReadScale: round2(ad.p3ReadScale),
+            shedCount: ad.shedCount, restoreCount: ad.restoreCount,
+            lastShedAgeMs: ad.lastShedAt ? Math.max(0, now - ad.lastShedAt) : -1,
+            lastRestoreAgeMs: ad.lastRestoreAt ? Math.max(0, now - ad.lastRestoreAt) : -1
+        },
+        watchdog: {
+            level: ad.level, slowStreak: ad.slowStreak, fastStreak: ad.fastStreak, lastReason: ad.reason || '', lastSlowTrigger: !!ad.lastSlowTrigger,
+            periodMs: round2(SCHED.lastPeriodMs || 0), slowThresholdMs: round2(SCHED.slowThresholdMs || 0),
+            workMs: round3(L.workMs), loopMsAvg: round2(loopMsAvg), readsAvg: round1(readStats.readsAvg), autoAimLocked: !!ad.autoAimLocked
+        },
+        readCap: { totalReads: b.total || 0, tickReads: L.reads, hardCapHit: !!L.capHit, extraLimit: (b.total || 0) },
+        snapshot: { commits: SCHED.snapStats.commits, records: entityCache.size, lastGen: SCHED.snapStats.lastGen,
+            tasksPending: (function () { var n = 0; for (var k = 0; k < SCHED.tasks.length; k++) if (SCHED.tasks[k].pending) n++; return n; })() },
+        diag: SCHED.diagSnapshot || null
+    };
+}
+function schedDiagSummary(now) {
+    var S = buildSchedulerStatus(now);
+    var pendingNames = [];
+    for (var i = 0; i < S.list.length; i++) if (S.list[i].pending) pendingNames.push(S.list[i].name);
+    return {
+        enabled: S.enabled, level: S.shedding.level, shed: S.shedding.active, reason: S.shedding.reason,
+        p2Paused: S.shedding.p2Paused, p3Paused: S.shedding.p3Paused, autoAimLocked: S.shedding.autoAimLocked, lockPriority: S.shedding.lockPriority,
+        readsP0: S.tick.readsP0, readsP1: S.tick.readsP1, readsP2: S.tick.readsP2, readsP3: S.tick.readsP3,
+        msP0: S.tick.msP0, msP1: S.tick.msP1, msP2: S.tick.msP2, msP3: S.tick.msP3, workMs: S.tick.workMs,
+        budgetHits: S.tick.budgetHits, deferred: S.tick.deferred, skipped: S.tick.skipped, errors: S.tick.errors, capHit: S.tick.capHit,
+        readsBudget: S.budgets.totalReads, pending: pendingNames
+    };
+}
+
+// ---- Entity candidate scan / recovery step machines (P3) ----
+function emptyEntityStats() {
+    return { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0, unresolved: 0, excludedDead: 0 };
+}
+function newCandidateScanState(list) {
+    return { list: list || [], i: 0, newBudget: NEW_RECORD_BUDGET, seen: new Map(), counts: emptyEntityStats() };
+}
+function applyEntityStatsBookkeeping(st, now) {
+    st.detected = st.team + st.enemy + st.bot;
+    if (st.excludedDead === undefined) st.excludedDead = 0;
+    st.drawn = 0;
+    entityStats = st;
+    detectStats.prevAvatars = SCHED.prevAvatarsAtTick || 0;
+    detectStats.lastAvatars = st.avatars;
+    if (st.avatars > CANDIDATE_RECOVERY_COLLAPSE_MAX) {
+        // Keep the last healthy peak (>=4) as the collapse baseline even if the count first decays to 3; refresh the
+        // healthy timestamp for any non-collapsed count so a gradual 7 -> 3 -> 1 drop still triggers recovery.
+        if (st.avatars >= CANDIDATE_RECOVERY_MIN_BASELINE || detectStats.lastHealthyAvatars < CANDIDATE_RECOVERY_MIN_BASELINE) detectStats.lastHealthyAvatars = st.avatars;
+        detectStats.lastHealthyAt = now;
+        if (detectStats.recoveryPending || detectStats.recoveryFailedAttempts || detectStats.recoveryAttempts) detectRecoveryReset();
+    }
+}
+function cleanupUnseen(now, seen) {
+    var dead = [];
+    entityCache.forEach(function (r, k) {
+        if (!seen.has(k) && now - (r.lastSeen || 0) > 3000) dead.push(k);
+    });
+    for (var d = 0; d < dead.length; d++) {
+        var deadRec = entityCache.get(dead[d]);
+        if (deadRec && deadRec.key) keyNameCache.delete(deadRec.key);
+        entityCache.delete(dead[d]);
+    }
+}
+// Register/recycle/static-update/model-resolve every candidate in a list with a resumable index cursor. Returns
+// true when the pass is complete, ORCH_CONTINUE when the slice budget ran out (state.i carries over).
+function scanCandidateListStep(scan, now, ctx) {
+    var cands = scan.list, st = scan.counts;
+    while (scan.i < cands.length) {
+        if (ctx && ctx.items > 0 && (ctx.remainingReads() < 12 || ctx.hardReadsLeft() < 12)) {
+            if (!ctx.yieldReason) ctx.yield(ctx.hardReadsLeft() < 12 ? 'tickReads' : 'reads');
+            return ORCH_CONTINUE;
+        }
+        var c = cands[scan.i];
+        if (!c || !isPtr(c.ptr)) { scan.i++; continue; }
+        var rec = entityCache.get(c.ptr);
+        if (rec && (rec.key !== (c.key || 0) || rec.typeName !== c.typeName)) {
+            // Same heap address, different dict entry/type: Python recycled the object pointer.
+            if (rec.key) keyNameCache.delete(rec.key);
+            entityCache.delete(c.ptr);
+            rec = null;
+        }
+        var isNewRec = false;
+        if (!rec) {
+            if (scan.newBudget <= 0) {
+                st.pending++;
+                scan.i++;
+                if (ctx && ctx.step()) return ORCH_CONTINUE;
+                continue;
+            }
+            scan.newBudget--;
+            rec = initRecord(c);
+            rec.resolved = true;
+            rec.slots = {};
+            isNewRec = true;
+        }
+        if (!rec.resolved) {
+            st.pending++;
+            scan.i++;
+            if (ctx && ctx.step()) return ORCH_CONTINUE;
+            continue;
+        }
+        scan.seen.set(rec.ptr, 1);
+        rec.lastSeen = now;
+        var groups = isNewRec ? 'all' : 'seen';
+        if (!rec.modelResolved || !isPtr(rec.native)) {
+            // Unresolved entity resolution (P3): placeholders/new records are retried here (throttled internally by
+            // entityStaticUpdate/entityResolveModel), and never counted/drawn until a supported model resolves.
+            entityStaticUpdate(rec, now);
+            entityResolveModel(rec, now);
+            if (groups !== 'all') groups = 'seen,static,pos';
+        }
+        if (!rec.modelResolved || !isPtr(rec.native)) {
+            rec.hasWorld = false; rec.proj = null; rec.projRaw = null; rec.inFront = false; rec.onScreen = false; rec.onScreenMargin = false;
+            rec.dist = 0; rec.predActive = false; rec.predWorld = rec.world;
+            resetEntityVelocity(rec, 'unresolved', now);
+            commitSnapshot(rec, now, groups === 'seen,static,pos' ? 'pos,static,seen' : groups);
+            st.unresolved++;
+        } else {
+            commitSnapshot(rec, now, groups === 'seen,static,pos' ? 'pos,static,seen' : groups);
+            st.avatars++;
+            if (rec.isSelf) st.self++;
+            else if (rec.isBot) st.bot++;
+            else if (rec.isTeammate) st.team++;
+            else st.enemy++;
+            var s = rec.snap;
+            if (s) {
+                var view = computeSnapshotProjection(s, now);
+                if (view && view.proj) {
+                    if (view.inFront) st.inFront++;
+                    if (view.onScreen) st.onScreen++;
+                }
+            }
+        }
+        scan.i++;
+        if (ctx && ctx.step()) return ORCH_CONTINUE;
+    }
+    st.detected = st.team + st.enemy + st.bot;
+    return true;
+}
+function finalizeRecoveryTask(task, rs, now) {
+    var fresh = rs.fresh || [];
+    if (fresh.length) {
+        var st = rs.scan ? rs.scan.counts : null;
+        if (rs.scan && rs.scan.seen) cleanupUnseen(now, rs.scan.seen);
+        if (st) applyEntityStatsBookkeeping(st, now);
+        detectStats.recoveryPending = false;
+        detectStats.recoveryFailedAttempts = 0;
+        detectStats.nextRecoveryAt = 0;
+        detectStats.lastRecoveryResult = 'gather returned ' + fresh.length + ' candidates in ' + Math.max(0, Date.now() - rs.t0) + 'ms';
+        log('[KnivesESP] candidate recovery: gather returned ' + fresh.length + ' candidates immediately (attempt ' + detectStats.recoveryAttempts + ')');
+    } else {
+        detectStats.recoveryFailedAttempts++;
+        var backoff = Math.min(CANDIDATE_RECOVERY_RETRY_MAX_MS, CANDIDATE_RECOVERY_RETRY_BASE_MS * Math.pow(2, detectStats.recoveryFailedAttempts - 1));
+        var delay = Math.max(CANDIDATE_RECOVERY_COOLDOWN_MS, backoff);
+        detectStats.nextRecoveryAt = now + delay;
+        detectStats.recoveryPending = true;
+        detectStats.lastRecoveryResult = 'rescan returned 0 candidates; retry in ' + delay + 'ms (failedAttempts=' + detectStats.recoveryFailedAttempts + ')';
+        log('[KnivesESP] candidate recovery: no candidates after rescan; retry in ' + delay + 'ms (attempt ' + detectStats.recoveryAttempts + ', backoff=' + backoff + 'ms)');
+        SCHED.pendingRecovery = null;
+    }
+    task.state.recover = null;
+}
+// P2 read-only visual refresh (skeleton chain validation, bone-map/head-rig scans, bone/head local cache refresh)
+// extracted from the old synchronous buildEntityVisual. Sliceable: returns ORCH_PENDING_MAP when a cursor yielded.
+function updateEntityVisualReads(rec, now, ctx) {
+    var headWanted = cfg.showHeadMarker !== false && cfg.showHeadMarker !== 0;
+    // The skeleton is always used for the box (not only when bones are drawn); validate its chain once a second
+    // so a regenerated skeleton or a recycled pose pointer is re-resolved instead of drawing garbage.
+    if (cfg.showBones) {
+        var vs = validateSkeleton(rec, now, ctx);
+        if (vs === ORCH_PENDING_MAP) return ORCH_PENDING_MAP;
+        if (isPtr(rec.skeletonNative) && !rec.boneResolved) {
+            var rs = resolveSkeleton(rec, now, ctx);
+            if (rs === ORCH_PENDING_MAP) return ORCH_PENDING_MAP;
+        }
+        if (rec.boneResolved && rec.boneIdx && isPtr(rec.boneBegin) && rec.rot) {
+            var bInt = boneIntervalMs();
+            if ((rec.dist || 0) > 150) bInt *= 2;
+            var due = !rec.boneLocalReady || (now - (rec.boneLocalAt || 0)) >= bInt - 0.5;
+            if (due) {
+                var bl = refreshBoneLocals(rec, now, ctx);
+                if (bl === ORCH_PENDING_MAP) return ORCH_PENDING_MAP;
+                readStats.lastSkelRefresh++;
+            } else if (rec.boneLocalReady) {
+                readStats.lastSkelCached++;
+                readStats.cacheHits++;
+            }
+            // The head/neck cache is refreshed at normal boneHz even when the full 15-joint cache is not due yet.
+            if (headWanted && !due && (!rec.headLocalReady || (now - (rec.headLocalAt || 0)) >= headIntervalMs() - 0.5)) {
+                readStats.lastHeadRefresh++;
+                refreshHeadLocals(rec, now);
+            }
+        }
+    }
+    if (!cfg.showBones && headWanted) {
+        // Head-only lightweight path: resolve the skeleton chain and only the head (or neck fallback) bone.
+        if (rec.rot && rec.world && resolveHeadOnlySkeleton(rec, now)) {
+            var hch = skeletonChainFor(rec.skeletonNative);
+            if (hch && hch.begin === rec.headOnlyBegin && hch.count === rec.headOnlyCount) {
+                var hidx = scanHeadRig(hch.begin, hch.count, now, ctx);
+                if (hidx === ORCH_PENDING_MAP) return ORCH_PENDING_MAP;
+                if (hidx && (hidx.head >= 0 || hidx.neck >= 0)) {
+                    var hInt = headOnlyIntervalMs();
+                    if ((rec.dist || 0) > 120) hInt *= 1.5;
+                    if (!rec.headLocalReady || (now - (rec.headLocalAt || 0)) >= hInt - 0.5) {
+                        readStats.lastHeadOnlyRefresh++;
+                        refreshHeadOnlyLocal(rec, now, hidx);
+                    }
+                }
+            }
+        }
+    }
+    return true;
+}
+
+// ---- P0 pre tasks (always run every tick; protected reserve; never starved by P1-P3) ----
+function schedTaskP0Frame(now, ctx) {
+    var rt = SCHED.rt;
+    // Retry a failed overlay.show() at most every 2 s: without this a missing WebKit / not-injected state would
+    // call (and log) show at the full tick rate.
+    var shown = overlay.shown();
+    if (!shown && now - lastShowTryAt > 2000) {
+        lastShowTryAt = now;
+        try { overlay.show(); } catch (e) {}
+        shown = overlay.shown();
+    }
+    rt.shown = shown;
+    updateOrientation();
+    try { if (typeof overlay.setCaptureProtection === 'function') overlay.setCaptureProtection(cfg.captureProtection); } catch (e0) {}
+    try { if (typeof overlay.setCaptureProtectionMethod === 'function') overlay.setCaptureProtectionMethod((cfg.captureProtectionMethod === '自動') ? 'auto' : cfg.captureProtectionMethod); } catch (e0m) {}
+    return true;
+}
+function schedTaskP0TargetCamera(now, ctx) {
+    if (cfg.demo) { SCHED.rt.targetOk = false; return true; }
+    // Engine target liveness + /Game base (cheap, 500 ms / 2 s throttled inside) then the P0 camera read.
+    if (!ensureTarget(now)) { SCHED.rt.targetOk = false; return true; }
+    SCHED.rt.targetOk = true;
+    updateCamera(now);
+    return true;
+}
+function schedTaskP0SpaceSelf(now, ctx) {
+    if (cfg.demo) return true;
+    if (!SCHED.rt.targetOk) { entityStats = emptyEntityStats(); return true; }
+    // Python heap resolution is sliced (builtins['genv'] dict scan cursor); P3 py_resolve resumes any remainder.
+    if (resolvePython(now, ctx)) {
+        readGenvPointers(now);
+        updateSpace(now);
+        updateSelf(now);
+    } else if (!py.resolvePending) {
+        entityStats = emptyEntityStats();
+    }
+    return true;
+}
+function schedTaskP0AutoAim(now, ctx) {
+    if (cfg.demo) return true;
+    autoAimTick(now, SCHED.rt.autoOps, rotationState.logicalW, rotationState.logicalH);
+    return true;
+}
+
+// ---- P1 high-frequency tasks ----
+function schedTaskP1Touch(now, ctx) {
+    if (cfg.demo) return true;
+    if (cfg.autoAim) autoAimPhysicalStatusProbe(now);
+    return true;
+}
+function schedTaskP1Entities(now, ctx) {
+    if (cfg.demo || !SCHED.rt.targetOk) return true;
+    var task = SCHED.byName['p1.entities'], stt = task.state;
+    if (!stt.pass) {
+        stt.pass = { list: candidateGatherList || [], i: 0 };
+        predictionStats.entityPredicted = 0; predictionStats.entityVelValid = 0;
+    }
+    var pass = stt.pass, cands = pass.list;
+    while (pass.i < cands.length) {
+        if (ctx.items > 0 && (ctx.remainingReads() < 12 || ctx.hardReadsLeft() < 12)) {
+            if (!ctx.yieldReason) ctx.yield(ctx.hardReadsLeft() < 12 ? 'tickReads' : 'reads');
+            ctx.setCursor('entities:' + pass.i + '/' + cands.length);
+            return ORCH_CONTINUE;
+        }
+        var i = pass.i, c = cands[i];
+        pass.i = i + 1;
+        if (!c || !isPtr(c.ptr)) continue;
+        var rec = entityCache.get(c.ptr);
+        if (!rec || !rec.resolved) continue;
+        if (rec.key !== (c.key || 0) || rec.typeName !== c.typeName) continue; // recycled pointer: P3 re-registers
+        entityStaticUpdate(rec, now);
+        if (!rec.modelResolved) entityResolveModel(rec, now);
+        if (!rec.modelResolved || !isPtr(rec.native)) {
+            // Not a supported *Model yet (placeholder) or the wrapper has not resolved: never count or draw it.
+            rec.hasWorld = false; rec.proj = null; rec.projRaw = null; rec.inFront = false; rec.onScreen = false; rec.onScreenMargin = false;
+            rec.dist = 0; rec.predActive = false; rec.predWorld = rec.world;
+            resetEntityVelocity(rec, 'unresolved', now);
+            commitSnapshot(rec, now, 'pos,static');
+            if (ctx.step()) { ctx.setCursor('entities:' + pass.i + '/' + cands.length); return ORCH_CONTINUE; }
+            continue;
+        }
+        // Stagger native world reads: at high updateHz with a crowd, reading every avatar every tick dominates the
+        // socket read budget. Each avatar's transform updates every worldStride ticks (and less often when far and
+        // off-screen); projection/box/position still follow the current camera every tick from the cached world.
+        var worldStride = (loopMsAvg > 45) ? 4 : ((loopMsAvg > 16 || cands.length > 6 || cfg.updateHz > 60) ? 2 : 1);
+        // fixes19 latency: on-screen / near (<80 m) targets read raw world every tick; thin out only far/off-screen.
+        if (rec.onScreen || (rec.dist > 0 && rec.dist < 80)) worldStride = 1;
+        else if (rec.dist > 150 && !rec.onScreen) worldStride *= 2;
+        if (!rec.hasWorld || worldStride <= 1 || ((tickCount + i) % worldStride) === 0) {
+            var tr = readEntityWorld(rec.native);
+            if (tr) {
+                updateEntityVelocity(rec, tr.pos, now);
+                rec.rot = tr.rot; rec.hasWorld = true;
+            } else {
+                resetEntityVelocity(rec, 'read fail', now);
+                rec.hasWorld = false;
+            }
+        }
+        if (rec.hasWorld && cam.valid) {
+            // Raw projection/distance (raw cam + raw world) are kept for gating, distance labels and verification;
+            // drawing/projection uses the predicted camera and (for on-screen/near targets) predicted entity world.
+            var rawProj = w2sRaw(rec.world[0], rec.world[1], rec.world[2]);
+            var rawOnScreen = false, rawMargin = false, rawInFront = false, rawDist = 0;
+            if (rawProj) {
+                rawInFront = rawProj.inFront;
+                rawOnScreen = rawInFront && rawProj.u >= 0 && rawProj.u <= 1 && rawProj.v >= 0 && rawProj.v <= 1;
+                rawMargin = rawInFront && rawProj.u >= -0.2 && rawProj.u <= 1.2 && rawProj.v >= -0.2 && rawProj.v <= 1.2;
+                var rdx = rec.world[0] - cam.ox, rdy = rec.world[1] - cam.oy, rdz = rec.world[2] - cam.oz;
+                rawDist = Math.sqrt(rdx * rdx + rdy * rdy + rdz * rdz) * WORLD_TO_M;
+            }
+            var allowPred = rawOnScreen || (rawDist > 0 && rawDist < 80);
+            var predW = predictEntityWorld(rec, now, allowPred);
+            var predProj = w2s(predW[0], predW[1], predW[2]);
+            if (predProj) {
+                rec.proj = predProj; rec.projRaw = rawProj;
+                rec.rawInFront = rawInFront; rec.rawOnScreen = rawOnScreen; rec.rawOnScreenMargin = rawMargin;
+                rec.dist = rawDist;
+                rec.inFront = predProj.inFront;
+                rec.onScreen = rec.inFront && predProj.u >= 0 && predProj.u <= 1 && predProj.v >= 0 && predProj.v <= 1;
+                rec.onScreenMargin = rec.inFront && predProj.u >= -0.2 && predProj.u <= 1.2 && predProj.v >= -0.2 && predProj.v <= 1.2;
+                if (rec.predActive) predictionStats.entityPredicted++;
+                if (rec.velValid) predictionStats.entityVelValid++;
+            } else {
+                rec.proj = null; rec.projRaw = rawProj; rec.inFront = false; rec.onScreen = false; rec.onScreenMargin = false;
+                rec.dist = 0; rec.predActive = false; rec.predWorld = rec.world;
+            }
+        } else {
+            rec.proj = null; rec.projRaw = null; rec.inFront = false; rec.onScreen = false; rec.onScreenMargin = false;
+            rec.dist = 0; rec.predActive = false; rec.predWorld = rec.world;
+        }
+        commitSnapshot(rec, now, 'pos,static');
+        if (ctx.step()) { ctx.setCursor('entities:' + pass.i + '/' + cands.length); return ORCH_CONTINUE; }
+    }
+    stt.pass = null;
+    return true;
+}
+function schedTaskP1AimRefresh(now, ctx) {
+    if (cfg.demo || !SCHED.rt.targetOk || !cfg.autoAim) return true;
+    var task = SCHED.byName['p1.aim_refresh'], stt = task.state;
+    if (!stt.list || stt.tick !== SCHED.tick || stt.ver !== cfgVer) {
+        stt.tick = SCHED.tick; stt.ver = cfgVer;
+        stt.list = collectAimCandidateRecords(now, true); stt.i = 0;
+    }
+    while (stt.i < stt.list.length) {
+        var rec = stt.list[stt.i];
+        if (!rec || !rec.modelResolved || !isPtr(rec.native)) { stt.i++; continue; }
+        var interval = (rec.zeroHpSince || rec.propHealth === 0) ? 100 : 500;
+        if (rec.propChain && rec.propMapOk && rec.propMapNames && now - (rec.lastHealthRead || 0) > interval) {
+            if (ctx.remainingReads() < 8 || ctx.hardReadsLeft() < 8) {
+                if (!ctx.yieldReason) ctx.yield(ctx.hardReadsLeft() < 8 ? 'tickReads' : 'reads');
+                ctx.setCursor('aim:' + stt.i + '/' + stt.list.length);
+                return ORCH_CONTINUE;
+            }
+            rec.lastHealthRead = now;
+            refreshEntityHealth(rec);
+            commitSnapshot(rec, now, 'props');
+        }
+        stt.i++;
+        if (ctx.step()) { ctx.setCursor('aim:' + stt.i + '/' + stt.list.length); return ORCH_CONTINUE; }
+    }
+    stt.list = null; stt.i = 0;
+    return true;
+}
+
+// ---- P2 mid-priority tasks ----
+function schedTaskP2Props(now, ctx) {
+    if (cfg.demo || !SCHED.rt.targetOk) return true;
+    var task = SCHED.byName['p2.props'], stt = task.state;
+    if (!stt.list || stt.ver !== cfgVer) {
+        stt.list = collectPropCandidateRecords(now); stt.i = 0; stt.ver = cfgVer;
+    }
+    while (stt.i < stt.list.length) {
+        var rec = stt.list[stt.i];
+        if (!rec || !rec.resolved) { stt.i++; continue; }
+        if (ctx.remainingReads() < 30 || ctx.hardReadsLeft() < 30) {
+            if (!ctx.yieldReason) ctx.yield(ctx.hardReadsLeft() < 30 ? 'tickReads' : 'reads');
+            ctx.setCursor('props:' + stt.i + '/' + stt.list.length);
+            return ORCH_CONTINUE;
+        }
+        var upd = updateDrawCandidatePropsStep(rec, now, ctx);
+        if (upd === ORCH_PENDING_MAP) {
+            if (!ctx.yieldReason) ctx.yield('reads');
+            ctx.setCursor('props-map:' + stt.i + '/' + stt.list.length);
+            return ORCH_CONTINUE;
+        }
+        commitSnapshot(rec, now, 'props');
+        stt.i++;
+        if (ctx.step()) { ctx.setCursor('props:' + stt.i + '/' + stt.list.length); return ORCH_CONTINUE; }
+    }
+    stt.list = null; stt.i = 0;
+    return true;
+}
+function schedTaskP2Visuals(now, ctx) {
+    if (cfg.demo || !SCHED.rt.targetOk) return true;
+    var task = SCHED.byName['p2.visuals'], stt = task.state;
+    if (!stt.list || stt.ver !== cfgVer) {
+        var vis = collectDrawCandidateRecords(now, true), arr = [];
+        for (var i = 0; i < vis.length && arr.length < cfg.maxEntities; i++) {
+            if (aimEntityDead(vis[i].s)) continue;
+            if (vis[i].rec) arr.push(vis[i].rec);
+        }
+        stt.list = arr; stt.i = 0; stt.ver = cfgVer;
+    }
+    while (stt.i < stt.list.length) {
+        var rec = stt.list[stt.i];
+        if (!rec || !rec.modelResolved || !isPtr(rec.native) || !rec.hasWorld || !rec.rot || !rec.world) { stt.i++; continue; }
+        if (ctx.remainingReads() < 8 || ctx.hardReadsLeft() < 8) {
+            if (!ctx.yieldReason) ctx.yield(ctx.hardReadsLeft() < 8 ? 'tickReads' : 'reads');
+            ctx.setCursor('visuals:' + stt.i + '/' + stt.list.length);
+            return ORCH_CONTINUE;
+        }
+        var vr = updateEntityVisualReads(rec, now, ctx);
+        if (vr === ORCH_PENDING_MAP || vr === ORCH_CONTINUE) {
+            if (!ctx.yieldReason) ctx.yield('reads');
+            ctx.setCursor('visuals:' + stt.i + '/' + stt.list.length);
+            return ORCH_CONTINUE;
+        }
+        commitSnapshot(rec, now, 'visual');
+        stt.i++;
+        if (ctx.step()) { ctx.setCursor('visuals:' + stt.i + '/' + stt.list.length); return ORCH_CONTINUE; }
+    }
+    stt.list = null; stt.i = 0;
+    return true;
+}
+function schedTaskP2AimConfig(now, ctx) {
+    if (cfg.demo) return true;
+    if (cfg.autoAim && py.ok) {
+        if (autoAim.localConfig && !isPtr(autoAim.localConfig)) { autoAim.localConfig = 0; autoAim.ok = false; }
+        var needCfg = false;
+        if (autoAim.localConfig) {
+            if (!autoAim.ok || now - autoAim.lastReadAt >= AUTO_AIM_READ_TTL_MS) needCfg = true;
+        } else if (!autoAim.lastResolveAt || now - autoAim.lastResolveAt >= AUTO_AIM_RESOLVE_RETRY_MS) needCfg = true;
+        if (needCfg) {
+            if (ctx.remainingReads() < 48 || ctx.hardReadsLeft() < 48) {
+                if (!ctx.yieldReason) ctx.yield(ctx.hardReadsLeft() < 48 ? 'tickReads' : 'reads');
+                ctx.setCursor('aimcfg');
+                return ORCH_CONTINUE;
+            }
+            if (autoAim.localConfig) autoAimRefreshSettings(now, false);
+            else autoAimResolveConfig(now);
+        }
+        // Scheme search (sensitivity_config_info sub-dicts) is tracked separately so a budget-deferred scheme scan
+        // is retried on the next slice even after the LocalConfig settings refresh succeeded.
+        if (autoAim.localConfig && autoAim.schemeInfo && (!autoAim.schemes || now - autoAim.schemesAt >= AUTO_AIM_SCHEME_TTL_MS)) {
+            if (ctx.remainingReads() < 32 || ctx.hardReadsLeft() < 32) {
+                if (!ctx.yieldReason) ctx.yield(ctx.hardReadsLeft() < 32 ? 'tickReads' : 'reads');
+                ctx.setCursor('aimschemes');
+                return ORCH_CONTINUE;
+            }
+            autoAimReadSchemes(autoAim.schemeInfo, now);
+        }
+    }
+    if (SCHED.rt.targetOk) autoAimUpdateAdsFlags(now);
+    return true;
+}
+function schedTaskP2UiProbe(now, ctx) {
+    if (cfg.demo) return true;
+    if (autoAimUiProbeHook(now)) return true;
+    if (now - (autoAim.uiProbedAt || 0) < AUTO_AIM_UI_PROBE_TTL_MS) return true;
+    if (!py.ok) return true;
+    if (ctx.remainingReads() < 24 || ctx.hardReadsLeft() < 24) {
+        if (!ctx.yieldReason) ctx.yield(ctx.hardReadsLeft() < 24 ? 'tickReads' : 'reads');
+        ctx.setCursor('uiprobe');
+        return ORCH_CONTINUE;
+    }
+    autoAimUiProbeMem(now);
+    return true;
+}
+function schedTaskP2WeaponSpeed(now, ctx) {
+    if (cfg.demo) return true;
+    var t = autoAim.target;
+    if (!t || !t.rec) { autoAim.weaponSpeed = null; return true; }
+    var ws = autoAimWeaponBulletSpeed(t.rec);
+    autoAim.weaponSpeed = { targetId: (t.rec.id || ''), speed: ws.speed, source: ws.source, weapon: ws.weapon, weaponId: ws.weaponId, at: now };
+    return true;
+}
+function schedTaskP2RenderProbe(now, ctx) {
+    pollRenderTitle(now);
+    // Engine carrier diagnostics (refreshed every 2 s, demo or not): "socket" on MTE iPhones, "ane+bulk" on
+    // 42-bit non-MTE iPads (ANE carrier is slower, see espStatus().engine.recommendedUpdateHz).
+    if (now - (engineInfo.lastPollAt || 0) > 2000) {
+        engineInfo.lastPollAt = now;
+        try {
+            var es = (typeof mem.status === 'function') ? mem.status() : null;
+            if (es) {
+                engineInfo.carrier = (typeof es.carrier === 'string') ? es.carrier : '';
+                engineInfo.socket = !!es.socketCarrier;
+                engineInfo.bulk = !!es.bulkRead;
+            }
+        } catch (e3) {}
+    }
+    return true;
+}
+
+// ---- P3 background tasks ----
+function schedTaskP3PyResolve(now, ctx) {
+    if (cfg.demo || !BASE || py.ok || !py.resolvePending) return true;
+    resolvePython(now, ctx);
+    if (py.resolvePending) {
+        ctx.setCursor('py:' + (py.resolveState && py.resolveState.cursor !== undefined ? py.resolveState.cursor : 0));
+        return ORCH_CONTINUE;
+    }
+    return true;
+}
+function schedTaskP3Candidates(now, ctx) {
+    if (cfg.demo) return true;
+    var task = SCHED.byName['p3.candidates'], stt = task.state;
+    if (!stt.scan) {
+        var gdone = gatherCandidatesStep(now, ctx);
+        if (gdone !== true) { ctx.setCursor('gather'); return ORCH_CONTINUE; }
+        stt.scan = newCandidateScanState(candidateGatherList || []);
+    }
+    var sdone = scanCandidateListStep(stt.scan, now, ctx);
+    if (sdone !== true) { ctx.setCursor('scan:' + stt.scan.i + '/' + stt.scan.list.length); return ORCH_CONTINUE; }
+    var scan = stt.scan;
+    stt.scan = null;
+    if (scan.seen) cleanupUnseen(now, scan.seen);
+    applyEntityStatsBookkeeping(scan.counts, now);
+    SCHED.pendingRecovery = { st: scan.counts };
+    return true;
+}
+function schedTaskP3Recovery(now, ctx) {
+    if (cfg.demo) return true;
+    var task = SCHED.byName['p3.recovery'];
+    var rs = task.state.recover;
+    if (!rs) {
+        var pr = SCHED.pendingRecovery;
+        SCHED.pendingRecovery = null;
+        if (!pr) return true;
+        var st0 = pr.st;
+        var baseline = detectStats.lastHealthyAvatars;
+        var healthyAge = detectStats.lastHealthyAt ? (now - detectStats.lastHealthyAt) : -1;
+        var kind = candidateCollapseKind(st0);
+        if (baseline < CANDIDATE_RECOVERY_MIN_BASELINE || !kind) return true;
+        if (healthyAge < 0 || healthyAge > CANDIDATE_RECOVERY_WINDOW_MS) return true;
+        if (!detectSelfAlive()) return true;
+        if (now - detectStats.lastRecoveryAt < CANDIDATE_RECOVERY_COOLDOWN_MS) return true;
+        if (detectStats.nextRecoveryAt && now < detectStats.nextRecoveryAt) return true;
+        detectStats.lastRecoveryAt = now;
+        detectStats.recoveryCount++;
+        detectStats.recoveryAttempts++;
+        detectStats.lastCollapseAt = now;
+        detectStats.lastRecoveryReason = 'candidate collapse: avatars ' + baseline + ' -> ' + st0.avatars +
+            ' (pending=' + st0.pending + ', unresolved=' + st0.unresolved + ', kind=' + kind + ', attempt=' + detectStats.recoveryAttempts + ')';
+        log('[KnivesESP] candidate collapse: avatars ' + baseline + ' -> ' + st0.avatars +
+            ', forcing space/dict rescan (pending=' + st0.pending + ', unresolved=' + st0.unresolved + ', kind=' + kind + ', attempt=' + detectStats.recoveryAttempts + ')');
+        rs = { phase: 'caches', t0: Date.now() };
+        task.state.recover = rs;
+        // 1. Drop every candidate/dict/key-name cache. 2. Forget genv/space/self slot caches.
+        candidateGatherList = []; candidateGatherAt = 0; candidateGatherState = null;
+        activeCandidatePtrs = new Set();
+        candidateCache = new Map();
+        dictScanCache = new Map();
+        keyNameCache = new Map();
+        py.ok = false; py.slots = null; py.lastTry = 0; py.lastCollect = 0; py.resolveState = null; py.resolvePending = false;
+        spaceState.obj = 0; spaceState.slots = null; spaceState.avatarsDict = 0; spaceState.entitiesDict = 0;
+        spaceState.lookupDict = 0; spaceState.robotsDict = 0; spaceState.lastCollectAt = 0;
+        selfState.slots = null; selfState.lastScan = 0;
+        rs.phase = 'py';
+    }
+    while (rs) {
+        if (rs.phase === 'py') {
+            if (!BASE) { rs.fresh = []; rs.phase = 'finalize'; continue; }
+            var okPy = resolvePython(now, ctx);
+            if (py.resolvePending) { if (!ctx.yieldReason) ctx.yield('budget'); ctx.setCursor('recover:py'); return ORCH_CONTINUE; }
+            if (!okPy) { rs.fresh = []; rs.phase = 'finalize'; continue; }
+            rs.phase = 'genv';
+        } else if (rs.phase === 'genv') {
+            readGenvPointers(now);
+            rs.phase = 'space';
+        } else if (rs.phase === 'space') {
+            updateSpace(now);
+            rs.phase = 'gather';
+            candidateGatherList = []; candidateGatherAt = 0; candidateGatherState = null;
+        } else if (rs.phase === 'gather') {
+            var gdone = gatherCandidatesStep(now, ctx);
+            if (gdone !== true) { if (!ctx.yieldReason) ctx.yield('budget'); ctx.setCursor('recover:gather'); return ORCH_CONTINUE; }
+            rs.fresh = (candidateGatherList || []).slice();
+            if (rs.fresh.length) { rs.scan = newCandidateScanState(rs.fresh); rs.phase = 'rescan'; }
+            else rs.phase = 'finalize';
+            continue;
+        } else if (rs.phase === 'rescan') {
+            var sdone = scanCandidateListStep(rs.scan, now, ctx);
+            if (sdone !== true) { if (!ctx.yieldReason) ctx.yield('budget'); ctx.setCursor('recover:scan:' + rs.scan.i + '/' + rs.fresh.length); return ORCH_CONTINUE; }
+            rs.phase = 'finalize';
+            continue;
+        } else if (rs.phase === 'finalize') {
+            finalizeRecoveryTask(task, rs, now);
+            return true;
+        } else break;
+        if (ctx.shouldYield()) { if (!ctx.yieldReason) ctx.yield('budget'); ctx.setCursor('recover:' + rs.phase); return ORCH_CONTINUE; }
+    }
+    task.state.recover = null;
+    return true;
+}
+function schedTaskP3Diag(now, ctx) {
+    SCHED.diagSnapshot = {
+        at: now, tickCount: tickCount, readTotal: readCounter, skelReadTotal: skelReadCounter,
+        entityCache: entityCache.size, dictScanCache: dictScanCache.size, candidateCache: candidateCache.size,
+        typeCache: (function () { var n = 0; for (var k in typeCache) if (Object.prototype.hasOwnProperty.call(typeCache, k)) n++; return n; })(),
+        keyNameCache: keyNameCache.size, boneMapCache: boneMapCache.size, headRigCache: headRigCache.size,
+        candidateGatherList: candidateGatherList.length, schedulerTasks: SCHED.tasks.length
+    };
+    return true;
+}
+
+// ---- P0 post tasks (always run; protected; scene build, publish, frame stats/watchdog log) ----
+function schedTaskP0Scene(now, ctx) {
+    var rt = SCHED.rt;
+    var tJs0 = Date.now();
+    var ops = buildOps(now);
+    var scene = { rotation: rotationState.rot, ops: ops, targetFps: resolveRenderFps(), loopHz: Math.round(loopFps * 10) / 10 };
+    // sceneKey excludes loopHz so identical static scenes still skip the overlay.draw push.
+    var tStr0 = Date.now();
+    var sceneKey = JSON.stringify({ rotation: scene.rotation, ops: ops, targetFps: scene.targetFps });
+    // Reuse the key JSON as the WebView eval payload (append loopHz before the closing brace): one big
+    // JSON.stringify per tick instead of two.
+    var sceneJson = (sceneKey.length > 1 && sceneKey.charAt(sceneKey.length - 1) === '}')
+        ? (sceneKey.slice(0, -1) + ',"loopHz":' + scene.loopHz + '}') : JSON.stringify(scene);
+    var strMs = Math.max(0, Date.now() - tStr0);
+    renderInfo.jsStringifyMs = renderInfo.jsStringifyMs ? renderInfo.jsStringifyMs * 0.8 + strMs * 0.2 : strMs;
+    var jsBuildMs = Math.max(0, Date.now() - tJs0);
+    renderInfo.jsBuildMs = renderInfo.jsBuildMs ? renderInfo.jsBuildMs * 0.8 + jsBuildMs * 0.2 : jsBuildMs;
+    renderInfo.sceneBytes = sceneKey.length;
+    rt.scene = scene; rt.sceneKey = sceneKey; rt.sceneJson = sceneJson;
+    return true;
+}
+var sceneJsonCache = { scene: null, json: '' };
+function schedTaskP0Publish(now, ctx) {
+    var rt = SCHED.rt;
+    var scene = rt.scene, sceneKey = rt.sceneKey;
+    if (!scene) return true;
+    sceneJsonCache.scene = scene; sceneJsonCache.json = rt.sceneJson || '';
+    if (!lastDrawOkAt) lastDrawOkAt = now;
+    // Latest-scene publish (fixes19 latency): publish every read tick (no 15 ms thinning; overlay.eval/draw sends
+    // the newest scene, WebView __frame overwrites latestScene and renders immediately; native draw_json keeps its
+    // 60 Hz send slot and coalesces pending scenes, so only the latest is ever displayed and no old queue builds).
+    publishPendingScene = scene;
+    publishPendingKey = sceneKey;
+    publishPendingAt = now;
+    builtScenes++;
+    // CANVAS_PUBLISH_MIN_MS=0 -> publishDue is always true (every read tick publishes the newest scene).
+    var publishIntervalMs = CANVAS_PUBLISH_MIN_MS;
+    var publishDue = !lastPublishAt || (now - lastPublishAt) >= publishIntervalMs;
+    var shown = !!rt.shown;
+    if (!publishDue) {
+        publishCoalesced++;
+    } else {
+        lastPublishAt = now;
+        lastPublishAttemptAt = now;
+        var pubScene = publishPendingScene, pubKey = publishPendingKey;
+        publishPendingScene = null; publishPendingKey = '';
+        var paused = now < recoverPauseUntil;
+        if (!shown) {
+            drawFailStreak = 0;
+            lastDrawOkAt = now;
+            lastSceneDrawnOk = false;                   // a later overlay.show() starts with a fresh canvas
+        } else if (paused) {
+            drawFailStreak = 0;
+            lastDrawOkAt = now;
+        } else if (!cfg.demo && lastSceneDrawnOk && pubKey === lastSceneKey && pubKey.length <= 65536) {
+            // Identical scene (demo off, static/lobby): the canvas already shows this exact scene, skip the push.
+            drawSkipped++;
+            lastDrawSkippedAt = now;
+            drawFailStreak = 0;
+            lastDrawOkAt = now;
+        } else {
+            var tDraw0 = Date.now();
+            var ok = publishSceneToOverlay(pubScene);
+            var jsDrawMs = Math.max(0, Date.now() - tDraw0);
+            renderInfo.jsDrawMs = renderInfo.jsDrawMs ? renderInfo.jsDrawMs * 0.8 + jsDrawMs * 0.2 : jsDrawMs;
+            if (ok) {
+                drawFailStreak = 0;
+                lastDrawOkAt = now;
+                lastSceneKey = pubKey;
+                lastSceneDrawnOk = true;
+                drawCount++;
+                publishedScenes++;
+            } else {
+                lastSceneDrawnOk = false;
+                drawFailStreak++;
+                if (drawFailStreak >= RECOVER_FAIL_STREAK || now - lastDrawOkAt > RECOVER_STALE_OK_MS) {
+                    recoverOverlay(now, 'draw fail/drop streak=' + drawFailStreak);
+                }
+                if (now - lastDropLogAt > STATUS_LOG_INTERVAL_MS) {
+                    lastDropLogAt = now;
+                    log('[KnivesESP] overlay.draw failed/dropped (ops=' + pubScene.ops.length + ')');
+                }
+            }
+        }
+    }
+    if (shown && now >= recoverPauseUntil && now - lastTitleCheckAt > 1000) {
+        lastTitleCheckAt = now;
+        try {
+            var ocs = (typeof overlay.status === 'function') ? overlay.status() : null;
+            if (ocs && ocs.titleSeen && nativeTickedFromStatus(ocs) &&
+                typeof ocs.renderRotation === 'number' && ocs.renderRotation !== rotationState.rot) {
+                if (!lastTitleBadSince) lastTitleBadSince = now;
+                else if (now - lastTitleBadSince > TITLE_ROT_STALE_MS) {
+                    recoverOverlay(now, 'stale render rot=' + ocs.renderRotation + ' want=' + rotationState.rot);
+                }
+            } else {
+                lastTitleBadSince = 0;
+            }
+        } catch (e2) {}
+    }
+    return true;
+}
+function schedTaskP0Stats(now, ctx) {
+    var rt = SCHED.rt;
+    var dt = lastTickTime ? (now - lastTickTime) : 0;
+    lastTickTime = now;
+    if (dt > 0 && dt < 5000) { loopMsAvg = loopMsAvg ? loopMsAvg * 0.85 + dt * 0.15 : dt; loopFps = loopMsAvg > 0 ? 1000 / loopMsAvg : 0; }
+    tickCount++;
+    var tickReads = readCounter - rt.reads0, tickSkel = skelReadCounter - rt.skel0;
+    readStats.lastReads = tickReads; readStats.lastSkelReads = tickSkel;
+    readStats.readsAvg = readStats.readsAvg ? readStats.readsAvg * 0.8 + tickReads * 0.2 : tickReads;
+    if (tickReads > readStats.readsMax) readStats.readsMax = tickReads;
+    readStats.skelReadsAvg = readStats.skelReadsAvg ? readStats.skelReadsAvg * 0.8 + tickSkel * 0.2 : tickSkel;
+    readStats.headOnlyReadsAvg = readStats.headOnlyReadsAvg ? readStats.headOnlyReadsAvg * 0.8 + readStats.lastHeadOnlyReads * 0.2 : readStats.lastHeadOnlyReads;
+    if (tickSkel > readStats.skelReadsMax) readStats.skelReadsMax = tickSkel;
+    if (now - lastLogAt >= STATUS_LOG_INTERVAL_MS) {
+        lastLogAt = now;
+        log('[KnivesESP] engine=' + (mem.engineReady() ? 'OK' : 'NO') + ' cam=' + (cam.valid ? 'OK' : 'NO')
+            + ' pos=' + (selfState.ok ? 'OK' : '-') + ' avatars=' + entityStats.avatars + ' team=' + entityStats.team
+            + ' enemy=' + entityStats.enemy + ' bot=' + entityStats.bot + ' drawn=' + entityStats.drawn
+            + ' pending=' + entityStats.pending + ' unresolved=' + (entityStats.unresolved || 0) + ' fps=' + (renderInfo.fps || 0).toFixed(1)
+            + ' loop=' + loopFps.toFixed(1) + ' reqHz=' + cfg.updateHz + ' reads=' + readStats.lastReads + ' skel=' + readStats.lastSkelReads
+            + ' headAvg=' + (Math.round(readStats.headOnlyReadsAvg * 10) / 10) + ' headOnly=' + (cfg.showBones ? 0 : 1)
+            + (renderInfo.native ? (' drawMs=' + (Math.round((renderInfo.native.drawMs || 0) * 100) / 100) + ' drawRender=' + (Math.round((renderInfo.native.renderMs || 0) * 100) / 100) + ' drawClear=' + (Math.round((renderInfo.native.clearMs || 0) * 100) / 100) + ' drawPresent=' + (Math.round((renderInfo.native.presentMs || 0) * 100) / 100) + ' present=' + (renderInfo.native.presentMode || '?')) : '')
+            + ' drv=' + (recordInfo.driver || '?') + ' dl=' + (recordInfo.displayLinkValid ? 1 : 0)
+            + ' dlTicks=' + (recordInfo.displayLinkTicks || 0) + ' fb=' + (recordInfo.driverFallbackCount || 0) + ' probe=' + (recordInfo.displayLinkProbe ? 1 : 0)
+            + (recordInfo.driverReason ? (' drvWhy=' + recordInfo.driverReason) : '')
+            + ' draws=' + drawCount + ' skipped=' + drawSkipped + ' carrier=' + (engineInfo.carrier || '?')
+            + ' mode=' + (recordInfo.mode || '?') + ' sendEng=' + (recordInfo.sendEngine || '?') + ' dfps=' + (renderInfo.drawFps || 0).toFixed(1) + ' tfps=' + (renderInfo.targetFps || 0)
+            + ' push=' + (recordInfo.pushes || 0) + ' send=' + (recordInfo.sends || 0) + ' evsend=' + (recordInfo.evalSceneSends || 0) + ' coal=' + (recordInfo.coalesced || 0)
+            + ' seq=' + (recordInfo.sceneSeq || 0) + ' pend=' + (recordInfo.pending ? 1 : 0) + ' flight=' + (recordInfo.inFlight ? 1 : 0)
+            + ' lage=' + (Math.round((recordInfo.lastSceneAgeMs || -1) * 10) / 10) + ' lhz=' + (recordInfo.loopHz || 0)
+            + ' pred=' + cfg.predictionMs + 'ms/ent=' + predictionStats.entityPredicted + '/camPred=' + ((cfg.predictionMs > 0 && camPred.active) ? 1 : 0)
+            + '/camO=' + (Math.round((camPred.originSpeed || 0) * 10) / 10) + '/camW=' + (Math.round((camPred.angularSpeed || 0) * 100) / 100)
+            + '/camRst=' + camPredState.resetCount + '/entRst=' + predictionStats.entityResetCount
+            + ' rot=' + rotationState.rot + ' demo=' + (cfg.demo ? 1 : 0)
+            + ' recovers=' + recoverCount + (lastRecoverWhy ? ' [' + lastRecoverWhy + ']' : '')
+            + ' avRecover=' + detectStats.recoveryCount + ' prevAv=' + detectStats.prevAvatars
+            + ' avDict=' + (spaceState.avatarsDict ? (dictEntries(spaceState.avatarsDict) || { entries: [] }).entries.length : 0)
+            + ' entDict=' + (spaceState.entitiesDict ? (dictEntries(spaceState.entitiesDict) || { entries: [] }).entries.length : 0)
+            + (detectStats.lastRecoveryReason ? ' avRecoverWhy=[' + detectStats.lastRecoveryReason + ']' : '')
+            + ' propMap=' + PROP_STATS.mapBuilds + '/' + PROP_STATS.mapFails
+            + ' sched[lvl=' + SCHED.adapt.level + ' p0=' + round2(rt.phaseMs[0]) + 'ms p1=' + round2(rt.phaseMs[1]) + 'ms p2=' + round2(rt.phaseMs[2]) + 'ms p3=' + round2(rt.phaseMs[3]) + 'ms r=' + rt.phaseReads[0] + '/' + rt.phaseReads[1] + '/' + rt.phaseReads[2] + '/' + rt.phaseReads[3] + ' bud=' + rt.budgetHits + ' def=' + rt.deferred + ' skip=' + rt.skipped + ' err=' + rt.errors + ']'
+            + (lastErrors.engine ? ' err=' + lastErrors.engine : '') + (lastErrors.py ? ' pyerr=' + lastErrors.py : '')
+            + (lastErrors.cam ? ' camerr=' + lastErrors.cam : ''));
+    }
+    return true;
+}
+
+// ---- Task registration: P0 (pre/post), P1/P2/P3 (background) ----
+function setupScheduler() {
+    // P0 pre: frame/orientation -> engine target + camera -> python/space/self -> AutoAim control/touch.
+    defineSchedulerTask({ name: 'p0.frame', priority: 0, phase: 'pre', intervalMs: 0, budgetMs: 0.6, maxReads: 16, run: schedTaskP0Frame });
+    defineSchedulerTask({ name: 'p0.target_camera', priority: 0, phase: 'pre', intervalMs: 0, budgetMs: 0.6, maxReads: 24, deadlineMs: 0, run: schedTaskP0TargetCamera });
+    defineSchedulerTask({ name: 'p0.space_self', priority: 0, phase: 'pre', intervalMs: 0, budgetMs: 0.8, maxReads: 96, sliceable: true, run: schedTaskP0SpaceSelf });
+    defineSchedulerTask({ name: 'p0.autoaim', priority: 0, phase: 'pre', intervalMs: 0, budgetMs: 1.2, maxReads: 48, deadlineMs: 0, run: schedTaskP0AutoAim });
+    // P1 high frequency.
+    defineSchedulerTask({ name: 'p1.touch', priority: 1, intervalMs: 0, budgetMs: 0.3, maxReads: 0, deadlineMs: 120, run: schedTaskP1Touch });
+    defineSchedulerTask({ name: 'p1.entities', priority: 1, intervalMs: 0, budgetMs: 1.6, maxReads: 520, sliceable: true, deadlineMs: 100, run: schedTaskP1Entities });
+    defineSchedulerTask({ name: 'p1.aim_refresh', priority: 1, intervalMs: 0, budgetMs: 0.8, maxReads: 120, sliceable: true, deadlineMs: 120, run: schedTaskP1AimRefresh });
+    // P2 mid.
+    defineSchedulerTask({ name: 'p2.props', priority: 2, intervalMs: 0, budgetMs: 2.0, maxReads: 480, sliceable: true, deadlineMs: 200, run: schedTaskP2Props });
+    defineSchedulerTask({ name: 'p2.visuals', priority: 2, intervalMs: 0, budgetMs: 2.0, maxReads: 560, sliceable: true, deadlineMs: 200, run: schedTaskP2Visuals });
+    defineSchedulerTask({ name: 'p2.aim_config', priority: 2, intervalMs: 0, budgetMs: 0.8, maxReads: 140, sliceable: true, deadlineMs: 400, run: schedTaskP2AimConfig });
+    defineSchedulerTask({ name: 'p2.ui_probe', priority: 2, intervalMs: 0, budgetMs: 0.6, maxReads: 90, sliceable: false, deadlineMs: 400, run: schedTaskP2UiProbe });
+    defineSchedulerTask({ name: 'p2.weapon_speed', priority: 2, intervalMs: 100, budgetMs: 0.4, maxReads: 40, deadlineMs: 300, run: schedTaskP2WeaponSpeed });
+    defineSchedulerTask({ name: 'p2.render_probe', priority: 2, intervalMs: 0, budgetMs: 0.4, maxReads: 0, deadlineMs: 400, run: schedTaskP2RenderProbe });
+    // P3 background.
+    defineSchedulerTask({ name: 'p3.py_resolve', priority: 3, intervalMs: 0, budgetMs: 1.6, maxReads: 280, sliceable: true, deadlineMs: 600, run: schedTaskP3PyResolve });
+    defineSchedulerTask({ name: 'p3.candidates', priority: 3, intervalMs: 0, budgetMs: 2.0, maxReads: 460, sliceable: true, deadlineMs: 500, run: schedTaskP3Candidates });
+    defineSchedulerTask({ name: 'p3.recovery', priority: 3, intervalMs: 0, budgetMs: 2.2, maxReads: 420, sliceable: true, deadlineMs: 1200, backoffMs: 1600, backoffMaxMs: 4000, run: schedTaskP3Recovery });
+    defineSchedulerTask({ name: 'p3.diag', priority: 3, intervalMs: 1000, budgetMs: 0.3, maxReads: 8, deadlineMs: 3000, backoffMs: 1000, backoffMaxMs: 8000, run: schedTaskP3Diag });
+    // P0 post: render/publish/frame stats (never skipped by background budgets).
+    defineSchedulerTask({ name: 'p0.scene', priority: 0, phase: 'post', intervalMs: 0, budgetMs: 1.8, maxReads: 8, run: schedTaskP0Scene });
+    defineSchedulerTask({ name: 'p0.publish', priority: 0, phase: 'post', intervalMs: 0, budgetMs: 2.2, maxReads: 4, run: schedTaskP0Publish });
+    defineSchedulerTask({ name: 'p0.stats', priority: 0, phase: 'post', intervalMs: 0, budgetMs: 0.5, maxReads: 8, run: schedTaskP0Stats });
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -5477,10 +7339,11 @@ var publishCoalesced = 0, builtScenes = 0, publishedScenes = 0, lastPublishAttem
 
 // fixes19 latency: WebView renderer detection (renderInfo is refreshed every 500 ms; when it is still empty right
 // after startup, ask overlay.status() once) and the formal scene publish route:
-//  - WebView (all native builds, fixes18/19): send the newest scene directly with
-//    overlay.eval('window.__frame(' + JSON.stringify(scene) + ');') (completionHandler:nil, no draw_json send-slot
-//    wait), matching the verified MCP latency hotfix; the WebView __frame handler overwrites latestScene and renders
-//    immediately. Native script_canvas_eval tracks these scene frames in pushes/sends/evalSceneSends/sceneSeq.
+//  - WebView (all native builds, fixes18/19): send the newest scene directly via overlay.eval() with
+//    window.__frame(sceneJson) (completionHandler:nil, no draw_json send-slot wait), matching the verified MCP
+//    latency hotfix; the WebView __frame handler overwrites latestScene and renders immediately. sceneJson is the
+//    single JSON.stringify payload produced by the P0 scene task (sceneKey JSON + loopHz), so no duplicate stringify
+//    happens per tick. Native script_canvas_eval tracks these scene frames in pushes/sends/evalSceneSends/sceneSeq.
 //  - non-WebView (experimental native renderer / overlays without eval): overlay.draw(scene) (fixes19 draw_json is
 //    non-blocking, evaluateJavaScript:completionHandler:nil, latest-scene <=60Hz coalescing).
 //  - overlay.eval() failure falls back to overlay.draw(); overlay.draw() failure on WebView falls back to eval.
@@ -5500,17 +7363,20 @@ function isWebviewRenderer() {
 }
 
 function publishSceneToOverlay(scene) {
+    // Reuse the single JSON.stringify produced by the P0 scene task (sceneKey + loopHz); only fall back to
+    // stringifying here when called directly without the cache.
+    var json = (sceneJsonCache && sceneJsonCache.scene === scene && sceneJsonCache.json) ? sceneJsonCache.json : JSON.stringify(scene);
     var webview = isWebviewRenderer();
     var evalAvailable = (typeof overlay.eval === 'function');
     if (webview && evalAvailable) {
         try {
-            if (overlay.eval('window.__frame(' + JSON.stringify(scene) + ');')) return true;
+            if (overlay.eval('window.__frame(' + json + ');')) return true;
         } catch (eEv) {}
     }
     var ok = false;
     try { ok = !!overlay.draw(scene); } catch (eDr) { ok = false; }
     if (!ok && webview && evalAvailable) {
-        try { ok = !!overlay.eval('window.__frame(' + JSON.stringify(scene) + ');'); } catch (e2) {}
+        try { ok = !!overlay.eval('window.__frame(' + json + ');'); } catch (e2) {}
     }
     return ok;
 }
@@ -5604,166 +7470,15 @@ function tick() {
             try { scheduleTimer(); } catch (eT2) {}
         }
         if (!started) started = true;
-        // Retry a failed overlay.show() at most every 2 s: without this a missing WebKit / not-injected state would
-        // call (and log) show at the full tick rate.
-        var shown = overlay.shown();
-        if (!shown && now - lastShowTryAt > 2000) {
-            lastShowTryAt = now;
-            try { overlay.show(); } catch (e) {}
-            shown = overlay.shown();
-        }
-        updateOrientation();
-        try { if (typeof overlay.setCaptureProtection === 'function') overlay.setCaptureProtection(cfg.captureProtection); } catch (e0) {}
-        try { if (typeof overlay.setCaptureProtectionMethod === 'function') overlay.setCaptureProtectionMethod((cfg.captureProtectionMethod === '自動') ? 'auto' : cfg.captureProtectionMethod); } catch (e0m) {}
-        pollRenderTitle(now);
-        // Engine carrier diagnostics (refreshed every 2 s, demo or not): "socket" on MTE iPhones, "ane+bulk" on
-        // 42-bit non-MTE iPads (ANE carrier is slower, see espStatus().engine.recommendedUpdateHz).
-        if (now - (engineInfo.lastPollAt || 0) > 2000) {
-            engineInfo.lastPollAt = now;
-            try {
-                var es = (typeof mem.status === 'function') ? mem.status() : null;
-                if (es) {
-                    engineInfo.carrier = (typeof es.carrier === 'string') ? es.carrier : '';
-                    engineInfo.socket = !!es.socketCarrier;
-                    engineInfo.bulk = !!es.bulkRead;
-                }
-            } catch (e3) {}
-        }
-        if (cfg.demo) {
-            /* demo data needs no memory reads */
-        } else if (ensureTarget(now)) {
-            updateCamera(now);
-            if (resolvePython(now)) {
-                readGenvPointers(now);
-                updateSpace(now);
-                updateSelf(now);
-                updateEntities(now);
-            } else {
-                entityStats = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0, unresolved: 0 };
-            }
-        } else {
-            entityStats = { avatars: 0, team: 0, enemy: 0, bot: 0, detected: 0, drawn: 0, inFront: 0, onScreen: 0, self: 0, pending: 0, unresolved: 0 };
-        }
-        var tJs0 = Date.now();
-        var ops = buildOps(now);
-        var scene = { rotation: rotationState.rot, ops: ops, targetFps: resolveRenderFps(), loopHz: Math.round(loopFps * 10) / 10 };
-        // sceneKey excludes loopHz so identical static scenes still skip the overlay.draw push.
-        var sceneKey = JSON.stringify({ rotation: scene.rotation, ops: ops, targetFps: scene.targetFps });
-        var jsBuildMs = Math.max(0, Date.now() - tJs0);
-        renderInfo.jsBuildMs = renderInfo.jsBuildMs ? renderInfo.jsBuildMs * 0.8 + jsBuildMs * 0.2 : jsBuildMs;
-        if (!lastDrawOkAt) lastDrawOkAt = now;
-        // Latest-scene publish (fixes19 latency): publish every read tick (no 15 ms thinning; overlay.eval/draw sends
-        // the newest scene, WebView __frame overwrites latestScene and renders immediately; native draw_json keeps its
-        // 60 Hz send slot and coalesces pending scenes, so only the latest is ever displayed and no old queue builds).
-        publishPendingScene = scene;
-        publishPendingKey = sceneKey;
-        publishPendingAt = now;
-        builtScenes++;
-        // CANVAS_PUBLISH_MIN_MS=0 -> publishDue is always true (every read tick publishes the newest scene).
-        var publishIntervalMs = CANVAS_PUBLISH_MIN_MS;
-        var publishDue = !lastPublishAt || (now - lastPublishAt) >= publishIntervalMs;
-        if (!publishDue) {
-            publishCoalesced++;
-        } else {
-            lastPublishAt = now;
-            lastPublishAttemptAt = now;
-            var pubScene = publishPendingScene, pubKey = publishPendingKey;
-            publishPendingScene = null; publishPendingKey = '';
-            var paused = now < recoverPauseUntil;
-            if (!shown) {
-                drawFailStreak = 0;
-                lastDrawOkAt = now;
-                lastSceneDrawnOk = false;                   // a later overlay.show() starts with a fresh canvas
-            } else if (paused) {
-                drawFailStreak = 0;
-                lastDrawOkAt = now;
-            } else if (!cfg.demo && lastSceneDrawnOk && pubKey === lastSceneKey && pubKey.length <= 65536) {
-                // Identical scene (demo off, static/lobby): the canvas already shows this exact scene, skip the push.
-                drawSkipped++;
-                lastDrawSkippedAt = now;
-                drawFailStreak = 0;
-                lastDrawOkAt = now;
-            } else {
-                var tDraw0 = Date.now();
-                var ok = publishSceneToOverlay(pubScene);
-                var jsDrawMs = Math.max(0, Date.now() - tDraw0);
-                renderInfo.jsDrawMs = renderInfo.jsDrawMs ? renderInfo.jsDrawMs * 0.8 + jsDrawMs * 0.2 : jsDrawMs;
-                if (ok) {
-                    drawFailStreak = 0;
-                    lastDrawOkAt = now;
-                    lastSceneKey = pubKey;
-                    lastSceneDrawnOk = true;
-                    drawCount++;
-                    publishedScenes++;
-                } else {
-                    lastSceneDrawnOk = false;
-                    drawFailStreak++;
-                    if (drawFailStreak >= RECOVER_FAIL_STREAK || now - lastDrawOkAt > RECOVER_STALE_OK_MS) {
-                        recoverOverlay(now, 'draw fail/drop streak=' + drawFailStreak);
-                    }
-                    if (now - lastDropLogAt > STATUS_LOG_INTERVAL_MS) {
-                        lastDropLogAt = now;
-                        log('[KnivesESP] overlay.draw failed/dropped (ops=' + pubScene.ops.length + ')');
-                    }
-                }
-            }
-        }
-        if (shown && now >= recoverPauseUntil && now - lastTitleCheckAt > 1000) {
-            lastTitleCheckAt = now;
-            try {
-                var ocs = (typeof overlay.status === 'function') ? overlay.status() : null;
-                if (ocs && ocs.titleSeen && nativeTickedFromStatus(ocs) &&
-                    typeof ocs.renderRotation === 'number' && ocs.renderRotation !== rotationState.rot) {
-                    if (!lastTitleBadSince) lastTitleBadSince = now;
-                    else if (now - lastTitleBadSince > TITLE_ROT_STALE_MS) {
-                        recoverOverlay(now, 'stale render rot=' + ocs.renderRotation + ' want=' + rotationState.rot);
-                    }
-                } else {
-                    lastTitleBadSince = 0;
-                }
-            } catch (e2) {}
-        }
-        var dt = lastTickTime ? (now - lastTickTime) : 0;
-        lastTickTime = now;
-        if (dt > 0 && dt < 5000) { loopMsAvg = loopMsAvg ? loopMsAvg * 0.85 + dt * 0.15 : dt; loopFps = loopMsAvg > 0 ? 1000 / loopMsAvg : 0; }
-        tickCount++;
-        var tickReads = readCounter - reads0, tickSkel = skelReadCounter - skel0;
-        readStats.lastReads = tickReads; readStats.lastSkelReads = tickSkel;
-        readStats.readsAvg = readStats.readsAvg ? readStats.readsAvg * 0.8 + tickReads * 0.2 : tickReads;
-        if (tickReads > readStats.readsMax) readStats.readsMax = tickReads;
-        readStats.skelReadsAvg = readStats.skelReadsAvg ? readStats.skelReadsAvg * 0.8 + tickSkel * 0.2 : tickSkel;
-        readStats.headOnlyReadsAvg = readStats.headOnlyReadsAvg ? readStats.headOnlyReadsAvg * 0.8 + readStats.lastHeadOnlyReads * 0.2 : readStats.lastHeadOnlyReads;
-        if (tickSkel > readStats.skelReadsMax) readStats.skelReadsMax = tickSkel;
-        if (now - lastLogAt >= STATUS_LOG_INTERVAL_MS) {
-            lastLogAt = now;
-            log('[KnivesESP] engine=' + (mem.engineReady() ? 'OK' : 'NO') + ' cam=' + (cam.valid ? 'OK' : 'NO')
-                + ' pos=' + (selfState.ok ? 'OK' : '-') + ' avatars=' + entityStats.avatars + ' team=' + entityStats.team
-                + ' enemy=' + entityStats.enemy + ' bot=' + entityStats.bot + ' drawn=' + entityStats.drawn
-                + ' pending=' + entityStats.pending + ' unresolved=' + (entityStats.unresolved || 0) + ' fps=' + (renderInfo.fps || 0).toFixed(1)
-                + ' loop=' + loopFps.toFixed(1) + ' reqHz=' + cfg.updateHz + ' reads=' + readStats.lastReads + ' skel=' + readStats.lastSkelReads
-                + ' headAvg=' + (Math.round(readStats.headOnlyReadsAvg * 10) / 10) + ' headOnly=' + (cfg.showBones ? 0 : 1)
-                + (renderInfo.native ? (' drawMs=' + (Math.round((renderInfo.native.drawMs || 0) * 100) / 100) + ' drawRender=' + (Math.round((renderInfo.native.renderMs || 0) * 100) / 100) + ' drawClear=' + (Math.round((renderInfo.native.clearMs || 0) * 100) / 100) + ' drawPresent=' + (Math.round((renderInfo.native.presentMs || 0) * 100) / 100) + ' present=' + (renderInfo.native.presentMode || '?')) : '')
-                + ' drv=' + (recordInfo.driver || '?') + ' dl=' + (recordInfo.displayLinkValid ? 1 : 0)
-                + ' dlTicks=' + (recordInfo.displayLinkTicks || 0) + ' fb=' + (recordInfo.driverFallbackCount || 0) + ' probe=' + (recordInfo.displayLinkProbe ? 1 : 0)
-                + (recordInfo.driverReason ? (' drvWhy=' + recordInfo.driverReason) : '')
-                + ' draws=' + drawCount + ' skipped=' + drawSkipped + ' carrier=' + (engineInfo.carrier || '?')
-                + ' mode=' + (recordInfo.mode || '?') + ' sendEng=' + (recordInfo.sendEngine || '?') + ' dfps=' + (renderInfo.drawFps || 0).toFixed(1) + ' tfps=' + (renderInfo.targetFps || 0)
-                + ' push=' + (recordInfo.pushes || 0) + ' send=' + (recordInfo.sends || 0) + ' evsend=' + (recordInfo.evalSceneSends || 0) + ' coal=' + (recordInfo.coalesced || 0)
-                + ' seq=' + (recordInfo.sceneSeq || 0) + ' pend=' + (recordInfo.pending ? 1 : 0) + ' flight=' + (recordInfo.inFlight ? 1 : 0)
-                + ' lage=' + (Math.round((recordInfo.lastSceneAgeMs || -1) * 10) / 10) + ' lhz=' + (recordInfo.loopHz || 0)
-                + ' pred=' + cfg.predictionMs + 'ms/ent=' + predictionStats.entityPredicted + '/camPred=' + ((cfg.predictionMs > 0 && camPred.active) ? 1 : 0)
-                + '/camO=' + (Math.round((camPred.originSpeed || 0) * 10) / 10) + '/camW=' + (Math.round((camPred.angularSpeed || 0) * 100) / 100)
-                + '/camRst=' + camPredState.resetCount + '/entRst=' + predictionStats.entityResetCount
-                + ' rot=' + rotationState.rot + ' demo=' + (cfg.demo ? 1 : 0)
-                + ' recovers=' + recoverCount + (lastRecoverWhy ? ' [' + lastRecoverWhy + ']' : '')
-                + ' avRecover=' + detectStats.recoveryCount + ' prevAv=' + detectStats.prevAvatars
-                + ' avDict=' + (spaceState.avatarsDict ? (dictEntries(spaceState.avatarsDict) || { entries: [] }).entries.length : 0)
-                + ' entDict=' + (spaceState.entitiesDict ? (dictEntries(spaceState.entitiesDict) || { entries: [] }).entries.length : 0)
-                + (detectStats.lastRecoveryReason ? ' avRecoverWhy=[' + detectStats.lastRecoveryReason + ']' : '')
-                + ' propMap=' + PROP_STATS.mapBuilds + '/' + PROP_STATS.mapFails
-                + (lastErrors.engine ? ' err=' + lastErrors.engine : '') + (lastErrors.py ? ' pyerr=' + lastErrors.py : '')
-                + (lastErrors.cam ? ' camerr=' + lastErrors.cam : ''));
-        }
+        // Cooperative orchestration pump (per tick):
+        //   P0 pre  : frame/orientation -> engine target + camera -> python/space/self -> AutoAim control/touch
+        //   P1-P3   : budgeted cooperative background tasks (read/ms slices, cursors, backoff, shedding)
+        //   P0 post : scene build from committed snapshots -> latest-scene publish -> frame stats/log
+        schedBeginTick(now, false);
+        schedRunPhase('pre', now);
+        schedRunBackground(now);
+        schedRunPhase('post', now);
+        schedEndTick(now);
     } catch (e) {
         lastTickError = String(e);
         if (now - lastErrLogAt > 2000) {
@@ -5936,7 +7651,8 @@ function buildStatus() {
             publishMaxHz: CANVAS_PUBLISH_MAX_HZ, builtScenes: builtScenes, publishedScenes: publishedScenes,
             publishCoalesced: publishCoalesced, loopHz: Math.round(loopFps * 10) / 10,
             predictMs: cfg.predictionMs, predictedEntities: predictionStats.entityPredicted,
-            cameraPredicted: !!(cfg.predictionMs > 0 && camPred.active && camPred.valid)
+            cameraPredicted: !!(cfg.predictionMs > 0 && camPred.active && camPred.valid),
+            scheduler: schedDiagSummary(Date.now())
         },
         drawnItems: lastDrawnItems.slice(0, 32),
         orientation: {
@@ -5952,6 +7668,7 @@ function buildStatus() {
             targetFps: resolveRenderFps(), requestedFps: cfg.renderFps, maximumFramesPerSecond: rotationState.deviceMaxFps,
             renderScale: renderInfo.renderScale || 0, jsBuildMs: Math.round(renderInfo.jsBuildMs * 100) / 100,
             jsDrawMs: Math.round(renderInfo.jsDrawMs * 100) / 100, native: renderInfo.native || null,
+            jsStringifyMs: Math.round((renderInfo.jsStringifyMs || 0) * 100) / 100, sceneBytes: renderInfo.sceneBytes || 0,
             driver: recordInfo.driver || '', driverReason: recordInfo.driverReason || '',
             displayLinkValid: !!recordInfo.displayLinkValid, lastTickAgeMs: recordInfo.lastTickAgeMs,
             nativeStarted: !!recordInfo.nativeStarted,
@@ -6024,6 +7741,7 @@ function buildStatus() {
         },
         errors: lastErrors, lastTickError: lastTickError,
         autoAim: buildAutoAimStatus(Date.now()),
+        scheduler: buildSchedulerStatus(Date.now()),
         config: cfgSummary(), entities: ents
     };
 }
@@ -6096,10 +7814,20 @@ globalThis.aimEntityDowned = aimEntityDowned;
 globalThis.espStatus = function () {
     try { return buildStatus(); } catch (e) { return { script: 'KnivesESP', error: String(e), lastTickError: lastTickError }; }
 };
+// Scheduler observability / extension API: espStatus().scheduler is the primary diagnostics view; this mirror is
+// useful for MCP probing and host tests (define/remove synthetic tasks, read task stats without the full status).
+globalThis.espScheduler = {
+    status: function () { try { return buildSchedulerStatus(Date.now()); } catch (e) { return { error: String(e) }; } },
+    defineTask: function (def) { try { var t = defineSchedulerTask(def); return t ? { name: t.name, priority: t.priority } : null; } catch (e) { return { error: String(e) }; } },
+    removeTask: function (name) { return removeSchedulerTask(String(name)); },
+    setEnabled: function (name, on) { var t = SCHED.byName[String(name)]; if (!t) return false; t.enabled = !!on; return true; },
+    continueToken: ORCH_CONTINUE
+};
 
 // ---------------------------------------------------------------------------------------------------------
 // Start
 // ---------------------------------------------------------------------------------------------------------
+setupScheduler();
 loadConfig();
 autoAimSyncPresetOnLoad();
 // Persist migrated drag defaults so the old stored 0.62/0.42 axes do not reappear in other code paths / after reload.

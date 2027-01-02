@@ -368,7 +368,11 @@ check('fixes19 JS source: publishSceneToOverlay integrates overlay.eval direct r
     /var st = \(typeof overlay\.status === 'function'\) \? overlay\.status\(\) : null;/.test(tweakCode) &&
     /if \(typeof st\.sendEngine === 'string'\) recordInfo\.sendEngine = st\.sendEngine;/.test(tweakCode) &&
     /if \(webview && evalAvailable\) \{/.test(tweakCode) &&
-    /overlay\.eval\('window\.__frame\(' \+ JSON\.stringify\(scene\) \+ '\);'\)/.test(tweakCode) &&
+    /overlay\.eval\('window\.__frame\(' \+ json \+ '\);'\)/.test(tweakCode) &&
+    /var json = \(sceneJsonCache && sceneJsonCache\.scene === scene && sceneJsonCache\.json\) \? sceneJsonCache\.json : JSON\.stringify\(scene\)/.test(tweakCode) &&
+    // one JSON.stringify per tick: sceneKey JSON is reused for the WebView eval payload (loopHz appended)
+    /sceneKey\.slice\(0, -1\) \+ ',"loopHz":' \+ scene\.loopHz \+ '\}'/.test(tweakCode) &&
+    !/JSON\.stringify\(scene\) \+ '\);'/.test(tweakCode) &&
     /if \(!ok && webview && evalAvailable\)/.test(tweakCode) &&
     /var ok = publishSceneToOverlay\(pubScene\);/.test(tweakCode) &&
     /recordInfo\.sendEngine = os\.sendEngine \|\| '';/.test(tweakCode) &&
@@ -1395,8 +1399,8 @@ const predPref = pkg.prefs.find((x) => x.key === 'predictionMs');
 const lwPref = pkg.prefs.find((x) => x.key === 'lineWidth');
 const slwPref = pkg.prefs.find((x) => x.key === 'snaplineWidth');
 const capPref = pkg.prefs.find((x) => x.key === 'captureProtection');
-check('package v1.1.27 prefs defaults: botColor #FF2D95, palette without green, updateHz 60 (slider 5-120), predictionMs 35 (slider 0-80, 0=OFF), renderFps 60 (default), lineWidth 0.5..3 default 1, snaplineWidth 0.25..10 step 0.25 default 1 (independent), labelBackdrop true, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動, AutoAim defaults OFF/140/頭/bots true/downed false/visibleCheck true, drag center 0.50/0.50 + maxDragPt 120 + noTargetGrace 500ms, maxStepPx 8 (human-priority cap), userOverrideMs 0 (OFF), preset カスタム',
-    pkg.version === '1.1.27' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 60 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
+check('package v1.1.28 prefs defaults: botColor #FF2D95, palette without green, updateHz 60 (slider 5-120), predictionMs 35 (slider 0-80, 0=OFF), renderFps 60 (default), lineWidth 0.5..3 default 1, snaplineWidth 0.25..10 step 0.25 default 1 (independent), labelBackdrop true, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動, AutoAim defaults OFF/140/頭/bots true/downed false/visibleCheck true, drag center 0.50/0.50 + maxDragPt 120 + noTargetGrace 500ms, maxStepPx 8 (human-priority cap), userOverrideMs 0 (OFF), preset カスタム',
+    pkg.version === '1.1.28' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 60 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
     !!predPref && predPref.kind === 'slider' && predPref.default === 35 && predPref.min === 0 && predPref.max === 80 && predPref.step === 1 &&
     prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' && prefDef('renderFps') === '60' &&
     !!lwPref && lwPref.min === 0.5 && lwPref.max === 3 && lwPref.step === 0.25 && lwPref.default === 1 &&
@@ -2298,15 +2302,16 @@ check('workflow Publish release run block stays under the 21000-char expression 
     pubRunLen < 21000 - 1000 && /cat \.github\/release-notes\.txt/.test(workflowM.slice(pubRunIdx, pubRunEnd)) &&
     releaseNotesM.includes('- KnivesESP v1.1.25 prefs cleanup + snapline fix') &&
     releaseNotesM.includes('- KnivesESP v1.1.27 ESP visual refresh + below-box labels') &&
+    releaseNotesM.includes('- KnivesESP v1.1.28 cooperative scheduler') &&
     releaseNotesM.includes('- UX improvements outside ESP') &&
     !releaseNotesM.includes('KnivesESP v1.1.24 prefs UI cleanup') && !releaseNotesM.includes('KnivesESP v1.1.26 ESP visual refresh') &&
     releaseNotesM.split('\n').filter(l => l.startsWith('- ')).length >= 40,
     JSON.stringify({ pubRunLen, noteLines: releaseNotesM.split('\n').length }));
-check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.27 auto:true kept, LabelFade updated, 9 built-ins (incl. TouchGuard JS)',
-    builtin.packages.length === 9 && builtinPkg.version === '1.1.27' && builtinPkg.auto === true &&
+check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.28 auto:true kept, LabelFade updated, 9 built-ins (incl. TouchGuard JS)',
+    builtin.packages.length === 9 && builtinPkg.version === '1.1.28' && builtinPkg.auto === true &&
     builtin.packages.some(p => p.id === 'com.shafuneko.touchguard') &&
     /function targetScale/.test(builtin.packages.find(p => p.id === 'com.34306.labelfade').script) &&
-    repoPkgFile && repoPkgFile.version === '1.1.27' && repoPkg && repoPkg.version === '1.1.27');
+    repoPkgFile && repoPkgFile.version === '1.1.28' && repoPkg && repoPkg.version === '1.1.28');
 
 // 5b. Common PrefsUI UX (v1.1.26): NOTE headings become real sections, long notes collapse, multiline text is read-only.
 const prefsUIM = fs.readFileSync(path.join(root, 'jinsb/PrefsUI.m'), 'utf8');
@@ -2339,6 +2344,15 @@ check('MCP.md tool count matches the registered tool set (43) and the UX section
 
 // 6. Synthetic memory-image fixture test of the KnivesESP Python-heap / camera / IEntity / skeleton chains.
 require('./test_knivesesp_mem.js').runMemoryTests(tweakCode, check);
+
+// 6b. Cooperative scheduler (orchestrator) host tests: ordering/interval/deadline, slicing/cursors, per-tick read cap,
+// failure isolation/backoff/timeout, lag watchdog shedding/recovery, AutoAim-lock priority, snapshot atomicity.
+require('./test_knivesesp_scheduler.js').runSchedulerTests(tweakCode, check);
+const schedDocM = fs.readFileSync(path.join(root, 'SCHEDULER.md'), 'utf8');
+check('SCHEDULER.md documents the orchestrator design, P0-P3 task/priority/budget table, snapshot/slicing/backoff/watchdog, diagnostics and device verification steps',
+    /p0\.target_camera/.test(schedDocM) && /p0\.autoaim/.test(schedDocM) && /p1\.entities/.test(schedDocM) && /p2\.visuals/.test(schedDocM) && /p3\.candidates/.test(schedDocM) &&
+    /p3\.recovery/.test(schedDocM) && /sliceCursor/.test(schedDocM) && /espStatus\(\)\.scheduler/.test(schedDocM) && /schedTotalReads/.test(schedDocM) &&
+    /watchdog/.test(schedDocM) && /実機確認手順/.test(schedDocM) && /スナップショット/.test(schedDocM) && /バックオフ/.test(schedDocM) && /readCallsMax/.test(schedDocM));
 
 // 7. TouchGuard (ghost-touch blocker) tweak: C core (coordinates / hit test / clustering) + wiring checks.
 require('./test_touchguard.js').runTouchGuardTests(check, root);
