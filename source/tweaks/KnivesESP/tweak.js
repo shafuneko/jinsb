@@ -1930,12 +1930,12 @@ function autoAimReleaseTouch(reason) {
     var ok = !!(r && r.ok);
     if (!ok) {
         autoAim.failures++; autoAim.lastError = 'touch.up: ' + ((r && r.error) || 'failed');
-        var c = autoAimTouchCall('cancel', [{ id: autoAim.fingerId }]);
-        if (!(c && c.ok)) {
-            autoAim.failures++; autoAim.lastError += ' / touch.cancel: ' + ((c && c.error) || 'failed');
-            var ca = autoAimTouchCall('cancel', []);
-            if (!(ca && ca.ok)) { autoAim.failures++; autoAim.lastError += ' / cancel-all: ' + ((ca && ca.error) || 'failed'); }
-        }
+  var c = autoAimTouchCall('cancel', [{ id: autoAim.fingerId }]);
+  if (!(c && c.ok)) {
+  // Never fall back to an all-finger cancel: it could affect a physical finger or another synthetic owner.
+  // Only the AutoAim finger id is ever cancelled; a failure is reported and no global cancel is sent.
+  autoAim.failures++; autoAim.lastError += ' / touch.cancel: ' + ((c && c.error) || 'failed');
+  }
     }
     autoAim.touchDown = false; autoAim.ups++; autoAim.lastReleaseReason = reason || ''; autoAim.releaseCount++;
     autoAim.curX = autoAim.baseX; autoAim.curY = autoAim.baseY; autoAim.offX = 0; autoAim.offY = 0;

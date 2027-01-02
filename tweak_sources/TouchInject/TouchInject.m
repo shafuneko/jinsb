@@ -1561,8 +1561,11 @@ static void ti_build_dispatch_plan(int phase, const TiConversion *c, int fingerI
     int targetActive = (phase == TI_PHASE_DOWN || phase == TI_PHASE_MOVE) ? 1 : 0;
     plan->activeAfter = (targetActive || others > 0) ? 1 : 0;
     plan->parentMask = TI_DIGITIZER_EVENT_RANGE | TI_DIGITIZER_EVENT_TOUCH | TI_DIGITIZER_EVENT_IDENTITY;
-    plan->parentRange = plan->activeAfter ? 1 : 0;
-    plan->parentTouch = plan->activeAfter ? 1 : 0;
+    // ZXTouch / ios-mcp keep the synthetic hand collection Range/Touch = 1 even on the last up; only the
+    // target child carries range/touch = 0. Zeroing the parent aggregate can be interpreted as "all
+    // touches on this digitizer ended" and must never be used while a physical finger is held.
+    plan->parentRange = 1;
+    plan->parentTouch = 1;
 }
 
 static CFTypeRef ti_local_make_parent(uint64_t ts, const TiDispatchPlan *plan) {
@@ -2911,11 +2914,10 @@ __attribute__((used)) NSDictionary *touchinject_cancel(double x, double y, int f
     return touchinject_phase(@"cancel", x, y, fingerId, @"upright", nil);
 }
 
-// Cancel/up every synthetic finger id 0..7 (residual down cleanup). For each finger an up event (range=0,
-// touch=0) and then a cancel event (plus Cancel bit 0x80) are sent using the last known upright point of
-// that finger or the upright centre. Only safe APIs (iohid_local -> iohid_sb via auto, or an explicit
-// safe api) are used; the disabled bks_send is rejected. Local finger state is reset for all fingers even
-// if a send fails (the failure is reported in errors/error), because this is the safety cleanup path.
+// Cancel only the synthetic fingers that TouchInject currently knows are down (gState.fingerActive).
+// Blindly sending up/cancel for all ids 0..7 (or any all-finger fallback) is forbidden: those events
+// could affect a physical finger or another owner if collection routing ever overlaps. If no synthetic
+// finger is active this function sends zero HID events (a local state reset only) and reports ok.
 __attribute__((used)) NSDictionary *touchinject_cancel_all(NSString *api) {
     if (!gInstalled) return ti_error_result(@"TouchInject tweak is not loaded (enable its switch in Tweaks and Inject)", nil);
     if (g_rl_ready == 0 || g_inj_ready == 0) return ti_error_result(@"not injected: tap Inject on the Log tab first (or run_action {\"action\":\"inject\"})", nil);
@@ -2940,31 +2942,42 @@ __attribute__((used)) NSDictionary *touchinject_cancel_all(NSString *api) {
         pthread_mutex_unlock(&gLock);
         double lw = 0.0, lh = 0.0;
         ti_logical_size(rot, natW, natH, &lw, &lh);
-        int ids[TI_MAX_FINGERS];
-        int n = ti_cancel_all_finger_ids(ids, TI_MAX_FINGERS);
+        int allIds[TI_MAX_FINGERS];
+        int nAll = ti_cancel_all_finger_ids(allIds, TI_MAX_FINGERS);
         NSMutableArray *rows = [NSMutableArray array];
-        int sent = 0, errors = 0;
-        for (int k = 0; k < n; k++) {
-            int fid = ids[k];
+        int activeCount = 0, skippedInactive = 0, sent = 0, errors = 0;
+        for (int k = 0; k < nAll; k++) {
+            int fid = allIds[k];
+            BOOL active = NO;
             double fx = lw / 2.0, fy = lh / 2.0;
             pthread_mutex_lock(&gLock);
-            if (gState.fingerHas[fid]) { fx = gState.fingerX[fid]; fy = gState.fingerY[fid]; }
+            active = gState.fingerActive[fid] ? YES : NO;
+            if (active) {
+                if (gState.fingerHas[fid]) { fx = gState.fingerX[fid]; fy = gState.fingerY[fid]; }
+                else { fx = lw / 2.0; fy = lh / 2.0; }
+            }
             pthread_mutex_unlock(&gLock);
-            NSDictionary *up = ti_phase_impl(TI_PHASE_UP, fx, fy, @"upright", fid, api, NO, NO);
-            BOOL upOk = [up[@"ok"] boolValue];
+            if (!active) { skippedInactive++; continue; }
+            activeCount++;
             NSDictionary *ca = ti_phase_impl(TI_PHASE_CANCEL, fx, fy, @"upright", fid, api, YES, NO);
             BOOL caOk = [ca[@"ok"] boolValue];
-            if (upOk) sent++;
+            NSDictionary *up = nil;
+            BOOL upOk = NO;
+            if (!caOk) {
+                up = ti_phase_impl(TI_PHASE_UP, fx, fy, @"upright", fid, api, NO, NO);
+                upOk = [up[@"ok"] boolValue];
+            }
             if (caOk) sent++;
-            if (!upOk || !caOk) errors++;
-            NSString *rowApi = [up[@"api"] isKindOfClass:NSString.class] && [up[@"api"] length] ? up[@"api"]
-                             : ([ca[@"api"] isKindOfClass:NSString.class] ? ca[@"api"] : @"");
-            [rows addObject:@{@"id": @(fid), @"uprightX": @(fx), @"uprightY": @(fy),
-                              @"upOk": @(upOk ? YES : NO), @"cancelOk": @(caOk ? YES : NO),
-                              @"upError": up[@"error"] ?: @"", @"cancelError": ca[@"error"] ?: @"",
+            if (upOk) sent++;
+            BOOL released = caOk || upOk;
+            if (!released) errors++;
+            NSString *rowApi = [ca[@"api"] isKindOfClass:NSString.class] && [ca[@"api"] length] ? ca[@"api"]
+                             : ([up[@"api"] isKindOfClass:NSString.class] ? up[@"api"] : @"");
+            [rows addObject:@{@"id": @(fid), @"uprightX": @(fx), @"uprightY": @(fy), @"activeAtStart": @YES,
+                              @"cancelOk": @(caOk ? YES : NO), @"upFallbackOk": @(upOk ? YES : NO),
+                              @"upOk": @(released ? YES : NO),
+                              @"cancelError": ca[@"error"] ?: @"", @"upError": up[@"error"] ?: @"",
                               @"api": rowApi ?: @""}];
-            // Reset this finger's local state regardless of the send result (safety); a failed clean-up is
-            // still reported in errors/error so status shows it (see initCleanup / lastError).
             pthread_mutex_lock(&gLock);
             gState.fingerActive[fid] = 0; gState.fingerDownAt[fid] = 0.0; gState.fingerHas[fid] = 0;
             gState.fingerX[fid] = 0.0; gState.fingerY[fid] = 0.0; gState.fingerLastPhase[fid] = -1;
@@ -2979,11 +2992,11 @@ __attribute__((used)) NSDictionary *touchinject_cancel_all(NSString *api) {
         downs = gState.downs; moves = gState.moves; ups = gState.ups; cancels = gState.cancels;
         sends = gState.sends; failures = gState.failures; taps = gState.taps;
         pthread_mutex_unlock(&gLock);
-        BOOL ok = (sent > 0 && errors == 0) ? YES : NO;
-        NSString *errorText = ok ? @"" : [NSString stringWithFormat:@"cancel_all: %d of %d finger releases failed (finger state reset anyway)", errors, n];
+        BOOL ok = (errors == 0) ? YES : NO;
+        NSString *errorText = ok ? @"" : [NSString stringWithFormat:@"cancel_all: %d of %d active synthetic finger releases failed (state reset; no blind/all-finger events)", errors, activeCount];
         if (!ok) ti_set_last_error(errorText);
         gLastAction = @"cancel_all";
-        rl_log(@"[touchinject] cancel_all: fingers=%d sent=%d errors=%d ok=%d", n, sent, errors, ok ? 1 : 0);
+        rl_log(@"[touchinject] cancel_all: active=%d skipped=%d sent=%d errors=%d ok=%d noBlind=1", activeCount, skippedInactive, sent, errors, ok ? 1 : 0);
         NSDictionary *first = rows.firstObject;
         NSMutableDictionary *out = [NSMutableDictionary dictionary];
         out[@"ok"] = @(ok ? YES : NO);
@@ -2992,7 +3005,10 @@ __attribute__((used)) NSDictionary *touchinject_cancel_all(NSString *api) {
         out[@"action"] = @"cancel_all";
         out[@"coords"] = @{};
         out[@"fingers"] = rows;
-        out[@"fingerCount"] = @(n);
+        out[@"fingerCount"] = @(activeCount);
+        out[@"activeAtStart"] = @(activeCount);
+        out[@"skippedInactive"] = @(skippedInactive);
+        out[@"noBlindEvents"] = @YES;
         out[@"sent"] = @(sent);
         out[@"errors"] = @(errors);
         out[@"stateReset"] = @YES;
@@ -3004,7 +3020,6 @@ __attribute__((used)) NSDictionary *touchinject_cancel_all(NSString *api) {
         out[@"logTag"] = @"[touchinject]";
         return out;
     } @catch (id e) {
-        // Safety first: reset local finger state even when an exception escapes.
         pthread_mutex_lock(&gLock);
         for (int i = 0; i < TI_MAX_FINGERS; i++) {
             gState.fingerActive[i] = 0; gState.fingerDownAt[i] = 0.0; gState.fingerHas[i] = 0; gState.fingerLastPhase[i] = -1;

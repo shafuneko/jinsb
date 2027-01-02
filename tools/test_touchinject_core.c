@@ -315,8 +315,8 @@ static void test_phase_masks_and_validation(void) {
           ti_hand_event_mask(TI_PHASE_MOVE) == 4 && ti_finger_event_mask(TI_PHASE_MOVE) == 4 &&
           ti_hand_range(TI_PHASE_MOVE) == 0 && ti_hand_touch(TI_PHASE_MOVE) == 1 &&
           ti_finger_range(TI_PHASE_MOVE) == 1 && ti_finger_touch(TI_PHASE_MOVE) == 1);
-    CHECK("up: hand mask Touch(2) touch=0; finger mask 3 range=0 touch=0",
-          ti_hand_event_mask(TI_PHASE_UP) == 2 && ti_finger_event_mask(TI_PHASE_UP) == 3 &&
+    CHECK("up: hand mask Touch(2) touch=0; finger mask Touch(2) range=0 touch=0 (reference injection style)",
+          ti_hand_event_mask(TI_PHASE_UP) == 2 && ti_finger_event_mask(TI_PHASE_UP) == 2 &&
           ti_hand_range(TI_PHASE_UP) == 0 && ti_hand_touch(TI_PHASE_UP) == 0 &&
           ti_finger_range(TI_PHASE_UP) == 0 && ti_finger_touch(TI_PHASE_UP) == 0);
     CHECK("cancel: up-like with cancel bit 0x80 on the finger mask, touch=0",

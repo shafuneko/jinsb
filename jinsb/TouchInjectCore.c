@@ -365,11 +365,11 @@ uint32_t ti_hand_event_mask(int phase) {
 
 uint32_t ti_finger_event_mask(int phase) {
     switch (phase) {
-        case TI_PHASE_MOVE: return TI_DIGITIZER_EVENT_POSITION;
-        case TI_PHASE_CANCEL: return TI_DIGITIZER_EVENT_RANGE | TI_DIGITIZER_EVENT_TOUCH | TI_DIGITIZER_EVENT_CANCEL;
-        case TI_PHASE_DOWN:
-        case TI_PHASE_UP:
-        default: return TI_DIGITIZER_EVENT_RANGE | TI_DIGITIZER_EVENT_TOUCH;
+    case TI_PHASE_MOVE: return TI_DIGITIZER_EVENT_POSITION;
+    case TI_PHASE_CANCEL: return TI_DIGITIZER_EVENT_RANGE | TI_DIGITIZER_EVENT_TOUCH | TI_DIGITIZER_EVENT_CANCEL;
+    case TI_PHASE_UP: return TI_DIGITIZER_EVENT_TOUCH;   // reference touch injection: up = touch-changed only (range/touch 0)
+    case TI_PHASE_DOWN:
+    default: return TI_DIGITIZER_EVENT_RANGE | TI_DIGITIZER_EVENT_TOUCH;
     }
 }
 

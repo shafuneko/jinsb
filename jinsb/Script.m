@@ -472,7 +472,8 @@ static NSDictionary *script_mem_module_lookup(pid_t pid, NSString *name) {
 // Exposes touch.down/move/up/cancel/tap/status to persistent scripts. All calls run on rl_tweak_queue (script timers /
 // script_eval) and go through the same touchinject_* entry points as MCP touch_inject (safe APIs: iohid_local ->
 // iohid_sb; bks_send is rejected by TouchInject). Per-script finger ownership lets stop/reload/switch-off release
-// only this script's synthetic fingers (and fall back to touchinject_cancel_all when a cancel fails).
+// only this script's synthetic fingers one by one. Never use an all-finger cancel fallback: a synthetic
+// up/cancel must only ever target that script's own synthetic finger id and never a physical finger.
 static NSMutableDictionary<NSString *, NSMutableSet<NSNumber *> *> *gScriptTouchFingers;
 
 static NSMutableDictionary *script_touch_fingers(void) {
@@ -504,12 +505,10 @@ static void script_touch_release_owner(NSString *identifier) {
     NSMutableSet *set = nil;
     @synchronized (script_touch_fingers()) { set = [gScriptTouchFingers[identifier] copy]; [gScriptTouchFingers removeObjectForKey:identifier]; }
     if (!set.count || !g_rl_ready) return;
-    BOOL allOk = YES;
     for (NSNumber *n in set) {
-        @try { NSDictionary *r = touchinject_phase(@"cancel", NAN, NAN, n.intValue, nil, nil); if (![r[@"ok"] boolValue]) allOk = NO; }
-        @catch (id e) { allOk = NO; }
+        @try { (void)touchinject_phase(@"cancel", NAN, NAN, n.intValue, nil, nil); }
+        @catch (id e) {}
     }
-    if (!allOk) { @try { (void)touchinject_cancel_all(nil); } @catch (id e) {} }
 #endif
 }
 void script_touch_release_all(void) {
@@ -519,12 +518,10 @@ void script_touch_release_all(void) {
         NSMutableSet *all = [NSMutableSet set];
         @synchronized (script_touch_fingers()) { for (NSMutableSet *s in gScriptTouchFingers.allValues) [all unionSet:s]; [gScriptTouchFingers removeAllObjects]; }
         if (!all.count) return;
-        BOOL allOk = YES;
         for (NSNumber *n in all) {
-            @try { NSDictionary *r = touchinject_phase(@"cancel", NAN, NAN, n.intValue, nil, nil); if (![r[@"ok"] boolValue]) allOk = NO; }
-            @catch (id e) { allOk = NO; }
+            @try { (void)touchinject_phase(@"cancel", NAN, NAN, n.intValue, nil, nil); }
+            @catch (id e) {}
         }
-        if (!allOk) { @try { (void)touchinject_cancel_all(nil); } @catch (id e) {} }
     };
     if (rl_on_tweak_thread()) rel();
     else {
@@ -629,12 +626,34 @@ static void script_bind_touch(JSContext *c, NSString *identifier) {
         if (finger < 0 || finger > 7) return script_touch_error(mc, @"finger id must be 0..7");
         if (script_touch_api_disabled(api)) return script_touch_error(mc, @"api bks_send is disabled; use auto / iohid_local / iohid_sb");
         @try {
-            NSDictionary *r = nil;
-            if (!all && hasFinger) r = touchinject_phase(@"cancel", NAN, NAN, finger, space, api);
-            else r = touchinject_cancel_all(api);
-            if (!all && hasFinger) { if ([r[@"ok"] boolValue]) script_touch_owner_remove(identifier, finger); }
-            else script_touch_owner_clear_all();
-            return obj_to_js(script_touch_compact(r, @"cancel", NAN, NAN), mc);
+            if (!all && hasFinger) {
+                NSDictionary *r = touchinject_phase(@"cancel", NAN, NAN, finger, space, api);
+                if ([r[@"ok"] boolValue]) script_touch_owner_remove(identifier, finger);
+                return obj_to_js(script_touch_compact(r, @"cancel", NAN, NAN), mc);
+            }
+            // No id / all:true cancels only the synthetic fingers owned by this script, one by one.
+            // Global all-finger cancel is never used by the JS API.
+            NSMutableSet *owned = [NSMutableSet set];
+            @synchronized (script_touch_fingers()) {
+                NSMutableSet *set = gScriptTouchFingers[identifier];
+                if (set) { [owned unionSet:set]; [gScriptTouchFingers removeObjectForKey:identifier]; }
+            }
+            NSMutableArray *rows = [NSMutableArray array];
+            int sent = 0, errors = 0;
+            for (NSNumber *n in owned) {
+                NSDictionary *r = touchinject_phase(@"cancel", NAN, NAN, n.intValue, space, api);
+                BOOL ok = [r[@"ok"] boolValue];
+                if (ok) sent++; else errors++;
+                [rows addObject:@{@"id": n, @"ok": @(ok ? YES : NO),
+                                  @"error": [r[@"error"] isKindOfClass:NSString.class] ? r[@"error"] : @"",
+                                  @"api": [r[@"api"] isKindOfClass:NSString.class] ? r[@"api"] : @""}];
+            }
+            BOOL okAll = errors == 0 ? YES : NO;
+            NSDictionary *out = @{@"ok": @(okAll), @"action": @"cancel", @"scope": @"owned",
+                                  @"fingerCount": @(owned.count), @"sent": @(sent), @"errors": @(errors),
+                                  @"fingers": rows, @"api": @"",
+                                  @"error": okAll ? @"" : [NSString stringWithFormat:@"owned finger cancel failed (%d of %d)", errors, (int)owned.count]};
+            return obj_to_js(out, mc);
         } @catch (id e) { return script_touch_error(mc, [NSString stringWithFormat:@"touch.cancel exception: %@", e]); }
     };
     touch[@"tap"] = ^JSValue *(JSValue *xV, JSValue *yV, JSValue *durV) {

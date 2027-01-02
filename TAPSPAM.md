@@ -60,7 +60,7 @@
 | `SPAM_STOPPED` | `maxHoldMs`（0=無制限、ハード上限 60 秒）到達で連打停止。指が離れるまで待機 |
 
 - **短押し**（長押し時間前に離す）: 何も送らず `IDLE` へ（`shortPresses` カウント）。
-- **指を離す / キャンセル**: 即停止。未 up の合成タッチがあれば **必ず cancel/up**（さらに失敗時は `touchinject_cancel_all(nil)`）で解放（§2.5）。
+- **指を離す / キャンセル**: 即停止。未 up の合成タッチがあれば **必ず cancel/up**（TapSpam finger id 5 のみ。失敗時も `touchinject_cancel_all` は使わず、物理指への波及を避ける）で解放（§2.5）。
 - **押しっぱなし中にボタンが動かない**: `SPAMMING` 中の `touchesMoved` は無視。位置・サイズ変更を伴う `config`/pref 変更/無効化は、まずアクティブセッションを安全に中断（未 up を解放）してから適用する。
 - 指保持中の `hitTest` は pass-through（§2.3）。短押しで何も起きず、離したら必ず解除・ボタン再表示。
 
@@ -94,14 +94,14 @@
 
 ### 2.5 残留ダウンゼロ（MilkyWay 誤長押し再発防止）
 
-- 合成タッチは TouchInject の安全 API（`touchinject_phase` / `touchinject_cancel_all`）のみ使用。`bks_send` は TouchInject 側で完全削除済みで、TapSpam からは一切触れない。
+- 合成タッチは TouchInject の安全 API（`touchinject_phase`、id5 固定）のみ使用。blind な `touchinject_cancel_all` は使わない。`bks_send` は TouchInject 側で完全削除済みで、TapSpam からは一切触れない。
 - down ごとに `gPendingDown` を立て、成功した down と up を `gDowns/gUps` で数える。**停止/キャンセル/最大継続/設定変更/無効化/up 失敗**のいずれでも、未 up があれば `tsp_release_pending()` が:
   1. `touchinject_phase("cancel", x, y, 0, "upright", nil)`（auto = iohid_local → iohid_sb）
   2. 失敗なら `touchinject_phase("up", ...)`
-  3. それでも失敗なら `touchinject_cancel_all(nil)`（全 finger 解放）
+  3. それでも失敗なら **cancel_all は使わず** per-finger 失敗を記録して終了（物理指・他 synthetic owner を守るため）
   を実行し、`gUps/gCancels` を釣り合わせる。失敗時は `lastError` と `residual.downUpDelta` / `residualDown:true` に残す。
 - up が失敗した場合は緊急 cancel 後に連打を停止（`up_failed`、`gSpamFault=true`、ボタンは「停止」表示）。物理指がまだ下なら離した時にセッション終了。
-- **Inject/ロード時クリーンアップ**: tweak constructor（Inject 後）で probe の後に `touchinject_cancel_all(nil)` を実行し、結果を `status.initCleanup` に残す（`done:true, ok:true, sent:16, errors:0` 期待）。TouchInject 自身の initCleanup と合わせて残留合成ダウンを掃除する。
+- **Inject/ロード時クリーンアップ**: tweak constructor（Inject 後）は blind cancel_all を呼ばず、`status.initCleanup` に no-op 記録（`done:true, ok:true, sent:0, errors:0, skipped:true, reason:"cancel_all disabled: no blind synthetic up/cancel at inject (physical-finger safety)"`）を残す。TouchInject 自身の initCleanup と合わせて残留合成ダウンを掃除する。
 - `status.residual` に `tapspamPendingDown`, `downUpDelta`, `touchInjectDownFingerCount`, `touchInjectResidualDown`, `touchInjectDownFingers` を表示し、`residualDown`/`residualFingers` をトップレベルにも出す。アイドル時に `downs == ups`・`residualDown:false` が正常。
 - 失敗が 5 回連続した場合は連打を停止（`down_failures` / `pick_failed`）してエラー表示。
 
@@ -263,6 +263,17 @@
 
 ---
 
+### 2.11 合成 up/cancel の物理非干渉（2027-01-01 追加, TOUCHINJECT.md §2.4.5）
+
+- owner 仮説「合成 finger の up が物理タッチに干渉しているのでは？」を受け、TapSpam は **TapSpam finger id5 単独の cancel/up のみ**を使い、`touchinject_cancel_all` フォールバックを全廃した。
+  - `tsp_release_pending`: cancel(id5) → up(id5)。両方失敗でも `pending release FAILED (...): ... no all-finger cancel fallback` を記録し、blind cancel_all は送らない。
+  - `tsp_do_tap_up` の up 失敗時: cancel(id5) のみ。失敗しても cancel_all しない。
+  - `tapspam_cancel`（MCP cancel/stop）: abort 後、未解放 pending がある場合のみ id5 を cancel。status は `fingerCancelOk`, `fingerCancelSent`, `cancelAllDisabled:true`（旧 `cancelAllOk` は廃止）。
+  - コンストラクタの initCleanup は no-op 記録（`sent:0, skipped:true, reason:"cancel_all disabled..."`）。
+- TouchInject 側は up 子を `Touch(2)`/range=0/touch=0、hand parent を常に `EventMask=0x23/Range=1/Touch=1`（collection handIndex99/handIdentity0x100）にし、物理指への波及を避ける（TOUCHINJECT.md §2.4.5）。実機確認は物理射撃保持中に合成 id5/id6 の down→up（moveなし）で射撃継続・カメラ不変、cancel_all が active=0 で HID イベント 0 件であることを確認する。
+
+---
+
 ## 3. MCP ツール `tapspam`
 
 `jinsb/MCP.m` 登録。Inject 済み + TouchInject/TapSpam tweak 有効（既定 ON）で使用。tweak キュー timeout 15s。
@@ -279,7 +290,7 @@
 | `center {x?, y?}` | x,y があればその upright 座標へ移動（`space:"natural"` 可）、無ければ upright 画面中央へ移動して保存。 |
 | `reset` (alias `reset_position`) | 保存位置を削除して既定の右下へ戻す。 |
 | `simulate {durationMs}` | **非同期の模擬長押し**（既定 1500ms、100〜10000。`longPressDelayMs` 待機を含む）。ボタン位置で pass-through を立てて連打し、時間到達で自動停止・up/cancel 解放。即座に `{ok, action:"simulate", started:true, durationMs, simulatedUntil, …status}` を返す。後で `status` を見ると taps/lastPoints/measured を確認できる。 |
-| `cancel` (alias `stop`) | アクティブな物理/模擬セッションを即中断し、未 up を解放、`touchinject_cancel_all(nil)` も実行して残留ゼロを保証。 |
+| `cancel` (alias `stop`) | アクティブな物理/模擬セッションを即中断し、未 up を TapSpam finger id5 の per-finger cancel で解放（pending があった場合のみ送信）。`cancel_all` は使わない（`fingerCancelOk`/`fingerCancelSent`/`cancelAllDisabled:true`）。 |
 
 ### 3.2 `config` キー
 
@@ -321,7 +332,7 @@
 - `tap #n down upright=(...) natural=(...) buttonUpright=(...) size=... shape=... interval=...ms`
 - `spam stopped: reason=... taps=... downs=... ups=...` / `session end: ...`
 - `pending release ok (...) at (...)` / `pending release FAILED ...` / `tap up failed: ... -> emergency cancel`
-- `simulate started: duration=...` / `cancel: active=... touchinjectCancelAllOk=...`
+- `simulate started: duration=...` / `cancel: active=... pending=... finger5CancelOk=... error=...`
 
 ### 3.4 呼び出し例（MCP）
 
@@ -335,7 +346,7 @@
 {"action": "reset"}                               // 既定右下へ
 {"action": "simulate", "durationMs": 1500}        // 模擬長押し→1.5秒後に自動停止
 {"action": "status"}                              // taps/lastPoints/measured/residual/passThrough を確認
-{"action": "cancel"}                              // 即停止＋残留解放（cancel_all）
+{"action": "cancel"}                              // 即停止＋未解放 pending を id5 単独 cancel（cancel_all 不使用）
 {"action": "hide"}
 ```
 
@@ -356,7 +367,7 @@
 ## 5. 安全・共存
 
 - **ESP / TouchGuard / TouchInject を壊さない**: TapSpam は Alert+15 の独立した小窓・別クラス（`TapSpamButtonWindow`/`TapSpamButtonView`）。ESP（Alert+5 `AXUIPassiveWindow`）や TouchGuard（Alert+12 の遮断窓）のソース・ウィンドウには触れない。非表示時は完全パススルー、表示中もボタン形状の外側と指保持中の新規タッチは下へ抜ける。
-- **残留合成タッチゼロ**: §2.5 のとおり停止/キャンセル/最大継続/エラー/設定変更/無効化/respring で未 up を必ず cancel/up（+ cancel_all フォールバック）。Inject 時にも `touchinject_cancel_all(nil)`。`counts.downs == counts.ups`、`residualDown:false`、TouchInject `downFingers:[]` が正常。MilkyWay 誤長押し（残留合成ダウン）を再発させない。
+- **残留合成タッチゼロ**: §2.5 のとおり停止/キャンセル/最大継続/エラー/設定変更/無効化/respring で未 up を必ず cancel/up（TapSpam finger id5 のみ。cancel_all フォールバックは廃止＝物理指保護）。Inject 時も blind cancel_all は送らない。`counts.downs == counts.ups`、`residualDown:false`、TouchInject `downFingers:[]` が正常。MilkyWay 誤長押し（残留合成ダウン）を再発させない。
 - **危険 API なし**: `bks_send`/`BKSHID`/BackBoardServices は一切呼ばない（TouchInject 側で削除済み）。Game プロセスへの注入はしない（合成タッチは SpringBoard の TouchInject 経由）。
 - **例外ガード**: すべての remote 呼び出し・コールバック・タイマーは `@try/@catch`。タッチコールバックから例外を SpringBoard へ漏らさない。
 - **回転 4 方向**: upright/natural 変換は TouchInjectCore と同一規約（activeInterfaceOrientation → UIDevice → FBS → scene → 前回）。保存位置は自然座標なので回転後も同じ物理位置に表示（upright へ再変換）。ボタンのウィンドウ座標系（natural/rotated）は初回 layout で判定し、コールバックは window-local + frame origin で upright を求める。

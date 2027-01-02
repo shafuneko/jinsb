@@ -27,8 +27,8 @@
 //     TouchGuard / ESP / the game below the button while the physical finger's existing touch keeps being
 //     delivered to TapSpamButtonView. When disabled/hidden the window is hidden = complete pass-through.
 //   * Residual-down safety: a pending synthetic down is ALWAYS released on stop/cancel/max-hold/failure
-//     with touchinject_phase("cancel"/"up") and, if that fails, touchinject_cancel_all(nil). At Inject/load
-//     the constructor also runs touchinject_cancel_all(nil) (status.initCleanup). down/up counters in
+//     with touchinject_phase("cancel"/"up") scoped to TI_FINGER_ID_TAPSPAM only. Never use an all-finger
+//     cancel fallback (physical-finger safety). At Inject/load the constructor records a no-op initCleanup.
 //     status expose any mismatch (residual.downUpDelta).
 //   * State/geometry/timer work runs on rl_tweak_queue(); touch callbacks run on SpringBoard's parked
 //     thread and only touch the short gLock-protected shared snapshot / atomics and dispatch work to the
@@ -1311,8 +1311,8 @@ static void tsp_persist_position(void) {
     } @catch (id e) {}
 }
 
-// Release a pending synthetic down with TouchInject (cancel -> up -> cancel_all) and keep down/up
-// counters balanced when the release succeeds. Never throws; never uses the disabled bks_send.
+// Release a pending synthetic down with TouchInject (cancel -> up, TapSpam finger id 5 only) and keep
+// down/up counters balanced when the release succeeds. Never uses cancel_all or bks_send.
 static void tsp_release_pending(NSString *reason) {
     BOOL machinePending = tsp_machine_pending_down(&gMachine) ? YES : NO;
     if (!gPendingDown && !machinePending) return;
@@ -1332,16 +1332,9 @@ static void tsp_release_pending(NSString *reason) {
         }
         if (!ok) {
             gUpFails += 1;
-            NSDictionary *all = touchinject_cancel_all(nil);
-            if ([all[@"ok"] boolValue]) {
-                ok = YES;
-                gResidualReleases += 1;
-            } else {
-                gFailures += 1;
-                NSString *e2 = all[@"error"] ?: @"cancel_all failed";
-                gLastError = [NSString stringWithFormat:@"pending release FAILED (%@): cancel/up: %@; cancel_all: %@", reason ?: @"", err ?: @"", e2];
-                rl_log(@"[tapspam] pending release FAILED (%@): %@", reason ?: @"", gLastError);
-            }
+            gFailures += 1;
+            gLastError = [NSString stringWithFormat:@"pending release FAILED (%@): cancel/up failed (%@); no all-finger cancel fallback", reason ?: @"", err ?: @"failed"];
+            rl_log(@"[tapspam] pending release FAILED (%@): %@", reason ?: @"", gLastError);
         }
     } @catch (id e) {
         gFailures += 1;
@@ -1436,8 +1429,8 @@ static void tsp_do_tap_up(double now) {
         gLastUpAt = now;
         return;
     }
-    // Up failed: release via cancel / cancel_all so no synthetic finger can stay down, then stop the spam
-    // loop safely (status keeps the error and the physical finger is still tracked until released).
+    // Up failed: release via a per-finger cancel (TapSpam finger id 5 only; never cancel_all so physical
+    // fingers and other synthetic owners are untouched), then stop the spam loop safely.
     NSString *upErr = r[@"error"] ?: @"up failed";
     gFailures += 1;
     gUpFails += 1;
@@ -1448,9 +1441,7 @@ static void tsp_do_tap_up(double now) {
         NSDictionary *c = touchinject_phase(@"cancel", ux, uy, TI_FINGER_ID_TAPSPAM, @"upright", nil);
         rel = [c[@"ok"] boolValue];
         if (!rel) {
-            NSDictionary *all = touchinject_cancel_all(nil);
-            if ([all[@"ok"] boolValue]) { rel = YES; gResidualReleases += 1; }
-            else gLastError = [NSString stringWithFormat:@"tap up failed (%@) and cancel_all failed (%@)", upErr, all[@"error"] ?: @""];
+            gLastError = [NSString stringWithFormat:@"tap up failed (%@) and cancel failed (%@); no all-finger cancel fallback", upErr, c[@"error"] ?: @"cancel failed"];
         }
     } @catch (id e) {
         gLastError = [NSString stringWithFormat:@"tap up failed (%@) and cancel exception: %@", upErr, e];
@@ -2256,18 +2247,25 @@ __attribute__((used)) NSDictionary *tapspam_cancel(void) {
     if (!gInstalled) return tsp_error_status(@"TapSpam tweak is not loaded (enable its switch in Tweaks and Inject)");
     if (g_rl_ready == 0 || g_inj_ready == 0) return tsp_error_status(@"not injected: tap Inject on the Log tab first (or run_action {\"action\":\"inject\"})");
     @try {
+        BOOL wasPending = (gPendingDown || tsp_machine_pending_down(&gMachine)) ? YES : NO;
         BOOL wasActive = gSessionActive || gSimulated || gPendingDown || tsp_machine_holding(&gMachine);
         tsp_abort_session(@"mcp_cancel");
-        NSDictionary *cleanup = touchinject_cancel_all(nil);
-        BOOL cleanupOk = [cleanup[@"ok"] boolValue];
+        NSDictionary *cleanup = nil;
+        BOOL cleanupOk = YES;
+        if (wasPending) {
+            cleanup = touchinject_phase(@"cancel", NAN, NAN, TI_FINGER_ID_TAPSPAM, @"upright", nil);
+            cleanupOk = [cleanup[@"ok"] boolValue];
+        }
         gLastAction = @"cancel";
-        rl_log(@"[tapspam] cancel: active=%d touchinjectCancelAllOk=%d errors=%@", wasActive ? 1 : 0, cleanupOk ? 1 : 0, cleanup[@"errors"] ?: @0);
+        rl_log(@"[tapspam] cancel: active=%d pending=%d finger5CancelOk=%d error=%@", wasActive ? 1 : 0, wasPending ? 1 : 0, cleanupOk ? 1 : 0, cleanup[@"error"] ?: @"");
         NSMutableDictionary *out = [tapspam_status() mutableCopy];
         out[@"action"] = @"cancel";
         out[@"aborted"] = @(wasActive ? YES : NO);
-        out[@"cancelAllOk"] = @(cleanupOk ? YES : NO);
+        out[@"fingerCancelOk"] = @(cleanupOk ? YES : NO);
+        out[@"fingerCancelSent"] = @(wasPending ? YES : NO);
+        out[@"cancelAllDisabled"] = @YES;
         out[@"ok"] = @(cleanupOk || !wasActive ? YES : NO);
-        if (!cleanupOk) out[@"error"] = cleanup[@"error"] ?: @"touchinject_cancel_all failed";
+        if (!cleanupOk) out[@"error"] = cleanup[@"error"] ?: @"TapSpam finger5 cancel failed";
         return out;
     } @catch (id e) {
         NSString *msg = [NSString stringWithFormat:@"tapspam_cancel exception: %@", e];
@@ -2323,7 +2321,11 @@ __attribute__((constructor)) static void tapspam_ctor(void) {
             @try {
                 if (!gInstalled) return;
                 NSDictionary *cleanup = nil;
-                if (g_rl_ready && g_inj_ready) cleanup = touchinject_cancel_all(nil);
+                if (g_rl_ready && g_inj_ready) {
+                    cleanup = @{@"done": @YES, @"ok": @YES, @"sent": @0, @"errors": @0,
+                                @"skipped": @YES,
+                                @"reason": @"cancel_all disabled: no blind synthetic up/cancel at inject (physical-finger safety)"};
+                }
                 NSMutableDictionary *ic = cleanup ? [cleanup mutableCopy] : [NSMutableDictionary dictionary];
                 ic[@"done"] = @(cleanup ? YES : NO);
                 ic[@"at"] = @([[NSDate date] timeIntervalSince1970]);

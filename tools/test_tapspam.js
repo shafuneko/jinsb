@@ -334,13 +334,16 @@ function runTapSpamTests(check, root) {
         /prefs_set\(kTSTweak, @"buttonSizePt"/.test(tweak) && /prefs_set\(kTSTweak, @"baseRateHz"/.test(tweak) &&
         /prefs_set\(kTSTweak, @"maxRateHz"/.test(tweak) && /prefs_set\(kTSTweak, @"rateTolerance"/.test(tweak) &&
         /rl_pref_changed\("TapSpam"/.test(tweak) && /tsp_pref_changed/.test(tweak));
-    check('TapSpam tweak: residual-down safety — pending synthetic down always released (cancel -> up -> touchinject_cancel_all), up failures handled, down/up counters balanced, Inject/load init cleanup',
+    check('TapSpam tweak: residual-down safety — pending synthetic down released per-finger (cancel -> up, id5 only; no cancel_all fallback), up failures handled, down/up counters balanced, safe no-op init cleanup',
         /tsp_release_pending\(NSString \*reason\)/.test(tweak) && /touchinject_phase\(@"cancel", px, py, TI_FINGER_ID_TAPSPAM, @"upright", nil\)/.test(tweak) &&
-        /touchinject_phase\(@"up", px, py, TI_FINGER_ID_TAPSPAM, @"upright", nil\)/.test(tweak) && /touchinject_cancel_all\(nil\)/.test(tweak) &&
+        /touchinject_phase\(@"up", px, py, TI_FINGER_ID_TAPSPAM, @"upright", nil\)/.test(tweak) &&
+        !/touchinject_cancel_all/.test(tweak) &&
+        /no all-finger cancel fallback/.test(tweak) &&
         /tap up failed/.test(tweak) && /emergency cancel/.test(tweak) && /gUpFails \+= 1;/.test(tweak) &&
         /gUps \+= 1;/.test(tweak) && /gDowns \+= 1;/.test(tweak) && /gCancels \+= 1;/.test(tweak) &&
         /downUpDelta = gDowns - gUps/.test(tweak) && /residualDown/.test(tweak) &&
-        /cleanup = touchinject_cancel_all\(nil\);/.test(tweak) && /gInitCleanup = \[ic copy\];/.test(tweak) &&
+        /cancel_all disabled: no blind synthetic up\/cancel at inject/.test(tweak) && /gInitCleanup = \[ic copy\];/.test(tweak) &&
+        /fingerCancelOk/.test(tweak) && /cancelAllDisabled/.test(tweak) &&
         /initCleanup done=%d/.test(tweak) && /gMachine\.state = TSP_STATE_IDLE/.test(tweak) &&
         /tsp_finish_spam\(@"up_failed"\)/.test(tweak) && /if \(gPendingDown \|\| tsp_machine_pending_down\(&gMachine\)\)/.test(tweak));
     check('TapSpam tweak: button visual size/shape matches window/view/hit-test/spam range (frame size, cornerRadius, atomic shape/size, label font) and pressed/drag/spam colour change',
@@ -511,7 +514,7 @@ function runTapSpamTests(check, root) {
             /_tapspam_status/.test(asm) && /_tapspam_config/.test(asm) && /_tapspam_set_enabled/.test(asm) &&
             /_tapspam_reset_position/.test(asm) && /_tapspam_simulate/.test(asm) && /_tapspam_cancel/.test(asm) &&
             /_tsp_pick_tap_point/.test(asm) && /_tsp_rate_lower_hz/.test(asm) && /_tsp_machine_tick/.test(asm) &&
-            /_tsp_point_in_button/.test(asm) && /_touchinject_phase/.test(asm) && /_touchinject_cancel_all/.test(asm) &&
+            /_tsp_point_in_button/.test(asm) && /_touchinject_phase/.test(asm) && !/_touchinject_cancel_all/.test(asm) &&
             /sched_yield/.test(asm) && /hitTest:withEvent:/.test(asm) && /class_replaceMethod/.test(asm) && /_rl_plain_proxy/.test(asm) &&
             /_tsp_gate_begin/.test(asm) && /_tsp_gate_begin_simulated/.test(asm) && /_tsp_gate_move/.test(asm) &&
             /_tsp_gate_end/.test(asm) && /_tsp_gate_force_end/.test(asm) && /_tsp_gate_should_pass_through/.test(asm) &&

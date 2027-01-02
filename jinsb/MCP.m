@@ -1387,8 +1387,9 @@ static NSDictionary *MCPToolTouchInject(NSDictionary *arguments, BOOL *isError) 
             }
             if ([action isEqualToString:@"cancel"]) {
                 if (!hasIdArg || MCPBoolArg(arguments, @"all", NO)) {
-                    // No finger id (or all=true): release every synthetic finger (up + cancel for ids 0..7)
-                    // and reset local finger state. This is the reliable way to clear a residual down touch.
+                    // No finger id (or all=true): cancel only currently active synthetic fingers
+                    // (active-only; zero HID events when none are down; never blind up/cancel for ids 0..7
+                    // and never touch physical fingers). Local synthetic state is reset.
                     return touchinject_cancel_all(api);
                 }
                 if (!presentX || !presentY) {
@@ -1712,7 +1713,7 @@ static void MCPRegisterTools(void) {
         // ---- TouchInject synthetic touch injection (compiled tweak "TouchInject") ----
         MCPRegisterTool(@"touch_inject",
             @"TouchInject (合成タッチ注入, compiled tweak \"TouchInject\") synthetic system-wide touch injection from SpringBoard (no game injection; KnivesESP stays read-only). Actions: status (includes downFingers/maxDownMs/residualDown/initCleanup, plus physicalActive/physicalTouchCount/physicalFingerIds/physicalDetect/reservedIds/fingerMap for physical-vs-synthetic separation; reserved finger ids: 5=TapSpam, 6=AutoAim, 7=extra, 0=default) | tap {x,y} (down -> wait durationMs (default 30) -> up; always sends up/cancel cleanup on error) | down {x,y} | move {x,y} | up {x,y} | cancel {id optional; without id or with all:true releases ALL synthetic fingers 0..7 with up+cancel and resets state} | cancel_all | test_show | test_hide | test_tap {dx,dy optional offsets inside the test box; reports deliveredToTestView + matchedTestPoint + testView.lastPoint} | test_drag {fromDx,fromDy,toDx,toDy,steps,stepMs; reports movedDelta + deliveredMoved + matchedEndPoint; always releases on failure} | config {senderId}. x,y default to upright logical points (ESP scene coordinates, e.g. 1194x834 landscape on iPad13,4); space: \"upright\" (default) | \"natural\" (natural portrait points) | \"normalized\" (0..1 of the upright display). id = finger index 0..7 (default 0). api: \"auto\" (default; ONLY iohid_local -> iohid_sb, both verified on device) | \"iohid_local\" | \"iohid_sb\" | \"sb_enqueue\" (experimental manual-only, does not deliver); api \"bks_send\" is DISABLED and rejected (it crashed jinsb on iOS 27.2.1). On Inject/load TouchInject sends up+cancel for all synthetic fingers to clear residual downs from earlier sessions. senderId optionally pins the HID sender ID (0 = auto-discover AppleMultitouchDevice registry entry ID). Returns ok, api (used), coords (converted raw HID normalized x/y + natural/upright points + rotation + senderId), error and diagnostics. Logs use [touchinject]. Requires Inject and the TouchInject tweak switch ON (default ON).",
-            @{@"action": @{@"type": @"string", @"description": @"status, tap, down, move, up, cancel (all fingers when id omitted / all:true; single finger when id given), cancel_all, test_show, test_hide, test_tap, test_drag, config (default status)"},
+@{@"action": @{@"type": @"string", @"description": @"status, tap, down, move, up, cancel (id given: that synthetic finger; id omitted/all:true: active synthetic fingers only, never physical; no blind 0..7 events), cancel_all, test_show, test_hide, test_tap, test_drag, config (default status)"},
               @"x": @{@"type": @"number", @"description": @"X in the selected space (default upright logical points, ESP scene coordinates)"},
               @"y": @{@"type": @"number", @"description": @"Y in the selected space (default upright logical points, ESP scene coordinates)"},
               @"dx": @{@"type": @"number", @"description": @"test_tap: upright X offset from the test view centre (clamped inside the test rectangle)"},

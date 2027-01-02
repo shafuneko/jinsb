@@ -60,7 +60,7 @@ native `touch` JS API（v1.1.18 IPA から）と `touch.physicalActive()` / `tou
   `touch.down` し、オフセットを 0 に戻す（`recenters`/`recenterCount` 加算、`releaseCount`、`lastReleaseReason="drag-limit"`）。
   recenter 後も追従継続。周期 release/デッドゾーン release は行わないため、recenter は境界到達時だけ発生する。
   base 上で 1 指令が maxDragPt を超える場合は no-op recenter ループを避けるため clamp して move する。
-  up 失敗時は cancel 経路で残留下落を防ぎ、300ms バックオフ後に再試行する。
+  up 失敗時は **同じ AutoAim finger id6 の per-finger cancel のみ**で残留下落を防ぎ、all-finger cancel([]) は絶対に使わない（物理指・他 owner 保護）。300ms バックオフ後に再試行する。
   - **シームレス recenter の検討（v1.1.22）**: 単一合成 finger の位置は up せずに teleport できないため、
     新 finger を base で先に down → 旧 finger を up する 2 本指 handoff を検討した。予約 id7 と 2 本指合成
     （±同時押し）は cuttlefish の HID マルチタッチ修正・実機検証が完了していない段階で、ゲーム側のカメラ入力が

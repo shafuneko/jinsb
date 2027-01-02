@@ -245,8 +245,8 @@ function runTouchInjectTests(check, root) {
         /gState\.fingerRawX\[id\]/.test(tweak) &&
         /fp->eventMask = TI_DIGITIZER_EVENT_RANGE \| TI_DIGITIZER_EVENT_TOUCH;/.test(tweak) &&
         /plan->parentMask = TI_DIGITIZER_EVENT_RANGE \| TI_DIGITIZER_EVENT_TOUCH \| TI_DIGITIZER_EVENT_IDENTITY;/.test(tweak) &&
-        /plan->parentRange = plan->activeAfter \? 1 : 0;/.test(tweak) &&
-        /plan->parentTouch = plan->activeAfter \? 1 : 0;/.test(tweak) &&
+        /plan->parentRange = 1;/.test(tweak) && /plan->parentTouch = 1;/.test(tweak) &&
+        /Zeroing the parent aggregate/.test(tweak) &&
         /ti_local_make_parent/.test(tweak) && /ti_local_make_finger/.test(tweak) &&
         /ti_sb_create_parent_plan/.test(tweak) && /ti_sb_create_finger_plan/.test(tweak) &&
         /gLocalHID\.appendEvent\(hand, children\[i\], 0\)/.test(tweak) &&
@@ -261,6 +261,15 @@ function runTouchInjectTests(check, root) {
         /options\[@"includeActive"\]/.test(tweak) &&
         /lastParentType/.test(tweak) && /lastParentIndex/.test(tweak) && /lastParentIdentity/.test(tweak) &&
         /physical parent \(%s\): type=%d index=%d identity=%d mask=0x%x range=%d touch=%d children=%d/.test(tweak));
+    check('Up/cancel isolation: synthetic up uses Touch-only mask(2) with range/touch=0, parent hand Range/Touch stays 1, Script.m cancels only owned synthetic fingers and never calls touchinject_cancel_all, AutoAim releaseTouch has no all-finger cancel([]) fallback',
+        /case TI_PHASE_UP: return TI_DIGITIZER_EVENT_TOUCH;/.test(coreC) &&
+        /plan->parentRange = 1;/.test(tweak) && /plan->parentTouch = 1;/.test(tweak) &&
+        /Never use an all-finger cancel fallback/.test(scriptM) &&
+        !/touchinject_cancel_all/.test(scriptM) &&
+        /@"scope": @"owned"/.test(scriptM) && /touchinject_phase\(@"cancel", NAN, NAN, n\.intValue, nil, nil\)/.test(scriptM) &&
+        !/autoAimTouchCall\('cancel', \[\]\)/.test(knivesJS) &&
+        /Never fall back to an all-finger cancel/.test(knivesJS) &&
+        /autoAimTouchCall\('cancel', \[\{ id: autoAim\.fingerId \}\]\)/.test(knivesJS));
     check('TouchInject tweak: 本命 IOHID API — IOHIDEventSystemClientCreate/DispatchEvent + DigitizerEvent/FingerEvent + fields + senderID',
         /ti_attempt_iohid_local/.test(tweak) && /ti_attempt_iohid_sb/.test(tweak) &&
         /IOHIDEventSystemClientCreate/.test(tweak) && /IOHIDEventSystemClientDispatchEvent/.test(tweak) &&
@@ -388,14 +397,18 @@ function runTouchInjectTests(check, root) {
         /out\[@"downOk"\] = @\(downOk \? YES : NO\)/.test(tweak) && /out\[@"upOk"\] = @\(upOk \? YES : NO\)/.test(tweak) &&
         /out\[@"released"\] = @\(released \? YES : NO\)/.test(tweak) &&
         /out\[@"residualRisk"\] = @\(residualRisk \? YES : NO\)/.test(tweak));
-    check('TouchInject tweak: cancel_all releases all synthetic fingers 0..7 (up then cancel, auto safe APIs, bks rejected, state reset even on error)',
+    check('TouchInject tweak: cancel_all is active-only and never sends blind up/cancel events (inactive ids skipped, no events when none active, per-finger cancel + up fallback, state reset, bks rejected)',
         /NSDictionary \*touchinject_cancel_all\(NSString \*api\)/.test(tweak) &&
-        /ti_cancel_all_finger_ids\(ids, TI_MAX_FINGERS\)/.test(tweak) &&
-        /ti_phase_impl\(TI_PHASE_UP, fx, fy, @"upright", fid, api, NO, NO\)/.test(tweak) &&
+        /ti_cancel_all_finger_ids\(allIds, TI_MAX_FINGERS\)/.test(tweak) &&
+        /active = gState\.fingerActive\[fid\] \? YES : NO;/.test(tweak) &&
+        /if \(!active\) \{ skippedInactive\+\+; continue; \}/.test(tweak) &&
         /ti_phase_impl\(TI_PHASE_CANCEL, fx, fy, @"upright", fid, api, YES, NO\)/.test(tweak) &&
+        /ti_phase_impl\(TI_PHASE_UP, fx, fy, @"upright", fid, api, NO, NO\)/.test(tweak) &&
+        /if \(!caOk\) \{/.test(tweak) &&
         /gState\.fingerActive\[fid\] = 0; gState\.fingerDownAt\[fid\] = 0\.0; gState\.fingerHas\[fid\] = 0;/.test(tweak) &&
-        /stateReset/.test(tweak) && /cancel_all: fingers=%d sent=%d errors=%d ok=%d/.test(tweak) &&
-        /parsed == TI_API_DISABLED/.test(tweak) && /finger state reset anyway/.test(tweak));
+        /noBlindEvents/.test(tweak) && /cancel_all: active=%d skipped=%d sent=%d errors=%d ok=%d noBlind=1/.test(tweak) &&
+        /stateReset/.test(tweak) && /parsed == TI_API_DISABLED/.test(tweak) &&
+        /no blind\/all-finger events/.test(tweak) && /if \(activeCount == 0\)|errors == 0/.test(tweak));
     check('TouchInject tweak: Inject/load-time init cleanup calls touchinject_cancel_all(nil), stores initCleanup, resets counters and logs initCleanup',
         /cleanup = touchinject_cancel_all\(nil\);/.test(tweak) && /Release any synthetic finger left down by an earlier session\/crash/.test(tweak) &&
         /gInitCleanup = \[ic copy\];/.test(tweak) && /ic\[@"done"\] = @\(cleanup \? YES : NO\)/.test(tweak) &&
@@ -547,6 +560,12 @@ function runTouchInjectTests(check, root) {
         /handIndex=99/.test(docs) && /handIdentity=0x100/.test(docs) && /includeActive/.test(docs) &&
         /TiDispatchPlan/.test(docs) && /children/.test(docs) && /0x8000000817319372/.test(docs) &&
         /yaw -0\.14/.test(docs) && /dispatch\.last/.test(docs) && /physical parent \(servicePoll\)/.test(docs));
+    check('TOUCHINJECT.md documents up/cancel physical isolation + active-only cancel_all (up mask Touch(2), parent Range/Touch=1, no blind 0..7 events, noBlindEvents/skippedInactive, Script scope owned, AutoAim/TapSpam per-finger only, Breaker tests)',
+        /2\.4\.5 合成 up\/cancel の物理タッチ非干渉と cancel-all 廃止/.test(docs) &&
+        /TI_DIGITIZER_EVENT_TOUCH \(0x02\)/.test(docs) && /parentRange=1/.test(docs) &&
+        /noBlindEvents/.test(docs) && /skippedInactive/.test(docs) && /scope:"owned"/.test(docs) &&
+        /Never use an all-finger cancel|all-finger cancel fallback/.test(docs) &&
+        /down→（move なし）→up/.test(docs) && /cancel_all: active=%d skipped=%d sent=%d errors=%d ok=%d noBlind=1/.test(docs));
     check('Existing host test suite invokes the TouchInject tests (tools/test_knivesesp.js requires test_touchinject.js)',
         /require\('\.\/test_touchinject\.js'\)\.runTouchInjectTests\(check, root\)/.test(read(root, 'tools/test_knivesesp.js')));
 

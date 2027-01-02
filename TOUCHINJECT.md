@@ -239,8 +239,8 @@ native が AutoAim 合成 finger を勝手に cancel することはない（JS 
    - 子 finger の予約 index/identity は従来通り `id+1` / `id+3`（id5 TapSpam→index6/identity8、id6 AutoAim→index7/identity9）。
 2. **全アクティブ synthetic finger のスナップショット**（`TiDispatchPlan` / `ti_build_dispatch_plan`）:
    - jinsb の `gState.fingerActive[]` / `fingerRawX[]` / `fingerRawY[]` から、対象 finger を先頭に、他のアクティブ synthetic finger を down 相当（mask=range|touch=3, range=1, touch=1）で子に追加（`includeActive:true` 既定）。対象の down/move/up/cancel は先頭の子に従来 mask で入れる。
-   - `hand` 親は `IOHIDEventCreateDigitizerEvent(alloc, ts, Hand, handIndex=99, handIdentity=0x100, eventMask=0, buttonMask=0, x=y=0, range=0, touch=0, 0)` で作成し、`IsDisplayIntegrated(0xB0019)=1`, `Type(0x4)=1` を設定。全子を append 後、`EventMask(0xB0007)=0x23` (Range|Touch|Identity), `Range(0xB0008)=activeAfter?1:0`, `Touch(0xB0009)=activeAfter?1:0` を設定（最後の up/cancel では 0）。
-   - 子 finger は `IOHIDEventCreateDigitizerFingerEvent(alloc, ts, index, identity, eventMask, rawX, rawY, 0,0,0, range, touch, 0)` + `IsDisplayIntegrated=1` + major/minor radius 0.04。子の `Type(0x4)` は上書きしない（factory の Finger=2 のまま）。up の mask は 3、cancel は 0x83。
+   - `hand` 親は `IOHIDEventCreateDigitizerEvent(alloc, ts, Hand, handIndex=99, handIdentity=0x100, eventMask=0, buttonMask=0, x=y=0, range=0, touch=0, 0)` で作成し、`IsDisplayIntegrated(0xB0019)=1`, `Type(0x4)=1` を設定。全子を append 後、`EventMask(0xB0007)=0x23` (Range|Touch|Identity), `Range(0xB0008)=1`, `Touch(0xB0009)=1` を常に設定する（ZXTouch/ios-mcp 同様。最後の up でも parent の aggregate Range/Touch を 0 にしない＝物理指への波及防止。`.dispatch.last.parentRange/parentTouch` は常に 1）。
+   - 子 finger は `IOHIDEventCreateDigitizerFingerEvent(alloc, ts, index, identity, eventMask, rawX, rawY, 0,0,0, range, touch, 0)` + `IsDisplayIntegrated=1` + major/minor radius 0.04。子の `Type(0x4)` は上書きしない（factory の Finger=2 のまま）。**up の mask は `Touch(2)`（range=0/touch=0、ZXTouch/ios-mcp と同一）、cancel は 0x83**。
    - `iohid_local`（jinsb で構築→`IOHIDEventCreateData`→SpringBoard で `IOHIDEventCreateWithBytes`）と `iohid_sb`（SpringBoard 内で直接構築）の両経路を同じ plan で生成。`sb_enqueue` も同 plan を使用。
 3. **status / 結果 / ログ**:
    - `touch.status().dispatch` = `{handIndex, handIdentity, includeActive, last {valid, targetFinger, phase, handIndex, handIdentity, parentMask, parentRange, parentTouch, childCount, activeAfter, at, children [{id,index,identity,eventMask,range,touch,rawX,rawY}]}}`。
@@ -258,6 +258,53 @@ native が AutoAim 合成 finger を勝手に cancel することはない（JS 
    - `{"handIndex":99,"handIdentity":257,"includeActive":false}`
    - `{"senderId":"0x8000000817319372"}`（ios-mcp/Cmd.m 固定 sender。現在の senderId と異なる場合の切り分け）
    - それぞれ物理射撃保持+合成 id6 drag を試し、`dispatch` / `physicalDetect` / ログを共有。それでも回らない場合は sender 単位のタッチ状態分離（第2の digitizer sender/service が必要）またはゲーム側タッチ所有権が次の調査候補。
+
+---
+
+### 2.4.5 合成 up/cancel の物理タッチ非干渉と cancel-all 廃止（2027-01-01 追加）
+
+#### 背景（オーナー仮説「up が物理タッチに干渉していたのでは？」）
+物理指押下中に合成 finger の down/move が効かない問題に加え、**合成 finger の up/cancel が物理タッチを終了・乗っ取り・破壊していないか**を調査・対策した。特に AutoAim の旧 `autoAimReleaseTouch` は up 失敗 → `touch.cancel({id})` → さらに失敗で `touch.cancel({})`（全 finger cancel）/cancel-all を呼んでいた。また TouchInject の旧 `cancel_all` は id 0..7 全員に blind な up+cancel（16 イベント）を送っていた。これらは物理指や他 owner の合成指に波及する危険があるため廃止した。
+
+#### 修正内容
+1. **HID up/cancel イベントを reference 実装に合わせて厳密化**:
+   - 子 finger の up は `eventMask=TI_DIGITIZER_EVENT_TOUCH (0x02)`, `range=0`, `touch=0`（ZXTouch / ios-mcp と同じ）。down は `0x03/range=1/touch=1`、move は `0x04/range=1/touch=1`、cancel は `0x83/range=0/touch=0`。
+   - **hand parent は常に `EventMask=0x23`, `Range=1`, `Touch=1`**（`parentRange=1`, `parentTouch=1`）。最後の up/cancel でも parent aggregate を 0 にしない（親 hand の range/touch=0 が物理指を含む digitizer state 全体の終了と解釈されるのを避ける）。対象 finger の子だけが range/touch=0 になる。
+   - hand collection は予約 `handIndex=99`, `handIdentity=0x100`、子は予約 index=id+1 / identity=id+3（id5 TapSpam→6/8、id6 AutoAim→7/9、id7→8/10）。物理 hand/child との衝突有無は `physicalDetect.{hidMonitor,servicePoll}.lastParentIndex/Identity/Type/Mask/Range/Touch/lastIndex/Identity/.../lastSenderID/conformServiceIds` と `dispatch.last` で比較できる。
+   - 合成 up/cancel は必ず該当の合成 finger id の子にだけ作用し、他にアクティブな合成 finger があればその子は mask=3/range=1/touch=1 のまま同封される。
+2. **`touchinject_cancel_all` を active-only 化（blind up/cancel 全廃）**:
+   - 旧: `ti_cancel_all_finger_ids` の 8 id 全員に up→cancel を無条件送信（`sent=16`）。
+   - 新: `gState.fingerActive[fid]` が立っている **現在アクティブな合成 finger だけ** を対象に、cancel（失敗時のみ同じ id の up フォールバック）を送る。非アクティブ id は `skippedInactive` に数え、**HID イベントを一切送らない**。アクティブが 0 本なら `sent:0, errors:0, ok:true` で HID イベント 0 件（ローカル状態リセットのみ）。
+   - 結果: `{ok, action:"cancel_all", fingers:[{id, uprightX, uprightY, activeAtStart, cancelOk, upFallbackOk, upOk, cancelError, upError, api}], fingerCount (=active), activeAtStart, skippedInactive, noBlindEvents:true, sent, errors, stateReset:true, released, residualRisk, counts, error}`。ログは `[touchinject] cancel_all: active=%d skipped=%d sent=%d errors=%d ok=%d noBlind=1`。
+   - Inject/load 時 cleanup は active=0 なので **HID イベント 0 件**を送り `status.initCleanup {done:true, ok:true, sent:0, errors:0, skippedInactive:8, noBlindEvents:true}` を残す（旧 sent:16 は廃止）。物理指が残っていても起動時 cleanup が触らない。
+   - `cancel`（MCP/`touch_inject` の id 省略 or `all:true`）も同じ active-only `touchinject_cancel_all` を使う。
+3. **Script.m `touch` JS API**:
+   - `script_touch_release_owner(identifier)` / `script_touch_release_all()` は所有 finger を 1 本ずつ `touchinject_phase("cancel", ...)` するだけ。`touchinject_cancel_all(nil)` フォールバックを削除。
+   - `touch.cancel()`（id 省略）/ `touch.cancel({all:true})` は **その script が所有する合成 finger のみ**を個別 cancel（`{ok, action:"cancel", scope:"owned", fingerCount, sent, errors, fingers:[{id, ok, error, api}], error}`）。グローバルな cancel-all は JS API から呼ばない。`touch.cancel({id:6})` は id 指定の合成 finger 1 本のみ。
+4. **AutoAim JS (`source/tweaks/KnivesESP/tweak.js`)**:
+   - `autoAimReleaseTouch` の up 失敗時は **`touch.cancel({id:6})` のみ**。`touch.cancel([])` の all-finger cancel フォールバックを削除（失敗は lastError に記録し、他 finger/物理には一切送らない）。v1.1.22 は物理 touch で停止しない方針のため、解除時は常に id6 だけを対象にする。
+   - `autoAimRecenterTouch` / recenter 失敗経路は `autoAimReleaseTouch` 経由で同じ安全動作。
+5. **TapSpam**:
+   - `tsp_release_pending`: cancel(id5)→up(id5) のみ。両方失敗しても `touchinject_cancel_all` は呼ばず `pending release FAILED ... no all-finger cancel fallback` を記録。
+   - `tsp_do_tap_up` の up 失敗時: cancel(id5) のみ。両方失敗でも cancel_all しない。
+   - `tapspam_cancel` (MCP cancel/stop): abort 後、未解放 pending があった場合のみ id5 を単独 cancel。status は `fingerCancelOk` / `fingerCancelSent` / `cancelAllDisabled:true`。
+   - コンストラクタの init cleanup は cancel_all を呼ばず「no blind synthetic up/cancel」の no-op 記録。
+6. **TapSpam 以外のネイティブ経路**: `touchinject_phase("up"/"cancel", id)` は対象 finger の子だけを range/touch=0 にし、parent hand は 1/1 のまま。active-only cancel_all 以外に 0..7 へ blind event を送る経路はない。
+
+#### 実機確認手順（Breaker / オーナー）— up/cancel 干渉の切り分け
+1. **物理射撃保持中に合成 id6 を down→（move なし）→up**:
+   - オーナーが射撃ボタンを物理指で押しっぱなし（弾が減り続ける）状態で、MCP/スクリプトから `touch_inject down {x:597,y:417,id:6}` → 約100ms 後 `touch_inject up {x:597,y:417,id:6}`（move なし）。
+   - 物理射撃が**継続**して弾が減り続け、カメラ/武器状態が変化しないこと。`touch.status().dispatch.last` が up 時 `targetFinger:6, phase:2, parentMask:0x23, parentRange:1, parentTouch:1`, children の id6 が `eventMask:2, range:0, touch:0` であること。
+   - もし射撃が止まる/カメラが動く場合は、その直前の `touch.status().dispatch.last`、`physicalDetect`（`servicePoll/hidMonitor` の `lastParent*/lastIndex/Identity/lastSenderID/events`）、`[touchinject]` ログ、`[tapspam]` ログを共有。
+2. **物理押下中に id6 down→move→up→再 down**:
+   - 合成 drag が期待通りカメラを回し（yaw >15°）、`up` 後も物理射撃が途切れず、再 down も独立して効くこと。`down/up` ごとに `dispatch.last.children` の id6 が正しい mask/range/touch で、他にアクティブな合成 finger（id5 等）があれば同封されていること。
+   - `touch.status().downFingers` / `residualDown:false` / `initCleanup.sent:0` を確認。
+3. **cancel-all の物理非干渉**:
+   - 物理指のみ押下中（合成 finger なし）に MCP `touch_inject {"action":"cancel_all"}` → 応答 `{ok:true, fingerCount:0, skippedInactive:8, sent:0, noBlindEvents:true}`、物理射撃/操作が変化しないこと、`initCleanup.sent===0`。
+   - 合成 id6 down 保持中に cancel_all → `fingerCount:1, fingers[0].id:6, sent>=1`（cancel 成功で 1）、物理 finger は継続。ログ `cancel_all: active=1 skipped=7 sent=1 errors=0 ok=1 noBlind=1`。
+4. **AutoAim/TapSpam の per-finger 解放**:
+   - AutoAim OFF/停止や up 失敗時でも `touch.cancel({})` が飛ばないこと（`touch.status()`/ログ、AutoAim status `lastError`）。TapSpam `{"action":"cancel"}` は `fingerCancelOk:true`, `cancelAllDisabled:true`、pending がなければ `fingerCancelSent:false`（id5 への余計な cancel を送らない）。
+   - JS から `touch.cancel({})` を明示した場合は `scope:"owned"` で所有合成 finger のみ対象、物理には影響しないこと。
 
 ---
 
@@ -315,8 +362,8 @@ MCP / C API の `x,y` は既定で **upright logical points**（現在の UI 向
 - `status`: フル status（§4.3）。
 - `tap {x,y}`: down → `durationMs` → up。**down 後は必ず up を試行し、失敗/例外/試行済み down 失敗時は auto で cancel/up の緊急解放**。`cleanup`, `cleanupOk`, `released`, `residualRisk` を返す。
 - `down` / `move` / `up`: ドラッグ・長押し用。同じ `id` で down → move… → up。失敗等で残った場合は `cancel`（全 finger）か `cancel_all` で解放する。
-- `cancel`: **id 省略（または `all:true`）で全 finger 0..7 を up+cancel し状態リセット**（`cancel_all` と同じ）。`id` 指定時はその finger のみ cancel（座標省略時は最後の位置/中心）。
-- `cancel_all`: 全 finger を up+cancel、状態リセット、結果に `fingers[{id, upOk, cancelOk, ...}]`, `sent`, `errors`, `stateReset`, `released`, `residualRisk`。`api:"bks_send"` は拒否。
+- `cancel`: id 指定時はその合成 finger のみ cancel（座標省略時は最後の位置/中心）。id 省略（または `all:true`）は **現在アクティブな合成 finger のみ**を cancel（active-only。アクティブ 0 なら HID イベントを送らない。物理 finger には一切送らない）。
+- `cancel_all`: **現在アクティブな合成 finger のみ**を cancel（失敗時のみ同じ id の up フォールバック）、非アクティブ id はスキップし blind 0..7 up/cancel は送らない。結果 `fingers[{id, activeAtStart, cancelOk, upFallbackOk, upOk, ...}]`, `fingerCount`, `skippedInactive`, `noBlindEvents:true`, `sent`, `errors`, `stateReset`, `released`, `residualRisk`。`api:"bks_send"` は拒否。
 - `test_show` / `test_hide` / `test_tap {dx?,dy?,api?}`: テストビュー表示/非表示/中心またはオフセット位置タップ。`testPoint`, `matchedTestPoint`, `deliveredToTestView`, `before/afterTestTaps`, `testView` を返す。
 - `test_drag {fromDx?,fromDy?,toDx?,toDy?,steps?,stepMs?,api?}`: ドラッグ検証。`steps`（down/move…/up の各結果）, `before/after`, `movedDelta`, `endedDelta`, `deliveredMoved`, `deliveredEnded`, `matchedEndPoint`, `released`, `residualRisk`, `testView`。
 - `config {senderId}`: senderID 上書き。status を返す。
@@ -359,7 +406,7 @@ MCP / C API の `x,y` は既定で **upright logical points**（現在の UI 向
 ログは `[touchinject]` タグ:
 - `TouchInject tweak loaded ...` / `local IOKit: ...` / `SpringBoard dlopen IOKit ...` / `senderId resolved: 0x... source=...`
 - `ready: availableApis=... installed=... injected=... initCleanup done=1 ok=1 sent=16 errors=0`
-- `cancel_all: fingers=8 sent=16 errors=0 ok=1`
+- `cancel_all: active=0 skipped=8 sent=0 errors=0 ok=1 noBlind=1`
 - `down sent api=... finger=0 space=upright raw=(...) natural=(...) upright=(...) rot=... sender=0x...`
 - `tap failed at (...) ...: ...` / `emergency release ok: finger=0 phase=cancel|up` / `emergency release FAILED: ...`
 - `rejected api:bks_send (disabled, no call made)`
@@ -408,7 +455,7 @@ MCP / C API の `x,y` は既定で **upright logical points**（現在の UI 向
 ### 6.2 今回の保証
 
 1. **tap/test_tap/test_drag の finally 解放**: down 後は必ず up。up 失敗・例外・試行済み down 失敗では auto（iohid_local→iohid_sb）で cancel → だめなら up を送る（`released`, `residualRisk`, `cleanup` を返す）。事前検証エラーでは何も送らない。
-2. **Inject/ロード時の起動時クリーンアップ**: tweak constructor（Inject 後）で `touchinject_cancel_all(nil)` を自動実行。finger 0..7 全てに up → cancel を送って前回の残留ダウンを解除し、`status.initCleanup` に結果を残す（`done:true, ok:true, sent:16, errors:0` 期待）。新 IPA をインストールして **Inject した時点で残留ダウンが掃除される**。
+2. **Inject/ロード時の起動時クリーンアップ**: tweak constructor（Inject 後）で `touchinject_cancel_all(nil)` を実行するが、active-only 化により起動直後は active=0 なので **HID イベントは 0 件**（`status.initCleanup {done:true, ok:true, sent:0, errors:0, skippedInactive:8, noBlindEvents:true}`）。物理指が残っている状態でも blind up/cancel を送らない。新 IPA をインストールして **Inject した時点で残留ダウンが掃除される**。
 3. **`cancel` / `cancel_all`**: MCP `{"action":"cancel"}`（id 省略 or `all:true`）と `{"action":"cancel_all"}`、C API `touchinject_cancel_all(api)` が全 finger を up+cancel。**送信に失敗してもローカル finger 状態は必ずリセット**し、`errors`/`error` に失敗を返す（安全性優先）。`api:"bks_send"` は拒否。
 4. **status の残留可視化**: `downFingers`（各 finger の `downAgeMs`/`downAt`/`residual`/`lastPhase`/座標）、`downFingerCount`、`maxDownMs`、`residualDown`（down が 5000ms 超または残存）、`residualCount`、`residualThresholdMs`、`initCleanup`。
 5. **bks_send 再発防止**: §2 のとおり完全削除。危険候補はビルド/コードから除去し、`api` 指定でも MCP・C API で即拒否。

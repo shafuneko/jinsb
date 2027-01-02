@@ -616,7 +616,7 @@ function runMemoryTests(tweakCode, check) {
     const logs = [];
     let tickFn = null;
     const touchLog = [];
-    const touchMock = { down: false, x: 0, y: 0, failNext: '', downs: 0, moves: 0, ups: 0, cancels: 0,
+    const touchMock = { down: false, x: 0, y: 0, failNext: '', downs: 0, moves: 0, ups: 0, cancels: 0, allCancelCalls: 0,
         physicalActive: false, simulateCamera: false, camYaw: Math.PI, camPitch: 0, lastMoveX: undefined, lastMoveY: undefined };
     function setFixtureCam(yawRad, pitchRad) {
         var cp = Math.max(-1.2, Math.min(1.2, pitchRad)), cy = yawRad;
@@ -663,7 +663,8 @@ function runMemoryTests(tweakCode, check) {
         cancel(opts) {
             touchLog.push({ m: 'cancel', opts: opts || null });
             touchMock.cancels++;
-            if (opts && opts.id === undefined) touchMock.down = false;
+            if (opts && opts.id === undefined) { touchMock.allCancelCalls++; touchMock.down = false; }
+            if (opts && (opts.id === 6 || opts.id === undefined)) touchMock.down = false;
             return { ok: true, api: 'iohid_local', error: '', released: true, action: 'cancel' };
         },
         tap(x, y, dur) {
@@ -2095,15 +2096,22 @@ function runMemoryTests(tweakCode, check) {
     check('mem autoAim/visibleCheck: OFF ignores oracle and re-acquires', aa.visibleCheckEnabled === false && aa.visibleCheckActive === false && aa.target && aa.target.id === 'enemy1',
         JSON.stringify({ en: aa.visibleCheckEnabled, t: aa.target && aa.target.id }));
 
-    // OFF releases immediately and removes the circle; residual finger 0.
+    // OFF releases immediately and removes the circle; residual finger 0. Force up to fail: the release
+    // must fall back only to per-finger cancel(id6), never an all-finger cancel([]).
     forceTouchDown();
     const upsBeforeOff = touchMock.ups;
+    const allCancelBeforeOff = touchMock.allCancelCalls || 0;
+    const cancelsBeforeOff = touchMock.cancels;
+    touchMock.failNext = 'up';
     sandbox.espSetConfig({ autoAim: false }); tick(50);
     aa = status().autoAim;
-    check('mem autoAim: disabling autoAim releases the synthetic finger immediately, removes circle, residual 0',
-        aa.enabled === false && aa.touchDown === false && touchMock.down === false && touchMock.ups > upsBeforeOff &&
+    check('mem autoAim: disabling autoAim releases the synthetic finger immediately (failed up falls back to cancel(id6) only, no all-finger cancel), removes circle, residual 0',
+        aa.enabled === false && aa.touchDown === false && touchMock.down === false && touchMock.ups === upsBeforeOff &&
+        touchMock.cancels > cancelsBeforeOff && (touchMock.allCancelCalls || 0) === allCancelBeforeOff &&
+        touchLog.some((e) => e.m === 'cancel' && e.opts && e.opts.id === 6) &&
+        !touchLog.some((e) => e.m === 'cancel' && e.opts && e.opts.id === undefined) &&
         !scene().ops.some((o) => o.t === 'circle' && o.r === 400) && aa.paused === true && (aa.pauseReason === 'disabled' || aa.lastReleaseReason === 'disabled' || aa.lastReleaseReason === 'config'),
-        JSON.stringify({ en: aa.enabled, down: aa.touchDown, p: aa.pauseReason, why: aa.lastReleaseReason }));
+        JSON.stringify({ en: aa.enabled, down: aa.touchDown, p: aa.pauseReason, why: aa.lastReleaseReason, allCancel: touchMock.allCancelCalls, cancels: touchMock.cancels, tail: touchLog.slice(-4) }));
     sandbox.espResetConfig();
     touchMock.simulateCamera = false; touchMock.physicalActive = false;
 

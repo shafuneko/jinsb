@@ -2238,7 +2238,10 @@ check('native touch bridge: TouchInject safety kept (bks rejected, errors return
     /script_touch_release_owner\(identifier\)/.test(scriptTouchM) &&
     (scriptTouchM.match(/script_touch_release_owner\(identifier\);/g) || []).length >= 2 &&
     /if \(!active\) script_touch_release_owner\(identifier\);/.test(scriptTouchM) &&
-    /touchinject_cancel_all\(nil\)/.test(scriptTouchM) &&
+    !/touchinject_cancel_all/.test(scriptTouchM) &&
+    /@"scope": @"owned"/.test(scriptTouchM) &&
+    /touchinject_phase\(@"cancel", NAN, NAN, n\.intValue, nil, nil\)/.test(scriptTouchM) &&
+    /@"fingerCount": @\(owned\.count\)/.test(scriptTouchM) &&
     /void script_touch_release_all\(void\);/.test(aaScriptH) &&
     /void script_touch_release_all\(void\) \{/.test(scriptTouchM) &&
     /script_touch_release_all\(\);/.test(aaAppDelegateM) &&

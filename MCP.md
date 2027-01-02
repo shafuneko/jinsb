@@ -830,3 +830,9 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
 - `touch_inject` の config 引数に `handIndex`（既定99）, `handIdentity`（既定0x100）, `includeActive`（既定true）を追加。各合成 HID hand event は別 hand collection（99/0x100）を使い、全アクティブ synthetic finger を子として含むスナップショットになった（`TOUCHINJECT.md` §2.4）。status に `dispatch {handIndex, handIdentity, includeActive, last {targetFinger, phase, handIndex, handIdentity, parentMask/Range/Touch, childCount, activeAfter, children [{id,index,identity,eventMask,range,touch,rawX,rawY}]}}`、phase 結果に `handIndex/handIdentity/childrenCount/activeAfter/children` を追加。
 - 物理親イベントの debug: `physicalDetect.hidMonitor/servicePoll` に `lastParentType/Index/Identity/Mask/Range/Touch/Children/At` とログ `[touchinject] physical parent (servicePoll): ...` を追加（物理 hand index/identity と合成 hand 99/0x100 の比較用）。
 - 実機 A/B 例: `touch_inject {"action":"config","handIndex":99,"handIdentity":1}` / `{"handIndex":0,"handIdentity":1}` / `{"includeActive":false}` / `{"senderId":"0x8000000817319372"}`。詳細手順は `TOUCHINJECT.md` §2.4.4。
+
+### 追記（2027-01-01 cancel-all 廃止 / up-cancel 物理非干渉）
+
+- `touch_inject {"action":"cancel_all"}` と MCP `cancel`（id 省略/all:true）は **現在アクティブな合成 finger のみ**を cancel（失敗時のみ同じ id の up フォールバック）し、非アクティブ id0..7 には HID イベントを送らない（アクティブ 0 なら `sent:0, noBlindEvents:true` で HID イベント 0 件）。結果に `activeAtStart`, `skippedInactive`, `noBlindEvents`, `fingerCount`, `fingers[{id, activeAtStart, cancelOk, upFallbackOk, upOk, ...}]` を返す。`status.initCleanup` は `sent:0, skipped:true`。
+- JS `touch.cancel()`（id 省略/all:true）はその script が所有する合成 finger のみを個別 cancel（`scope:"owned"`）し、`touchinject_cancel_all` を呼ばない。`script_touch_release_owner/all` も per-finger cancel のみ。
+- AutoAim `autoAimReleaseTouch` は up 失敗時に `touch.cancel({id:6})` のみ（all-finger `cancel([])` フォールバック削除）。TapSpam は id5 単独の cancel/up のみで `cancel_all` 不使用（status `fingerCancelOk`, `fingerCancelSent`, `cancelAllDisabled:true`）。詳細は `TOUCHINJECT.md` §2.4.5 / `TAPSPAM.md` §2.11。
