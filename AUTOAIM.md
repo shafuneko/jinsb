@@ -1,6 +1,6 @@
-# AutoAim（KnivesESP v1.1.24）— 実測値・設計・設定・実機検証手順
+# AutoAim（KnivesESP v1.1.25）— 実測値・設計・設定・実機検証手順
 
-対象: KnivesESP 1.1.24（JS/prefs パッケージ更新、esp-repo / default_source / MCP `script_load` で反映可能。native 変更なし）。
+対象: KnivesESP 1.1.25（JS/prefs パッケージ更新、esp-repo / default_source / MCP `script_load` で反映可能。native 変更なし）。
 native `touch` JS API（v1.1.18 IPA から）と `touch.physicalActive()` / `touch.physicalStatus()`（cuttlefish input fixes の IPA から）を利用する。
 射撃は自動化しない（エイムのみ）。実機 MCP は本実装では操作していない。
 
@@ -31,6 +31,11 @@ native `touch` JS API（v1.1.18 IPA から）と `touch.physicalActive()` / `tou
 >   NOTE 見出しを機能ごとに統一。概要は基本表示セクションに統合し、連続 NOTE 区切り・空セクションを除去。
 >   `visibleCheck` を独立セクション化、AutoAim を基本/追従・強さ/ドラッグ範囲/弾道偏差（リード）の4欄に分割、
 >   `demo` を開発・デバッグ欄へ移動。NOTE は v1.1.23 仕様（連続ドラッグ/8px・1.5°上限/リード/可視/ダウン/id6限定解放）に整合。
+> - **v1.1.25 ビジュアル刷新（描画のみ、制御・挙動は不変）**: ESP 全体の HUD 磨き込みに合わせ、AutoAim 円は
+>   非ロック中＝破線 `[6,4]`・α0.58・lw1.25 のリング＋小さい中心ドット（r1.6、α0.72）、ロック中＝実線・α0.92・lw1.6 の
+>   リング＋大きい中心ドット（r2.6、α0.95）をロック色で描く。半径・中心（論理画面中心）・`autoAimColor`/`autoAimLockColor`・
+>   8pt/1.5°上限・指 id6 限定解放・連続ドラッグ・pause/リード/可視チェックのロジックは一切変更なし
+>   （`autoAimPushCircle` の描画 op のみ）。詳細は [ESP_STYLE.md](ESP_STYLE.md)。
 
 ## 1. 実機で確認済みの前提
 

@@ -833,8 +833,9 @@ function runMemoryTests(tweakCode, check) {
     let scene1 = scene();
     check('mem fixture: placeholder is never drawn (drawn = teammate + 2 enemies + 2 bots = 5)', st.stats.drawn === 5 && st.drawnItems.length === 5 && !st.drawnItems.some((d) => d.id === 'ph1') && !st.drawnItems.some((d) => d.id === 'self1'), JSON.stringify(st.drawnItems.map((d) => d.id + ':' + d.kind)));
     const statsOp1 = scene1.ops.find((o) => o.t === 'text' && /^5 players\s+60fps/.test(o.s));
-    check('mem fixture: stats header is one small line (size 9) with 5 players + FPS + breakdown 1 team / 2 enemy / 2 bot',
-        !!statsOp1 && statsOp1.s === '5 players  60fps | team 1 | enemy 2 | bot 2' && statsOp1.size === 9 && statsOp1.align === 'left' && statsOp1.x === 8 && statsOp1.y <= 14,
+    check('mem fixture: stats header is one compact line (size 10) on a dark chip with 5 players + FPS + breakdown 1 team / 2 enemy / 2 bot',
+        !!statsOp1 && statsOp1.s === '5 players  60fps | team 1 | enemy 2 | bot 2' && statsOp1.size === 10 && statsOp1.align === 'left' && statsOp1.x === 8 && statsOp1.y === 12 &&
+        scene1.ops.some((o) => o.t === 'rect' && o.fill === true && o.h === 16 && o.w > 100 && o.c === 'rgba(0,0,0,0.38)'),
         JSON.stringify(statsOp1));
     check('mem fixture: progress line reports avatars 6 and unresolved 1', texts().some((s) => s.indexOf('ESP: engine OK / cam OK / pos OK / avatars 6 (team 1, enemy 2, bot 2) / unresolved 1') === 0), texts().filter((s) => s.indexOf('ESP:') === 0).join(' | '));
     check('mem fixture: snap lines start at top centre of the logical screen (437, 0)', scene1.ops.filter((o) => o.t === 'line').every((o) => o.x1 === 437 && o.y1 === 0));
@@ -870,18 +871,19 @@ function runMemoryTests(tweakCode, check) {
     const corners1 = scene1.ops.filter((o) => o.t === 'corners');
     const teamCorners1 = corners1.filter((o) => !o.dash && typeof o.c === 'string' && o.c.indexOf('rgba(48,209,88,') === 0);
     const botCorners1 = corners1.filter((o) => Array.isArray(o.dash));
-    check('mem fixture: teammate always green, bots dashed pink (#FF2D95), enemies white',
+    check('mem fixture: teammate always green, bots dashed pink (#FF2D95, dash [4,3]), enemies white',
         corners1.length === 5 && teamCorners1.length === 1 && botCorners1.length === 2 &&
-        botCorners1.every((o) => o.c.indexOf('rgba(255,45,149,') === 0 && o.dash[0] === 3 && o.dash[1] === 3) &&
+        botCorners1.every((o) => o.c.indexOf('rgba(255,45,149,') === 0 && o.dash[0] === 4 && o.dash[1] === 3) &&
         corners1.filter((o) => !o.dash && o.c.indexOf('rgba(255,255,255,') === 0).length === 2,
         JSON.stringify(corners1.map((o) => ({ dash: !!o.dash, c: o.c }))));
     const snap1 = scene1.ops.filter((o) => o.t === 'line');
     const poly1 = scene1.ops.filter((o) => o.t === 'poly');
-    check('mem fixture: thin box/snap style kept; bones are line-only stick-figure polylines (alpha 0.85*alpha, lw 0.7-1.0pt, head chain included) + red head circles',
-        corners1.every((o) => o.len >= 4 && o.lw >= 0.55 && o.lw <= 0.9) &&
-        snap1.length > 0 && snap1.every((o) => o.lw === 0.5 && parseFloat(o.c.split(',')[3]) <= 0.3) &&
-        poly1.length === 5 * 6 && poly1.every((o) => o.lw >= 0.7 && o.lw <= 1.0 && parseFloat(o.c.split(',')[3]) <= 0.85 && (o.pts.length === 6 || o.pts.length === 8)) &&
+    check('mem fixture: v1.1.25 style: corners lw 0.70-1.05 len 4.5-12, snap lw 1.0 alpha<=0.28, bones 3 polylines/entity (spine 6 + arms 14 + legs 14 pts, alpha 0.82*alpha, lw 0.55-0.95pt) + red head circles',
+        corners1.every((o) => o.len >= 4.5 && o.len <= 12 && o.lw >= 0.70 && o.lw <= 1.05) &&
+        snap1.length > 0 && snap1.every((o) => o.lw === 1.0 && parseFloat(o.c.split(',')[3]) <= 0.28) &&
+        poly1.length === 5 * 3 && poly1.every((o) => o.lw >= 0.55 && o.lw <= 0.95 && parseFloat(o.c.split(',')[3]) <= 0.82 && (o.pts.length === 6 || o.pts.length === 14)) &&
         poly1.filter((o) => o.pts.length === 6 && o.pts[0] === o.pts[2] && o.pts[2] === o.pts[4]).length >= 5 &&
+        poly1.filter((o) => o.pts.length === 14).length === 5 * 2 &&
         poly1.some((o) => parseFloat(o.c.split(',')[3]) >= 0.75) && scene1.ops.filter((o) => o.t === 'circle').length === 5 &&
         scene1.ops.filter((o) => o.t === 'circle').every((o) => o.c.indexOf('rgba(255,59,48,') === 0),
         JSON.stringify({ corner: corners1[0], snap: snap1[0], poly: poly1[0] }));
@@ -966,8 +968,8 @@ function runMemoryTests(tweakCode, check) {
     // showNames ON displays the property name (truncated to 16 chars) for enemies and teammates
     sandbox.espSetConfig({ showNames: true }); tick(50);
     st = status();
-    check('mem fixture: property names appear only when showNames is ON (short + UTF-8 long name)',
-        texts().includes('EnemyOne') && texts().includes(longMateName.slice(0, 16)), texts().filter((s) => s === 'EnemyOne' || s.indexOf('長い名前') === 0).join(' | '));
+    check('mem fixture: property names appear only when showNames is ON (short + UTF-8 long name ellipsized at 16 display cells)',
+        texts().includes('EnemyOne') && texts().includes('長い名前のプレ…'), texts().filter((s) => s === 'EnemyOne' || s.indexOf('長い名前') === 0).join(' | '));
     check('mem fixture: is_dying property re-read on the 1.5 s static update',
         (img.s64(mateProps.slots.is_dying, 1), tick(1600), entById(status(), 'mate1').isDying === true));
     // faction -> team palette for enemies only (faction 2 -> palette[2] #FF9F0A); teammates stay green.
@@ -1109,7 +1111,7 @@ function runMemoryTests(tweakCode, check) {
     const robotDraw = st.drawnItems.find((d) => d.id === 'robot1');
     check('mem fixture: bot from space.robots is drawn as a bot with pink dashed corners',
         !!robotDraw && robotDraw.kind === 'bot' &&
-        scene().ops.some((o) => o.t === 'corners' && Array.isArray(o.dash) && o.dash[0] === 3 && o.dash[1] === 3 &&
+        scene().ops.some((o) => o.t === 'corners' && Array.isArray(o.dash) && o.dash[0] === 4 && o.dash[1] === 3 &&
             typeof o.c === 'string' && o.c.indexOf('rgba(255,45,149,') === 0),
         JSON.stringify(robotDraw && { k: robotDraw.kind, box: robotDraw.box }));
 
@@ -1831,6 +1833,12 @@ function runMemoryTests(tweakCode, check) {
         aa.uiOpen === false && aa.pauseReason !== 'ui_open' && scene().ops.some((o) => o.t === 'circle' && o.r === 400) &&
         aa.target && aa.target.id === 'enemy1' && aa.locked === true,
         JSON.stringify({ ui: aa.uiOpen, p: aa.pauseReason, t: aa.target && aa.target.id }));
+    const aaRingLocked = scene().ops.find((o) => o.t === 'circle' && o.r === 400);
+    const aaDotLocked = scene().ops.find((o) => o.t === 'circle' && o.fill === true && o.r === 2.6 && Math.abs(o.x - 437) < 0.01 && Math.abs(o.y - 201) < 0.01);
+    check('mem autoAim reticle (locked): solid ring in autoAimLockColor (alpha 0.92, lw 1.6, no dash) + filled centre dot r=2.6 (alpha 0.95)',
+        !!aaRingLocked && !aaRingLocked.dash && aaRingLocked.lw === 1.6 && aaRingLocked.c === 'rgba(255,214,10,0.92)' &&
+        !!aaDotLocked && aaDotLocked.c === 'rgba(255,214,10,0.95)',
+        JSON.stringify({ ring: aaRingLocked, dot: aaDotLocked }));
     sandbox.espSetConfig({ autoAimPauseOnUi: false });
     tick(100); tick(100);
     sandbox.autoAimUiOpen = true;
