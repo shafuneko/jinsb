@@ -1231,4 +1231,14 @@ v1.1.18 実機でロック・追従自体は動作したが、ドラッグ開始
   local **833 PASS**（上流 `08d4ced`/`ef01237` 合流前の実行）。既存の 8px/1.5° 上限・人間優先・物理非停止・リード・UI 停止・
   可視/死亡/ダウン/残留 0 は維持。
 - **上流合流**: `08d4ced`（物理+合成 HID マルチタッチ修正、assemblies/docs sync）、`ef01237`（BulletSpeed v2 helper）、
-  `947080c` merge を合流予定。CI/Release は最終 push 後に AUTOAIM.md へ追記。
+  `947080c` merge、`9841ab5`（physical senderID/service 診断）を合流済み（merge `b3956f9`）。
+
+### v1.1.22 CI / Release
+
+- CI run `53258407524`（mcp-overlay-build, workflow_dispatch, commit `b3956f9`）: **success**、host tests **838 PASS**。
+  push イベントの run が表示されなかったため same commit を workflow_dispatch で実行（push 自体は b3956f9 まで反映済み）。
+- `mcp-overlay-latest` 更新（2027-01-02T06:15:28Z）: IPA **4,538,111 bytes** / SHA256 `8475bd85b236b316a92ff51e514f4b4e1f4a72c6b20a8bd9e8b1fc269b054fdc`、
+  generated-tweaks 740,687 bytes。native `08d4ced`（物理+合成 HID マルチタッチ修正）、`9841ab5`、`ef01237` を同梱。
+- 実機確認: 新 IPA/JS でデッドゾーン 3 秒以上でも down が作り直されないこと（`continuousMs/downCount/upCount`）、
+  ターゲット切替/ADS/射撃感度キー切替で down が増えないこと、no-target grace 500ms の保持→再開→超過解放、
+  recenterCount/releaseCount/downDiag、8px/1.5° 上限と人間優先、物理+合成同時操作（HID multi-touch 修正）。

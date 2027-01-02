@@ -358,7 +358,7 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
 
 ## 13. ホストテスト・変更ファイル・CI
 
-- host tests（v1.1.22 実装時 local **833 PASS**、上流合流後 CI は最終 push 後追記）: PD 収束シミュレーション（1tick 遅延・response 1.0/0.7）、角度上限/デッドゾーン/符号反転、
+- host tests（v1.1.22 実装時 local **833 PASS**、上流合流後 CI **838 PASS**）: PD 収束シミュレーション（1tick 遅延・response 1.0/0.7）、角度上限/デッドゾーン/符号反転、
   **絶対上限テスト**（大誤差 40° + 積分 + zeroBoost=2 でも hypot ≤ 8px・角度 ≤ 1.5°）、リード式（停止0・等速 v*d/vB・
   距離/弾速/上限/重力/テレポート/速度 clamp/二重加算なし/武器フック）、sticky 0 即切替・sticky>0 境界・
   死亡/ダウン/不可視/円外/manual 理由、安全ドラッグ base 中央/旧既定のX/Y個別移行+setPref保存/クランプ/recenter、
@@ -375,7 +375,10 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
   `tools/test_knivesesp.js`, `tools/test_knivesesp_mem.js`, `AUTOAIM.md`, `AUTOAIM_RESEARCH.md`, `.github/workflows/mcp-overlay.yml`。
   native 変更なし（v1.1.18+ の touch JS API、cuttlefish input fixes の physical API を利用）。
 - **CI**: GitHub Actions run `53184037879`（https://github.com/shafuneko/jinsb/actions/runs/53184037879, `mcp-overlay-build`, commit `e542703` = AutoAim v1.1.21 `50a58af` + origin/esp `cf4d6db`〔BULLETSPEED investigation / native physical touch detection fix `e967d9a` 含む〕）**success**。Generate / Host tests / Build / Package / Publish release すべて成功。
-- **CI / Release（v1.1.22）**: CI run `53258407524`（https://github.com/shafuneko/jinsb/actions/runs/53258407524, commit `b3956f9` = AutoAim v1.1.22 `0f718c7` + cuttlefish `08d4ced` 物理+合成 HID マルチタッチ修正 + `9841ab5` 物理 sender diagnostics 合流）**success**、host tests **838 PASS / 0 FAIL**。`mcp-overlay-latest` 更新: IPA **4,538,111 bytes** / SHA256 **`8475bd85b236b316a92ff51e514f4b4e1f4a72c6b20a8bd9e8b1fc269b054fdc`**、generated-tweaks 740,687 bytes。Breaker は物理射撃保持+合成 id6 drag の独立回転（TOUCHINJECT.md §2.4.4）、`dispatch.last`、`physicalDetect.servicePoll` を新 IPA で確認する。
+- **CI（v1.1.22）**: GitHub Actions run `53258407524`（https://github.com/shafuneko/jinsb/actions/runs/53258407524, `mcp-overlay-build`, **workflow_dispatch**, commit `b3956f9` = AutoAim v1.1.22 `0f718c7` + origin/esp `9841ab5`〔`08d4ced` 物理+合成 HID マルチタッチ修正、`ef01237` BulletSpeed v2 helper 含む〕）**success**。Generate / Host tests / Build / Package / Publish release すべて成功。
+  （push イベントの workflow run が表示されなかったため、同じ commit に対して workflow_dispatch で実行した。）
+- **host tests**: **838 PASS / 0 FAIL**（`ALL KNIVESESP HOST TESTS PASSED`。v1.1.22 の連続保持/ターゲット切替/ADS/感度キー/grace/recenter テスト、v1.1.21 の絶対上限・人間優先・物理非停止、既存 AutoAim/TouchInject/TapSpam/ESP/Bulletspeed helper テストを含む）。
+- **Release**: `mcp-overlay-latest` 更新（2027-01-02T06:15:28Z）。IPA **4,538,111 bytes** / SHA256 **`8475bd85b236b316a92ff51e514f4b4e1f4a72c6b20a8bd9e8b1fc269b054fdc`**、generated-tweaks **740,687 bytes**。native には `08d4ced`（物理+合成 HID マルチタッチ修正: 合成 hand collection 99/0x100・active-finger snapshot・dispatch diagnostics）、`9841ab5`（物理イベント senderID/service 診断）、`ef01237`（BulletSpeed v2 helper）を同梱。
 - **host tests**: **827 PASS / 0 FAIL**（`ALL KNIVESESP HOST TESTS PASSED`。v1.1.21 の絶対上限・人間 march・物理診断・既定 OFF override テスト、既存 AutoAim/TouchInject/TapSpam/ESP テストを含む）。
 - **Release**: `mcp-overlay-latest` 更新（2027-01-01T19:00:15Z）。IPA **4,527,478 bytes** / SHA256 **`4b87d0e9d508ad7246338a3147b19bb01289dc344868fe3b652e10d50f5464d2`**、generated-tweaks **728,031 bytes**。native には e967d9a（iPhone17/iOS27.2.1 向け物理タッチ検知修正: local IOHID monitor SetMatching/CreateSimpleClient + SpringBoard `IOHIDServiceClientCopyEvent` polling fallback + diagnostics）と cf4d6db（BULLETSPEED 調査ツール/弾速テーブル、JS 未接続）を含む。
   前版 v1.1.20: CI run 53182200600, host 819 PASS, IPA 4,511,588 bytes, SHA256 `51d8d3abc7f7995184eb272fce1ab3a788e1118183230fe730fab73e53403f74`。
@@ -388,9 +391,9 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
   synthetic hand collection 99/0x100 全アクティブ子スナップショット）。実機 v1.1.19 で events=0 だったため v1.1.21 は
   停止判断に使わず status 診断のみ。物理指 + 合成 finger の同時マルチタッチは §2.4 の hand collection 分離で修正し、
   Breaker が新 IPA で `dispatch.last` / `physicalDetect.servicePoll` を確認する。HID 修正後も AutoAim は物理操作中に
-  停止しない方針（人間優先は 8px/1.5° の上限で確保）。v1.1.22 では上流 `08d4ced`（物理+合成 HID マルチタッチ修正:
+  停止しない方針（人間優先は 8px/1.5° の上限で確保）。v1.1.22 は上流 `08d4ced`（物理+合成 HID マルチタッチ修正:
   合成 hand collection 予約 index 99/identity 0x100、active-finger snapshot children、dispatch diagnostics、
-  handIndex/handIdentity 上書き）を合流する。
+  handIndex/handIdentity 上書き）と `9841ab5`（physical senderID/service 診断）を合流済み（本 IPA に同梱）。
 - **連続ドラッグ/早期解放の注意**: v1.1.22 で down を保持し続けるため、AutoAim ON 中は finger 6 が合成タッチとして
   残り続ける（例外: 上記 release 理由/UI/OFF/grace 超過/エラー）。実機で `continuousMs/downCount/recenterCount/
   releaseCount/lastReleaseReason/downDiag` を確認し、ゲーム側のタッチ上限や他 UI との干渉がないか確認する。
@@ -402,8 +405,8 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
   見つかれば `autoAimUiProbe` へ追加する。
 - **武器弾速**: JS への取り込みは未実装（フック `autoAimWeaponBulletSpeedProvider` + pref フォールバック 800m/s）。
   上流 cf4d6db で `BULLETSPEED.md` / `tools/weapon_bullet_speed_table.json` / `tools/bulletspeed_probe.js` /
-  `tools/bulletspeed_helper.js` が追加済み、v1.1.22 で上流 `ef01237`（v2 helper: prop.cur_weapon_guid/equip_mgr +
-  model.weapon_dict/cur_weapon_info、静的テーブル fallback）も合流する。取り込み時は `autoAimWeaponBulletSpeedProvider` へ接続する。
+  `tools/bulletspeed_helper.js` が追加済み、v1.1.22 は上流 `ef01237`（v2 helper: prop.cur_weapon_guid/equip_mgr +
+  model.weapon_dict/cur_weapon_info、静的テーブル fallback）も合流済み。取り込み時は `autoAimWeaponBulletSpeedProvider` へ接続する。
 - **ADS 時 FOV マップ**: 実機 FOV を測って `autoAimSetFovMap` に設定するまで hip キー＋online 校正フォールバック。
 - **射撃状態の autoAimSetInputState 接続**は未接続（既定 firing=false）。
 - **is_dying の意味**, **VisibleCheck 実体** は未確認/未接続。`autoAimUserOverrideMs` は既定 OFF の任意機能（旧挙動）。
