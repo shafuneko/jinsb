@@ -362,7 +362,8 @@ function updateStatus() {
         var secs = clamp(Math.round(safeNum('recordSeconds', 45)), 5, 600);
         var remain = Math.max(0, secs - Math.floor((Date.now() - recordStart) / 1000));
         var count = (st.recordBuffered || st.recordedTouches || 0);
-        lines.push('レコーディング: 残り ' + remain + ' 秒 / 捕捉 ' + count + ' 件');
+        lines.push('レコーディング: 残り ' + remain + ' 秒 / 捕捉 ' + count + ' 件（' + secs + ' 秒で自動停止）');
+        lines.push('※ 録画中は画面タップが記録に使われ、画面の操作はできません。途中停止は MCP touchguard stop または JS から。');
     } else {
         lines.push('レコーディング: 停止中' + (lastPoints ? ' / 直近捕捉 ' + lastPoints + ' 件' : ''));
     }
@@ -370,18 +371,22 @@ function updateStatus() {
         var parts = [];
         for (var i = 0; i < lastClusters.length; i++) {
             var c = lastClusters[i];
-            parts.push('#' + (i + 1) + ' ' + c.count + '件(' + round1(c.x) + ',' + round1(c.y) + ') r' + Math.round(c.r) + (c.added ? ' 追加' : (c.exists ? ' 重複' : ' 未追加')));
+            parts.push('#' + (i + 1) + ' ' + c.count + '回 (' + round1(c.x) + ',' + round1(c.y) + ') 半径' + Math.round(c.r) + (c.added ? ' 追加済み' : (c.exists ? ' 既存枠と重複' : ' 未追加')));
         }
         lines.push('検出結果: ' + parts.join(' / '));
     } else {
         lines.push('検出結果: なし');
     }
-    lines.push('座標: 自然 ' + (st.naturalWidth || '?') + '×' + (st.naturalHeight || '?') + ' pt / ' + (st.windowMode || 'natural') + ' / 回転 ' + (st.rotation || 0) + '° / 窓 ' + (st.windowShown ? '表示中' : '非表示'));
-    lines.push('塗りつぶし遮断: ' + (st.blockerHitMode || 'filled-square') + ' ・ 遮断窓 ' + (st.blockerWindowsShown || 0) + '/' + (st.blockerWindows || 0) + ' 表示（TouchGuardBlockWindow level ' + (st.blockerLevel || 2012) + '・四角/表示＝吸収）・ 窓ヒット ' + (st.blockerHitTests || 0) + ' / 窓タッチ ' + (st.blockerTouches || 0) + ' ・ 捕捉窓 passive=' + (st.windowPassive ? 'YES' : 'NO'));
-    lines.push('捕捉内訳: 記録 ' + (st.recordedTouches || 0) + ' / バッファ ' + (st.recordBuffered || 0) + ' / ドロップ ' + (st.recordedDropped || 0) + ' / 重複 ' + (st.recordedDuplicates || 0) +
-        ' / 入力 hitTest=' + (st.hitRecorded || 0) + ' touchesBegan=' + (st.touchRecorded || 0) + ' sendEvent=' + (st.sendEventRecorded || 0) +
-        ' / hitTests=' + (st.hitTests || 0) + ' absorb=' + (st.hitAbsorb || 0) + ' blocked=' + (st.blockedTouches || 0) +
-        ' / sendEventEvents=' + (st.sendEventEvents || 0) + ' hook=' + (st.sendEventHookActive ? 'ON' : (st.sendEventHookInstalled ? '待機' : '未使用')));
+    lines.push('座標: 自然 ' + (st.naturalWidth || '?') + '×' + (st.naturalHeight || '?') + ' pt / 画面回転 ' + (st.rotation || 0) + '° / 変換 ' + (st.windowMode || 'natural') + ' / ウィンドウ ' + (st.windowShown ? '表示中' : '非表示'));
+    var hook = st.sendEventHookActive ? 'ON' : (st.sendEventHookInstalled ? '待機' : '未使用');
+    if (st && st.ok) {
+        lines.push('遮断方式: 四角の塗りつぶし（' + (st.blockerHitMode || 'filled-square') + '）・遮断ウィンドウ ' + (st.blockerWindowsShown || 0) + '/' + (st.blockerWindows || 0) + ' 個が作動中（TouchGuardBlockWindow, レベル ' + (st.blockerLevel || 2012) + '）');
+        lines.push('遮断実績: 枠内で吸収 ' + (st.hitAbsorb || 0) + ' 回 / 遮断窓ヒット ' + (st.blockerHitTests || 0) + ' / 遮断窓タッチ ' + (st.blockerTouches || 0) + ' / 遮断したタッチ ' + (st.blockedTouches || 0) + ' 回');
+        lines.push('捕捉用ウィンドウ: ' + (st.windowPassive ? '待機（passive=YES）' : '操作可能（passive=NO）') + '・送信フック: ' + hook);
+        lines.push('捕捉内訳: hitTest ' + (st.hitRecorded || 0) + ' / touchesBegan ' + (st.touchRecorded || 0) + ' / sendEvent ' + (st.sendEventRecorded || 0) +
+            ' / 記録 ' + (st.recordedTouches || 0) + ' / バッファ ' + (st.recordBuffered || 0) + ' / ドロップ ' + (st.recordedDropped || 0) + ' / 重複 ' + (st.recordedDuplicates || 0) +
+            ' / ヒットテスト ' + (st.hitTests || 0) + ' / 送信イベント ' + (st.sendEventEvents || 0) + ' / フック ' + hook);
+    }
     if (lastErrorText) lines.push('スクリプトエラー: ' + lastErrorText);
     if (st.lastError) lines.push('ネイティブエラー: ' + st.lastError);
     var text = lines.join('\n');

@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KnivesESP v1.1.27 Visual Style Mockup — Before / After</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 18px 20px 30px; background: #101318; color: #e8edf2; font-family: -apple-system, "Segoe UI", "Yu Gothic UI", sans-serif; }
+  h1 { font-size: 19px; margin: 0 0 4px; font-weight: 700; letter-spacing: .01em; }
+  .sub { color: #9aa7b4; font-size: 13px; margin-bottom: 14px; line-height: 1.5; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 10px; font-size: 13px; }
+  .bar label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; }
+  .bar select, .bar button { background: #1e2630; color: #e8edf2; border: 1px solid #34414f; border-radius: 6px; padding: 4px 8px; font: inherit; }
+  .bar button { cursor: pointer; }
+  .bar button.active { background: #2b5c8a; border-color: #4a8cc4; }
+  .stage { position: relative; width: 100%; max-width: 1180px; border-radius: 10px; overflow: hidden; border: 1px solid #2a3440; box-shadow: 0 12px 34px rgba(0,0,0,.45); background: #000; }
+  canvas { display: block; width: 100%; height: auto; aspect-ratio: 874 / 402; }
+  .legend { max-width: 1180px; margin-top: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px 18px; font-size: 12.5px; color: #aeb9c5; line-height: 1.55; }
+  .legend b { color: #e8edf2; }
+  .pill { display: inline-block; padding: 1px 7px; border-radius: 999px; background: #1e2630; border: 1px solid #34414f; font-size: 11.5px; color: #9fc3e6; }
+  .hint { font-size: 12px; color: #7f8b98; margin-top: 8px; }
+</style>
+</head>
+<body>
+<h1>KnivesESP ビジュアルスタイル モックアップ <span class="pill">v1.1.24 → v1.1.27</span></h1>
+<div class="sub">実機スクリーンショットではなく、<code>ESP_STYLE.md</code> の座標式・色・サイズ・描画順を同一ロジックで Canvas に描いた設計モックです（ScriptCanvasHtml.m の drawOp と同じ描画意味論: shadow stroke / maxw / dash / fill）。874×402 論理座標（横向き）を等倍スケールで表示します。</div>
+<div class="bar">
+  <button id="mBefore">Before (v1.1.24)</button>
+  <button id="mAfter" class="active">After (v1.1.27)</button>
+  <label>背景 <select id="bg"><option value="mixed">明るい空＋草地＋建物（混在）</option><option value="bright">雪原・白い空（高輝度）</option><option value="dark">暗所・夜景</option></select></label>
+  <label><input type="checkbox" id="showNames" checked> 名前</label>
+  <label><input type="checkbox" id="showDistance" checked> 距離</label>
+  <label><input type="checkbox" id="showHpBar" checked> HPバー</label>
+  <label><input type="checkbox" id="showBones" checked> ボーン</label>
+  <label><input type="checkbox" id="showHeadMarker" checked> 頭マーカー</label>
+  <label><input type="checkbox" id="showSnapline" checked> スナップライン</label>
+  <label><input type="checkbox" id="showBox" checked> 枠</label>
+  <label><input type="checkbox" id="labelBackdrop" checked> 背景チップ</label>
+  <label><input type="checkbox" id="showStats" checked> 統計HUD</label>
+  <label><input type="checkbox" id="autoAim" checked> AutoAim円</label>
+</div>
+<div class="stage"><canvas id="c"></canvas></div>
+<div class="legend">
+  <div><b>情報階層</b>: 枠・頭マーカー・ボーン（主）→ HPバー・名前・距離（従）→ スナップライン（控えめ）→ 統計/進捗/AutoAim（クローム）。描画順は <b>遠→近</b> で、近い対象とそのラベルが混雑時も上に残る。</div>
+  <div><b>下側ラベル</b>: 枠下端 →（HPバー 3ptトラック＋2pt塗り）→ 3pt → 背景チップ → 名前 11pt semibold → 1pt → 距離 9pt mono「NNm」。中央揃え、左右は画面端 4pt でクランプ、下端は枠上へ反転（頭マーカー半径×2＋3pt 空ける）。</div>
+  <div><b>距離プロファイル</b>: alpha 1.00→0.55、線幅 1.05→0.70pt（×線の太さ）。ボットはピンク破線 [4,3]＋alpha 0.80 で色以外でも判別可能。長い名前は 16 表示セル（全角=2）で「…」省略。</div>
+  <div><b>HUD</b>: 統計は 10pt semibold＋黒チップ 0.38、進捗は 9pt mono＋黒チップ 0.34。AutoAim は非ロック=破線リング＋小ドット、ロック中=実線＋太ドット（色は設定どおり）。</div>
+</div>
+<div class="hint">操作方法: 上のボタンで Before/After を切替、チェックボックスで各設定の組合せ（名前だけ・距離だけ・HPなし等）を確認できます。下端のクランプ/反転は右端の対象と画面下端付近の対象で確認できます。</div>
+
+<script>
+(function () {
+  'use strict';
+  var W = 874, H = 402;
+  var canvas = document.getElementById('c');
+  var g = canvas.getContext('2d');
+  var dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+
+  // ---- Exact v1.1.27 constants (mirrors source/tweaks/KnivesESP/tweak.js) ----
+  var HP_GAP = 3, HP_H = 3, HP_FILL_H = 2, HP_INSET = 0.5;
+  var L_GAP = 3, L_PAD_X = 4, L_PAD_Y = 2, L_LINE_GAP = 1;
+  var NAME_SIZE = 11, NAME_SLOT = 13, NAME_BASE = 10;
+  var DIST_SIZE = 9, DIST_SLOT = 11, DIST_BASE = 8.5;
+  var NAME_MAX_CELLS = 16, SAFE = 4, ABOVE_GAP = 3;
+  var HUD_STATS_SIZE = 10, HUD_STATS_BASE = 8, HUD_STATS_SLOT = 12;
+  var HUD_PROG_SIZE = 9, HUD_PROG_BASE = 9, HUD_PROG_SLOT = 12;
+  var HUD_PAD_X = 5, HUD_PAD_Y = 2, HUD_EDGE = 2;
+  var cfg = {
+    enemyColor: '#FFFFFF', teammateColor: '#30D158', botColor: '#FF2D95',
+    palette: ['#FFFFFF', '#FF453A', '#FF9F0A', '#FFD60A', '#64D2FF', '#BF5AF2', '#5AC8FA'],
+    lineWidth: 1, maxDistance: 500, useTeamPalette: true, headColor: '#FF3B30', headFill: false,
+    autoAimColor: '#00E5FF', autoAimLockColor: '#FFD60A', autoAimRadius: 140,
+    statsPosition: 'topLeft'
+  };
+
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function pad4(v) { return Math.round(v * 10000) / 10000; }
+  function fin(v) { return typeof v === 'number' && isFinite(v); }
+  function rgba(hex, alpha) {
+    hex = String(hex || '#FFFFFF'); if (hex.charAt(0) === '#') hex = hex.slice(1);
+    if (hex.length === 3) hex = hex.charAt(0) + hex.charAt(0) + hex.charAt(1) + hex.charAt(1) + hex.charAt(2) + hex.charAt(2);
+    var r = parseInt(hex.slice(0, 2), 16), gg = parseInt(hex.slice(2, 4), 16), b = parseInt(hex.slice(4, 6), 16);
+    if (alpha < 0) alpha = 0; if (alpha > 1) alpha = 1;
+    return 'rgba(' + r + ',' + gg + ',' + b + ',' + (Math.round(alpha * 100) / 100) + ')';
+  }
+  function headMarkerRadius(b) {
+    var w = b.r - b.l, h = b.b - b.t;
+    var hr = clamp(h * 0.072, 2.2, 14);
+    if (w > 0.5) hr = clamp(Math.min(h * 0.072, w * 0.42), 2.2, 14);
+    return hr;
+  }
+  function snaplineEndPoint(it) {
+    if (!it || !it.box) return null;
+    var b = it.box, w = b.r - b.l, h = b.b - b.t;
+    if (!(w > 0) || !(h > 0)) return { x: (b.l + b.r) / 2, y: b.t };
+    var hp = it.headPoint;
+    if (hp && fin(hp.x) && fin(hp.y)) {
+      var hr = headMarkerRadius(b);
+      return { x: clamp(hp.x, b.l - hr, b.r + hr), y: clamp(hp.y, b.t - hr, b.t + h * 0.5) };
+    }
+    return { x: (b.l + b.r) / 2, y: b.t };
+  }
+  function espWideChar(code) {
+    return (code >= 0x1100 && code <= 0x115f) || (code >= 0x2e80 && code <= 0xa4cf) || (code >= 0xac00 && code <= 0xd7a3) ||
+      (code >= 0xf900 && code <= 0xfaff) || (code >= 0xfe30 && code <= 0xfe4f) || (code >= 0xff00 && code <= 0xff60) || (code >= 0xffe0 && code <= 0xffe6);
+  }
+  function espCharWidth(ch, size, mono, bold) {
+    var code = ch.charCodeAt(0);
+    if (mono) return espWideChar(code) ? size * 1.0 : size * 0.602;
+    var f;
+    if (espWideChar(code)) f = 1.0;
+    else if (code === 32) f = 0.28;
+    else if ("ilI.,:;!'|".indexOf(ch) >= 0) f = 0.28;
+    else if ('fjrt()-[]/'.indexOf(ch) >= 0) f = 0.38;
+    else if (code >= 48 && code <= 57) f = 0.57;
+    else if (code >= 65 && code <= 90) f = (code === 87 || code === 77) ? 0.92 : 0.70;
+    else if ('mw@%'.indexOf(ch) >= 0) f = 0.90;
+    else if (code === 0x2026) f = 0.90;
+    else f = 0.55;
+    return size * f * (bold ? 1.04 : 1.0);
+  }
+  function espTextWidth(s, size, mono, bold) { s = String(s == null ? '' : s); var w = 0; for (var i = 0; i < s.length; i++) w += espCharWidth(s.charAt(i), size, mono, bold); return w; }
+  function espCellCount(s) { var n = 0; for (var i = 0; i < s.length; i++) n += espWideChar(s.charCodeAt(i)) ? 2 : 1; return n; }
+  function truncateLabel(s, maxCells) {
+    s = String(s == null ? '' : s).replace(/[\r\n\t]+/g, ' ').replace(/^\s+|\s+$/g, '');
+    if (!(maxCells > 0)) maxCells = NAME_MAX_CELLS;
+    if (espCellCount(s) <= maxCells) return s;
+    var out = '', used = 0, limit = maxCells - 1;
+    for (var i = 0; i < s.length; i++) { var ch = s.charAt(i), cw = espWideChar(s.charCodeAt(i)) ? 2 : 1; if (used + cw > limit) break; out += ch; used += cw; }
+    return out + '…';
+  }
+  function computeLabelLayout(b, LW, LH, o) {
+    var nameStr = o.showNames ? truncateLabel(o.name, NAME_MAX_CELLS) : '';
+    var hasName = !!nameStr;
+    var distStr = (o.showDistance && o.distText && fin(o.dist) && o.dist > 0) ? (Math.round(o.dist) + 'm') : '';
+    var hasDist = !!distStr;
+    if (!hasName && !hasDist) return null;
+    var estName = hasName ? espTextWidth(nameStr, NAME_SIZE, false, true) : 0;
+    var estDist = hasDist ? espTextWidth(distStr, DIST_SIZE, true, true) : 0;
+    var textMaxW = Math.ceil(Math.max(estName, estDist)) + 1;
+    var maxChipW = Math.max(8, LW - 2 * SAFE);
+    var chipW = Math.min(textMaxW + 2 * L_PAD_X, maxChipW);
+    var maxw = Math.max(4, chipW - 2 * L_PAD_X);
+    var chipH = 2 * L_PAD_Y + ((hasName && hasDist) ? (NAME_SLOT + DIST_SLOT + L_LINE_GAP) : (hasName ? NAME_SLOT : DIST_SLOT));
+    var safeTop = SAFE, safeBottom = LH - SAFE;
+    var belowTop = b.b + (o.hpDrawn ? (HP_GAP + HP_H + L_GAP) : L_GAP);
+    var aboveClear = o.showHeadMarker ? 2 * headMarkerRadius(b) : 0;
+    var aboveTop = b.t - ABOVE_GAP - aboveClear - chipH;
+    var placement, chipY;
+    if (belowTop + chipH <= safeBottom) { placement = 'below'; chipY = belowTop; }
+    else if (aboveTop >= safeTop) { placement = 'above'; chipY = aboveTop; }
+    else { placement = 'clamped'; chipY = clamp(belowTop, safeTop, Math.max(safeTop, safeBottom - chipH)); }
+    var minCx = SAFE + chipW / 2, maxCx = LW - SAFE - chipW / 2;
+    var lblCx = (maxCx >= minCx) ? clamp(o.cx, minCx, maxCx) : LW / 2;
+    var nameY = 0, distY = 0;
+    if (hasName && hasDist) { nameY = chipY + L_PAD_Y + NAME_BASE; distY = chipY + L_PAD_Y + NAME_SLOT + L_LINE_GAP + DIST_BASE; }
+    else if (hasName) nameY = chipY + L_PAD_Y + NAME_BASE;
+    else distY = chipY + L_PAD_Y + DIST_BASE;
+    return { placement: placement, cx: lblCx, chipX: lblCx - chipW / 2, chipY: chipY, chipW: chipW, chipH: chipH, hasName: hasName, hasDist: hasDist, nameS: nameStr, nameX: lblCx, nameY: nameY, nameSize: NAME_SIZE, distS: distStr, distX: lblCx, distY: distY, distSize: DIST_SIZE, maxw: maxw };
+  }
+
+  // ---- Scene data: 8 demo-like targets placed to exercise every layout case (crowding, edges, bottom flip, long name, bot) ----
+  var kinds = ['team', 'enemy', 'enemy', 'team', 'enemy', 'bot', 'enemy', 'enemy'];
+  var names = ['Ally1', 'Enemy2', 'Enemy3_LongDisplayName', 'Ally4', 'Enemy5', 'Bot6', 'Enemy7', 'Enemy8'];
+  var pos = [
+    { cx: 145, feet: 232, h: 96 }, { cx: 250, feet: 196, h: 78 }, { cx: 352, feet: 248, h: 112 },
+    { cx: 470, feet: 214, h: 82 }, { cx: 588, feet: 250, h: 104 }, { cx: 692, feet: 206, h: 84 },
+    { cx: 806, feet: 236, h: 92 },           // near right edge: chip clamps inside LW-4
+    { cx: 520, feet: 398, h: 118 }           // near bottom edge: label flips above the box
+  ];
+  var dists = [18, 34, 57, 82, 126, 44, 168, 23];
+  var hps = [0.86, 0.62, 0.41, 0.74, 0.22, 0.55, 0.95, 0.30];
+  function makeItems() {
+    var list = [];
+    for (var i = 0; i < 8; i++) {
+      var p = pos[i], kind = kinds[i], w = Math.max(12, p.h * 0.36);
+      var box = { l: p.cx - w / 2, r: p.cx + w / 2, t: p.feet - p.h, b: p.feet };
+      var mid = p.cx, top = box.t, bot = box.b, bw = w, bh = p.h;
+      var bones = [
+        { x: mid, y: top + 0.09 * bh }, { x: mid, y: top + 0.19 * bh }, { x: mid, y: top + 0.52 * bh },
+        { x: mid - 0.34 * bw, y: top + 0.23 * bh }, { x: mid - 0.42 * bw, y: top + 0.38 * bh }, { x: mid - 0.36 * bw, y: top + 0.52 * bh },
+        { x: mid + 0.34 * bw, y: top + 0.23 * bh }, { x: mid + 0.42 * bw, y: top + 0.38 * bh }, { x: mid + 0.36 * bw, y: top + 0.52 * bh },
+        { x: mid - 0.18 * bw, y: top + 0.54 * bh }, { x: mid - 0.22 * bw, y: top + 0.76 * bh }, { x: mid - 0.20 * bw, y: bot },
+        { x: mid + 0.18 * bw, y: top + 0.54 * bh }, { x: mid + 0.22 * bw, y: top + 0.76 * bh }, { x: mid + 0.20 * bw, y: bot }
+      ];
+      list.push({
+        isBot: kind === 'bot', isTeammate: kind === 'team', isEnemy: kind === 'enemy', hasTeam: true, team: i % 3,
+        box: box, bones: bones, hasHp: true, hp: hps[i], name: names[i], dist: dists[i], distText: i < 7,
+        headPoint: { x: mid, y: top + 0.09 * bh + headMarkerRadius(box) * 0.0 }
+      });
+    }
+    return list;
+  }
+
+  // ---- Ops builders: After (v1.1.27 spec) and Before (v1.1.24 current behaviour) ----
+  function buildAfterOps(items, o) {
+    var ops = [];
+    var maxD = cfg.maxDistance > 0 ? cfg.maxDistance : 300, lwm = cfg.lineWidth || 1;
+    for (var i = items.length - 1; i >= 0; i--) {
+      var it = items[i], b = it.box, w = b.r - b.l, h = b.b - b.t;
+      var df = clamp(it.dist / maxD, 0, 1);
+      var alpha = 1 - 0.45 * df; if (it.isBot) alpha *= 0.80;
+      var lw = (0.70 + 0.35 * (1 - df)) * lwm; if (it.isBot) lw *= 0.9;
+      var base = it.isBot ? cfg.botColor : (it.isTeammate ? cfg.teammateColor : ((cfg.useTeamPalette && it.hasTeam) ? cfg.palette[Math.abs(it.team) % cfg.palette.length] : cfg.enemyColor));
+      var dash = it.isBot ? [4, 3] : null, cx = (b.l + b.r) / 2;
+      if (o.showSnapline) {
+        var sp = snaplineEndPoint(it) || { x: cx, y: b.t };
+        var snapOp = { t: 'line', x1: pad4(W / 2), y1: 0, x2: pad4(sp.x), y2: pad4(sp.y), c: rgba(base, 0.28 * alpha), lw: pad4(1.0) };
+        if (dash) snapOp.dash = [4, 3]; ops.push(snapOp);
+      }
+      if (o.showBox) {
+        var corOp = { t: 'corners', x: pad4(b.l), y: pad4(b.t), w: pad4(w), h: pad4(h), c: rgba(base, alpha), lw: pad4(lw), len: pad4(clamp(Math.min(w * 0.28, h * 0.12), 4.5, 12)) };
+        if (dash) corOp.dash = dash; ops.push(corOp);
+      }
+      if (o.showBones && it.bones && it.bones.length >= 15) {
+        var pts = it.bones, chains = [[0, 1, 2], [5, 4, 3, 1, 6, 7, 8], [11, 10, 9, 2, 12, 13, 14]];
+        var bc = rgba(base, 0.82 * alpha), blw = pad4(clamp(lw * 0.9, 0.55 * lwm, 0.95 * lwm));
+        for (var c = 0; c < chains.length; c++) {
+          var ch = chains[c], poly = [];
+          for (var k = 0; k < ch.length; k++) { var pt = pts[ch[k]]; if (pt) { poly.push(pad4(pt.x)); poly.push(pad4(pt.y)); } }
+          if (poly.length >= 4) ops.push({ t: 'poly', pts: poly, c: bc, lw: blw });
+        }
+      }
+      var hr = headMarkerRadius(b), headShown = o.showHeadMarker;
+      if (headShown) {
+        var hcx, hcy, hp0 = it.headPoint;
+        if (hp0 && fin(hp0.x) && fin(hp0.y)) { var hsp = snaplineEndPoint(it); hcx = hsp.x; hcy = hsp.y; }
+        else { hcx = cx; hcy = clamp(b.t + hr * 0.9, b.t - hr, b.t + h * 0.5); }
+        var headOp = { t: 'circle', x: pad4(hcx), y: pad4(hcy), r: pad4(hr), c: rgba(cfg.headColor, alpha), lw: pad4(clamp(lw * 1.15, 0.85 * lwm, 1.25 * lwm)) };
+        if (cfg.headFill) { headOp.fill = true; headOp.lw = 0; }
+        ops.push(headOp);
+      }
+      var hpDrawn = !!(o.showHpBar && it.hasHp);
+      if (hpDrawn) {
+        var hp = clamp(it.hp, 0, 1), by = b.b + HP_GAP;
+        ops.push({ t: 'rect', x: pad4(b.l), y: pad4(by), w: pad4(w), h: HP_H, c: rgba('#000000', 0.55), fill: true });
+        var hpCol = hp > 0.5 ? '#30D158' : (hp > 0.25 ? '#FFD60A' : '#FF453A');
+        var fillW = (w - 2 * HP_INSET) * hp;
+        if (fillW > 0.5) ops.push({ t: 'rect', x: pad4(b.l + HP_INSET), y: pad4(by + HP_INSET), w: pad4(fillW), h: HP_FILL_H, c: rgba(hpCol, alpha), fill: true });
+      }
+      var lay = computeLabelLayout(b, W, H, { cx: cx, hpDrawn: hpDrawn, showHeadMarker: headShown, showNames: o.showNames, showDistance: o.showDistance, name: it.name, dist: it.dist, distText: it.distText });
+      if (lay) {
+        var labelAlpha = clamp(0.60 + 0.40 * alpha, 0, 1);
+        if (o.labelBackdrop) ops.push({ t: 'rect', x: pad4(lay.chipX), y: pad4(lay.chipY), w: pad4(lay.chipW), h: pad4(lay.chipH), c: rgba('#000000', 0.42 * (0.65 + 0.35 * alpha)), fill: true });
+        if (lay.hasName) ops.push({ t: 'text', x: pad4(lay.nameX), y: pad4(lay.nameY), s: lay.nameS, size: lay.nameSize, c: rgba('#FFFFFF', labelAlpha), align: 'center', weight: '600', shadow: true, maxw: pad4(lay.maxw) });
+        if (lay.hasDist) ops.push({ t: 'text', x: pad4(lay.distX), y: pad4(lay.distY), s: lay.distS, size: lay.distSize, c: rgba('#FFFFFF', labelAlpha * 0.88), align: 'center', weight: '600', mono: true, shadow: true, maxw: pad4(lay.maxw) });
+      }
+    }
+    // Chrome: stats + progress with dark chips, AutoAim reticle (unlocked demo state).
+    if (o.showStats) {
+      var stText = '8 players  60fps | team 2 | enemy 5 | bot 1';
+      var stChipW = Math.min(Math.ceil(espTextWidth(stText, HUD_STATS_SIZE, false, true)) + 2 * HUD_PAD_X + 1, W - 2 * (SAFE - 1));
+      ops.push({ t: 'rect', x: pad4(8 - HUD_PAD_X), y: pad4(12 - HUD_STATS_BASE - HUD_PAD_Y), w: pad4(stChipW), h: pad4(2 * HUD_PAD_Y + HUD_STATS_SLOT), c: 'rgba(0,0,0,0.38)', fill: true });
+      ops.push({ t: 'text', x: 8, y: 12, s: stText, size: HUD_STATS_SIZE, c: 'rgba(255,255,255,0.95)', align: 'left', weight: '600', shadow: true, maxw: pad4(stChipW - 10) });
+    }
+    var prog = 'ESP: engine OK / cam OK / pos OK / avatars 9 (team 2, enemy 5, bot 1) / loop 60Hz';
+    var prChipW = Math.min(Math.ceil(espTextWidth(prog, HUD_PROG_SIZE, true, false)) + 2 * HUD_PAD_X + 1, W - 2 * HUD_EDGE);
+    ops.push({ t: 'rect', x: pad4(8 - HUD_PAD_X), y: pad4((H - 8) - HUD_PROG_BASE - HUD_PAD_Y), w: pad4(prChipW), h: pad4(2 * HUD_PAD_Y + HUD_PROG_SLOT), c: 'rgba(0,0,0,0.34)', fill: true });
+    ops.push({ t: 'text', x: 8, y: pad4(H - 8), s: prog, size: HUD_PROG_SIZE, c: 'rgba(255,255,255,0.84)', align: 'left', weight: '500', mono: true, shadow: true, maxw: pad4(prChipW - 10) });
+    if (o.autoAim) {
+      ops.push({ t: 'circle', x: W / 2, y: H / 2, r: cfg.autoAimRadius, c: rgba(cfg.autoAimColor, 0.58), lw: 1.25, dash: [6, 4] });
+      ops.push({ t: 'circle', x: W / 2, y: H / 2, r: 1.6, c: rgba(cfg.autoAimColor, 0.72), fill: true });
+    }
+    return ops;
+  }
+  function buildBeforeOps(items, o) {
+    var ops = [];
+    var maxD = cfg.maxDistance > 0 ? cfg.maxDistance : 300, lwm = cfg.lineWidth || 1;
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i], b = it.box, w = b.r - b.l, h = b.b - b.t;
+      var df = clamp(it.dist / maxD, 0, 1);
+      var alpha = 1 - 0.60 * df; if (it.isBot) alpha *= 0.72;
+      var lw = (0.55 + 0.35 * (1 - df)) * lwm; if (it.isBot) lw *= 0.8;
+      var base = it.isBot ? cfg.botColor : (it.isTeammate ? cfg.teammateColor : ((cfg.useTeamPalette && it.hasTeam) ? cfg.palette[Math.abs(it.team) % cfg.palette.length] : cfg.enemyColor));
+      var dash = it.isBot ? [3, 3] : null, cx = (b.l + b.r) / 2;
+      if (o.showSnapline) {
+        var snapOp = { t: 'line', x1: pad4(W / 2), y1: 0, x2: pad4(cx), y2: pad4(b.b), c: rgba(base, 0.30 * alpha), lw: pad4(0.5 * lwm) };
+        if (dash) snapOp.dash = dash; ops.push(snapOp);
+      }
+      if (o.showBox) {
+        var corOp = { t: 'corners', x: pad4(b.l), y: pad4(b.t), w: pad4(w), h: pad4(h), c: rgba(base, alpha), lw: pad4(lw), len: pad4(Math.max(4, Math.min(w * 0.22, h * 0.10))) };
+        if (dash) corOp.dash = dash; ops.push(corOp);
+      }
+      if (o.showBones && it.bones && it.bones.length >= 15) {
+        var pts = it.bones, chains = [[0, 1, 2], [3, 1, 6], [3, 4, 5], [6, 7, 8], [2, 9, 10, 11], [2, 12, 13, 14]];
+        var bc = rgba(base, 0.85 * alpha), blw = pad4(clamp(lw * 1.1, 0.7 * lwm, 1.0 * lwm));
+        for (var c = 0; c < chains.length; c++) {
+          var ch = chains[c], poly = [];
+          for (var k = 0; k < ch.length; k++) { var pt = pts[ch[k]]; if (pt) { poly.push(pad4(pt.x)); poly.push(pad4(pt.y)); } }
+          if (poly.length >= 4) ops.push({ t: 'poly', pts: poly, c: bc, lw: blw });
+        }
+      }
+      if (o.showHeadMarker) {
+        var hr = headMarkerRadius(b), hcx, hcy, hp0 = it.headPoint;
+        if (hp0 && fin(hp0.x) && fin(hp0.y)) { hcx = hp0.x; hcy = hp0.y; } else { hcx = cx; hcy = b.t + hr * 0.9; }
+        hcx = clamp(hcx, b.l - hr, b.r + hr); hcy = clamp(hcy, b.t - hr, b.t + h * 0.5);
+        ops.push({ t: 'circle', x: pad4(hcx), y: pad4(hcy), r: pad4(hr), c: rgba(cfg.headColor, alpha), lw: pad4(clamp(lw * 1.1, 0.7 * lwm, 1.0 * lwm)) });
+      }
+      if (o.showHpBar && it.hasHp) {
+        var hp = clamp(it.hp, 0, 1), by = b.b + 3;
+        ops.push({ t: 'rect', x: pad4(b.l), y: pad4(by), w: pad4(w), h: 3, c: rgba('#000000', 0.55), fill: true });
+        var hpCol = hp > 0.5 ? '#30D158' : (hp > 0.25 ? '#FFD60A' : '#FF453A');
+        if (w * hp > 0.5) ops.push({ t: 'rect', x: pad4(b.l), y: pad4(by), w: pad4(w * hp), h: 2, c: rgba(hpCol, alpha), fill: true });
+      }
+      if (o.showNames && it.name) ops.push({ t: 'text', x: pad4(cx), y: pad4(b.t - 15), s: String(it.name).slice(0, 16), size: 10, c: rgba('#FFFFFF', 0.95 * alpha), align: 'center', weight: '600', shadow: true, maxw: pad4(Math.max(70, w * 3)) });
+      if (o.showDistance && it.distText && it.dist > 0) {
+        var ty = (o.showNames && it.name) ? b.t - 4 : b.t - 5;
+        ops.push({ t: 'text', x: pad4(cx), y: pad4(ty), s: Math.round(it.dist) + 'm', size: 9, c: rgba('#FFFFFF', 0.9 * alpha), align: 'center', weight: '500', mono: true, shadow: true });
+      }
+    }
+    if (o.showStats) ops.push({ t: 'text', x: 8, y: 12, s: '8 players  60fps | team 2 | enemy 5 | bot 1', size: 9, c: 'rgba(255,255,255,0.92)', align: 'left', weight: '600', shadow: true, maxw: pad4(W - 16) });
+    ops.push({ t: 'text', x: 8, y: pad4(H - 8), s: 'ESP: engine OK / cam OK / pos OK / avatars 9 (team 2, enemy 5, bot 1) / loop 60Hz', size: 9, c: 'rgba(255,255,255,0.86)', align: 'left', weight: '500', mono: true, shadow: true, maxw: pad4(W - 16) });
+    if (o.autoAim) ops.push({ t: 'circle', x: W / 2, y: H / 2, r: cfg.autoAimRadius, c: rgba(cfg.autoAimColor, 0.9), lw: 1.25 });
+    return ops;
+  }
+
+  // ---- Renderer (same semantics as ScriptCanvasHtml.m drawOp) ----
+  function drawOp(op) {
+    if (!op || typeof op !== 'object') return;
+    var t = op.t;
+    if (t === 'text') {
+      var size = +op.size || 11;
+      g.font = (op.weight || '500') + ' ' + size + 'px ' + (op.mono ? 'Menlo, Consolas, monospace' : '-apple-system, "Segoe UI", Helvetica, sans-serif');
+      g.textAlign = op.align || 'left'; g.textBaseline = 'alphabetic';
+      var s = String(op.s == null ? '' : op.s);
+      if (op.shadow !== false) { g.lineJoin = 'round'; g.lineWidth = Math.max(2, size * 0.22); g.strokeStyle = 'rgba(0,0,0,0.55)'; if (op.maxw) g.strokeText(s, op.x, op.y, op.maxw); else g.strokeText(s, op.x, op.y); }
+      g.fillStyle = op.c || '#fff'; if (op.maxw) g.fillText(s, op.x, op.y, op.maxw); else g.fillText(s, op.x, op.y);
+      return;
+    }
+    if (t === 'line') { g.strokeStyle = op.c || '#fff'; g.lineWidth = op.lw || 1; if (op.dash && op.dash.length) g.setLineDash(op.dash); else g.setLineDash([]); g.beginPath(); g.moveTo(op.x1, op.y1); g.lineTo(op.x2, op.y2); g.stroke(); g.setLineDash([]); return; }
+    if (t === 'poly') { var pts = op.pts || []; if (pts.length < 4) return; g.strokeStyle = op.c || '#fff'; g.lineWidth = op.lw || 1; if (op.dash && op.dash.length) g.setLineDash(op.dash); else g.setLineDash([]); g.beginPath(); g.moveTo(pts[0], pts[1]); for (var i = 2; i + 1 < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]); g.stroke(); g.setLineDash([]); return; }
+    if (t === 'circle') { g.strokeStyle = op.c || '#fff'; g.lineWidth = op.lw || 1; if (op.dash && op.dash.length) g.setLineDash(op.dash); else g.setLineDash([]); g.beginPath(); g.arc(op.x, op.y, Math.max(0.1, +op.r || 0.1), 0, Math.PI * 2); if (op.fill) { g.fillStyle = op.c || '#fff'; g.fill(); } else g.stroke(); g.setLineDash([]); return; }
+    if (t === 'rect' || t === 'corners') {
+      var x = +op.x || 0, y = +op.y || 0, w = +op.w || 0, h = +op.h || 0; if (w <= 0 || h <= 0) return;
+      g.strokeStyle = op.c || '#fff'; g.lineWidth = op.lw || 1; if (op.dash && op.dash.length) g.setLineDash(op.dash); else g.setLineDash([]);
+      if (t === 'rect') { if (op.fill) { g.fillStyle = op.c || '#fff'; g.fillRect(x, y, w, h); } else g.strokeRect(x, y, w, h); }
+      else {
+        var cl = op.len ? +op.len : Math.min(w * 0.30, h * 0.16); if (cl < 3) cl = 3; if (cl > Math.min(w, h) * 0.5) cl = Math.min(w, h) * 0.5;
+        g.beginPath(); g.moveTo(x, y + cl); g.lineTo(x, y); g.lineTo(x + cl, y); g.moveTo(x + w - cl, y); g.lineTo(x + w, y); g.lineTo(x + w, y + cl); g.moveTo(x + w, y + h - cl); g.lineTo(x + w, y + h); g.lineTo(x + w - cl, y + h); g.moveTo(x + cl, y + h); g.lineTo(x, y + h); g.lineTo(x, y + h - cl); g.stroke();
+      }
+      g.setLineDash([]); return;
+    }
+  }
+
+  function drawBackground(style) {
+    if (style === 'bright') {
+      var sky = g.createLinearGradient(0, 0, 0, H * 0.62); sky.addColorStop(0, '#eef7ff'); sky.addColorStop(1, '#ffffff');
+      g.fillStyle = sky; g.fillRect(0, 0, W, H);
+      g.fillStyle = '#f4fbff'; g.beginPath(); g.moveTo(0, 250); g.quadraticCurveTo(160, 200, 320, 246); g.quadraticCurveTo(520, 285, 720, 232); g.quadraticCurveTo(820, 214, W, 240); g.lineTo(W, H); g.lineTo(0, H); g.fill();
+      g.fillStyle = '#e6f1e8'; g.fillRect(0, 300, W, H - 300);
+      for (var i = 0; i < 9; i++) { g.fillStyle = i % 2 ? '#ffffff' : '#d8e8f2'; g.fillRect(40 + i * 98, 302 + (i % 3) * 6, 60, 52); }
+      g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(0, 0, W, 46);
+      return;
+    }
+    if (style === 'dark') {
+      var dg = g.createLinearGradient(0, 0, 0, H); dg.addColorStop(0, '#0d1420'); dg.addColorStop(0.55, '#141d2b'); dg.addColorStop(1, '#0a0f16');
+      g.fillStyle = dg; g.fillRect(0, 0, W, H);
+      g.fillStyle = '#1b2737'; for (var k = 0; k < 6; k++) g.fillRect(30 + k * 150, 210 - (k % 3) * 28, 86, 200);
+      g.fillStyle = '#233348'; g.fillRect(0, 330, W, 72);
+      for (var l = 0; l < 22; l++) { g.fillStyle = 'rgba(255,214,120,' + (0.25 + (l % 4) * 0.12) + ')'; g.fillRect(48 + (l % 11) * 74, 236 + Math.floor(l / 11) * 40, 5, 7); }
+      return;
+    }
+    var mg = g.createLinearGradient(0, 0, 0, H * 0.66); mg.addColorStop(0, '#7fc4f2'); mg.addColorStop(0.55, '#c9e8fb'); mg.addColorStop(1, '#eaf6ff');
+    g.fillStyle = mg; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#f7fbff'; g.beginPath(); g.ellipse(200, 86, 150, 28, 0, 0, Math.PI * 2); g.ellipse(690, 64, 190, 24, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#8ec96f'; g.beginPath(); g.moveTo(0, 268); g.quadraticCurveTo(150, 246, 300, 272); g.quadraticCurveTo(520, 300, 720, 264); g.quadraticCurveTo(820, 248, W, 266); g.lineTo(W, H); g.lineTo(0, H); g.fill();
+    var gg = g.createLinearGradient(0, 270, 0, H); gg.addColorStop(0, '#7db95f'); gg.addColorStop(1, '#3f7f3a'); g.fillStyle = gg; g.fillRect(0, 280, W, H - 280);
+    // building (light wall) + dark bush + white house roof: mixed brightness behind labels
+    g.fillStyle = '#e8d9bf'; g.fillRect(300, 150, 190, 150); g.fillStyle = '#b98f62'; g.beginPath(); g.moveTo(290, 152); g.lineTo(395, 96); g.lineTo(500, 152); g.fill();
+    g.fillStyle = '#5d6f86'; g.fillRect(336, 186, 44, 54); g.fillStyle = '#5d6f86'; g.fillRect(414, 186, 44, 54);
+    g.fillStyle = '#d8e8f4'; g.fillRect(640, 196, 120, 104); g.fillStyle = '#9ab6cc'; g.fillRect(628, 190, 144, 14);
+    g.fillStyle = '#2c6b3d'; g.beginPath(); g.ellipse(96, 300, 76, 42, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(20,28,38,0.82)'; g.fillRect(0, 0, W, 42);
+    g.fillStyle = 'rgba(255,255,255,0.10)'; g.fillRect(0, 0, W, 42);
+    // game-like HUD hints at top centre (compass) to show why stats sits at the edge
+    g.fillStyle = 'rgba(255,255,255,0.55)'; g.font = '600 11px -apple-system, sans-serif'; g.textAlign = 'center'; g.fillText('N   15   30   NE   60   75   E', W / 2, 26);
+    g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(W / 2 - 90, 32); g.lineTo(W / 2 + 90, 32); g.stroke();
+  }
+
+  function opts() {
+    return {
+      mode: document.getElementById('mBefore').classList.contains('active') ? 'before' : 'after',
+      showNames: document.getElementById('showNames').checked, showDistance: document.getElementById('showDistance').checked,
+      showHpBar: document.getElementById('showHpBar').checked, showBones: document.getElementById('showBones').checked,
+      showHeadMarker: document.getElementById('showHeadMarker').checked, showSnapline: document.getElementById('showSnapline').checked,
+      showBox: document.getElementById('showBox').checked, labelBackdrop: document.getElementById('labelBackdrop').checked,
+      showStats: document.getElementById('showStats').checked, autoAim: document.getElementById('autoAim').checked,
+      bg: document.getElementById('bg').value
+    };
+  }
+  function render() {
+    var o = opts(), items = makeItems();
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    drawBackground(o.bg);
+    var ops = o.mode === 'before' ? buildBeforeOps(items, o) : buildAfterOps(items, o);
+    for (var i = 0; i < ops.length; i++) drawOp(ops[i]);
+    document.getElementById('labelBackdrop').disabled = (o.mode === 'before');
+  }
+  function bind(id) { var el = document.getElementById(id); if (el) el.addEventListener('change', render); }
+  ['showNames', 'showDistance', 'showHpBar', 'showBones', 'showHeadMarker', 'showSnapline', 'showBox', 'labelBackdrop', 'showStats', 'autoAim', 'bg'].forEach(bind);
+  var bBefore = document.getElementById('mBefore'), bAfter = document.getElementById('mAfter');
+  bBefore.addEventListener('click', function () { bBefore.classList.add('active'); bAfter.classList.remove('active'); render(); });
+  bAfter.addEventListener('click', function () { bAfter.classList.add('active'); bBefore.classList.remove('active'); render(); });
+  render();
+  window.__mock = { render: render, buildAfterOps: buildAfterOps, buildBeforeOps: buildBeforeOps };
+})();
+</script>
+</body>
+</html>

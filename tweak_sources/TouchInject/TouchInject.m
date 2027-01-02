@@ -2155,13 +2155,24 @@ static NSDictionary *ti_test_info(void) {
         d[@"lastPoint"] = @{@"uprightX": @(lx), @"uprightY": @(ly), @"naturalX": @(nlx), @"naturalY": @(nly),
                             @"windowX": @(lwx), @"windowY": @(lwy),
                             @"screenX": @(lsx), @"screenY": @(lsy), @"phase": @((int)lphase)};
+        d[@"lastPhaseName"] = @(ti_phase_name((int)lphase));
     } else {
         d[@"lastPoint"] = @{};
+        d[@"lastPhaseName"] = @"";
     }
     return d;
 }
 
-static void ti_test_update_label(long long taps, double ux, double uy) {
+static NSString *ti_test_phase_label(int phase) {
+    switch (phase) {
+        case TI_PHASE_DOWN: return @"ダウン";
+        case TI_PHASE_MOVE: return @"移動";
+        case TI_PHASE_UP: return @"アップ";
+        default: return @"キャンセル";
+    }
+}
+
+static void ti_test_update_label(long long taps, double ux, double uy, int phase) {
     UILabel *label = nil;
     if (pthread_mutex_trylock(&gLock) == 0) {
         label = gTestLabel;
@@ -2169,7 +2180,7 @@ static void ti_test_update_label(long long taps, double ux, double uy) {
     }
     if (!label) return;
     @try {
-        label.text = [NSString stringWithFormat:@"TouchInject テスト\nタップ: %lld\n(%.0f, %.0f)", taps, ux, uy];
+        label.text = [NSString stringWithFormat:@"TouchInject テスト\n受信: %lld 回\n最後: %@ (%.0f, %.0f)", taps, ti_test_phase_label(phase), ux, uy];
     } @catch (id e) {}
 }
 
@@ -2230,7 +2241,7 @@ static void ti_test_touch(NSSet *touches, int phase) {
         taps = gState.testTaps;
         pthread_mutex_unlock(&gLock);
     }
-    if (phase == TI_PHASE_DOWN || phase == TI_PHASE_UP || phase == TI_PHASE_CANCEL) ti_test_update_label(taps, ux, uy);
+    if (phase == TI_PHASE_DOWN || phase == TI_PHASE_UP || phase == TI_PHASE_CANCEL) ti_test_update_label(taps, ux, uy, phase);
 }
 
 static void ti_test_layout(void) {
@@ -2367,7 +2378,7 @@ static BOOL ti_test_window_ensure(NSString **errorOut) {
         view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(10, 10, 180, 110)];
         label.backgroundColor = [UIColor clearColor];
-        label.text = @"TouchInject テスト\nタップ: 0";
+        label.text = @"TouchInject テスト\n受信: 0 回\n待機中（合成タッチ待ち）";
         label.textColor = [UIColor whiteColor];
         label.font = [UIFont boldSystemFontOfSize:20.0];
         label.textAlignment = NSTextAlignmentCenter;
@@ -2410,7 +2421,10 @@ static BOOL ti_test_show(BOOL show, NSString **errorOut) {
             gTestShown = YES;
             long long taps = 0;
             pthread_mutex_lock(&gLock); taps = gState.testTaps; pthread_mutex_unlock(&gLock);
-            @try { gTestLabel.text = [NSString stringWithFormat:@"TouchInject テスト\nタップ: %lld", taps]; } @catch (id e) {}
+            @try {
+                gTestLabel.text = taps > 0 ? [NSString stringWithFormat:@"TouchInject テスト\n受信: %lld 回\n待機中（合成タッチ待ち）", taps]
+                                           : @"TouchInject テスト\n受信: 0 回\n待機中（合成タッチ待ち）";
+            } @catch (id e) {}
             rl_log(@"[touchinject] test view shown: level=%.0f frameUpright=%.0fx%.0f", UIWindowLevelAlert + kTITestWindowLevelOffset,
                   gState.testRectUpright[2], gState.testRectUpright[3]);
             return YES;

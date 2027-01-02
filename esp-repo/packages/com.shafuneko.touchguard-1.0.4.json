@@ -1,0 +1,303 @@
+{
+ "id": "com.shafuneko.touchguard",
+ "name": "タッチバグ遮断 (JS)",
+ "version": "1.0.4",
+ "author": "jinsb",
+ "description": "ゴーストタッチ遮断（TouchGuard）の Sources JS 版。ネイティブ TouchGuard の四角い塗りつぶし遮断枠（TouchGuardBlockWindow + TouchGuardFillView）を使い、レコーディング・クラスタリング・自動検出・遮断枠管理・保存をスクリプトで行います。Inject と TouchGuard の外側スイッチ ON が必要です。Sources から IPA 再インストールなしで更新できます。",
+ "section": "Tweaks",
+ "prefs": [
+  {
+   "kind": "note",
+   "title": "【概要】ゴーストタッチ遮断（TouchGuard）の Sources JS 版です。ネイティブ TouchGuard の四角い塗りつぶし遮断枠（遮断枠ごとの TouchGuardBlockWindow + TouchGuardFillView で枠内の四角を確実に吸収、枠外は貫通。表示と吸収範囲は同じ正方形）を使い、レコーディング・クラスタリング・自動検出・遮断枠スロット管理・保存・この設定画面をスクリプト側で行います。Inject と Tweaks の Built in にある TouchGuard の外側スイッチ ON（既定）が必要です。この JS 版を使うときは、ネイティブの「タッチバグ遮断」専用ページの「遮断を有効」を OFF にしてください（両方同時に使わない）。"
+  },
+  {
+   "kind": "note",
+   "title": "【操作】「遮断を有効」で遮断開始。「レコーディング」を ON にすると全画面タッチの捕捉を開始し、設定秒数で自動停止してクラスタリングします。録画中は画面タップがすべて記録に使われるため画面の操作はできません（途中停止は MCP touchguard stop または JS から）。画面には残り秒数のバッジが表示されます。検出候補は自動追加 ON なら空きスロットへ作成され、OFF なら「検出候補を枠に追加」を ON にすると追加できます。「全遮断枠を消去」で全スロットを解除します。状態と検出結果は下の「状態・検出結果」欄（表示中も自動更新）と jinsb ログ（[TouchGuardJS]）で確認できます。"
+  },
+  {
+   "key": "enabled",
+   "kind": "switch",
+   "title": "遮断を有効（遮断枠の内側のタッチを吸収）",
+   "default": false
+  },
+  {
+   "key": "recording",
+   "kind": "switch",
+   "title": "レコーディング（ONで開始 / 設定秒数で自動停止・解析）",
+   "default": false
+  },
+  {
+   "key": "debugRings",
+   "kind": "switch",
+   "title": "デバッグ枠を表示（遮断枠を赤い塗り＋緑の枠で表示・既定OFF）",
+   "default": false
+  },
+  {
+   "key": "autoAdd",
+   "kind": "switch",
+   "title": "検出候補を自動追加（重複は追加しない）",
+   "default": true
+  },
+  {
+   "key": "addDetected",
+   "kind": "switch",
+   "title": "検出候補を枠に追加（実行）",
+   "default": false
+  },
+  {
+   "key": "clearAll",
+   "kind": "switch",
+   "title": "全遮断枠を消去（実行）",
+   "default": false
+  },
+  {
+   "key": "recordSeconds",
+   "kind": "slider",
+   "title": "レコーディング時間 (秒)",
+   "min": 10,
+   "max": 120,
+   "step": 5,
+   "default": 45
+  },
+  {
+   "key": "clusterRadius",
+   "kind": "slider",
+   "title": "クラスタリング半径 (pt)",
+   "min": 6,
+   "max": 80,
+   "step": 1,
+   "default": 24
+  },
+  {
+   "key": "minCount",
+   "kind": "slider",
+   "title": "最小検出件数 (件)",
+   "min": 1,
+   "max": 30,
+   "step": 1,
+   "default": 3
+  },
+  {
+   "key": "circleRadius",
+   "kind": "slider",
+   "title": "候補枠の半径（半分の辺長） (pt)",
+   "min": 6,
+   "max": 120,
+   "step": 1,
+   "default": 24
+  },
+  {
+   "key": "status",
+   "kind": "text",
+   "title": "状態・検出結果（自動表示）",
+   "default": ""
+  },
+  {
+   "kind": "note",
+   "title": "【遮断枠スロット】検出候補は枠1〜枠6へ件数順に自動作成されます。各枠は中心 (X,Y) と半径 R（半分の辺長）で x±R, y±R の正方形（吸収範囲＝表示）です。手動追加は空きスロットを ON にして X/Y/半径（半分の辺長）を設定してください。削除はそのスロットの「使用」を OFF。座標はデバイス自然向き（ポートレート）の pt 座標なので、画面を回転しても同じ液晶上の物理位置を遮断します。スライダーの範囲は X/Y 0〜1600pt、半径（半分の辺長） 4〜160pt です。\n"
+  },
+  {
+   "key": "c1On",
+   "kind": "switch",
+   "title": "枠1 使用",
+   "default": false
+  },
+  {
+   "key": "c1X",
+   "kind": "slider",
+   "title": "枠1 X（自然座標 pt）",
+   "min": 0,
+   "max": 1600,
+   "step": 1,
+   "default": 0
+  },
+  {
+   "key": "c1Y",
+   "kind": "slider",
+   "title": "枠1 Y（自然座標 pt）",
+   "min": 0,
+   "max": 1600,
+   "step": 1,
+   "default": 0
+  },
+  {
+   "key": "c1R",
+   "kind": "slider",
+   "title": "枠1 半径（半分の辺長） (pt)",
+   "min": 4,
+   "max": 160,
+   "step": 1,
+   "default": 24
+  },
+  {
+   "key": "c2On",
+   "kind": "switch",
+   "title": "枠2 使用",
+   "default": false
+  },
+  {
+   "key": "c2X",
+   "kind": "slider",
+   "title": "枠2 X（自然座標 pt）",
+   "min": 0,
+   "max": 1600,
+   "step": 1,
+   "default": 0
+  },
+  {
+   "key": "c2Y",
+   "kind": "slider",
+   "title": "枠2 Y（自然座標 pt）",
+   "min": 0,
+   "max": 1600,
+   "step": 1,
+   "default": 0
+  },
+  {
+   "key": "c2R",
+   "kind": "slider",
+   "title": "枠2 半径（半分の辺長） (pt)",
+   "min": 4,
+   "max": 160,
+   "step": 1,
+   "default": 24
+  },
+  {
+   "key": "c3On",
+   "kind": "switch",
+   "title": "枠3 使用",
+   "default": false
+  },
+  {
+   "key": "c3X",
+   "kind": "slider",
+   "title": "枠3 X（自然座標 pt）",
+   "min": 0,
+   "max": 1600,
+   "step": 1,
+   "default": 0
+  },
+  {
+   "key": "c3Y",
+   "kind": "slider",
+   "title": "枠3 Y（自然座標 pt）",
+   "min": 0,
+   "max": 1600,
+   "step": 1,
+   "default": 0
+  },
+  {
+   "key": "c3R",
+   "kind": "slider",
+   "title": "枠3 半径（半分の辺長） (pt)",
+   "min": 4,
+   "max": 160,
+   "step": 1,
+   "default": 24
+  },
+  {
+   "key": "c4On",
+   "kind": "switch",
+   "title": "枠4 使用",
+   "default": false
+  },
+  {
+   "key": "c4X",
+   "kind": "slider",
+   "title": "枠4 X（自然座標 pt）",
+   "min": 0,
+   "max": 1600,
+   "step": 1,
+   "default": 0
+  },
+  {
+   "key": "c4Y",
+   "kind": "slider",
+   "title": "枠4 Y（自然座標 pt）",
+   "min": 0,
+   "max": 1600,
+   "step": 1,
+   "default": 0
+  },
+  {
+   "key": "c4R",
+   "kind": "slider",
+   "title": "枠4 半径（半分の辺長） (pt)",
+   "min": 4,
+   "max": 160,
+   "step": 1,
+   "default": 24
+  },
+  {
+   "key": "c5On",
+   "kind": "switch",
+   "title": "枠5 使用",
+   "default": false
+  },
+  {
+   "key": "c5X",
+   "kind": "slider",
+   "title": "枠5 X（自然座標 pt）",
+   "min": 0,
+   "max": 1600,
+   "step": 1,
+   "default": 0
+  },
+  {
+   "key": "c5Y",
+   "kind": "slider",
+   "title": "枠5 Y（自然座標 pt）",
+   "min": 0,
+   "max": 1600,
+   "step": 1,
+   "default": 0
+  },
+  {
+   "key": "c5R",
+   "kind": "slider",
+   "title": "枠5 半径（半分の辺長） (pt)",
+   "min": 4,
+   "max": 160,
+   "step": 1,
+   "default": 24
+  },
+  {
+   "key": "c6On",
+   "kind": "switch",
+   "title": "枠6 使用",
+   "default": false
+  },
+  {
+   "key": "c6X",
+   "kind": "slider",
+   "title": "枠6 X（自然座標 pt）",
+   "min": 0,
+   "max": 1600,
+   "step": 1,
+   "default": 0
+  },
+  {
+   "key": "c6Y",
+   "kind": "slider",
+   "title": "枠6 Y（自然座標 pt）",
+   "min": 0,
+   "max": 1600,
+   "step": 1,
+   "default": 0
+  },
+  {
+   "key": "c6R",
+   "kind": "slider",
+   "title": "枠6 半径（半分の辺長） (pt)",
+   "min": 4,
+   "max": 160,
+   "step": 1,
+   "default": 24
+  },
+  {
+   "kind": "note",
+   "title": "【ESP 共存】遮断ウィンドウは ESP オーバーレイ（ScriptCanvas, Alert+5）より上の Alert+12 にあり、遮断枠の外のタッチはそのまま ESP / ゲームへ貫通します。KnivesESP の描画・設定・MCP script_load/script_eval は変更しません。\n"
+  }
+ ],
+ "script": "// TouchGuard JS (Sources package com.shafuneko.touchguard) - ghost-touch blocker logic and Tweaks settings.\n//\n// Runs in jinsb's persistent script engine. The compiled TouchGuard tweak (built into the IPA) provides only the\n// generic primitive: the SpringBoard TouchGuardWindow (windowLevel Alert + 12, above the ESP overlay at Alert + 5)\n// that absorbs touches inside its blocking squares / passes touches outside through, a capture-all recording mode, and the\n// natural-coordinate capture buffer, exposed through the `touchguard` object (touchguard.configure/start/stop/\n// takePoints/status/release).\n//\n// This script owns everything else:\n//   * recording session (start on the recording pref, stop / auto-stop after recordSeconds),\n//   * clustering of the captured natural-portrait points (same algorithm as the C core: greedy leader, merge at\n//     0.75*radius, two nearest-centroid passes, spread, count-sorted, minCount filter, top 6),\n//   * automatic candidate squares (autoAdd -> free square slots, duplicates skipped),\n//   * square storage in prefs (6 slots: cNOn / cNX / cNY / cNR; legacy slot names; r = half side length),\n//   * persistence (prefs of this script package survive respring / restart),\n//   * the settings UI (package.json prefs schema, shown in the Tweaks tab as \"タッチバグ遮断 (JS)\").\n//\n// Requirements: Inject and the built-in TouchGuard tweak switch ON (default). Do not enable the native\n// \"タッチバグ遮断\" page's blocking at the same time (use either the native page or this Sources package).\n// Coordinates are device natural portrait points, so the blocked physical LCD spot is independent of rotation.\n\nvar TGJS = '[TouchGuardJS]';\nvar SLOT_COUNT = 6;\n\nvar capturing = false;\nvar recordStart = 0;\nvar lastClusters = [];\nvar lastPoints = 0;\nvar lastGuard = null;\nvar lastGuardOk = false;\nvar lastConfiguredSig = '';\nvar lastStatusText = '';\nvar lastStatusAt = 0;\nvar warnedUnavailable = 0;\nvar handling = false;\nvar lastErrorText = '';\n\n// ---------------------------------------------------------------------------------------------------------\n// prefs helpers\n// ---------------------------------------------------------------------------------------------------------\nfunction safeBool(key, def) {\n    try {\n        var v = pref(key);\n        return (v === undefined || v === null) ? !!def : !!v;\n    } catch (e) { return !!def; }\n}\nfunction safeNum(key, def) {\n    try {\n        var v = Number(pref(key));\n        return isFinite(v) ? v : def;\n    } catch (e) { return def; }\n}\nfunction clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }\nfunction fin(v) { return typeof v === 'number' && isFinite(v); }\nfunction round1(v) { return Math.round(v * 10) / 10; }\nfunction dist2(ax, ay, bx, by) { var dx = ax - bx, dy = ay - by; return dx * dx + dy * dy; }\n\nfunction readCircles() {\n    var list = [];\n    for (var i = 1; i <= SLOT_COUNT; i++) {\n        if (!safeBool('c' + i + 'On', false)) continue;\n        var x = safeNum('c' + i + 'X', 0), y = safeNum('c' + i + 'Y', 0), r = safeNum('c' + i + 'R', 24);\n        if (!fin(x) || !fin(y) || !fin(r)) continue;\n        list.push({ x: clamp(x, 0, 1600), y: clamp(y, 0, 1600), r: clamp(r, 4, 160) });\n    }\n    return list;\n}\nfunction slotStates() {\n    var used = [];\n    for (var i = 1; i <= SLOT_COUNT; i++) used[i] = safeBool('c' + i + 'On', false);\n    return used;\n}\nfunction writeSlot(i, c, on) {\n    setPref('c' + i + 'On', !!on);\n    if (c) {\n        setPref('c' + i + 'X', round1(clamp(c.x, 0, 1600)));\n        setPref('c' + i + 'Y', round1(clamp(c.y, 0, 1600)));\n        setPref('c' + i + 'R', round1(clamp(c.r, 4, 160)));\n    }\n}\nfunction clearAllSlots() {\n    for (var i = 1; i <= SLOT_COUNT; i++) setPref('c' + i + 'On', false);\n}\n\n// ---------------------------------------------------------------------------------------------------------\n// clustering (port of jinsb/TouchGuardCore.c tg_cluster_points / tg_candidate_radius; tested in Node)\n// ---------------------------------------------------------------------------------------------------------\nfunction candidateRadius(spread, baseRadius, minRadius, maxRadius) {\n    var r = fin(baseRadius) ? baseRadius : 24;\n    if (fin(spread) && spread > 0) { var fromSpread = spread + 6; if (fromSpread > r) r = fromSpread; }\n    var lo = fin(minRadius) ? minRadius : 4, hi = fin(maxRadius) ? maxRadius : 160;\n    if (hi < lo) hi = lo;\n    if (r < lo) r = lo;\n    if (r > hi) r = hi;\n    return r;\n}\n\nfunction clusterPoints(points, radius, minCount, maxClusters) {\n    if (!points || !points.length) return [];\n    if (!fin(radius) || radius < 0.5) radius = 0.5;\n    minCount = Math.max(1, Math.round(minCount || 1));\n    maxClusters = Math.max(1, Math.round(maxClusters || 1));\n    var r2 = radius * radius, mergeR2 = Math.pow(radius * 0.75, 2);\n    var valid = [];\n    for (var i = 0; i < points.length; i++) {\n        var x = Number(points[i][0]), y = Number(points[i][1]);\n        if (!fin(x) || !fin(y)) continue;\n        valid.push([x, y]);\n    }\n    if (!valid.length) return [];\n    var work = [], k = 0;\n    // 1. greedy leader clustering in time order\n    for (var v = 0; v < valid.length; v++) {\n        var px = valid[v][0], py = valid[v][1];\n        var best = -1, bestD = r2;\n        for (var j = 0; j < k; j++) {\n            var d = dist2(px, py, work[j].cx, work[j].cy);\n            if (d <= bestD) { bestD = d; best = j; }\n        }\n        if (best < 0 && k >= 1024) {\n            var nd = 0;\n            for (var j2 = 0; j2 < k; j2++) {\n                var d2 = dist2(px, py, work[j2].cx, work[j2].cy);\n                if (best < 0 || d2 < nd) { best = j2; nd = d2; }\n            }\n        }\n        if (best < 0) {\n            best = k++;\n            work.push({ sx: 0, sy: 0, cx: px, cy: py, count: 0, maxd2: 0 });\n        }\n        work[best].sx += px; work[best].sy += py; work[best].count += 1;\n        work[best].cx = work[best].sx / work[best].count;\n        work[best].cy = work[best].sy / work[best].count;\n    }\n    // 2. merge clusters whose centroids are within 0.75 * radius\n    for (var pass = 0; pass < 64 && k > 1; pass++) {\n        var changed = false;\n        for (var a = 0; a < k; a++) {\n            for (var b = a + 1; b < k; ) {\n                if (dist2(work[a].cx, work[a].cy, work[b].cx, work[b].cy) <= mergeR2) {\n                    work[a].sx += work[b].sx; work[a].sy += work[b].sy; work[a].count += work[b].count;\n                    work[a].cx = work[a].sx / work[a].count;\n                    work[a].cy = work[a].sy / work[a].count;\n                    work[b] = work[k - 1]; k--; changed = true;\n                } else b++;\n            }\n        }\n        if (!changed) break;\n    }\n    // 3. two nearest-centroid assignment passes, then the spread\n    for (var p = 0; p < 2; p++) {\n        for (var q = 0; q < k; q++) { work[q].sx = 0; work[q].sy = 0; work[q].count = 0; }\n        for (var vi = 0; vi < valid.length; vi++) {\n            var vx = valid[vi][0], vy = valid[vi][1], bi = 0, bd = 0;\n            for (var q2 = 0; q2 < k; q2++) {\n                var dd = dist2(vx, vy, work[q2].cx, work[q2].cy);\n                if (q2 === 0 || dd < bd) { bd = dd; bi = q2; }\n            }\n            work[bi].sx += vx; work[bi].sy += vy; work[bi].count += 1;\n        }\n        for (var q3 = 0; q3 < k; q3++) {\n            if (work[q3].count > 0) { work[q3].cx = work[q3].sx / work[q3].count; work[q3].cy = work[q3].sy / work[q3].count; }\n        }\n    }\n    for (var q4 = 0; q4 < k; q4++) work[q4].maxd2 = 0;\n    for (var vs = 0; vs < valid.length; vs++) {\n        var sx = valid[vs][0], sy = valid[vs][1], bj = 0, bd2 = 0;\n        for (var q5 = 0; q5 < k; q5++) {\n            var d3 = dist2(sx, sy, work[q5].cx, work[q5].cy);\n            if (q5 === 0 || d3 < bd2) { bd2 = d3; bj = q5; }\n        }\n        if (bd2 > work[bj].maxd2) work[bj].maxd2 = bd2;\n    }\n    // 4. filter by minCount, sort count descending (ties: spread, x, y), cap at maxClusters\n    var out = [];\n    for (var q6 = 0; q6 < k; q6++) {\n        if (work[q6].count < minCount) continue;\n        out.push({ x: work[q6].cx, y: work[q6].cy, count: work[q6].count, spread: Math.sqrt(work[q6].maxd2), r: 0 });\n    }\n    out.sort(function (A, B) {\n        if (A.count !== B.count) return B.count - A.count;\n        if (A.spread !== B.spread) return A.spread - B.spread;\n        if (A.x !== B.x) return A.x - B.x;\n        if (A.y !== B.y) return A.y - B.y;\n        return 0;\n    });\n    if (out.length > maxClusters) out = out.slice(0, maxClusters);\n    return out;\n}\n\n// ---------------------------------------------------------------------------------------------------------\n// native TouchGuard primitive\n// ---------------------------------------------------------------------------------------------------------\nfunction available() {\n    try { return !!(touchguard && touchguard.available && touchguard.available()); } catch (e) { return false; }\n}\nfunction nativeStatusQuiet() {\n    if (!available()) return null;\n    try { return touchguard.status(); } catch (e) { return null; }\n}\nfunction noteUnavailable() {\n    var now = Date.now();\n    if (now - warnedUnavailable < 5000) return;\n    warnedUnavailable = now;\n    if (!touchguard) log(TGJS + ' `touchguard` API is missing: this IPA has no TouchGuard primitive (install the TouchGuard IPA and enable the built-in TouchGuard tweak)');\n    else log(TGJS + ' native TouchGuard primitive is not available (Inject and keep the built-in TouchGuard tweak switch ON)');\n}\nfunction buildConfig() {\n    return { enabled: safeBool('enabled', false), debugRings: safeBool('debugRings', false), circles: readCircles() };\n}\n// Returns 1 = configured (changed), 0 = unchanged, -1 = failed/unavailable.\nfunction applyConfigIfChanged(force) {\n    if (!available()) { noteUnavailable(); lastGuardOk = false; return -1; }\n    var cfg = buildConfig();\n    var sig = JSON.stringify(cfg);\n    if (!force && lastGuardOk && sig === lastConfiguredSig) return 0;\n    var st = null;\n    try { st = touchguard.configure(cfg); } catch (e) { st = { ok: false, error: String(e) }; }\n    if (st && st.ok) {\n        lastConfiguredSig = sig;\n        lastGuard = st;\n        lastGuardOk = true;\n        return 1;\n    }\n    lastGuardOk = false;\n    if (st) lastGuard = st;\n    log(TGJS + ' configure failed: ' + ((st && st.error) || 'unknown'));\n    return -1;\n}\n\nfunction addClustersToSlots(clusters) {\n    if (!clusters || !clusters.length) return 0;\n    var existing = readCircles();\n    var used = slotStates();\n    var dedupe = Math.max(12, safeNum('clusterRadius', 24));\n    var dedupe2 = dedupe * dedupe;\n    var baseR = clamp(safeNum('circleRadius', 24), 6, 160);\n    var added = 0;\n    for (var i = 0; i < clusters.length; i++) {\n        var cl = clusters[i];\n        if (!cl) continue;\n        var r = (fin(cl.r) && cl.r >= 4 && cl.r <= 160) ? cl.r : candidateRadius(cl.spread, baseR, 6, 160);\n        var x = clamp(cl.x, 0, 1600), y = clamp(cl.y, 0, 1600);\n        var dup = false;\n        for (var j = 0; j < existing.length; j++) {\n            if (dist2(x, y, existing[j].x, existing[j].y) <= dedupe2) { dup = true; break; }\n        }\n        cl.exists = dup;\n        cl.added = false;\n        if (dup) continue;\n        var slot = -1;\n        for (var s = 1; s <= SLOT_COUNT; s++) if (!used[s]) { slot = s; break; }\n        if (slot < 0) { log(TGJS + ' no free square slot for candidate count=' + cl.count); continue; }\n        var c = { x: round1(x), y: round1(y), r: round1(r) };\n        writeSlot(slot, c, true);\n        used[slot] = true;\n        existing.push(c);\n        cl.added = true;\n        added++;\n    }\n    return added;\n}\n\n// ---------------------------------------------------------------------------------------------------------\n// recording session\n// ---------------------------------------------------------------------------------------------------------\nfunction startRecordingSession() {\n    if (capturing) return;\n    if (!available()) {\n        noteUnavailable();\n        setPref('recording', false);\n        updateStatus();\n        return;\n    }\n    if (applyConfigIfChanged(true) < 0) { setPref('recording', false); updateStatus(); return; }\n    var secs = clamp(Math.round(safeNum('recordSeconds', 45)), 5, 600);\n    var r = null;\n    try { r = touchguard.start(secs); } catch (e) { r = { ok: false, error: String(e) }; }\n    if (!r || !r.ok) {\n        lastErrorText = 'recording start failed: ' + ((r && r.error) || 'unknown');\n        log(TGJS + ' ' + lastErrorText);\n        setPref('recording', false);\n        updateStatus();\n        return;\n    }\n    capturing = true;\n    recordStart = Date.now();\n    lastClusters = [];\n    lastPoints = 0;\n    lastErrorText = '';\n    log(TGJS + ' recording start: seconds=' + secs);\n    var st0 = nativeStatusQuiet();\n    if (st0) {\n        lastGuard = st0;\n        log(TGJS + ' capture window: mode=' + st0.mode + ' shown=' + (st0.windowShown ? 1 : 0) + ' hidden=' + (st0.windowHidden ? 1 : 0) +\n            ' userInteraction=' + (st0.windowUserInteractionEnabled ? 1 : 0) + '/' + (st0.rootUserInteractionEnabled ? 1 : 0) +\n            ' sendEventHook=' + (st0.sendEventHookActive ? 1 : 0) + '/' + (st0.sendEventHookInstalled ? 1 : 0) +\n            ' bounds=' + (st0.windowWidth || 0) + 'x' + (st0.windowHeight || 0));\n    }\n    updateStatus();\n}\n\nfunction finishRecording(auto) {\n    if (!capturing) return;\n    capturing = false;\n    var stop = null, taken = null;\n    try { stop = touchguard.stop(); } catch (e) { stop = { ok: false, error: String(e) }; }\n    try { taken = touchguard.takePoints(); } catch (e) { taken = { ok: false, error: String(e) }; }\n    if (stop && stop.ok === false) { lastErrorText = 'stop failed: ' + (stop.error || 'unknown'); log(TGJS + ' ' + lastErrorText); }\n    if (taken && taken.ok === false) { lastErrorText = 'takePoints failed: ' + (taken.error || 'unknown'); log(TGJS + ' ' + lastErrorText); }\n    var flat = (taken && taken.points) ? taken.points : [];\n    var pts = [];\n    for (var i = 0; i + 1 < flat.length; i += 2) {\n        var x = Number(flat[i]), y = Number(flat[i + 1]);\n        if (fin(x) && fin(y)) pts.push([x, y]);\n    }\n    lastPoints = pts.length;\n    var radius = clamp(safeNum('clusterRadius', 24), 1, 200);\n    var minCount = Math.round(clamp(safeNum('minCount', 3), 1, 1000));\n    var baseR = clamp(safeNum('circleRadius', 24), 2, 300);\n    var clusters = clusterPoints(pts, radius, minCount, SLOT_COUNT);\n    for (var c = 0; c < clusters.length; c++) clusters[c].r = candidateRadius(clusters[c].spread, baseR, 6, 160);\n    lastClusters = clusters;\n    var added = 0;\n    if (safeBool('autoAdd', true) && clusters.length) added = addClustersToSlots(clusters);\n    for (var k = 0; k < clusters.length; k++) {\n        var cl = clusters[k];\n        log(TGJS + ' detect #' + (k + 1) + ' count=' + cl.count + ' x=' + round1(cl.x) + ' y=' + round1(cl.y) + ' r=' + round1(cl.r) + ' spread=' + round1(cl.spread) + ' added=' + (cl.added ? 1 : 0) + (cl.exists ? ' (existing square)' : ''));\n    }\n    log(TGJS + ' recording stop' + (auto ? ' (auto)' : '') + ': points=' + lastPoints + ' clusters=' + clusters.length + ' added=' + added);\n    if (stop && stop.ok) {\n        log(TGJS + ' capture stats: dropped=' + (stop.dropped || (taken && taken.dropped) || 0) + ' duplicates=' + (stop.duplicates || 0) +\n            ' hitTests=' + (stop.hitTests || 0) + ' hitAbsorb=' + (stop.hitAbsorb || 0) + ' blocked=' + (stop.blocked || 0) +\n            ' hitRec=' + (stop.hitRecorded || 0) + ' touchCb=' + (stop.touchCallbacks || 0) + ' touchRec=' + (stop.touchRecorded || 0) +\n            ' sendEvents=' + (stop.sendEventEvents || 0) + ' sendRec=' + (stop.sendEventRecorded || 0));\n    }\n    if (safeBool('recording', false)) setPref('recording', false);\n    lastConfiguredSig = '';\n    applyConfigIfChanged(true);\n    updateStatus();\n}\n\n// ---------------------------------------------------------------------------------------------------------\n// status text (written into the status pref; in the log too)\n// ---------------------------------------------------------------------------------------------------------\nfunction stateLabel() {\n    if (!available()) return 'ネイティブ未読込（Inject / TouchGuard 外側スイッチON）';\n    if (capturing) return 'レコーディング中';\n    if (lastGuard && lastGuard.failsafe) return 'フェイルセーフ（素通し）';\n    if (lastGuard && lastGuard.mode === 'blocking') return '遮断中';\n    return '待機（遮断オフ）';\n}\nfunction updateStatus() {\n    var st = nativeStatusQuiet();\n    if (st && st.ok) lastGuard = st;\n    if (!st) st = lastGuard || {};\n    var circles = readCircles();\n    var lines = [];\n    lines.push('状態: ' + stateLabel());\n    lines.push('遮断枠: ' + circles.length + ' 個 / デバッグ枠: ' + (safeBool('debugRings', false) ? 'ON' : 'OFF') + ' / 自動追加: ' + (safeBool('autoAdd', true) ? 'ON' : 'OFF'));\n    if (capturing) {\n        var secs = clamp(Math.round(safeNum('recordSeconds', 45)), 5, 600);\n        var remain = Math.max(0, secs - Math.floor((Date.now() - recordStart) / 1000));\n        var count = (st.recordBuffered || st.recordedTouches || 0);\n        lines.push('レコーディング: 残り ' + remain + ' 秒 / 捕捉 ' + count + ' 件（' + secs + ' 秒で自動停止）');\n        lines.push('※ 録画中は画面タップが記録に使われ、画面の操作はできません。途中停止は MCP touchguard stop または JS から。');\n    } else {\n        lines.push('レコーディング: 停止中' + (lastPoints ? ' / 直近捕捉 ' + lastPoints + ' 件' : ''));\n    }\n    if (lastClusters.length) {\n        var parts = [];\n        for (var i = 0; i < lastClusters.length; i++) {\n            var c = lastClusters[i];\n            parts.push('#' + (i + 1) + ' ' + c.count + '回 (' + round1(c.x) + ',' + round1(c.y) + ') 半径' + Math.round(c.r) + (c.added ? ' 追加済み' : (c.exists ? ' 既存枠と重複' : ' 未追加')));\n        }\n        lines.push('検出結果: ' + parts.join(' / '));\n    } else {\n        lines.push('検出結果: なし');\n    }\n    lines.push('座標: 自然 ' + (st.naturalWidth || '?') + '×' + (st.naturalHeight || '?') + ' pt / 画面回転 ' + (st.rotation || 0) + '° / 変換 ' + (st.windowMode || 'natural') + ' / ウィンドウ ' + (st.windowShown ? '表示中' : '非表示'));\n    var hook = st.sendEventHookActive ? 'ON' : (st.sendEventHookInstalled ? '待機' : '未使用');\n    if (st && st.ok) {\n        lines.push('遮断方式: 四角の塗りつぶし（' + (st.blockerHitMode || 'filled-square') + '）・遮断ウィンドウ ' + (st.blockerWindowsShown || 0) + '/' + (st.blockerWindows || 0) + ' 個が作動中（TouchGuardBlockWindow, レベル ' + (st.blockerLevel || 2012) + '）');\n        lines.push('遮断実績: 枠内で吸収 ' + (st.hitAbsorb || 0) + ' 回 / 遮断窓ヒット ' + (st.blockerHitTests || 0) + ' / 遮断窓タッチ ' + (st.blockerTouches || 0) + ' / 遮断したタッチ ' + (st.blockedTouches || 0) + ' 回');\n        lines.push('捕捉用ウィンドウ: ' + (st.windowPassive ? '待機（passive=YES）' : '操作可能（passive=NO）') + '・送信フック: ' + hook);\n        lines.push('捕捉内訳: hitTest ' + (st.hitRecorded || 0) + ' / touchesBegan ' + (st.touchRecorded || 0) + ' / sendEvent ' + (st.sendEventRecorded || 0) +\n            ' / 記録 ' + (st.recordedTouches || 0) + ' / バッファ ' + (st.recordBuffered || 0) + ' / ドロップ ' + (st.recordedDropped || 0) + ' / 重複 ' + (st.recordedDuplicates || 0) +\n            ' / ヒットテスト ' + (st.hitTests || 0) + ' / 送信イベント ' + (st.sendEventEvents || 0) + ' / フック ' + hook);\n    }\n    if (lastErrorText) lines.push('スクリプトエラー: ' + lastErrorText);\n    if (st.lastError) lines.push('ネイティブエラー: ' + st.lastError);\n    var text = lines.join('\\n');\n    if (text !== lastStatusText) {\n        lastStatusText = text;\n        setPref('status', text);\n    }\n}\n\n// ---------------------------------------------------------------------------------------------------------\n// prefs / switch events\n// ---------------------------------------------------------------------------------------------------------\nfunction handlePrefs() {\n    if (handling) return;\n    handling = true;\n    try {\n        if (safeBool('clearAll', false)) {\n            clearAllSlots();\n            setPref('clearAll', false);\n        log(TGJS + ' all squares cleared');\n            lastConfiguredSig = '';\n            applyConfigIfChanged(true);\n            updateStatus();\n            return;\n        }\n        if (safeBool('addDetected', false)) {\n            var added = addClustersToSlots(lastClusters);\n            setPref('addDetected', false);\n            log(TGJS + ' addDetected: added=' + added);\n            lastConfiguredSig = '';\n            applyConfigIfChanged(true);\n            updateStatus();\n            return;\n        }\n        var rec = safeBool('recording', false);\n        if (rec && !capturing) { startRecordingSession(); return; }\n        if (!rec && capturing) { finishRecording(false); return; }\n        var cfg = applyConfigIfChanged(false);\n        if (cfg !== 0) updateStatus();\n    } finally {\n        handling = false;\n    }\n}\n\nonSwitch(function (on) {\n    if (!on) {\n        if (capturing) {\n            capturing = false;\n            try { if (touchguard && touchguard.stop) touchguard.stop(); } catch (e) {}\n        }\n        try { if (touchguard && touchguard.release) touchguard.release(); } catch (e) {}\n        lastGuardOk = false;\n        lastConfiguredSig = '';\n        log(TGJS + ' switched off (native primitive released)');\n    } else {\n        lastGuardOk = false;\n        lastConfiguredSig = '';\n        handlePrefs();\n        log(TGJS + ' switched on');\n    }\n});\n\nonPrefs(handlePrefs);\n\n// 0.5 s watchdog: auto-stop detection (native deadline / elapsed), status refresh, and re-acquire after the\n// native tweak becomes available again (e.g. an Inject after a respring).\nevery(0.5, function () {\n    if (!available()) return;\n    if (!lastGuardOk) {\n        if (applyConfigIfChanged(true) > 0) updateStatus();\n    }\n    if (!capturing) return;\n    var st = nativeStatusQuiet();\n    if (!st || !st.recording) { finishRecording(true); return; }\n    lastGuard = st;\n    var secs = clamp(Math.round(safeNum('recordSeconds', 45)), 5, 600);\n    if (Date.now() - recordStart >= secs * 1000 + 800) { finishRecording(true); return; }\n    if (Date.now() - lastStatusAt >= 1000) {\n        lastStatusAt = Date.now();\n        updateStatus();\n    }\n});\n\nlog(TGJS + ' loaded (native=' + (available() ? 'ready' : 'unavailable') + ', slots=' + SLOT_COUNT + ')');\nhandlePrefs();\n"
+}

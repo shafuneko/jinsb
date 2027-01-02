@@ -122,6 +122,7 @@ function runTouchInjectTests(check, root) {
     const mcpM = read(root, 'jinsb/MCP.m');
     const tweakRT = read(root, 'jinsb/TweakRT.m');
     const workflow = read(root, '.github/workflows/mcp-overlay.yml');
+    const workflowNotes = workflow + '\n' + read(root, '.github/release-notes.txt');
     const canvasM = read(root, 'tweak_sources/ScriptCanvas/ScriptCanvas.m');
     const touchguardM = read(root, 'tweak_sources/TouchGuard/TouchGuard.m');
     const knivesJS = read(root, 'source/tweaks/KnivesESP/tweak.js');
@@ -350,6 +351,11 @@ function runTouchInjectTests(check, root) {
         /@"screenX": @\(lsx\), @"screenY": @\(lsy\)/.test(tweak) &&
         /d\[@"windowFrame"\] = @\{@"x": @\(winF\[0\]\)/.test(tweak) &&
         /pthread_mutex_trylock\(&gLock\) != 0\) return;/.test(tweak) && /TouchInject テスト/.test(tweak));
+    check('TouchInject tweak UX: test view label shows 受信 N 回 / 最後: ダウン|移動|アップ|キャンセル (x, y) / 待機中（合成タッチ待ち）, testView exposes lastPhaseName, label resets on show',
+        /TouchInject テスト\\n受信: 0 回\\n待機中（合成タッチ待ち）/.test(tweak) &&
+        /受信: %lld 回\\n最後: %@ \(%\.0f, %\.0f\)/.test(tweak) && /@"ダウン"/.test(tweak) && /@"移動"/.test(tweak) &&
+        /@"アップ"/.test(tweak) && /@"キャンセル"/.test(tweak) && /d\[@"lastPhaseName"\] = @\(ti_phase_name\(\(int\)lphase\)\);/.test(tweak) &&
+        /ti_test_update_label\(taps, ux, uy, phase\)/.test(tweak));
     check('TouchInject tweak: test_tap / test_tap_at clamp offsets inside the box, tap the exact upright point, wait and report deliveredToTestView + matchedTestPoint + expectedWindowX/Y',
         /ti_test_tap_at_impl\(NSString \*api, double offsetX, double offsetY\)/.test(tweak) &&
         /NSDictionary \*touchinject_test_tap\(NSString \*api\)/.test(tweak) &&
@@ -519,6 +525,11 @@ function runTouchInjectTests(check, root) {
         /apiLower.*bks_send/.test(mcpM) && /api bks_send is disabled/.test(mcpM) &&
         /nothing was sent\. Use iohid_local or iohid_sb \(auto\)/.test(mcpM) &&
         /ONLY iohid_local -> iohid_sb/.test(mcpM) && !/tries iohid_local -> iohid_sb -> sb_enqueue -> bks_send/.test(mcpM));
+    check('TouchInject MCP UX: cancel/cancel_all descriptions match active-only implementation (no stale "ALL synthetic fingers 0..7"), config A/B defaults (handIndex 99 / handIdentity 0x100 / includeActive true) documented, test_show label hints',
+        !/releases ALL synthetic fingers 0\.\.7/.test(mcpM) && !/forces cancel of all synthetic fingers 0\.\.7/.test(mcpM) &&
+        /cancels ONLY currently active synthetic fingers/.test(mcpM) && /never physical fingers, no blind events for inactive ids/.test(mcpM) &&
+        /A\/B defaults: handIndex 99, handIdentity 0x100, includeActive true/.test(mcpM) &&
+        /受信 count and last phase\/point/.test(mcpM));
     check('TouchInject tweak is on by default at Inject (TweakRT kTweaksOnByDefault) while TouchGuard stays listed',
         /kTweaksOnByDefault = @" 2nd NetHUD MilkyWay TouchGuard TouchInject TapSpam ";/.test(tweakRT));
     check('TouchInject project wiring: sources live in the synchronized jinsb folder (no pbxproj edits needed)',
@@ -530,9 +541,9 @@ function runTouchInjectTests(check, root) {
         /jinsb\/Tweaks\/TouchInject/.test(workflow) && /TouchInject\/\*/.test(workflow) &&
         /_touchinject_status _touchinject_tap _touchinject_tap_ex _touchinject_down _touchinject_move _touchinject_up _touchinject_cancel _touchinject_cancel_all _touchinject_phase _touchinject_test_view _touchinject_test_tap _touchinject_test_tap_at _touchinject_test_drag _ti_convert_point _ti_pack_finger_frame _ti_pack_parent_frame/.test(workflow) &&
         /_touchinject_physical_active _touchinject_physical_status _ti_finger_index _ti_finger_identity _ti_finger_role_name _ti_physical_init _ti_physical_update _ti_physical_active _ti_physical_count _ti_physical_snapshot/.test(workflow) &&
-        /'TOUCHINJECT\.md'/.test(workflow) && /TouchInject safety: bks_send REMOVED/.test(workflow) &&
-        /bks_send REMOVED/.test(workflow) && /auto = iohid_local -> iohid_sb only/.test(workflow) &&
-        /cancel-all cleanup/.test(workflow) && /cancel\/cancel_all/.test(workflow) &&
+        /'TOUCHINJECT\.md'/.test(workflow) && /TouchInject safety: bks_send REMOVED/.test(workflowNotes) &&
+        /bks_send REMOVED/.test(workflowNotes) && /auto = iohid_local -> iohid_sb only/.test(workflowNotes) &&
+        /cancel-all cleanup/.test(workflowNotes) && /cancel\/cancel_all/.test(workflowNotes) &&
         /tools\/add_tweak\.sh tweak_sources\/TouchGuard TouchGuard/.test(workflow));
     check('TOUCHINJECT.md report covers safe APIs (bks_send removal reason), MCP usage, coordinate systems/test view fix, device test steps (Breaker), limitations and CI results',
         docs.length > 4000 &&

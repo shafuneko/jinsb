@@ -1,10 +1,10 @@
 # KnivesESP 協調スケジューラ（SCHEDULER）
 
-KnivesESP v1.1.24 で、ESP / AutoAim / 検出 / 描画 / タッチを**機能ごとの独立タスク**に分離し、
+KnivesESP v1.1.28 で、ESP / AutoAim / 検出 / 描画 / タッチを**機能ごとの独立タスク**に分離し、
 優先度・読取予算・時間予算つきの**協調的非同期スケジューラ（orchestrator）**で動かすようにしました。
 1 つの重い機能（遠距離エンティティ解決、HP/名前探索、スケルトン、辞書走査、リカバリ、弾速/感度探索、
 UI 状態プローブ等）が遅い・失敗しても、P0（カメラ読み・AutoAim 制御・タッチ・描画/publish）は止まりません。
-既存の ESP 描画・AutoAim v1.1.23 の挙動（連続 1 タッチ、予約 finger id6 限定 up/cancel、cancel-all 禁止、
+既存の ESP 描画・AutoAim（v1.1.23 の安全挙動 + v1.1.27 のプリセット/UX を維持）の挙動（連続 1 タッチ、予約 finger id6 限定 up/cancel、cancel-all 禁止、
 8px/1.5° cap、人間優先で停止しない、毎 tick 最寄り再選択、リード、UI 停止、ADS 継続、安全解放、残留 0）・
 diagnostics・prefs/NOTE は維持しています。
 
@@ -23,7 +23,7 @@ diagnostics・prefs/NOTE は維持しています。
 LocalConfig/UI プローブが重なった瞬間）。実機報告では `diag.readCallsAvg` ~90–120/tick、`readCallsMax` ~4856、
 loop dip（一時 24fps 等）があり、重い同期処理がカメラ・AutoAim・描画を詰まらせていました。
 
-v1.1.24 では上記を機能別タスクへ分割し、P0 は毎 tick 必ず実行、P1–P3 は読み取り/時間予算の範囲で
+本ブランチは v1.1.27 までの変更（12 セクション prefs・snaplineWidth/labelBackdrop・ESP HUD refresh・AutoAim プリセット UX）を取り込み、v1.1.28 では上記を機能別タスクへ分割し、P0 は毎 tick 必ず実行、P1–P3 は読み取り/時間予算の範囲で
 協調実行（予算超過はカーソル保存して次 tick に再開）、ループが遅いときは watchdog が P2/P3 を間引く/一時停止します。
 
 ## 2. 1 tick の流れ
@@ -221,7 +221,7 @@ P0 ボトルネックなので、`scheduler.tasks['p0.autoaim']` と合わせて
 
 ## 10. 実機確認手順（オーナー向け）
 
-前提: 新しい IPA（または esp-repo/Sources から v1.1.24 を script_load）を入れ、Inject → Start KRW。
+前提: 新しい IPA（または esp-repo/Sources から v1.1.28 を script_load）を入れ、Inject → Start KRW。
 
 1. **基本確認（デモ/ゲーム）**: デモ ON で描画・円・統計が従来どおり出ることを確認。ゲームでは AutoAim ON
    （既定 OFF）で円ロック・指追従・UI 開放時の即解放を確認。
@@ -244,7 +244,7 @@ P0 ボトルネックなので、`scheduler.tasks['p0.autoaim']` と合わせて
 
 ## 11. ホストテスト
 
-`node tools/test_knivesesp.js`（全 872 PASS、内訳は下記）:
+`node tools/test_knivesesp.js`（全 915 PASS、内訳は下記。v1.1.27 までの既存テスト + 本スケジューラ追加分）:
 
 - `tools/test_knivesesp_scheduler.js`（新規 17 チェック）: タスク登録・診断形状、P1→P2→P3 順序、同一優先度の
   deadline 順、pending 優先、interval スロットル、ms 予算スライス→カーソル再開、1 tick read 上限（hard cap: 予算より hard cap が先に効くケース含む）と
@@ -257,4 +257,5 @@ P0 ボトルネックなので、`scheduler.tasks['p0.autoaim']` と合わせて
   AutoAim がロック/同指保持のまま、P0/P3 時間・read が有界で P3 がスライス/shed されること、収束後の復帰、
   実 bone map/bone local のスライス再開、未コミット更新が P0 に見えないスナップショット整合、
   `p0.autoaim` 例外時の id6 only 安全解放と継続、520 read/tick 上限下での P0 継続と貪欲 P3 のスライス。
-- 既存の全機能テスト（ESP 描画、AutoAim v1.1.23、予測、検出リカバリ、メモリチェーン、レンダラ、タッチブリッジ等）を維持。
+- `SCHEDULER.md` の設計・タスク表・診断・実機確認手順の記載チェック（1 チェック）。
+- 既存の全機能テスト（ESP 描画/HUD refresh、AutoAim v1.1.23 の安全挙動 + v1.1.27 プリセット、予測、検出リカバリ、メモリチェーン、レンダラ、タッチブリッジ、UX/prefs 12 セクション等）を維持。

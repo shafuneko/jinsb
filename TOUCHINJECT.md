@@ -348,8 +348,8 @@ MCP / C API の `x,y` は既定で **upright logical points**（現在の UI 向
 | `x`,`y` | — | `space` に従う座標。`tap`/`down`/`move`/`up` 必須。`cancel` は単指指定時のみ省略可（最後の位置/中心）。 |
 | `space` | `upright` | `upright` / `natural` / `normalized` |
 | `durationMs` (`duration`) | `30` | tap の down→up 間隔（1..5000 に clamp）。 |
-| `id` | `0`（tap/down/move/up） | finger id 0..7。**`cancel` では id 省略で全 finger 解放**。 |
-| `all` | `false` | `cancel` で true なら id があっても全 finger 解放。 |
+| `id` | `0`（tap/down/move/up） | finger id 0..7。**`cancel` では id 省略（または `all:true` / `cancel_all`）で「現在アクティブな合成 finger のみ」を解放**（物理 finger には送らない。非アクティブ id へ blind 0..7 イベントも送らない）。 |
+| `all` | `false` | `cancel` で true なら id 指定より優先して active-only の `cancel_all` と同じ動作。 |
 | `api` | `auto` | `auto`（**iohid_local → iohid_sb のみ**）/ `iohid_local` / `iohid_sb` / `sb_enqueue`（実験・手動のみ）。**`bks_send` は即拒否（何も送らない）。** |
 | `senderId` | — | 指定時は senderID 上書き（`0` で自動探索へ）。 |
 | `dx`,`dy` | `0` | `test_tap`: テストビュー中心からの upright オフセット（矩形内に clamp）。 |
@@ -361,12 +361,12 @@ MCP / C API の `x,y` は既定で **upright logical points**（現在の UI 向
 
 - `status`: フル status（§4.3）。
 - `tap {x,y}`: down → `durationMs` → up。**down 後は必ず up を試行し、失敗/例外/試行済み down 失敗時は auto で cancel/up の緊急解放**。`cleanup`, `cleanupOk`, `released`, `residualRisk` を返す。
-- `down` / `move` / `up`: ドラッグ・長押し用。同じ `id` で down → move… → up。失敗等で残った場合は `cancel`（全 finger）か `cancel_all` で解放する。
+- `down` / `move` / `up`: ドラッグ・長押し用。同じ `id` で down → move… → up。失敗等で残った場合は `cancel`（id 指定ならその指のみ、id 省略なら active な合成 finger のみ）か `cancel_all` で解放する。
 - `cancel`: id 指定時はその合成 finger のみ cancel（座標省略時は最後の位置/中心）。id 省略（または `all:true`）は **現在アクティブな合成 finger のみ**を cancel（active-only。アクティブ 0 なら HID イベントを送らない。物理 finger には一切送らない）。
 - `cancel_all`: **現在アクティブな合成 finger のみ**を cancel（失敗時のみ同じ id の up フォールバック）、非アクティブ id はスキップし blind 0..7 up/cancel は送らない。結果 `fingers[{id, activeAtStart, cancelOk, upFallbackOk, upOk, ...}]`, `fingerCount`, `skippedInactive`, `noBlindEvents:true`, `sent`, `errors`, `stateReset`, `released`, `residualRisk`。`api:"bks_send"` は拒否。
 - `test_show` / `test_hide` / `test_tap {dx?,dy?,api?}`: テストビュー表示/非表示/中心またはオフセット位置タップ。`testPoint`, `matchedTestPoint`, `deliveredToTestView`, `before/afterTestTaps`, `testView` を返す。
 - `test_drag {fromDx?,fromDy?,toDx?,toDy?,steps?,stepMs?,api?}`: ドラッグ検証。`steps`（down/move…/up の各結果）, `before/after`, `movedDelta`, `endedDelta`, `deliveredMoved`, `deliveredEnded`, `matchedEndPoint`, `released`, `residualRisk`, `testView`。
-- `config {senderId}`: senderID 上書き。status を返す。
+- `config {senderId, handIndex, handIdentity, includeActive}`: senderID 上書き、物理+合成マルチタッチ A/B 用の hand/collection 設定（既定 `handIndex:99`, `handIdentity:256 (0x100)`, `includeActive:true`。既定へ戻すときは明示指定）、status を返す。
 
 ### 4.3 返り値
 
@@ -398,7 +398,7 @@ MCP / C API の `x,y` は既定で **upright logical points**（現在の UI 向
 - カウンタ: `counts {taps, downs, moves, ups, cancels, sends, failures}`, `fingers`
 - **残留ダウン**: `downFingers [{id, active, downAgeMs, downAt, residual, lastPhase, uprightX, uprightY}]`, `downFingerCount`, `maxDownMs`, `residualDown`, `residualCount`, `residualThresholdMs`（5000ms）
 - **起動時クリーンアップ**: `initCleanup {done, at, ok, sent, errors, error, fingers [...], ...}`
-- `testView {exists, shown, level, taps, touchesBegan, touchesMoved, touchesEnded, touchesCancelled, frameUpright, centerUpright, centerNatural, rectNatural, windowFrame, windowFrameValid, lastPoint {windowX, windowY, screenX, screenY, naturalX, naturalY, uprightX, uprightY, phase}, windowMode, windowWidth, windowHeight, rectValid}`
+- `testView {exists, shown, level, taps, touchesBegan, touchesMoved, touchesEnded, touchesCancelled, frameUpright, centerUpright, centerNatural, rectNatural, windowFrame, windowFrameValid, lastPoint {windowX, windowY, screenX, screenY, naturalX, naturalY, uprightX, uprightY, phase}, lastPhaseName, windowMode, windowWidth, windowHeight, rectValid}`
 - `physicalActive`, `physicalTouchCount`, `physicalFingerIds`, `physicalFingers`, `physicalDetect {source, active, touchCount, hidMonitor {...}, enqueueHook {...}, tracker {...}, lastActivityAt, error}`, `reservedIds {default, tapspam, autoaim, extra}`, `fingerMap [{id, fingerIndex, identity, role, reserved}]`
 - `dispatch {handIndex, handIdentity, includeActive, last {valid, targetFinger, phase, handIndex, handIdentity, parentMask, parentRange, parentTouch, childCount, activeAfter, at, children [{id, index, identity, eventMask, range, touch, rawX, rawY}]}}`
 - `config {senderIdOverride, defaultDurationMs, maxFingers, tapspamFingerId, autoAimFingerId, handIndex, handIdentity, includeActive}`, `logTag`
@@ -427,7 +427,7 @@ MCP / C API の `x,y` は既定で **upright logical points**（現在の UI 向
 {"action": "down", "x": 500, "y": 400, "id": 0}
 {"action": "move", "x": 520, "y": 402, "id": 0}
 {"action": "up",   "x": 520, "y": 402, "id": 0}
-{"action": "cancel"}                            // 全 finger 解放（id 省略）
+{"action": "cancel"}                            // 現在アクティブな合成 finger のみ解放（id 省略・物理 finger は触らない）
 {"action": "cancel", "id": 0}                   // finger 0 のみ
 {"action": "cancel_all"}
 {"action": "config", "senderId": "0x8000000817319372"}
@@ -438,7 +438,10 @@ MCP / C API の `x,y` は既定で **upright logical points**（現在の UI 向
 
 ## 5. テスト用ビュー
 
-- `TouchInjectTestWindow : UIWindow`（`UIWindowLevelAlert + 20`。ESP Alert+5、TouchGuard Alert+12 より上）＋ `TouchInjectTestView : UIView`（オレンジ、角丸、ラベル `TouchInject テスト / タップ: N`）。
+- `TouchInjectTestWindow : UIWindow`（`UIWindowLevelAlert + 20`。ESP Alert+5、TouchGuard Alert+12 より上）＋ `TouchInjectTestView : UIView`（オレンジ、角丸）。ラベルは v1.1.26 で
+  `TouchInject テスト / 受信: N 回 / 待機中（合成タッチ待ち）`、タッチ受信後は
+  `TouchInject テスト / 受信: N 回 / 最後: ダウン|移動|アップ|キャンセル (x, y)` に更新（`test_show` で待機表示へ戻る）。
+  何が起きたら成功か一目で分かる。`status.testView.lastPhaseName`（`down`/`move`/`up`/`cancel`）も追加。
 - **既定は非表示**。`test_show` または `test_tap`/`test_drag` で表示。**小窓**（upright 最大 220×136pt）で、ボックス外のタッチは下へ素通し。`makeKeyWindow`/`becomeFirstResponder` は呼ばない。`rl_when_app_gone(window, @selector(setHidden:), YES)` で jinsb 終了時に非表示。
 - タッチコールバック（`touchesBegan/Moved/Ended/Cancelled`）は SpringBoard twin 経由で、`testTaps`（Began ごと）・`touchesBegan/Moved/Ended/Cancelled`・最後の位置を更新（trylock、SpringBoard をブロックしない）。座標は **window-local + window frame origin** で natural/upright に変換（§3.1）。
 - TouchGuard レコーディング中（capture-all）は TouchGuard の `sendEvent:` フックが全タッチを吸収するためテストビューにも届かない。テスト時は TouchGuard レコーディングを停止する。
@@ -456,7 +459,7 @@ MCP / C API の `x,y` は既定で **upright logical points**（現在の UI 向
 
 1. **tap/test_tap/test_drag の finally 解放**: down 後は必ず up。up 失敗・例外・試行済み down 失敗では auto（iohid_local→iohid_sb）で cancel → だめなら up を送る（`released`, `residualRisk`, `cleanup` を返す）。事前検証エラーでは何も送らない。
 2. **Inject/ロード時の起動時クリーンアップ**: tweak constructor（Inject 後）で `touchinject_cancel_all(nil)` を実行するが、active-only 化により起動直後は active=0 なので **HID イベントは 0 件**（`status.initCleanup {done:true, ok:true, sent:0, errors:0, skippedInactive:8, noBlindEvents:true}`）。物理指が残っている状態でも blind up/cancel を送らない。新 IPA をインストールして **Inject した時点で残留ダウンが掃除される**。
-3. **`cancel` / `cancel_all`**: MCP `{"action":"cancel"}`（id 省略 or `all:true`）と `{"action":"cancel_all"}`、C API `touchinject_cancel_all(api)` が全 finger を up+cancel。**送信に失敗してもローカル finger 状態は必ずリセット**し、`errors`/`error` に失敗を返す（安全性優先）。`api:"bks_send"` は拒否。
+3. **`cancel` / `cancel_all`**: MCP `{"action":"cancel"}`（id 省略 or `all:true`）と `{"action":"cancel_all"}`、C API `touchinject_cancel_all(api)` は**現在アクティブな合成 finger のみ**を up+cancel（active-only。物理 finger には送らず、非アクティブ id へ blind 0..7 イベントも送らない。`noBlindEvents:true`, `skippedInactive`）。**送信に失敗してもローカル finger 状態は必ずリセット**し、`errors`/`error` に失敗を返す（安全性優先）。`api:"bks_send"` は拒否。
 4. **status の残留可視化**: `downFingers`（各 finger の `downAgeMs`/`downAt`/`residual`/`lastPhase`/座標）、`downFingerCount`、`maxDownMs`、`residualDown`（down が 5000ms 超または残存）、`residualCount`、`residualThresholdMs`、`initCleanup`。
 5. **bks_send 再発防止**: §2 のとおり完全削除。危険候補はビルド/コードから除去し、`api` 指定でも MCP・C API で即拒否。
 

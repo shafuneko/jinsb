@@ -578,7 +578,8 @@ check('demo scene draws corner boxes, bone lines, HP bars, snap lines, text and 
 const texts = scene.ops.filter(o => o.t === 'text').map(o => o.s);
 const statsOp = scene.ops.find(o => o.t === 'text' && /^8 players\s+60fps/.test(o.s));
 check('top stats is one small line with players + fps + breakdown team/enemy/bot',
-    !!statsOp && statsOp.s === '8 players  60fps | team 2 | enemy 5 | bot 1' && statsOp.size === 9 && statsOp.align === 'left' && statsOp.x === 8 && statsOp.y <= 14,
+    !!statsOp && statsOp.s === '8 players  60fps | team 2 | enemy 5 | bot 1' && statsOp.size === 10 && statsOp.align === 'left' && statsOp.x === 8 && statsOp.y === 12 &&
+    scene.ops.some(o => o.t === 'rect' && o.fill === true && o.c === 'rgba(0,0,0,0.38)' && o.x === 3 && o.y === 2 && o.h === 16 && o.w >= 150),
     JSON.stringify(statsOp));
 check('old second centre stats line is gone (exactly one stats op)',
     !texts.includes('team 2 | enemy 5 | bot 1') && scene.ops.filter(o => o.t === 'text' && /players\s+\d+fps/.test(o.s)).length === 1);
@@ -592,24 +593,88 @@ check('v1.0.5/fixes18 defaults: updateHz 60 (Canvas read loop), botColor #FF2D95
 const demoCorners = scene.ops.filter(o => o.t === 'corners');
 const demoBots = demoCorners.filter(o => Array.isArray(o.dash));
 const demoTeam = demoCorners.filter(o => !o.dash && typeof o.c === 'string' && o.c.indexOf('rgba(48,209,88,') === 0);
-check('demo colours: bots dashed pink (#FF2D95, translucent), teammates green',
-    demoBots.length === 1 && demoBots.every(o => o.c.indexOf('rgba(255,45,149,') === 0 && o.dash[0] === 3 && o.dash[1] === 3 && parseFloat(o.c.split(',')[3]) <= 0.72) &&
+check('demo colours: bots dashed pink (#FF2D95, dash [4,3], translucent <=0.80), teammates green',
+    demoBots.length === 1 && demoBots.every(o => o.c.indexOf('rgba(255,45,149,') === 0 && o.dash[0] === 4 && o.dash[1] === 3 && parseFloat(o.c.split(',')[3]) <= 0.80) &&
     demoTeam.length === 2, JSON.stringify(demoCorners.map(o => ({ d: !!o.dash, c: o.c }))));
 const demoSnap = scene.ops.filter(o => o.t === 'line');
 const demoPoly = scene.ops.filter(o => o.t === 'poly');
-check('demo thin style: corners lw 0.55-0.9 with short len, snap 0.5pt alpha<=0.30, bones alpha 0.85*alpha and lw 0.7-1.0pt',
-    demoCorners.length === 8 && demoCorners.every(o => o.lw >= 0.55 && o.lw <= 0.9 && o.len >= 4) &&
-    demoSnap.length === 8 && demoSnap.every(o => o.lw === 0.5 && parseFloat(o.c.split(',')[3]) <= 0.3) &&
-    demoPoly.length > 0 && demoPoly.every(o => o.lw >= 0.7 && o.lw <= 1.0 && parseFloat(o.c.split(',')[3]) <= 0.85) &&
+check('demo v1.1.26 style: corners lw 0.70-1.05 len 4.5-12, snap 1.0pt alpha<=0.28, bones 3 polylines/entity alpha 0.82*alpha and lw 0.55-0.95pt',
+    demoCorners.length === 8 && demoCorners.every(o => o.lw >= 0.70 && o.lw <= 1.05 && o.len >= 4.5 && o.len <= 12) &&
+    demoSnap.length === 8 && demoSnap.every(o => o.lw === 1.0 && parseFloat(o.c.split(',')[3]) <= 0.28) &&
+    demoSnap.filter(o => Array.isArray(o.dash) && o.dash[0] === 4 && o.dash[1] === 3).length === 1 &&
+    demoPoly.length === 8 * 3 && demoPoly.every(o => o.lw >= 0.55 && o.lw <= 0.95 && parseFloat(o.c.split(',')[3]) <= 0.82) &&
+    demoPoly.filter(o => o.pts.length === 14).length === 8 * 2 && demoPoly.every(o => o.pts.length === 6 || o.pts.length === 14) &&
+    !demoPoly.some(o => Array.isArray(o.dash)) &&
     demoPoly.some(o => parseFloat(o.c.split(',')[3]) >= 0.75),
     JSON.stringify({ corner: demoCorners[0], snap: demoSnap[0], poly: demoPoly[0] }));
+// v1.1.25: snaplineWidth is independent (only snapline lw changes) and clamps 0.25..10; endpoint is head side/top.
+const swFixedMs = 1767225600000;
+class SwFixedDate extends Date { constructor(...a) { super(...(a.length ? a : [swFixedMs])); } static now() { return swFixedMs; } }
+const swM = makeSandbox({ demo: true }, { Date: SwFixedDate }); swM.sandbox.espSetConfig({ showBones: true }); swM.tick();
+const snapSceneA = swM.draws[swM.draws.length - 1];
+const snapPart = (sc) => ({
+    snap: sc.ops.filter(o => o.t === 'line').map(o => o.lw),
+    corners: sc.ops.filter(o => o.t === 'corners').map(o => o.lw),
+    poly: sc.ops.filter(o => o.t === 'poly').map(o => o.lw),
+    circles: sc.ops.filter(o => o.t === 'circle').map(o => o.lw)
+});
+const swA = snapPart(snapSceneA);
+swM.sandbox.espSetConfig({ snaplineWidth: 4.25 }); swM.tick();
+const swB = snapPart(swM.draws[swM.draws.length - 1]);
+const swCfg = swM.sandbox.espStatus().config;
+check('snaplineWidth default 1.0 / config / espSetConfig: changing snaplineWidth changes ONLY snapline lw (box/bone/head circle lw unchanged)',
+    swA.snap.length > 0 && swA.snap.every(l => l === 1.0) && swCfg.snaplineWidth === 4.25 &&
+    swB.snap.length === swA.snap.length && swB.snap.every(l => l === 4.25) &&
+    JSON.stringify(swB.corners) === JSON.stringify(swA.corners) &&
+    JSON.stringify(swB.poly) === JSON.stringify(swA.poly) &&
+    JSON.stringify(swB.circles) === JSON.stringify(swA.circles),
+    JSON.stringify({ defaultSnap: swA.snap[0], newSnap: swB.snap[0], cornersSame: JSON.stringify(swB.corners) === JSON.stringify(swA.corners), polySame: JSON.stringify(swB.poly) === JSON.stringify(swA.poly), circlesSame: JSON.stringify(swB.circles) === JSON.stringify(swA.circles) }));
+swM.sandbox.espSetConfig({ lineWidth: 2.0, snaplineWidth: 4.25 }); swM.tick();
+const swD = snapPart(swM.draws[swM.draws.length - 1]);
+check('lineWidth changes box/bone/head circle lw but NOT snapline lw (snaplineWidth stays 4.25); reverse independence holds',
+    swD.snap.every(l => l === 4.25) &&
+    swD.corners.some(l => l !== swA.corners[0]) && swD.poly.some(l => l !== swA.poly[0]) &&
+    swD.circles.some(l => l !== swA.circles[0]),
+    JSON.stringify({ snap: swD.snap[0], cornerA: swA.corners[0], cornerD: swD.corners[0], polyD: swD.poly[0], circleD: swD.circles[0] }));
+swM.sandbox.espSetConfig({ snaplineWidth: 99 }); swM.tick();
+const swClampHi = swM.sandbox.espStatus().config.snaplineWidth;
+const swHiLw = snapPart(swM.draws[swM.draws.length - 1]).snap[0];
+swM.sandbox.espSetConfig({ snaplineWidth: 0.1 }); swM.tick();
+const swClampLo = swM.sandbox.espStatus().config.snaplineWidth;
+const swLoLw = snapPart(swM.draws[swM.draws.length - 1]).snap[0];
+const swPref = makeSandbox({ demo: true, snaplineWidth: 3.5 }); swPref.tick();
+const swPref99 = makeSandbox({ demo: true, snaplineWidth: 99 }); swPref99.tick();
+check('snaplineWidth clamps extreme values (0.1->0.25, 99->10) and loadConfig/espStatus read pref values (3.5; 99->10); default 1.0',
+    swClampHi === 10 && swHiLw === 10 && swClampLo === 0.25 && swLoLw === 0.25 &&
+    swPref.sandbox.espStatus().config.snaplineWidth === 3.5 &&
+    swPref99.sandbox.espStatus().config.snaplineWidth === 10 &&
+    swM.sandbox.espStatus().config.lineWidth === 2.0,
+    JSON.stringify({ hi: [swClampHi, swHiLw], lo: [swClampLo, swLoLw], pref: swPref.sandbox.espStatus().config.snaplineWidth, pref99: swPref99.sandbox.espStatus().config.snaplineWidth }));
+const spSB = makeSandbox({ demo: true }); spSB.tick();
+const spFn = spSB.sandbox.snaplineEndPoint;
+const spHead = spFn({ box: { l: 400, r: 474, t: 160, b: 200 }, headPoint: { x: 437.5, y: 163.87 } });
+const spNoHead = spFn({ box: { l: 400, r: 474, t: 160, b: 200 }, headPoint: null });
+const spBadHead = spFn({ box: { l: 400, r: 474, t: 160, b: 200 }, headPoint: { x: NaN, y: 10 } });
+const spClamp = spFn({ box: { l: 400, r: 474, t: 160, b: 200 }, headPoint: { x: 900, y: 0 } });
+const spClampLo = spFn({ box: { l: 400, r: 474, t: 160, b: 200 }, headPoint: { x: -500, y: 500 } });
+check('snapline endpoint: valid headPoint -> head point (same clamp as head marker); missing/invalid -> box top centre (cx,b.t); never box bottom',
+    spHead.x === 437.5 && spHead.y === 163.87 &&
+    spNoHead.x === 437 && spNoHead.y === 160 && spBadHead.x === 437 && spBadHead.y === 160 &&
+    Math.abs(spClamp.x - 476.88) < 0.001 && Math.abs(spClamp.y - 157.12) < 0.001 &&
+    Math.abs(spClampLo.x - 397.12) < 0.001 && Math.abs(spClampLo.y - 180) < 0.001 &&
+    spNoHead.y !== 200 && spBadHead.y !== 200 && spClamp.y !== 200 && spClampLo.y !== 200,
+    JSON.stringify({ head: spHead, none: spNoHead, bad: spBadHead, clamp: spClamp, clampLo: spClampLo }));
 // Stick-figure skeleton: every chains polyline is lines only, and the head(0) -> neck(1) -> pelvis(2) chain is present.
 const demoHeadChains = demoPoly.filter(o => o.pts.length === 6 && o.pts[0] === o.pts[2] && o.pts[2] === o.pts[4] && o.pts[1] < o.pts[3] && o.pts[3] < o.pts[5]);
 check('demo bones are a stick figure: head->neck->pelvis chain in line polylines (head circle is a separate marker op)',
     demoHeadChains.length > 0 && demoPoly.every(o => o.t === 'poly' && Array.isArray(o.pts) && o.pts.length >= 6) &&
     scene.ops.filter(o => o.t === 'circle').length === 8, JSON.stringify({ headChains: demoHeadChains.length, poly: demoPoly.length }));
 const demoRects = scene.ops.filter(o => o.t === 'rect' && o.fill === true);
-check('demo HP bar: fill is 2 pt, backdrop 3 pt', demoRects.some(o => o.h === 2) && demoRects.some(o => o.h === 3 && o.c.indexOf('rgba(0,0,0,') === 0));
+const demoHpBack = demoRects.filter(o => o.h === 3 && o.c.indexOf('rgba(0,0,0,') === 0);
+const demoHpFill = demoRects.filter(o => o.h === 2);
+check('demo HP bar: fill is 2 pt inset 0.5 pt inside a 3 pt backdrop (x+0.5, y+0.5, width (w-1)*hp)',
+    demoHpBack.length === 8 && demoHpFill.length === 8 &&
+    demoHpFill.every(f => { const b = demoCorners.find(c => Math.abs(c.x - (f.x - 0.5)) < 0.001 && Math.abs((c.y + c.h + 3) - (f.y - 0.5)) < 0.001); return !!b && f.w > 0 && f.w <= b.w - 1 + 0.001; }));
 // Fixes11 head marker: independent of showBones, default red #FF3B30 outline; headColor/headFill/showHeadMarker.
 const demoCircles = scene.ops.filter(o => o.t === 'circle');
 check('default head marker: 8 red outline circles (headColor #FF3B30, headFill OFF, lw > 0)',
@@ -656,6 +721,291 @@ check('useTeamPalette colours enemy teams only; teammates remain green and palet
     palCorners.filter(o => !o.dash && o.c.indexOf('rgba(48,209,88,') === 0).length === 2 &&
     palCorners.some(o => !o.dash && o.c.indexOf('rgba(48,209,88,') !== 0) &&
     !pal.sandbox.espStatus().config.palette.some(c => String(c).toLowerCase() === '#30d158'));
+
+// ============================================================================================================
+// v1.1.26 ESP visual style: below-box label cluster, chip backdrop, ellipsis, edge clamp/flip, snapline
+// endpoint (head side), HUD chips, AutoAim reticle states, painter order and ops/bytes budget. See ESP_STYLE.md.
+// ============================================================================================================
+const lbCore = makeSandbox({ demo: true }); lbCore.tick();
+const lblLayoutFn = (box, LW, LH, over) => lbCore.sandbox.espLabelLayout(box, LW, LH, over);
+const LBOX = { l: 400, r: 474, t: 160, b: 200 };
+const LMAXW = 874, LMAXH = 402, PMAXW = 402, PMAXH = 874;
+const nearN = (a, b) => Math.abs(a - b) < 0.001;
+// Pure layout: both labels + HP bar + head marker (defaults) on a mid-screen box.
+const layBoth = lblLayoutFn(LBOX, LMAXW, LMAXH, { showNames: true, showDistance: true, showHpBar: true, showHeadMarker: true, name: 'Player', dist: 42 });
+check('label layout below box: box -> HP track (b.b+3..b.b+6) -> gap 3 -> chip 29 pt -> name 11 pt -> 1 pt gap -> distance 9 pt mono NNm, centred',
+    !!layBoth && layBoth.placement === 'below' && layBoth.hasName && layBoth.hasDist &&
+    nearN(layBoth.chipY, 209) && nearN(layBoth.chipH, 29) && nearN(layBoth.nameY, 221) && nearN(layBoth.distY, 233.5) &&
+    layBoth.nameSize === 11 && layBoth.distSize === 9 && layBoth.nameS === 'Player' && layBoth.distS === '42m' &&
+    nearN(layBoth.chipX, 437 - layBoth.chipW / 2) && nearN(layBoth.nameX, 437) && nearN(layBoth.distX, 437) &&
+    nearN(layBoth.maxw, layBoth.chipW - 8) && layBoth.chipY + layBoth.chipH <= LMAXH - 4 &&
+    layBoth.chipY > LBOX.b + 6 && layBoth.nameY > layBoth.chipY + 2 && layBoth.distY > layBoth.nameY + 9,
+    JSON.stringify(layBoth));
+// Pref combination matrix (name only / distance only / both / neither x HP bar on/off / hasHp / head marker).
+const layN = lblLayoutFn(LBOX, LMAXW, LMAXH, { showNames: true, showDistance: false, showHpBar: true, name: 'Player', dist: 42 });
+const layD = lblLayoutFn(LBOX, LMAXW, LMAXH, { showNames: false, showDistance: true, showHpBar: true, name: 'Player', dist: 42 });
+const layBothNoHp = lblLayoutFn(LBOX, LMAXW, LMAXH, { showNames: true, showDistance: true, showHpBar: false, name: 'Player', dist: 42 });
+const layBothNoHasHp = lblLayoutFn(LBOX, LMAXW, LMAXH, { showNames: true, showDistance: true, showHpBar: true, hasHp: false, name: 'Player', dist: 42 });
+const layNNoHp = lblLayoutFn(LBOX, LMAXW, LMAXH, { showNames: true, showDistance: false, showHpBar: false, name: 'Player', dist: 42 });
+const layDNoHp = lblLayoutFn(LBOX, LMAXW, LMAXH, { showNames: false, showDistance: true, showHpBar: false, name: 'Player', dist: 42 });
+const layNone = lblLayoutFn(LBOX, LMAXW, LMAXH, { showNames: false, showDistance: false, showHpBar: true });
+const layDistNoText = lblLayoutFn(LBOX, LMAXW, LMAXH, { showNames: false, showDistance: true, distText: false });
+check('label combination matrix: name-only chip 17 pt, distance-only chip 15 pt, both 29 pt; HP bar adds exact 6 pt offset, hasHp=false/HP off shift chip up to b.b+3; none -> null',
+    layN.placement === 'below' && layN.hasName && !layN.hasDist && nearN(layN.chipY, 209) && nearN(layN.chipH, 17) && nearN(layN.nameY, 221) && layN.distS === '' &&
+    layD.placement === 'below' && !layD.hasName && layD.hasDist && nearN(layD.chipY, 209) && nearN(layD.chipH, 15) && nearN(layD.distY, 219.5) && layD.nameS === '' &&
+    nearN(layBothNoHp.chipY, 203) && nearN(layBothNoHp.chipH, 29) && nearN(layBothNoHp.nameY, 215) &&
+    nearN(layBothNoHasHp.chipY, 203) && nearN(layBothNoHasHp.chipH, 29) &&
+    nearN(layNNoHp.chipY, 203) && nearN(layNNoHp.chipH, 17) && nearN(layDNoHp.chipY, 203) && nearN(layDNoHp.chipH, 15) &&
+    layNone === null && layDistNoText === null,
+    JSON.stringify({ n: layN && { y: layN.chipY, h: layN.chipH }, d: layD && { y: layD.chipY, h: layD.chipH }, noHp: layBothNoHp && layBothNoHp.chipY }));
+// Long names: 16 display cells (CJK=2), ellipsis instead of hard slice, whitespace sanitised, never overflows chip.
+const layAscii16 = lblLayoutFn(LBOX, LMAXW, LMAXH, { showNames: true, showDistance: false, name: 'ABCDEFGHIJKLMNOP' });
+const layAscii17 = lblLayoutFn(LBOX, LMAXW, LMAXH, { showNames: true, showDistance: false, name: 'ABCDEFGHIJKLMNOPQ' });
+const layCjk8 = lblLayoutFn(LBOX, LMAXW, LMAXH, { showNames: true, showDistance: false, name: '荒野行動荒野行動' });
+const layCjk9 = lblLayoutFn(LBOX, LMAXW, LMAXH, { showNames: true, showDistance: false, name: '荒野行動荒野行動測' });
+const layLong = lblLayoutFn(LBOX, LMAXW, LMAXH, { showNames: true, showDistance: true, name: '長い名前のプレイヤー_荒野行動_テスト', dist: 120 });
+const layBlank = lblLayoutFn(LBOX, LMAXW, LMAXH, { showNames: true, showDistance: false, name: '  \n\t  ' });
+const layCtl = lblLayoutFn(LBOX, LMAXW, LMAXH, { showNames: true, showDistance: false, name: 'A\tB\nC' });
+check('long names: 16 ASCII cells kept, 17 -> 15+ellipsis, 8 CJK kept, 9 CJK -> 7+ellipsis, mixed long name ellipsized, blank name -> no chip, control chars sanitised',
+    layAscii16.nameS === 'ABCDEFGHIJKLMNOP' && layAscii17.nameS === 'ABCDEFGHIJKLMNO…' &&
+    layCjk8.nameS === '荒野行動荒野行動' && layCjk9.nameS === '荒野行動荒野行…' &&
+    layLong.nameS === '長い名前のプレ…' && layBlank === null && layCtl.nameS === 'A B C' &&
+    layLong.maxw > 0 && nearN(layLong.maxw, layLong.chipW - 8) && layLong.chipW <= 110 &&
+    layAscii16.chipW >= layAscii16.maxw + 8 && nearN(layAscii17.maxw, layAscii17.chipW - 8) && layAscii17.chipW <= 150,
+    JSON.stringify({ a16: layAscii16.nameS, a17: layAscii17.nameS, c8: layCjk8.nameS, c9: layCjk9.nameS, long: layLong.nameS, chipW: layLong.chipW, maxw: layLong.maxw }));
+// Horizontal clamp: box/labels at the left/right screen edge and oversized names.
+const layLeft = lblLayoutFn({ l: 0, r: 20, t: 160, b: 200 }, LMAXW, LMAXH, { showNames: true, showDistance: true, name: 'Player', dist: 42 });
+const layRight = lblLayoutFn({ l: 854, r: 874, t: 160, b: 200 }, LMAXW, LMAXH, { showNames: true, showDistance: true, name: 'Player', dist: 42 });
+const layHuge = lblLayoutFn({ l: 400, r: 474, t: 160, b: 200 }, LMAXW, LMAXH, { showNames: true, showDistance: false, name: 'WWWWWWWWWWWWWWWW' });
+const layNarrow = lblLayoutFn({ l: 20, r: 40, t: 160, b: 200 }, 60, LMAXH, { showNames: true, showDistance: true, name: 'WWWWWWWWWWWWWWWW', dist: 42 });
+const layPortrait = lblLayoutFn({ l: 0, r: 20, t: 300, b: 340 }, PMAXW, PMAXH, { showNames: true, showDistance: true, name: 'Player', dist: 42 });
+check('horizontal clamp: chip stays >=4 pt from left/right edges (centred text follows chip), 16-cell wide name is centred, narrow 60 pt screen clamps chip to LW-8 and maxw to LW-16, portrait 402 wide clamps too',
+    nearN(layLeft.chipX, 4) && nearN(layLeft.cx, 4 + layLeft.chipW / 2) && nearN(layLeft.nameX, layLeft.cx) && nearN(layLeft.distX, layLeft.cx) &&
+    nearN(layRight.chipX + layRight.chipW, LMAXW - 4) && nearN(layRight.cx, LMAXW - 4 - layRight.chipW / 2) &&
+    nearN(layHuge.cx, LMAXW / 2) && layHuge.chipW > 150 && nearN(layHuge.maxw, layHuge.chipW - 8) &&
+    nearN(layNarrow.chipW, 52) && nearN(layNarrow.maxw, 44) && nearN(layNarrow.chipX, 4) && nearN(layNarrow.cx, 30) &&
+    layPortrait.chipX >= 4 && layPortrait.chipX + layPortrait.chipW <= PMAXW - 4 && layPortrait.placement === 'below',
+    JSON.stringify({ left: layLeft && { x: layLeft.chipX, cx: layLeft.cx, w: layLeft.chipW }, right: layRight && { x: layRight.chipX, w: layRight.chipW }, huge: layHuge && { w: layHuge.chipW, maxw: layHuge.maxw }, narrow: layNarrow && { w: layNarrow.chipW, maxw: layNarrow.maxw } }));
+// Vertical edge handling: below -> flip above (clear of box + head marker 2*hr + 3) -> clamp at bottom margin.
+const BBOX = { l: 400, r: 474, t: 330, b: 380 };
+const layFlip = lblLayoutFn(BBOX, LMAXW, LMAXH, { showNames: true, showDistance: true, showHpBar: true, showHeadMarker: true, name: 'Player', dist: 42 });
+const layFlipNoHead = lblLayoutFn(BBOX, LMAXW, LMAXH, { showNames: true, showDistance: true, showHpBar: true, showHeadMarker: false, name: 'Player', dist: 42 });
+const layClamp = lblLayoutFn({ l: 400, r: 474, t: 5, b: 390 }, LMAXW, LMAXH, { showNames: true, showDistance: true, showHpBar: true, showHeadMarker: true, name: 'Player', dist: 42 });
+const flipHr = Math.max(2.2, Math.min(14, Math.min((BBOX.b - BBOX.t) * 0.072, (BBOX.r - BBOX.l) * 0.42)));
+const clampHr = Math.max(2.2, Math.min(14, Math.min(385 * 0.072, 74 * 0.42)));
+check('vertical edge: near bottom flips above the box clearing the head marker by 2*radius+3 pt; without head marker gap is 3 pt; no room anywhere clamps to bottom margin (LH-4)',
+    layFlip.placement === 'above' && nearN(layFlip.chipY, 330 - 3 - 2 * flipHr - 29) &&
+    nearN(layFlip.chipY + layFlip.chipH, 330 - 3 - 2 * flipHr) && layFlip.chipY >= 4 &&
+    (330 - 2 * flipHr) - (layFlip.chipY + layFlip.chipH) >= 3 - 0.001 &&
+    layFlipNoHead.placement === 'above' && nearN(layFlipNoHead.chipY, 330 - 3 - 29) &&
+    layClamp.placement === 'clamped' && nearN(layClamp.chipY, LMAXH - 4 - 29) && nearN(layClamp.chipY + layClamp.chipH, LMAXH - 4) &&
+    nearN(layClamp.chipY, 369) && clampHr > 2.2,
+    JSON.stringify({ flip: layFlip && { p: layFlip.placement, y: layFlip.chipY, bottom: layFlip.chipY + layFlip.chipH }, noHead: layFlipNoHead && { p: layFlipNoHead.placement, y: layFlipNoHead.chipY }, clamp: layClamp && { p: layClamp.placement, y: layClamp.chipY } }));
+// Scene integration: demo with names + distance + backdrop on -> chips/texts strictly below boxes (or flipped), no overlap with HP bars.
+const lsd = makeSandbox({ demo: true }, { Date: SwFixedDate }); lsd.sandbox.espSetConfig({ showBones: true, showNames: true, showDistance: true });
+lsd.tick(); lsd.tick();
+const lsdScene = lsd.draws[lsd.draws.length - 1];
+const lsdCorners = lsdScene.ops.filter(o => o.t === 'corners');
+const lsdChips = lsdScene.ops.filter(o => o.t === 'rect' && o.fill === true && (o.h === 29 || o.h === 17 || o.h === 15));
+const lsdNames = lsdScene.ops.filter(o => o.t === 'text' && o.size === 11);
+const lsdDists = lsdScene.ops.filter(o => o.t === 'text' && o.size === 9 && o.mono === true && /^\d+m$/.test(o.s));
+check('demo scene with labels: 5 both-label chips (29 pt) + 3 name-only chips (17 pt), 8 names size 11, 5 distances size 9 mono NNm, long demo name ellipsized',
+    lsdChips.filter(o => o.h === 29).length === 5 && lsdChips.filter(o => o.h === 17).length === 3 && lsdChips.filter(o => o.h === 15).length === 0 &&
+    lsdNames.length === 8 && lsdDists.length === 5 &&
+    lsdNames.every(o => o.align === 'center' && o.weight === '600' && o.maxw > 0 && o.c.indexOf('rgba(255,255,255,') === 0 &&
+        lsdChips.some(ch => ch.y < o.y && o.y < ch.y + ch.h && Math.abs((ch.x + ch.w / 2) - o.x) < 0.001 && nearN(o.maxw, ch.w - 8))) &&
+    lsdDists.every(o => /^\d+m$/.test(o.s) && o.align === 'center' && o.weight === '600' &&
+        lsdChips.some(ch => ch.y < o.y && o.y < ch.y + ch.h && nearN(o.maxw, ch.w - 8))) &&
+    lsdNames.some(o => o.s === 'Enemy3_LongDisp…') && lsdDists.some(o => o.s === '18m' || /^\d+m$/.test(o.s)),
+    JSON.stringify({ chips29: lsdChips.filter(o => o.h === 29).length, chips17: lsdChips.filter(o => o.h === 17).length, names: lsdNames.map(o => o.s), dists: lsdDists.map(o => o.s) }));
+const lsdHpBars = lsdScene.ops.filter(o => o.t === 'rect' && o.fill === true && (o.h === 2 || o.h === 3));
+const lsdDemoNames = ['Ally1', 'Enemy2', 'Enemy3_LongDisplayName', 'Ally4', 'Enemy5', 'Bot6', 'Enemy7', 'Enemy8'];
+const lsdPlacements = [];
+const lsdLayoutOk = lsdCorners.every((c, ci) => {
+    const itemIdx = 7 - ci;                         // buildDemoItems nearest-first, drawn far -> near (frozen clock)
+    const box = { l: c.x, r: c.x + c.w, t: c.y, b: c.y + c.h };
+    const ccx = (box.l + box.r) / 2;
+    const swT = swFixedMs / 1000;
+    const dist = 18 + itemIdx * 22 + 6 * Math.sin(swT * 0.9 + itemIdx);
+    const hasDist = itemIdx < 5;                    // distanceTopN default 5
+    const exp = lsd.sandbox.espLabelLayout(box, 874, 402, { cx: ccx, showNames: true, showDistance: hasDist, showHpBar: true, hasHp: true, showHeadMarker: true, name: lsdDemoNames[itemIdx], dist: dist, distText: hasDist });
+    if (!exp) return false;
+    lsdPlacements.push(exp.placement);
+    const chip = lsdChips.find(ch => nearN(ch.x, exp.chipX) && nearN(ch.y, exp.chipY) && nearN(ch.w, exp.chipW) && nearN(ch.h, exp.chipH));
+    const nameOp = lsdNames.find(o => o.s === exp.nameS && nearN(o.x, exp.nameX) && nearN(o.y, exp.nameY) && nearN(o.maxw, exp.maxw));
+    const distOp = hasDist ? lsdDists.find(o => o.s === exp.distS && nearN(o.x, exp.distX) && nearN(o.y, exp.distY) && nearN(o.maxw, exp.maxw)) : null;
+    const hpTrack = lsdHpBars.find(r => r.h === 3 && nearN(r.x, box.l) && nearN(r.y, box.b + 3));
+    const headOp = lsdScene.ops.find(o => o.t === 'circle' && nearN(o.x, ccx) && nearN(o.y, box.t + exp.headRadius * 0.9));
+    const belowOk = exp.placement !== 'below' || (chip && chip.y >= box.b + 9 - 0.001 && chip.y > hpTrack.y + hpTrack.h);
+    const aboveOk = exp.placement !== 'above' || (chip && chip.y + chip.h < box.t && (headOp.y - headOp.r) - (chip.y + chip.h) >= 3 - 0.001);
+    return !!chip && !!nameOp && (!hasDist || !!distOp) && !!hpTrack && !!headOp &&
+        nearN(nameOp.y - chip.y, 12) && (!hasDist || nearN(distOp.y - nameOp.y, 12.5)) &&
+        chip.y >= 4 - 0.001 && chip.y + chip.h <= 402 - 4 + 0.001 && belowOk && aboveOk;
+});
+check('demo scene (frozen clock): every chip/name/distance matches espLabelLayout exactly; all 8 below the box+HP (>= b.b+9, gap 3 after the 6 pt HP block); name +12 and distance +12.5 below name; all inside the screen',
+    lsdLayoutOk && lsdPlacements.filter(p => p === 'below').length === 8 &&
+    lsdHpBars.filter(o => o.h === 3 && o.c.indexOf('rgba(0,0,0,0.55)') === 0).length === 8,
+    JSON.stringify({ ok: lsdLayoutOk, n: lsdChips.length, placements: lsdPlacements }));
+// distanceTopN=8 on the frozen clock makes the lowest demo target flip its label above the box (chip 29 pt would end at 398.2 > LH-4).
+const lsdFlipDemo = makeSandbox({ demo: true }, { Date: SwFixedDate });
+lsdFlipDemo.sandbox.espSetConfig({ showNames: true, showDistance: true, distanceTopN: 8 });
+lsdFlipDemo.tick(); lsdFlipDemo.tick();
+const lsdFlipScene = lsdFlipDemo.draws[lsdFlipDemo.draws.length - 1];
+const lsdFlipCorners = lsdFlipScene.ops.filter(o => o.t === 'corners');
+const lsdFlipChips = lsdFlipScene.ops.filter(o => o.t === 'rect' && o.fill === true && o.h === 29);
+const lsdFlipCircles = lsdFlipScene.ops.filter(o => o.t === 'circle');
+const lsdFlipInfo = lsdFlipCorners.map(c => {
+    const boxB = c.y + c.h, ccx = c.x + c.w / 2;
+    const ch = lsdFlipChips.find(ch => nearN(ch.x + ch.w / 2, ccx));
+    const circ = lsdFlipCircles.find(o => nearN(o.x, ccx));
+    return ch ? { above: ch.y + ch.h < c.y, below: ch.y >= boxB + 9 - 0.001, clear: circ ? (circ.y - circ.r) - (ch.y + ch.h) : -1 } : null;
+});
+check('demo scene distanceTopN=8 (frozen clock): the lowest target flips its 29 pt chip above the box with >=3 pt clearance from the head circle while the other 7 stay below',
+    lsdFlipChips.length === 8 && lsdFlipInfo.every(Boolean) &&
+    lsdFlipInfo.filter(x => x.above && x.clear >= 3 - 0.001).length === 1 && lsdFlipInfo.filter(x => x.below).length === 7 &&
+    lsdFlipScene.ops.filter(o => o.t === 'text' && /^\d+m$/.test(o.s)).length === 8,
+    JSON.stringify(lsdFlipInfo));
+// labelBackdrop OFF: no label chips, labels still below boxes (same baselines), HP/HUD chips remain.
+lsd.sandbox.espSetConfig({ labelBackdrop: false }); lsd.tick();
+const lsdOffScene = lsd.draws[lsd.draws.length - 1];
+const lsdOffChips = lsdOffScene.ops.filter(o => o.t === 'rect' && o.fill === true && (o.h === 29 || o.h === 17 || o.h === 15));
+const lsdOffNames = lsdOffScene.ops.filter(o => o.t === 'text' && o.size === 11);
+const lsdOffCorners = lsdOffScene.ops.filter(o => o.t === 'corners');
+check('labelBackdrop OFF hides only the label chips (no 29/17/15 pt chips); labels keep their below-box baselines (box.b+9+12) and HUD chips stay',
+    lsdOffChips.length === 0 && lsdOffNames.length === 8 &&
+    lsdOffNames.every(o => {
+        const c = lsdOffCorners.find(c => nearN((c.x + c.w / 2), o.x));
+        return !!c && nearN(o.y, c.y + c.h + 9 + 12);
+    }) &&
+    lsdOffScene.ops.some(o => o.t === 'rect' && o.fill === true && o.h === 16 && o.c === 'rgba(0,0,0,0.38)') &&
+    lsdOffScene.ops.some(o => o.t === 'rect' && o.fill === true && o.h === 16 && o.c === 'rgba(0,0,0,0.34)') &&
+    lbCore.sandbox.espStatus().config.labelBackdrop === true &&
+    (lsd.sandbox.espStatus().config.labelBackdrop === false) && (lsd.sandbox.espResetConfig(), lsd.sandbox.espStatus().config.labelBackdrop === true));
+// Distance-only names-off combination in a real demo scene: 8 chips 15 pt, only distance texts (9 mono) below the boxes.
+const lsdD = makeSandbox({ demo: true }, { Date: SwFixedDate }); lsdD.sandbox.espSetConfig({ showNames: false, showDistance: true, distanceTopN: 8 });
+lsdD.tick(); lsdD.tick();
+const lsdDScene = lsdD.draws[lsdD.draws.length - 1];
+check('distance-only scene: 8 chips 15 pt, 8 distance texts, no name texts',
+    lsdDScene.ops.filter(o => o.t === 'rect' && o.fill === true && o.h === 15).length === 8 &&
+    lsdDScene.ops.filter(o => o.t === 'text' && o.size === 9 && o.mono === true && /^\d+m$/.test(o.s)).length === 8 &&
+    lsdDScene.ops.filter(o => o.t === 'text' && o.size === 11).length === 0);
+// Full pref combination matrix on the demo scene (names/distance/HP/headMarker/backdrop): texts and chips never
+// overlap the HP bar region and stay inside the logical screen.
+const comboResults = [];
+for (const showNames of [false, true]) for (const showDistance of [false, true]) for (const showHpBar of [false, true]) for (const showHeadMarker of [false, true]) for (const labelBackdrop of [false, true]) {
+    const cb = makeSandbox({ demo: true }, { Date: SwFixedDate });
+    cb.sandbox.espSetConfig({ showNames, showDistance, showHpBar, showHeadMarker, labelBackdrop, distanceTopN: 8, showStats: false, showProgress: false });
+    cb.tick(); cb.tick();
+    const ops = cb.draws[cb.draws.length - 1].ops;
+    const cornersOps = ops.filter(o => o.t === 'corners');
+    const chips = ops.filter(o => o.t === 'rect' && o.fill === true && (o.h === 29 || o.h === 17 || o.h === 15));
+    const hpTracks = ops.filter(o => o.t === 'rect' && o.fill === true && o.h === 3);
+    const hpFills = ops.filter(o => o.t === 'rect' && o.fill === true && o.h === 2);
+    const texts = ops.filter(o => o.t === 'text');
+    const expectLabels = showNames || showDistance;
+    const entitiesWithLabel = (showNames ? 8 : 0) + (showDistance ? 8 : 0); // number of text ops
+    const chipCount = (expectLabels && labelBackdrop) ? 8 : 0;
+    const chipWanted = (showNames && showDistance) ? 29 : (showNames ? 17 : (showDistance ? 15 : 0));
+    let ok = cornersOps.length === 8 && chips.length === chipCount && texts.length === entitiesWithLabel &&
+        (chipCount === 0 || chips.every(ch => ch.h === chipWanted)) &&
+        hpTracks.length === (showHpBar ? 8 : 0) && hpFills.length === (showHpBar ? 8 : 0) &&
+        ops.filter(o => o.t === 'circle').length === (showHeadMarker ? 8 : 0) &&
+        chips.every(ch => ch.x >= 4 - 0.001 && ch.x + ch.w <= 874 - 4 + 0.001 && ch.y >= 4 - 0.001 && ch.y + ch.h <= 402 - 4 + 0.001) &&
+        texts.every(t => t.x >= 4 && t.x <= 870 && t.y >= 4 && t.y <= 402 - 4);
+    // No chip may overlap any HP track/fill of the same column.
+    if (ok && showHpBar && expectLabels) {
+        ok = chips.every(ch => hpTracks.every(tr => {
+            const sameColumn = nearN((ch.x + ch.w / 2), (tr.x + tr.w / 2));
+            return !sameColumn || ch.y >= tr.y + tr.h || ch.y + ch.h <= tr.y;
+        }));
+    }
+    comboResults.push(ok);
+}
+check('pref combination matrix (showNames x showDistance x showHpBar x showHeadMarker x labelBackdrop = 32 scenes): exact op counts, chips/texts in bounds, chips never overlap HP bars',
+    comboResults.length === 32 && comboResults.every(Boolean), JSON.stringify(comboResults));
+
+const drawItemsFn = lbCore.sandbox.espDrawItems;
+function synBones(box) {
+    const mid = (box.l + box.r) / 2, top = box.t, bot = box.b, bw = box.r - box.l, bh = box.b - box.t;
+    return [{ x: mid, y: top + 0.09 * bh }, { x: mid, y: top + 0.19 * bh }, { x: mid, y: top + 0.52 * bh },
+        { x: mid - 0.34 * bw, y: top + 0.23 * bh }, { x: mid - 0.42 * bw, y: top + 0.38 * bh }, { x: mid - 0.36 * bw, y: top + 0.52 * bh },
+        { x: mid + 0.34 * bw, y: top + 0.23 * bh }, { x: mid + 0.42 * bw, y: top + 0.38 * bh }, { x: mid + 0.36 * bw, y: top + 0.52 * bh },
+        { x: mid - 0.18 * bw, y: top + 0.54 * bh }, { x: mid - 0.22 * bw, y: top + 0.76 * bh }, { x: mid - 0.20 * bw, y: bot },
+        { x: mid + 0.18 * bw, y: top + 0.54 * bh }, { x: mid + 0.22 * bw, y: top + 0.76 * bh }, { x: mid + 0.20 * bw, y: bot }];
+}
+const ordOps = [];
+const nearItem = { box: { l: 100, r: 130, t: 150, b: 200 }, bones: synBones({ l: 100, r: 130, t: 150, b: 200 }), dist: 20, distText: true, isTeammate: true, isEnemy: false, isBot: false, hasTeam: true, team: 1, hp: 1, hasHp: true, name: 'Near', headPoint: { x: 115, y: 155 } };
+const farItem = { box: { l: 500, r: 540, t: 120, b: 200 }, bones: synBones({ l: 500, r: 540, t: 120, b: 200 }), dist: 400, distText: true, isTeammate: false, isEnemy: true, isBot: false, hasTeam: true, team: 2, hp: 0.5, hasHp: true, name: 'Far', headPoint: { x: 520, y: 126 } };
+lbCore.sandbox.espSetConfig({ showBones: true, showNames: true, showDistance: true, showHpBar: true, showSnapline: true, boxStyle: 'corners', showHeadMarker: true, labelBackdrop: true });
+drawItemsFn([nearItem, farItem], ordOps, LMAXW, LMAXH);   // buildOps passes nearest-first; far must be painted first
+const ordCorners = ordOps.filter(o => o.t === 'corners');
+const ordTexts = ordOps.filter(o => o.t === 'text');
+const ordNearCorner = ordCorners[ordCorners.length - 1], ordFarCorner = ordCorners[0];
+const ordSnaps = ordOps.filter(o => o.t === 'line');
+check('painter order far -> near: far corner (white, lower alpha) is pushed before near corner (green, higher alpha); near labels are on top; every all-on entity uses 11 ops (was 13)',
+    ordCorners.length === 2 && ordFarCorner.c.indexOf('rgba(255,255,255,') === 0 && ordNearCorner.c.indexOf('rgba(48,209,88,') === 0 &&
+    parseFloat(ordFarCorner.c.split(',')[3]) < parseFloat(ordNearCorner.c.split(',')[3]) &&
+    ordTexts.length === 4 && ordTexts[ordTexts.length - 1].s === '20m' && ordTexts[ordTexts.length - 2].s === 'Near' &&
+    ordSnaps.length === 2 && ordSnaps[0].x2 === 520 && ordSnaps[1].x2 === 115 &&
+    ordOps.length === 2 * 11,
+    JSON.stringify({ corners: ordCorners, texts: ordTexts.map(o => o.s), ops: ordOps.length }));
+const ordLines = [], ordLinesNoLabels = [];
+drawItemsFn([nearItem], ordLines, LMAXW, LMAXH);
+lbCore.sandbox.espSetConfig({ showNames: false, showDistance: false });
+drawItemsFn([nearItem], ordLinesNoLabels, LMAXW, LMAXH);
+const ordName = ordLines.find(o => o.t === 'text' && o.s === 'Near');
+const ordChip = ordLines.find(o => o.t === 'rect' && o.fill === true && o.h === 29);
+const ordHead = ordLines.find(o => o.t === 'circle');
+const ordSnap = ordLines.find(o => o.t === 'line');
+check('labels never affect the snapline (identical line ops with labels ON/OFF); snapline starts at top centre (LW/2,0), ends at head marker centre (clamp), labels sit below the box',
+    JSON.stringify(ordLines.filter(o => o.t === 'line')) === JSON.stringify(ordLinesNoLabels.filter(o => o.t === 'line')) &&
+    ordSnap.x1 === LMAXW / 2 && ordSnap.y1 === 0 && nearN(ordSnap.x2, ordHead.x) && nearN(ordSnap.y2, ordHead.y) &&
+    ordSnap.y2 < 150 + 26 && ordChip && ordName && ordChip.y > 200 + 6 && ordSnap.y2 < ordChip.y && ordSnap.y2 !== 200,
+    JSON.stringify({ snap: ordSnap, head: ordHead, chip: ordChip, name: ordName }));
+const flipOps = [];
+const flipItem = { box: { l: 400, r: 474, t: 330, b: 380 }, bones: null, dist: 42, distText: true, isTeammate: false, isEnemy: true, isBot: false, hasTeam: true, team: 1, hp: 0.5, hasHp: true, name: 'Edge', headPoint: { x: 437, y: 335 } };
+lbCore.sandbox.espSetConfig({ showNames: true, showDistance: true });
+drawItemsFn([flipItem], flipOps, LMAXW, LMAXH);
+const flipChip = flipOps.find(o => o.t === 'rect' && o.fill === true && o.h === 29);
+const flipHead = flipOps.find(o => o.t === 'circle');
+const flipName = flipOps.find(o => o.t === 'text' && o.s === 'Edge');
+const flipDist = flipOps.find(o => o.t === 'text' && o.s === '42m');
+const flipSnap = flipOps.find(o => o.t === 'line');
+check('bottom-edge target: chip flips above the box, clears the head circle (chip bottom <= head circle top - 3), keeps name/distance order, snapline still ends on the head side',
+    !!flipChip && flipChip.y + flipChip.h < 330 && flipChip.y >= 4 &&
+    (flipHead.y - flipHead.r) - (flipChip.y + flipChip.h) >= 3 - 0.001 &&
+    flipName.y > flipChip.y && flipDist.y > flipName.y + 9 &&
+    nearN(flipSnap.x2, flipHead.x) && nearN(flipSnap.y2, flipHead.y) && flipSnap.y2 >= 330 && flipSnap.y2 <= 380,
+    JSON.stringify({ chip: flipChip, head: flipHead, name: flipName, dist: flipDist, snap: flipSnap }));
+// Ops/bytes budget: 24 crowded all-on targets + HUD + AutoAim reticle stays under 270 ops and 64 KiB.
+const crowdOps = [];
+const crowdItems = [];
+for (let k = 0; k < 24; k++) {
+    const cx = 60 + (k % 6) * 150, feet = 90 + Math.floor(k / 6) * 78, h = 55 + (k % 4) * 8, w = Math.max(10, h * 0.34);
+    const box = { l: cx - w / 2, r: cx + w / 2, t: feet - h, b: feet };
+    crowdItems.push({ box, bones: synBones(box), dist: 15 + k * 20, distText: true, isBot: k === 5 || k === 17, isTeammate: k % 5 === 0, isEnemy: !(k === 5 || k === 17 || k % 5 === 0), hasTeam: true, team: k % 3, hp: 0.2 + (k % 8) * 0.1, hasHp: k !== 7, name: k % 7 === 3 ? 'VeryLongPlayerName_' + k : 'Player' + (k + 1), headPoint: { x: cx, y: box.t + h * 0.1 } });
+}
+lbCore.sandbox.espSetConfig({ showBones: true, showNames: true, showDistance: true, showHpBar: true, showSnapline: true, boxStyle: 'corners', showHeadMarker: true, labelBackdrop: true });
+drawItemsFn(crowdItems, crowdOps, LMAXW, LMAXH);
+const crowdBytes = JSON.stringify({ rotation: 90, ops: crowdOps, targetFps: 60, loopHz: 60 }).length;
+check('ops/bytes budget: 24 crowded all-on targets = 262 entity ops (23*11 + 9 without HP; old style 312), scene JSON < 64 KiB, every chip inside the screen and ellipsized long names',
+    crowdOps.length === 23 * 11 + 9 && crowdBytes < 65536 &&
+    crowdOps.filter(o => o.t === 'text' && o.size === 11 && /…$/.test(o.s)).length === 3 &&
+    crowdOps.filter(o => o.t === 'rect' && o.fill === true && (o.h === 29 || o.h === 17)).every(ch => ch.x >= 4 - 0.001 && ch.x + ch.w <= LMAXW - 4 + 0.001),
+    JSON.stringify({ ops: crowdOps.length, bytes: crowdBytes }));
+
+// AutoAim reticle: unlocked = dashed soft ring (alpha 0.58, lw 1.25) + small filled centre dot (1.6); radius/centre/colour preserved.
+const aaRet = makeSandbox({ demo: true, autoAim: true, autoAimShowCircle: true, autoAimRadius: 200, autoAimColor: '#00E5FF' }, { Date: SwFixedDate });
+aaRet.tick();
+const aaRetOps = aaRet.draws[aaRet.draws.length - 1].ops.filter(o => o.t === 'circle');
+const aaRing = aaRetOps.find(o => o.r === 200);
+const aaDot = aaRetOps.find(o => o.fill === true && o.r === 1.6 && Math.abs(o.x - 437) < 0.01 && Math.abs(o.y - 201) < 0.01);
+check('AutoAim reticle (unlocked): dashed ring [6,4] alpha 0.58 lw 1.25 in autoAimColor + filled centre dot r=1.6 alpha 0.72, centre = logical centre',
+    !!aaRing && !!aaDot && aaRing.fill !== true && aaRing.dash && aaRing.dash[0] === 6 && aaRing.dash[1] === 4 &&
+    aaRing.lw === 1.25 && aaRing.c === 'rgba(0,229,255,0.58)' && aaDisk(aaDot) && aaDot.c === 'rgba(0,229,255,0.72)' &&
+    Math.abs(aaRing.x - 437) < 0.01 && Math.abs(aaRing.y - 201) < 0.01,
+    JSON.stringify({ ring: aaRing, dot: aaDot }));
+function aaDisk(o) { return !!o && o.fill === true; }
 
 // Reset overrides and switch off/on.
 m.sandbox.espResetConfig();
@@ -761,22 +1111,37 @@ const smStats = (sb) => {
     return sc ? sc.ops.find(o => o.t === 'text' && /players\s+\d+fps/.test(o.s)) : null;
 };
 let so = smStats(sm);
-check('stats default topLeft: single line x=8 align=left size=9 y<=14', !!so && so.x === 8 && so.align === 'left' && so.size === 9 && so.y <= 14, JSON.stringify(so));
+const smChip = (sb) => {
+    const sc = sb.draws[sb.draws.length - 1];
+    return sc ? sc.ops.find(o => o.t === 'rect' && o.fill === true && o.h === 16 && o.c === 'rgba(0,0,0,0.38)') : null;
+};
+let soChip = smChip(sm);
+check('stats default topLeft: single line x=8 align=left size=10 y=12 on a dark chip at x=3,y=2', !!so && so.x === 8 && so.align === 'left' && so.size === 10 && so.y === 12 &&
+    !!soChip && soChip.x === 3 && soChip.y === 2 && soChip.w === so.maxw + 10, JSON.stringify({ t: so, chip: soChip }));
 sm.sandbox.espSetConfig({ statsPosition: 'topRight' }); sm.tick();
 so = smStats(sm);
-check('statsPosition topRight puts the line at the right edge',
-    !!so && so.align === 'right' && Math.abs(so.x - (sm.sandbox.espStatus().orientation.logicalW - 8)) < 0.01, JSON.stringify(so));
+soChip = smChip(sm);
+const smLW = sm.sandbox.espStatus().orientation.logicalW;
+check('statsPosition topRight puts the line at the right edge with its chip inside the right margin (chip right = LW-3)',
+    !!so && so.align === 'right' && Math.abs(so.x - (smLW - 8)) < 0.01 && !!soChip &&
+    Math.abs((soChip.x + soChip.w) - (smLW - 3)) < 0.01 && soChip.x >= 3, JSON.stringify({ t: so, chip: soChip }));
 sm.sandbox.espSetConfig({ statsPosition: 'topCenter' }); sm.tick();
 so = smStats(sm);
-check('statsPosition topCenter centres the line at the top',
-    !!so && so.align === 'center' && Math.abs(so.x - sm.sandbox.espStatus().orientation.logicalW / 2) < 0.01 && so.y <= 15, JSON.stringify(so));
+soChip = smChip(sm);
+check('statsPosition topCenter centres the line and chip at the top (y=14, chip y=4)',
+    !!so && so.align === 'center' && Math.abs(so.x - smLW / 2) < 0.01 && so.y === 14 && !!soChip &&
+    Math.abs((soChip.x + soChip.w / 2) - smLW / 2) < 0.01 && soChip.y === 4, JSON.stringify({ t: so, chip: soChip }));
 sm.sandbox.espSetConfig({ statsPosition: 'bogus' }); sm.tick();
 check('unknown statsPosition falls back to topLeft', sm.sandbox.espStatus().config.statsPosition === 'topLeft');
 sm.sandbox.espSetConfig({ statsPosition: 'topLeft', showBreakdown: false }); sm.tick();
 so = smStats(sm);
-check('showBreakdown false keeps players + fps only on one line', !!so && /^8 players\s+60fps$/.test(so.s) && so.s.indexOf('team') < 0, so && so.s);
+soChip = smChip(sm);
+check('showBreakdown false keeps players + fps only on one line and shrinks the chip to match',
+    !!so && /^8 players\s+60fps$/.test(so.s) && so.s.indexOf('team') < 0 && !!soChip && soChip.w === so.maxw + 10 && soChip.w < 110, JSON.stringify({ s: so && so.s, chip: soChip }));
 sm.sandbox.espSetConfig({ showStats: false }); sm.tick();
-check('showStats false hides the stats line', !smStats(sm));
+const smOffScene = sm.draws[sm.draws.length - 1];
+check('showStats false hides the stats line and its chip', !smStats(sm) && !smChip(sm) &&
+    smOffScene.ops.some(o => o.t === 'text' && o.s.indexOf('ESP: demo data') === 0));
 const hzS = makeSandbox({ demo: true });
 check('default updateHz 60 schedules a 1/60 s read-loop timer and boneHz 20', Math.abs(hzS.sandbox._everySec - 1 / 60) < 1e-9 && hzS.sandbox.espStatus().config.boneHz === 20, String(hzS.sandbox._everySec));
 hzS.sandbox.espSetConfig({ updateHz: 60 });
@@ -1032,12 +1397,16 @@ const prefDef = (k) => { const r = pkg.prefs.find((x) => x.key === k); return r 
 const updPref = pkg.prefs.find((x) => x.key === 'updateHz');
 const predPref = pkg.prefs.find((x) => x.key === 'predictionMs');
 const lwPref = pkg.prefs.find((x) => x.key === 'lineWidth');
+const slwPref = pkg.prefs.find((x) => x.key === 'snaplineWidth');
 const capPref = pkg.prefs.find((x) => x.key === 'captureProtection');
-check('package v1.1.24 prefs defaults: botColor #FF2D95, palette without green, updateHz 60 (slider 5-120), predictionMs 35 (slider 0-80, 0=OFF), renderFps 60 (default), lineWidth 0.5..3 default 1, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動, AutoAim defaults OFF/140/頭/bots true/downed false/visibleCheck true, drag center 0.50/0.50 + maxDragPt 120 + noTargetGrace 500ms, maxStepPx 8 (human-priority cap), userOverrideMs 0 (OFF)',
-    pkg.version === '1.1.24' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 60 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
+check('package v1.1.28 prefs defaults: botColor #FF2D95, palette without green, updateHz 60 (slider 5-120), predictionMs 35 (slider 0-80, 0=OFF), renderFps 60 (default), lineWidth 0.5..3 default 1, snaplineWidth 0.25..10 step 0.25 default 1 (independent), labelBackdrop true, showHeadMarker true, headFill false, headColor #FF3B30, captureProtectionMethod 自動, AutoAim defaults OFF/140/頭/bots true/downed false/visibleCheck true, drag center 0.50/0.50 + maxDragPt 120 + noTargetGrace 500ms, maxStepPx 8 (human-priority cap), userOverrideMs 0 (OFF), preset カスタム',
+    pkg.version === '1.1.28' && prefDef('botColor') === '#FF2D95' && prefDef('updateHz') === 60 && updPref.min === 5 && updPref.max === 120 && updPref.step === 1 &&
     !!predPref && predPref.kind === 'slider' && predPref.default === 35 && predPref.min === 0 && predPref.max === 80 && predPref.step === 1 &&
     prefDef('statsPosition') === '左上' && prefDef('rotation') === '自動' && prefDef('boxStyle') === 'コーナー枠' && prefDef('renderFps') === '60' &&
     !!lwPref && lwPref.min === 0.5 && lwPref.max === 3 && lwPref.step === 0.25 && lwPref.default === 1 &&
+    prefDef('labelBackdrop') === true && pkg.prefs.find(x => x.key === 'labelBackdrop').kind === 'switch' &&
+    !!slwPref && slwPref.kind === 'slider' && slwPref.min === 0.25 && slwPref.max === 10 && slwPref.step === 0.25 && slwPref.default === 1 &&
+    prefDef('snaplineWidth') === 1 && lwPref.min === 0.5 && lwPref.max === 3 &&
     prefDef('showHeadMarker') === true && prefDef('headFill') === false && prefDef('headColor') === '#FF3B30' && prefDef('showBones') === false &&
     !!capPref && capPref.options.length === 2 && capPref.options[0] === '通常（スクショ・録画に映る）' &&
     capPref.options[1] === '保護（実験的・要実機確認）' && prefDef('captureProtection') === capPref.options[0] &&
@@ -1057,6 +1426,7 @@ check('package v1.1.24 prefs defaults: botColor #FF2D95, palette without green, 
     prefDef('autoAimMaxAngularStepDeg') === 1.5 && prefDef('autoAimUserOverrideMs') === 0 &&
     prefDef('autoAimLead') === true && prefDef('autoAimBulletSpeed') === 800 && prefDef('autoAimLeadMaxMs') === 1200 && prefDef('autoAimGravity') === 0 &&
     prefDef('autoAimColor') === '#00E5FF' && prefDef('autoAimLockColor') === '#FFD60A' && prefDef('visibleCheck') === true &&
+    prefDef('autoAimPreset') === 'カスタム' && JSON.stringify(pkg.prefs.find(x => x.key === 'autoAimPreset').options) === JSON.stringify(['カスタム', '控えめ', '標準', '強め']) &&
     JSON.stringify({ v: pkg.version, bot: prefDef('botColor'), hz: prefDef('updateHz'), min: updPref.min, max: updPref.max, render: prefDef('renderFps'), stats: prefDef('statsPosition') }));
 // v1.0.7: every pref title is Japanese, choice options are Japanese labels (default is one of them), and the package
 // carries grouped NOTE rows (result previews) that the prefs UI shows in the footer.
@@ -1067,7 +1437,7 @@ check('all setting titles are Japanese and non-empty', settingRows.length >= 20 
     settingRows.filter((r) => !(typeof r.title === 'string' && jpRe.test(r.title))).map((r) => r.key + ':' + r.title).join(' | '));
 const choiceRows = settingRows.filter((r) => r.kind === 'choice');
 check('choice options are Japanese labels and every default is one of its options',
-    choiceRows.length === 7 && choiceRows.every((r) => Array.isArray(r.options) && r.options.length >= 2 && r.options.every((o) => typeof o === 'string' && o.length > 0) && r.options.includes(r.default)),
+    choiceRows.length === 8 && choiceRows.every((r) => Array.isArray(r.options) && r.options.length >= 2 && r.options.every((o) => typeof o === 'string' && o.length > 0) && r.options.includes(r.default)),
     JSON.stringify(choiceRows.map((r) => ({ k: r.key, o: r.options, d: r.default }))));
 check('choice labels: rotation 自動/0/90/180/270, boxStyle コーナー枠/四角枠, statsPosition 左上/中央上/右上, renderFps 自動/60/90/120',
     JSON.stringify(prefDef('rotation') && pkg.prefs.find((r) => r.key === 'rotation').options) === JSON.stringify(['自動', '0', '90', '180', '270']) &&
@@ -1076,6 +1446,7 @@ check('choice labels: rotation 自動/0/90/180/270, boxStyle コーナー枠/四
     JSON.stringify(pkg.prefs.find((r) => r.key === 'renderFps').options) === JSON.stringify(['自動', '60', '90', '120']) &&
     JSON.stringify(pkg.prefs.find((r) => r.key === 'captureProtection').options) === JSON.stringify(['通常（スクショ・録画に映る）', '保護（実験的・要実機確認）']) &&
     JSON.stringify(pkg.prefs.find((r) => r.key === 'captureProtectionMethod').options) === JSON.stringify(['自動', 'textfield', 'textfield_fr', 'textfield_key', 'textfield_reparent', 'textfield_root_reparent', 'textfield_sublayer', 'textfield_subview', 'textfield_pixel', 'textfield_behind', 'textfield_multi', 'window_mask', 'filters', 'all', 'window', 'layersecure']) &&
+    JSON.stringify(pkg.prefs.find((r) => r.key === 'autoAimPreset').options) === JSON.stringify(['カスタム', '控えめ', '標準', '強め']) &&
     JSON.stringify(pkg.prefs.find((r) => r.key === 'autoAimTargetPoint').options) === JSON.stringify(['頭', '胴体']));
 const notesAll = noteRows.map((r) => r.title || '');
 const noteWith = (needle) => notesAll.filter((t) => t.indexOf(needle) >= 0);
@@ -1106,6 +1477,20 @@ check('NOTE rows cover 枠 / 色 / スナップライン / HP・名前・距離 
     noteWith('HPは取得できた対象のみバー表示').length >= 1 && noteWith('名前/距離は既定OFF').length >= 1 &&
     noteWith('検出人数とFPS').length >= 1 && noteWith('進捗を表示').length >= 1 &&
     noteWith('60推奨').length >= 1 && noteWith('5〜120').length >= 1 && noteWith('ANE接続').length >= 1 && noteWith('ダミー8体').length >= 1);
+// v1.1.26: below-box label cluster + labelBackdrop NOTE / AutoAim reticle style NOTE.
+check('NOTE explains below-box labels (box → HP → name → distance, 16-cell ellipsis, chip, clamp, flip above on bottom edge) and AutoAim reticle states',
+    noteWith('名前と距離は枠の下側に中央揃えで表示').length >= 1 &&
+    noteWith('HPバー表示時は枠→HPバー→名前→距離の順（重なりなし）').length >= 1 &&
+    noteWith('名前は16文字相当（全角は2）で「…」省略、距離はNNm').length >= 1 &&
+    noteWith('背景チップ（名前・距離の背景チップ、既定ON）').length >= 1 &&
+    noteWith('画面左右はクランプ、下端付近は枠の上へ反転').length >= 1 &&
+    noteWith('半透明の黒チップ付きで表示').length >= 1 &&
+    noteWith('非ロック中は破線の細い円＋小さい中心点、ロック中は実線の太い円＋大きい中心点').length >= 1);
+check('Basic-display NOTE explains snapline head-side endpoint (box top fallback) and snaplineWidth as independent from lineWidth',
+    noteWith('終点は対象の頭側で、頭が取れない場合は枠上端中央').length >= 1 &&
+    noteWith('スナップラインの太さ（スナップライン専用・既定1.0・範囲0.25〜10・0.25刻み').length >= 1 &&
+    noteWith('線の太さとは独立してスナップラインのlwだけを変更').length >= 1 &&
+    noteWith('線の太さ（枠・ボーン・頭マーカー・円など）').length >= 1);
 check('fixes18 NOTE covers Canvas 60fps (renderFps 60 cap), updateHz default 60 (5-120), async latest-scene coalesce and ANE limits',
     noteWith('描画はCanvas(WKWebView)の安定60fps').length >= 1 && noteWith('描画FPSは60上限').length >= 1 &&
     noteWith('ProMotion端末でも90/120設定は60で動作').length >= 1 && noteWith('既定60推奨').length >= 1 &&
@@ -1123,35 +1508,70 @@ check('fixes18 NOTE covers Canvas 60fps (renderFps 60 cap), updateHz default 60 
     noteWith('Canvasはscene到着時に即描画（前回から4ms以内はスキップ、rAFも継続）').length >= 1 &&
     noteRows.length >= 9,
     'notes=' + noteRows.length);
-// Fixes12/13: organized prefs (8 sections + overview NOTE), all 30 keys kept in logical order, defaults unchanged.
-const expectedKeyOrder = ['demo','rotation','boxStyle','showBox','showSnapline','lineWidth',
-    'showHeadMarker','headFill','headColor','showBones',
-    'showHpBar','showNames','showDistance','distanceTopN',
-    'showTeam','hideBots','maxEntities','maxDistance',
-    'useTeamPalette','enemyColor','teammateColor','botColor','palette',
-    'showStats','showBreakdown','statsPosition','showProgress',
-    'renderFps','updateHz','predictionMs','captureProtection','captureProtectionMethod',
-    'autoAim','autoAimRadius','autoAimShowCircle','autoAimTargetPoint','autoAimIncludeBots','autoAimIncludeDowned',
-    'autoAimMaxStepPx','autoAimDeadzonePt','autoAimDragX','autoAimDragY','autoAimMaxDragPt','autoAimNoTargetGraceMs',
-    'autoAimStickyPx','autoAimPauseOnUi','autoAimPauseOnAds','autoAimMaxAngularStepDeg','autoAimUserOverrideMs',
-    'autoAimLead','autoAimBulletSpeed','autoAimLeadMaxMs','autoAimGravity',
-    'autoAimColor','autoAimLockColor','visibleCheck'];
-check('prefs organized into logical sections with NOTE headers and all 56 setting keys kept once in order',
+// v1.1.27: prefs organized into 12 functional sections (NOTE heading + settings); all 59 setting keys kept once
+// (v1.1.25's 57 keys + labelBackdrop after distanceTopN in 基本表示 + autoAimPreset after autoAim).
+const expectedSections = [
+    { heading: '【基本表示】', keys: ['rotation','boxStyle','showBox','showSnapline','lineWidth','snaplineWidth','showHeadMarker','headFill','headColor','showBones','showHpBar','showNames','showDistance','distanceTopN','labelBackdrop'] },
+    { heading: '【描画対象・フィルタ】', keys: ['showTeam','hideBots','maxEntities','maxDistance'] },
+    { heading: '【カラー・チームパレット】', keys: ['useTeamPalette','enemyColor','teammateColor','botColor','palette'] },
+    { heading: '【ステータス表示】', keys: ['showStats','showBreakdown','statsPosition','showProgress'] },
+    { heading: '【パフォーマンス・更新】', keys: ['renderFps','updateHz','predictionMs'] },
+    { heading: '【可視チェック】', keys: ['visibleCheck'] },
+    { heading: '【オートエイム — 基本】', keys: ['autoAim','autoAimPreset','autoAimRadius','autoAimShowCircle','autoAimColor','autoAimLockColor','autoAimTargetPoint','autoAimIncludeBots','autoAimIncludeDowned'] },
+    { heading: '【オートエイム — 追従・強さ】', keys: ['autoAimMaxStepPx','autoAimMaxAngularStepDeg','autoAimDeadzonePt','autoAimStickyPx','autoAimNoTargetGraceMs','autoAimPauseOnUi','autoAimPauseOnAds','autoAimUserOverrideMs'] },
+    { heading: '【オートエイム — ドラッグ範囲】', keys: ['autoAimDragX','autoAimDragY','autoAimMaxDragPt'] },
+    { heading: '【オートエイム — 弾道偏差（リード）】', keys: ['autoAimLead','autoAimBulletSpeed','autoAimLeadMaxMs','autoAimGravity'] },
+    { heading: '【キャプチャ保護】', keys: ['captureProtection','captureProtectionMethod'] },
+    { heading: '【開発・デバッグ】', keys: ['demo'] }
+];
+const expectedKeyOrder = expectedSections.flatMap(s => s.keys);
+check('prefs organized into 12 logical sections with NOTE headers and all 59 setting keys kept once in order',
     prefKeys.length === expectedKeyOrder.length && JSON.stringify(prefKeys) === JSON.stringify(expectedKeyOrder) &&
-    ['【概要】','【基本表示】','【頭・ボーン】','【HP・名前・距離】','【対象】','【色】','【統計・進捗】','【性能】','【キャプチャ】','【エイムアシスト】'].every(h => notesAll.some(t => t.indexOf(h) === 0)) &&
-    pkg.prefs[0].kind === 'note' && pkg.prefs.filter(r => r.kind === 'note').length === 10,
-    JSON.stringify({ keys: prefKeys, notes: notesAll.map(t => t.slice(0, 10)) }));
-const aaNotePref = pkg.prefs.find(r => r.kind === 'note' && String(r.title || '').startsWith('【エイムアシスト】'));
-check('AutoAim NOTE documents per-tick max movement tradeoff (smaller = human priority, larger = stronger assist), defaults (8pt), no stop during aim/physical touch, and physicalActive diagnostic-only',
-    !!aaNotePref &&
-    aaNotePref.title.includes('1tickあたりの最大移動量。小さいほど人間の操作が優先され、大きいほど吸い付きが強くなる') &&
-    aaNotePref.title.includes('既定8pt') && aaNotePref.title.includes('停止せず') &&
-    aaNotePref.title.includes('自動でup→base再down') && aaNotePref.title.includes('物理タッチ検知') &&
-    aaNotePref.title.includes('停止判断には使いません') && aaNotePref.title.includes('既定120pt') &&
-    aaNotePref.title.includes('autoAimNoTargetGraceMs（既定500ms）') && aaNotePref.title.includes('連続ドラッグ') &&
-    aaNotePref.title.includes('max-hold') && aaNotePref.title.includes('deadzone-idle') &&
-    aaNotePref.title.includes('予約finger id6限定') && aaNotePref.title.includes('cancel-allは使いません'),
-    aaNotePref ? aaNotePref.title.slice(0, 160) : 'missing');
+    expectedSections.every(s => notesAll.some(t => t.indexOf(s.heading) === 0)) &&
+    pkg.prefs[0].kind === 'note' && pkg.prefs.filter(r => r.kind === 'note').length === expectedSections.length &&
+    pkg.prefs.length === prefKeys.length + expectedSections.length,
+    JSON.stringify({ keys: prefKeys.length, notes: notesAll.map(t => t.split('】')[0] + '】') }));
+const parsedSections = [];
+let parsedConsecutiveNote = false, parsedEmptySection = false, prevWasNote = false;
+for (const r of pkg.prefs) {
+    if (r.kind === 'note') {
+        if (prevWasNote) parsedConsecutiveNote = true;
+        if (parsedSections.length && parsedSections[parsedSections.length - 1].keys.length === 0) parsedEmptySection = true;
+        const m = String(r.title || '').match(/^【[^】]+】/);
+        parsedSections.push({ heading: m ? m[0] : '', title: r.title || '', keys: [] });
+        prevWasNote = true;
+    } else {
+        if (!parsedSections.length) parsedEmptySection = true;
+        else parsedSections[parsedSections.length - 1].keys.push(r.key);
+        prevWasNote = false;
+    }
+}
+if (parsedSections.length && parsedSections[parsedSections.length - 1].keys.length === 0) parsedEmptySection = true;
+check('prefs sections are clean: no consecutive NOTE delimiters, no empty sections, every section has settings and matches the expected feature grouping/order',
+    !parsedConsecutiveNote && !parsedEmptySection &&
+    JSON.stringify(parsedSections.map(s => ({ heading: s.heading, keys: s.keys }))) === JSON.stringify(expectedSections) &&
+    parsedSections.every(s => s.title.length > s.heading.length + 20) &&
+    new Set(parsedSections.map(s => s.heading)).size === parsedSections.length &&
+    new Set(settingRows.map(r => r.title)).size === settingRows.length,
+    JSON.stringify({ consecutive: parsedConsecutiveNote, empty: parsedEmptySection, sections: parsedSections.map(s => [s.heading, s.keys.length]), uniqueTitles: new Set(settingRows.map(r => r.title)).size }));
+const aaNoteRows = noteRows.filter(r => String(r.title || '').startsWith('【オートエイム — '));
+const aaNotesAll = aaNoteRows.map(r => r.title).join('\n');
+check('AutoAim NOTE sections document basic / tracking / drag / lead, per-tick max movement tradeoff, 8pt+1.5deg absolute caps, human priority, continuous drag, grace, and id6-only release',
+    aaNoteRows.length === 4 &&
+    aaNotesAll.includes('1tickあたりの最大移動量。小さいほど人間の操作が優先され、大きいほど吸い付きが強くなる') &&
+    aaNotesAll.includes('既定8pt') && aaNotesAll.includes('1.5°/tick') && aaNotesAll.includes('hypot') && aaNotesAll.includes('停止せず') &&
+    aaNotesAll.includes('自動でup→base再down') && aaNotesAll.includes('物理タッチ検知') && aaNotesAll.includes('停止判断には使いません') &&
+    aaNotesAll.includes('既定120pt') && aaNotesAll.includes('autoAimNoTargetGraceMs（既定500ms）') && aaNotesAll.includes('連続ドラッグ') &&
+    aaNotesAll.includes('max-hold') && aaNotesAll.includes('deadzone-idle') && aaNotesAll.includes('予約finger id6限定') &&
+    aaNotesAll.includes('cancel-allは使いません') && aaNotesAll.includes('autoAimUserOverrideMs') &&
+    aaNotesAll.includes('lead.appliedInAds') && aaNotesAll.includes('predictionMs') && aaNotesAll.includes('既定OFF'),
+    JSON.stringify({ notes: aaNoteRows.length, len: aaNotesAll.length }));
+const visibleNoteRow = noteRows.find(r => String(r.title || '').startsWith('【可視チェック】'));
+check('Visible-check NOTE is an independent section explaining oracle-only exclusion, fallback, AutoAim integration and room for future visibleColor/occludedColor',
+    !!visibleNoteRow && visibleNoteRow.title.includes('可視チェック（既定ON）') &&
+    visibleNoteRow.title.includes('利用できる場合のみ') && visibleNoteRow.title.includes('ESP描画・AutoAimの両方から除外') &&
+    visibleNoteRow.title.includes('フォールバック') && visibleNoteRow.title.includes('visibleColor / occludedColor'),
+    visibleNoteRow ? visibleNoteRow.title.slice(0, 120) : 'missing');
 const releaseSrc = fs.readFileSync(path.join(root, 'source/tweaks/KnivesESP/tweak.js'), 'utf8');
 const bridgeSrc = fs.readFileSync(path.join(root, 'jinsb/Script.m'), 'utf8');
 check('AutoAim release is id6-only: no cancel-all fallback, id-scoped up/cancel, id6 guard, bridge forwards id/coords and status diagnostics',
@@ -1177,7 +1597,7 @@ check('prefs defaults unchanged for core display/perf/capture keys',
     prefDef('distanceTopN') === 5 && prefDef('useTeamPalette') === false && prefDef('enemyColor') === '#FFFFFF' &&
     prefDef('teammateColor') === '#30D158' && prefDef('showStats') === true && prefDef('showBreakdown') === true &&
     prefDef('showProgress') === true && prefDef('updateHz') === 60 && prefDef('renderFps') === '60' &&
-    prefDef('lineWidth') === 1 && prefDef('showHeadMarker') === true && prefDef('headFill') === false && prefDef('predictionMs') === 35 &&
+    prefDef('lineWidth') === 1 && prefDef('snaplineWidth') === 1 && prefDef('labelBackdrop') === true && prefDef('showHeadMarker') === true && prefDef('headFill') === false && prefDef('predictionMs') === 35 &&
     prefDef('headColor') === '#FF3B30' && prefDef('showBones') === false && prefDef('captureProtection') === '通常（スクショ・録画に映る）');
 const scriptLoadM = fs.readFileSync(path.join(root, 'jinsb/Script.m'), 'utf8');
 const sourcesLogM = fs.readFileSync(path.join(root, 'jinsb/Sources.m'), 'utf8');
@@ -1828,6 +2248,7 @@ check('upstream 2.3.0 runtime guards merged: keyboard/live target paths, rl_star
 const readSrc = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const residentM = readSrc('jinsb/Resident.m'), keepM = readSrc('jinsb/KeepRunning.m'), lastCallM = readSrc('jinsb/LastCall.m');
 const sourcesM = readSrc('jinsb/Sources.m'), workflowM = readSrc('.github/workflows/mcp-overlay.yml'), kernelM = readSrc('jinsb/Kernel.m');
+const releaseNotesM = readSrc('.github/release-notes.txt');
 const mcpMerged = readSrc('jinsb/MCP.m'), hookMerged = readSrc('jinsb/Hook.m'), vcMerged = readSrc('jinsb/ViewController.m');
 const stayJson = JSON.parse(readSrc('jinsb/stay.json'));
 check('upstream 2.6.0 resident engine present: Resident/KeepRunning/LastCall sources, resident.js/stay.json in sync with stay.js',
@@ -1869,12 +2290,57 @@ check('upstream 2.6.0 AppEngine regenerated with new symbols; workflow regenerat
         .every(s => new RegExp('#define ' + s + ' ae1_' + s).test(appEngine1)) &&
     /python3 tools\/make_stay\.py/.test(workflowM) && /git diff --exit-code -- jinsb\/default_source\.json esp-repo jinsb\/stay\.json/.test(workflowM) &&
     /Version: jinsb 2\.6\.0 base \(upstream 34306\/jinsb 2\.6\.0, 388ee8c\) \+ fork fixes17/.test(workflowM) &&
-    /KnivesESP and source\/MCP scripts/.test(workflowM));
-check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.24 auto:true kept, LabelFade updated, 9 built-ins (incl. TouchGuard JS)',
-    builtin.packages.length === 9 && builtinPkg.version === '1.1.24' && builtinPkg.auto === true &&
+    /KnivesESP and source\/MCP scripts/.test(releaseNotesM));
+// v1.1.26 CI fix: the Publish release run block must stay under GitHub's 21000-char expression length limit (a push
+// instantly failed with "Exceeded max expression length 21000" when historical bullets pushed it to 23050 chars), so
+// the static release-note bullets live in .github/release-notes.txt and are appended with cat.
+const pubIdx = workflowM.indexOf('Publish release');
+const pubRunIdx = workflowM.indexOf('run: |', pubIdx);
+const pubRunEnd = workflowM.indexOf('gh release upload', pubRunIdx);
+const pubRunLen = (pubRunIdx > 0 && pubRunEnd > pubRunIdx) ? (pubRunEnd - pubRunIdx) : 999999;
+check('workflow Publish release run block stays under the 21000-char expression limit; static notes are in .github/release-notes.txt with v1.1.25 + v1.1.27 visual + UX bullets (v1.1.24/v1.1.26 duplicates dropped)',
+    pubRunLen < 21000 - 1000 && /cat \.github\/release-notes\.txt/.test(workflowM.slice(pubRunIdx, pubRunEnd)) &&
+    releaseNotesM.includes('- KnivesESP v1.1.25 prefs cleanup + snapline fix') &&
+    releaseNotesM.includes('- KnivesESP v1.1.27 ESP visual refresh + below-box labels') &&
+    releaseNotesM.includes('- KnivesESP v1.1.28 cooperative scheduler') &&
+    releaseNotesM.includes('- UX improvements outside ESP') &&
+    !releaseNotesM.includes('KnivesESP v1.1.24 prefs UI cleanup') && !releaseNotesM.includes('KnivesESP v1.1.26 ESP visual refresh') &&
+    releaseNotesM.split('\n').filter(l => l.startsWith('- ')).length >= 40,
+    JSON.stringify({ pubRunLen, noteLines: releaseNotesM.split('\n').length }));
+check('upstream 2.6.0 default source + esp-repo regenerated: KnivesESP 1.1.28 auto:true kept, LabelFade updated, 9 built-ins (incl. TouchGuard JS)',
+    builtin.packages.length === 9 && builtinPkg.version === '1.1.28' && builtinPkg.auto === true &&
     builtin.packages.some(p => p.id === 'com.shafuneko.touchguard') &&
     /function targetScale/.test(builtin.packages.find(p => p.id === 'com.34306.labelfade').script) &&
-    repoPkgFile && repoPkgFile.version === '1.1.24' && repoPkg && repoPkg.version === '1.1.24');
+    repoPkgFile && repoPkgFile.version === '1.1.28' && repoPkg && repoPkg.version === '1.1.28');
+
+// 5b. Common PrefsUI UX (v1.1.26): NOTE headings become real sections, long notes collapse, multiline text is read-only.
+const prefsUIM = fs.readFileSync(path.join(root, 'jinsb/PrefsUI.m'), 'utf8');
+check('PrefsUI: PrefNote rows with 【...】 start real table sections (KnivesESP 12 sections), long notes collapse behind 詳しい説明を見る/説明を閉じる, legacy trailing notes stay footer text',
+    /pref_note_heading/.test(prefsUIM) && /pref_note_summary/.test(prefsUIM) && /buildSections/.test(prefsUIM) &&
+    /if \(\[r\[@"kind"\] integerValue\] == PrefNote\)/.test(prefsUIM) &&
+    /詳しい説明を見る/.test(prefsUIM) && /説明を閉じる/.test(prefsUIM) &&
+    /titleForHeaderInSection/.test(prefsUIM) && /!\[_expanded containsObject:@\(s\)\]/.test(prefsUIM) &&
+    /reloadSections:\[NSIndexSet indexSetWithIndex:ip\.section\]/.test(prefsUIM) &&
+    /numberOfSectionsInTableView:\(UITableView \*\)tv \{ return \(NSInteger\)_sections\.count; \}/.test(prefsUIM) &&
+    !/return \[self notes\];/.test(prefsUIM),
+    'PrefsUI note/section handling');
+check('PrefsUI: long or multiline PrefText values (e.g. TouchGuard JS status) render as read-only multi-line labels, short values stay editable text fields',
+    /BOOL multiline = text\.length > 48 \|\| \[text rangeOfCharacterFromSet:NSCharacterSet\.newlineCharacterSet\]\.location != NSNotFound;/.test(prefsUIM) &&
+    /if \(multiline\)/.test(prefsUIM) && /UILabel \*label = \[UILabel new\]; label\.numberOfLines = 0;/.test(prefsUIM) &&
+    /label\.text = text\.length \? text : @"（空）";/.test(prefsUIM) &&
+    /UITextField \*field = \[\[UITextField alloc\] initWithFrame:CGRectMake\(0, 0, 190, 34\)\]/.test(prefsUIM));
+check('Log tab: one-tap MCP info copy button (URL + token) on the left navigation items with a copied alert',
+    /copyMCPInfo/.test(vcM) && /systemImageNamed:@"doc\.on\.doc"/.test(vcM) &&
+    /leftBarButtonItems = @\[settingsItem, copyMCPItem\]/.test(vcM) &&
+    /UIPasteboard\.generalPasteboard\.string = info;/.test(vcM) && /MCP info copied/.test(vcM));
+const mcpDocText = fs.readFileSync(path.join(root, 'MCP.md'), 'utf8');
+const mcpRegisteredNames = Array.from((fs.readFileSync(path.join(root, 'jinsb/MCP.m'), 'utf8').matchAll(/MCPRegisterTool\(@"([a-zA-Z0-9_]+)"/g) || [])).map((x) => x[1]);
+check('MCP.md tool count matches the registered tool set (43) and the UX section lists the TouchGuard/TouchInject/TapSpam descriptions',
+    mcpRegisteredNames.length === 43 && new Set(mcpRegisteredNames).size === 43 &&
+    /### ツール一覧（43 個）/.test(mcpDocText) && mcpDocText.indexOf('tools/list`（43 tools）') >= 0 &&
+    /## 追加（UX改善, 2027-01-02）/.test(mcpDocText) && /UX_REVIEW\.md/.test(mcpDocText) &&
+    /TouchGuardBlockWindow/.test(mcpDocText) && /現在アクティブな合成 finger のみ/.test(mcpDocText) && /非干渉バッジ/.test(mcpDocText),
+    JSON.stringify({ registered: mcpRegisteredNames.length, unique: new Set(mcpRegisteredNames).size }));
 
 // 6. Synthetic memory-image fixture test of the KnivesESP Python-heap / camera / IEntity / skeleton chains.
 require('./test_knivesesp_mem.js').runMemoryTests(tweakCode, check);
@@ -1882,6 +2348,11 @@ require('./test_knivesesp_mem.js').runMemoryTests(tweakCode, check);
 // 6b. Cooperative scheduler (orchestrator) host tests: ordering/interval/deadline, slicing/cursors, per-tick read cap,
 // failure isolation/backoff/timeout, lag watchdog shedding/recovery, AutoAim-lock priority, snapshot atomicity.
 require('./test_knivesesp_scheduler.js').runSchedulerTests(tweakCode, check);
+const schedDocM = fs.readFileSync(path.join(root, 'SCHEDULER.md'), 'utf8');
+check('SCHEDULER.md documents the orchestrator design, P0-P3 task/priority/budget table, snapshot/slicing/backoff/watchdog, diagnostics and device verification steps',
+    /p0\.target_camera/.test(schedDocM) && /p0\.autoaim/.test(schedDocM) && /p1\.entities/.test(schedDocM) && /p2\.visuals/.test(schedDocM) && /p3\.candidates/.test(schedDocM) &&
+    /p3\.recovery/.test(schedDocM) && /sliceCursor/.test(schedDocM) && /espStatus\(\)\.scheduler/.test(schedDocM) && /schedTotalReads/.test(schedDocM) &&
+    /watchdog/.test(schedDocM) && /実機確認手順/.test(schedDocM) && /スナップショット/.test(schedDocM) && /バックオフ/.test(schedDocM) && /readCallsMax/.test(schedDocM));
 
 // 7. TouchGuard (ghost-touch blocker) tweak: C core (coordinates / hit test / clustering) + wiring checks.
 require('./test_touchguard.js').runTouchGuardTests(check, root);
@@ -2236,6 +2707,61 @@ const mkAim = (id, px, py, rec, extra) => Object.assign({
         ovNonCmd.trigger && ovNonCmd.reason === 'pitch_non_commanded' &&
         ovIdle.trigger && ovIdle.reason === 'yaw_idle' && !ovJitter.trigger && !ovGrace.trigger,
         JSON.stringify({ over: ovOver.reason, lag: ovLag.trigger, wrong: ovWrong.reason, non: ovNonCmd.reason, idle: ovIdle.reason, jit: ovJitter.trigger, grace: ovGrace.trigger }));
+
+    // v1.1.26 AutoAim presets (控えめ/標準/強め): apply tuning keys via setPref, never exceed the 8pt / 1.5deg
+    // human-priority caps, and manual slider edits return the selector to カスタム.
+    const presetStore = { demo: true };
+    const presetS = makeSandbox(presetStore, { setPref: (k, v) => { presetStore[k] = v; } });
+    const presetCustom = presetS.sandbox.espStatus();
+    const presetGentle = presetS.sandbox.autoAimApplyPreset('控えめ');
+    const presetStrong = presetS.sandbox.autoAimApplyPreset('強め');
+    const presetStd = presetS.sandbox.autoAimApplyPreset('標準');
+    const presetNames = presetS.sandbox.autoAimPresetNames();
+    check('autoAim presets: default カスタム keeps existing defaults; 控えめ/強め/標準 apply coherent values via setPref and never exceed 8pt / 1.5deg caps',
+        presetCustom.config.autoAimPreset === 'カスタム' && presetCustom.autoAim.preset === 'カスタム' &&
+        presetCustom.config.autoAimMaxStepPx === 8 && presetCustom.config.autoAimMaxAngularStepDeg === 1.5 && presetCustom.config.autoAimRadius === 140 &&
+        JSON.stringify(presetNames) === JSON.stringify(['カスタム', '控えめ', '標準', '強め']) &&
+        presetGentle.autoAimPreset === '控えめ' && presetGentle.autoAimRadius === 110 && presetGentle.autoAimMaxStepPx === 5 &&
+        presetGentle.autoAimMaxAngularStepDeg === 1.0 && presetGentle.autoAimDeadzonePt === 8 && presetGentle.autoAimStickyPx === 8 &&
+        presetGentle.autoAimNoTargetGraceMs === 350 && presetGentle.autoAimMaxDragPt === 100 &&
+        presetStrong.autoAimPreset === '強め' && presetStrong.autoAimRadius === 180 && presetStrong.autoAimMaxStepPx === 8 &&
+        presetStrong.autoAimMaxAngularStepDeg === 1.5 && presetStrong.autoAimDeadzonePt === 4 && presetStrong.autoAimNoTargetGraceMs === 800 &&
+        presetStrong.autoAimMaxDragPt === 150 &&
+        presetStd.autoAimPreset === '標準' && presetStd.autoAimRadius === 140 && presetStd.autoAimMaxStepPx === 8 &&
+        presetStd.autoAimMaxAngularStepDeg === 1.5 && presetStd.autoAimDeadzonePt === 6 && presetStd.autoAimStickyPx === 0 &&
+        presetStd.autoAimNoTargetGraceMs === 500 && presetStd.autoAimMaxDragPt === 120 &&
+        [presetGentle, presetStrong, presetStd].every(c => c.autoAimMaxStepPx <= 8 && c.autoAimMaxAngularStepDeg <= 1.5) &&
+        presetS.sandbox.espStatus().config.autoAimPreset === '標準',
+        JSON.stringify({ custom: presetCustom.config.autoAimPreset, gentle: [presetGentle.autoAimRadius, presetGentle.autoAimMaxStepPx, presetGentle.autoAimMaxAngularStepDeg], strong: [presetStrong.autoAimRadius, presetStrong.autoAimMaxStepPx, presetStrong.autoAimMaxAngularStepDeg], std: presetStd.autoAimRadius }));
+    // Prefs UI changes autoAimPreset: onPrefs applies the preset; moving a tuning pref by hand returns to カスタム.
+    presetStore.autoAimPreset = '控えめ';
+    presetS.sandbox._onPrefs();
+    const presetViaPrefs = presetS.sandbox.espStatus();
+    presetStore.autoAimMaxStepPx = 12;
+    presetS.sandbox._onPrefs();
+    const presetAfterManual = presetS.sandbox.espStatus();
+    check('autoAim presets: selecting a preset from prefs applies it via onPrefs; a manual tuning change flips autoAimPreset back to カスタム without rewriting the manual value',
+        presetViaPrefs.config.autoAimPreset === '控えめ' && presetViaPrefs.config.autoAimRadius === 110 && presetViaPrefs.config.autoAimMaxStepPx === 5 &&
+        presetAfterManual.config.autoAimPreset === 'カスタム' && presetAfterManual.config.autoAimMaxStepPx === 12 &&
+        presetStore.autoAimPreset === 'カスタム',
+        JSON.stringify({ viaPrefs: [presetViaPrefs.config.autoAimPreset, presetViaPrefs.config.autoAimRadius, presetViaPrefs.config.autoAimMaxStepPx], manual: [presetAfterManual.config.autoAimPreset, presetAfterManual.config.autoAimMaxStepPx] }));
+    // In-game feedback: stats line AIM state label only when AutoAim is ON; lock marker ring/dot helper.
+    const aimOnS = makeSandbox({ demo: true });
+    aimOnS.sandbox.espSetConfig({ autoAim: true, autoAimShowCircle: true });
+    aimOnS.tick();
+    const aimOnScene = aimOnS.draws[aimOnS.draws.length - 1];
+    const aimStats = aimOnScene.ops.find((o) => o.t === 'text' && /players\s+\d+fps/.test(o.s || ''));
+    const aimOffStats = m.draws[m.draws.length - 1].ops.find((o) => o.t === 'text' && /players\s+\d+fps/.test(o.s || ''));
+    const lmOps = [];
+    const lmOk = aimOnS.sandbox.autoAimLockMarkerOps(lmOps, 437, 201, '#FFD60A', 0.95);
+    check('autoAim feedback: stats line adds " | AIM 待機/ロック中/休止理由" only when AutoAim is ON; lock marker helper draws a lock-colour ring (r=9) + filled dot at the aim point',
+        !!aimStats && / \| AIM 待機$/.test(aimStats.s) && !!aimOffStats && aimOffStats.s.indexOf('AIM') < 0 &&
+        aimOnS.sandbox.autoAimStatusLabel() === '待機' &&
+        lmOk === true && lmOps.length === 2 && lmOps[0].t === 'circle' && lmOps[0].r === 9 && lmOps[0].c.indexOf('rgba(255,214,10,') === 0 &&
+        lmOps[1].r === 1.6 && lmOps[1].fill === true && lmOps[1].x === 437 && lmOps[1].y === 201 &&
+        /if \(mp\) autoAimLockMarkerOps\(ops, mp\.x, mp\.y, cfg\.autoAimLockColor, 0\.95\);/.test(tweakCode) &&
+        /if \(cfg\.autoAim\) \{ var aimLabel = autoAimStatusLabel\(\); if \(aimLabel\) stText \+= ' \| AIM ' \+ aimLabel; \}/.test(tweakCode),
+        JSON.stringify({ on: aimStats && aimStats.s, off: aimOffStats && aimOffStats.s, lm: lmOps }));
 })();
 
 // 8b. Native touch JS bridge (Script.m / Script.h / AppDelegate.m)

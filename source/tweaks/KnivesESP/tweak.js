@@ -443,12 +443,12 @@ function dictEntries(dictPtr) {
 var CONFIG_DEFAULTS = {
     demo: false, rotation: 'auto', boxStyle: 'corners',
     showBox: true, showBones: false, showHpBar: true, showSnapline: true,
-    showNames: false, showDistance: false, hideBots: false, showTeam: true,
+    showNames: false, showDistance: false, labelBackdrop: true, hideBots: false, showTeam: true,
     showStats: true, showBreakdown: true, showProgress: true, useTeamPalette: false,
     enemyColor: '#FFFFFF', teammateColor: '#30D158', botColor: '#FF2D95',
     palette: '#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA',
     maxEntities: 24, maxDistance: 500, distanceTopN: 5, updateHz: 60, renderFps: '60',
-    boneHz: 20, statsPosition: 'topLeft', lineWidth: 1.0, showHeadMarker: true, predictionMs: 35,
+    boneHz: 20, statsPosition: 'topLeft', lineWidth: 1.0, snaplineWidth: 1.0, showHeadMarker: true, predictionMs: 35,
     headFill: false, headColor: '#FF3B30', captureProtection: '通常（スクショ・録画に映る）', captureProtectionMethod: '自動',
     autoAim: false, autoAimRadius: 140, autoAimShowCircle: true, autoAimTargetPoint: 'head',
     autoAimIncludeBots: true, autoAimIncludeDowned: false, autoAimMaxStepPx: 8, autoAimDeadzonePt: 6,
@@ -456,12 +456,24 @@ var CONFIG_DEFAULTS = {
     autoAimStickyPx: 0, autoAimPauseOnUi: true, autoAimPauseOnAds: false,
     autoAimMaxAngularStepDeg: 1.5, autoAimUserOverrideMs: 0,
     autoAimLead: true, autoAimBulletSpeed: 800, autoAimLeadMaxMs: 1200, autoAimGravity: 0,
-    autoAimColor: '#00E5FF', autoAimLockColor: '#FFD60A', visibleCheck: true
+    autoAimColor: '#00E5FF', autoAimLockColor: '#FFD60A', visibleCheck: true, autoAimPreset: 'カスタム'
 };
 var cfg = {};
 var overrides = {};
 var palette = ['#FFFFFF'];
 var legacyDragXMigrated = false, legacyDragYMigrated = false;
+
+// AutoAim tuning presets (Tweaks: autoAimPreset). Selecting one applies the tuning keys below together; every
+// preset keeps the human-priority safety limits (maxStepPx <= 8 pt, maxAngularStepDeg <= 1.5 deg per tick).
+// カスタム (default) changes nothing, so the existing defaults and behaviour stay exactly the same.
+var AUTO_AIM_PRESETS = {
+    '控えめ': { autoAimRadius: 110, autoAimMaxStepPx: 5, autoAimMaxAngularStepDeg: 1.0, autoAimDeadzonePt: 8, autoAimStickyPx: 8, autoAimNoTargetGraceMs: 350, autoAimMaxDragPt: 100 },
+    '標準': { autoAimRadius: 140, autoAimMaxStepPx: 8, autoAimMaxAngularStepDeg: 1.5, autoAimDeadzonePt: 6, autoAimStickyPx: 0, autoAimNoTargetGraceMs: 500, autoAimMaxDragPt: 120 },
+    '強め': { autoAimRadius: 180, autoAimMaxStepPx: 8, autoAimMaxAngularStepDeg: 1.5, autoAimDeadzonePt: 4, autoAimStickyPx: 0, autoAimNoTargetGraceMs: 800, autoAimMaxDragPt: 150 }
+};
+var AUTO_AIM_PRESET_KEYS = ['autoAimRadius', 'autoAimMaxStepPx', 'autoAimMaxAngularStepDeg', 'autoAimDeadzonePt',
+    'autoAimStickyPx', 'autoAimNoTargetGraceMs', 'autoAimMaxDragPt'];
+var autoAimPresetSeen = null, autoAimPresetAppliedSig = '';
 
 function pbool(k, d) {
     var v = pref(k);
@@ -530,6 +542,69 @@ function normAutoAimTargetPoint(v) {
     if (v === 'body' || v === '胴体' || v === '体' || v === '胸' || v === 'center') return 'body';
     return 'head';
 }
+function normAutoAimPreset(v) {
+    if (typeof v !== 'string') return 'カスタム';
+    var s = v.replace(/\s+/g, '');
+    if (s === '控えめ' || s === '弱め' || s === 'low' || s === 'soft') return '控えめ';
+    if (s === '標準' || s === 'ふつう' || s === '普通' || s === 'standard' || s === 'normal') return '標準';
+    if (s === '強め' || s === '強' || s === 'high' || s === 'strong') return '強め';
+    return 'カスタム';
+}
+function autoAimPresetSig(p) {
+    var out = [];
+    for (var i = 0; i < AUTO_AIM_PRESET_KEYS.length; i++) {
+        var k = AUTO_AIM_PRESET_KEYS[i];
+        var v = (overrides && Object.prototype.hasOwnProperty.call(overrides, k)) ? overrides[k] : pref(k);
+        if (v === undefined || v === null || v === '') v = CONFIG_DEFAULTS[k];
+        out.push(String(v));
+    }
+    return out.join(',');
+}
+function autoAimPresetTargetSig(p) {
+    var preset = AUTO_AIM_PRESETS[p];
+    if (!preset) return '';
+    var out = [];
+    for (var i = 0; i < AUTO_AIM_PRESET_KEYS.length; i++) out.push(String(preset[AUTO_AIM_PRESET_KEYS[i]]));
+    return out.join(',');
+}
+function applyAutoAimPresetToPrefs(p) {
+    var preset = AUTO_AIM_PRESETS[p];
+    if (!preset) return false;
+    for (var k in preset) {
+        if (Object.prototype.hasOwnProperty.call(preset, k)) {
+            try { if (typeof setPref === 'function') setPref(k, preset[k]); } catch (e) {}
+        }
+    }
+    return true;
+}
+function autoAimSyncPresetOnLoad() {
+    var p = cfg.autoAimPreset || 'カスタム';
+    autoAimPresetSeen = p;
+    autoAimPresetAppliedSig = p === 'カスタム' ? '' : autoAimPresetSig(p);
+    if (p !== 'カスタム' && AUTO_AIM_PRESETS[p] && autoAimPresetSig(p) !== autoAimPresetTargetSig(p)) {
+        // Stored preset whose values were edited individually: treat it as custom without touching those values.
+        cfg.autoAimPreset = 'カスタム'; autoAimPresetSeen = 'カスタム'; autoAimPresetAppliedSig = '';
+        try { if (typeof setPref === 'function') setPref('autoAimPreset', 'カスタム'); } catch (eP) {}
+    }
+}
+function autoAimHandlePresetOnPrefs() {
+    var p = cfg.autoAimPreset || 'カスタム';
+    if (p !== 'カスタム' && !AUTO_AIM_PRESETS[p]) p = 'カスタム';
+    if (p !== autoAimPresetSeen) {
+        autoAimPresetSeen = p;
+        if (p === 'カスタム') { autoAimPresetAppliedSig = ''; return; }
+        applyAutoAimPresetToPrefs(p);
+        loadConfig();
+        autoAimPresetAppliedSig = autoAimPresetTargetSig(p);
+        return;
+    }
+    if (p !== 'カスタム' && autoAimPresetAppliedSig && autoAimPresetSig(p) !== autoAimPresetAppliedSig) {
+        // A tuning slider/field was changed by hand after applying a preset: the selector returns to カスタム.
+        autoAimPresetSeen = 'カスタム'; autoAimPresetAppliedSig = '';
+        try { if (typeof setPref === 'function') setPref('autoAimPreset', 'カスタム'); } catch (eP2) {}
+        loadConfig();
+    }
+}
 // captureProtectionMethod: the prefs choice stores 自動 or the canonical English method token. Older/aliased values
 // and espSetConfig overrides are normalized to the same canonical token; unknown values fall back to 自動 (auto =
 // safe normal rendering, never an experimental overlay composition).
@@ -584,6 +659,7 @@ function loadConfig() {
     c.showSnapline = pbool('showSnapline', CONFIG_DEFAULTS.showSnapline);
     c.showNames = pbool('showNames', CONFIG_DEFAULTS.showNames);
     c.showDistance = pbool('showDistance', CONFIG_DEFAULTS.showDistance);
+    c.labelBackdrop = pbool('labelBackdrop', CONFIG_DEFAULTS.labelBackdrop);
     c.hideBots = pbool('hideBots', CONFIG_DEFAULTS.hideBots);
     c.showTeam = pbool('showTeam', CONFIG_DEFAULTS.showTeam);
     c.showStats = pbool('showStats', CONFIG_DEFAULTS.showStats);
@@ -602,6 +678,7 @@ function loadConfig() {
     c.renderFps = normRenderFps((rfPref === undefined || rfPref === null || rfPref === '') ? CONFIG_DEFAULTS.renderFps : rfPref);
     c.boneHz = clamp(Math.round(pnum('boneHz', CONFIG_DEFAULTS.boneHz)), 1, 60);
     c.lineWidth = clamp(pnum('lineWidth', CONFIG_DEFAULTS.lineWidth), 0.25, 5);
+    c.snaplineWidth = clamp(pnum('snaplineWidth', CONFIG_DEFAULTS.snaplineWidth), 0.25, 10);
     c.showHeadMarker = pbool('showHeadMarker', CONFIG_DEFAULTS.showHeadMarker);
     c.predictionMs = clamp(Math.round(pnum('predictionMs', CONFIG_DEFAULTS.predictionMs)), 0, 80);
     c.headFill = pbool('headFill', CONFIG_DEFAULTS.headFill);
@@ -610,6 +687,7 @@ function loadConfig() {
     c.captureProtection = normCaptureProtection(pstr('captureProtection', CONFIG_DEFAULTS.captureProtection));
     c.captureProtectionMethod = normCaptureProtectionMethod(pstr('captureProtectionMethod', CONFIG_DEFAULTS.captureProtectionMethod));
     c.autoAim = pbool('autoAim', CONFIG_DEFAULTS.autoAim);
+    c.autoAimPreset = normAutoAimPreset(pstr('autoAimPreset', CONFIG_DEFAULTS.autoAimPreset));
     c.autoAimRadius = clamp(Math.round(pnum('autoAimRadius', CONFIG_DEFAULTS.autoAimRadius)), 30, 400);
     c.autoAimShowCircle = pbool('autoAimShowCircle', CONFIG_DEFAULTS.autoAimShowCircle);
     c.autoAimTargetPoint = normAutoAimTargetPoint(pstr('autoAimTargetPoint', CONFIG_DEFAULTS.autoAimTargetPoint));
@@ -641,9 +719,11 @@ function loadConfig() {
     c.autoAimColor = validColor(pstr('autoAimColor', CONFIG_DEFAULTS.autoAimColor), '#00E5FF');
     c.autoAimLockColor = validColor(pstr('autoAimLockColor', CONFIG_DEFAULTS.autoAimLockColor), '#FFD60A');
     c.visibleCheck = pbool('visibleCheck', CONFIG_DEFAULTS.visibleCheck);
+    c.autoAimPreset = normAutoAimPreset(c.autoAimPreset);
     for (var k in overrides) {
         if (overrides.hasOwnProperty(k)) c[k] = overrides[k];
     }
+    c.autoAimPreset = normAutoAimPreset(c.autoAimPreset);
     c.rotation = normRotation(c.rotation);
     c.boxStyle = normBoxStyle(c.boxStyle);
     c.enemyColor = validColor(c.enemyColor, '#FFFFFF');
@@ -656,6 +736,7 @@ function loadConfig() {
     c.renderFps = normRenderFps(c.renderFps);
     c.boneHz = clamp(Math.round(c.boneHz || 20), 1, 60);
     c.lineWidth = clamp(Number(c.lineWidth) || 1, 0.25, 5);
+    c.snaplineWidth = clamp(fin(Number(c.snaplineWidth)) ? Number(c.snaplineWidth) : 1, 0.25, 10);
     c.predictionMs = clamp(Math.round(Number(c.predictionMs) || 0), 0, 80);
     c.showHeadMarker = !!c.showHeadMarker;
     c.headFill = !!c.headFill;
@@ -687,6 +768,7 @@ function loadConfig() {
     c.autoAimColor = validColor(c.autoAimColor, '#00E5FF');
     c.autoAimLockColor = validColor(c.autoAimLockColor, '#FFD60A');
     c.visibleCheck = !!c.visibleCheck;
+    c.labelBackdrop = !!c.labelBackdrop;
     palette = parsePalette(c.palette, CONFIG_DEFAULTS.palette);
     cfg = c;
     cfgVer++;
@@ -2178,9 +2260,54 @@ function updateAutoAim(now) {
     if (!cfg.autoAim && autoAim.touchDown) autoAimReleaseTouch('disabled');
     // ADS flag reads (cam+0x464/+0x468) are refreshed by the P2 aim_config task; P0 reads the cached values.
 }
+// AutoAim reticle style (drawing only; the aim loop, 8pt/1.5deg caps and finger-id6 handling are untouched):
+// unlocked = soft dashed ring + small centre dot (searching), locked = solid stronger ring + larger filled centre
+// dot in the lock colour. The ring keeps the caller's exact centre/radius/colour/lw so status/diagnostics agree.
 function autoAimPushCircle(ops, cx, cy, r, color, lw) {
     if (!cfg.autoAim || !cfg.autoAimShowCircle) return;
-    ops.push({ t: 'circle', x: pad4(cx), y: pad4(cy), r: pad4(r), c: rgba(color, 0.9), lw: pad4(lw || 1.25) });
+    var locked = (color === cfg.autoAimLockColor) || ((lw || 0) >= 1.5);
+    var ring = { t: 'circle', x: pad4(cx), y: pad4(cy), r: pad4(r), c: rgba(color, locked ? 0.92 : 0.58), lw: pad4(lw || 1.25) };
+    if (!locked) ring.dash = [6, 4];
+    ops.push(ring);
+    ops.push({ t: 'circle', x: pad4(cx), y: pad4(cy), r: locked ? 2.6 : 1.6, c: rgba(color, locked ? 0.95 : 0.72), fill: true });
+}
+// Short Japanese state label for the ESP stats line (only added when AutoAim is ON). It makes pause reasons
+// (UI open / engine waiting / touch unavailable / ...) visible without reading autoAimStatus diagnostics.
+function autoAimStatusLabel() {
+    if (!cfg.autoAim) return '';
+    if (!autoAim.paused) return autoAim.locked ? 'ロック中' : '待機';
+    var r = autoAim.pauseReason || '';
+    if (r === 'ui_open') return '休止(UI表示中)';
+    if (r === 'engine_not_ready' || r === 'engine-not-ready') return '休止(エンジン待ち)';
+    if (r === 'camera_invalid') return '休止(カメラ待ち)';
+    if (r === 'touch_unavailable' || r === 'touch_failed') return '休止(タッチ不可)';
+    if (r === 'touch_backoff') return '休止(再試行待ち)';
+    if (r === 'no_progress') return '休止(応答なし)';
+    if (r === 'ads_settling') return 'ADS待機';
+    if (r === 'user_override') return '操作中';
+    if (r === 'no_target_grace') return 'ターゲット待ち';
+    if (r === 'manual_clear') return 'クリア';
+    if (r === 'settled') return autoAim.locked ? 'ロック中' : '待機';
+    if (r === 'disabled') return 'OFF';
+    return '待機';
+}
+// Locked target emphasis: a small ring + centre dot on the (lead-corrected) aim point, in autoAimLockColor.
+function autoAimLockMarkerOps(ops, x, y, color, alpha) {
+    if (!ops || !fin(x) || !fin(y)) return false;
+    var col = color || cfg.autoAimLockColor || '#FFD60A';
+    var a = fin(alpha) ? alpha : 0.95;
+    ops.push({ t: 'circle', x: pad4(x), y: pad4(y), r: 9, c: rgba(col, a), lw: 1.5 });
+    ops.push({ t: 'circle', x: pad4(x), y: pad4(y), r: 1.6, c: rgba(col, a), lw: 0, fill: true });
+    return true;
+}
+function autoAimTargetMarkerPoint(chosen, lead, LW, LH) {
+    if (lead && lead.aimWorld && cam.valid) {
+        var pr = w2s(lead.aimWorld[0], lead.aimWorld[1], lead.aimWorld[2]);
+        if (pr && pr.inFront && fin(pr.u) && fin(pr.v)) return { x: pr.u * LW, y: pr.v * LH };
+    }
+    var ap = chosen && chosen.c && chosen.c.aimPoint;
+    if (ap && fin(ap.x) && fin(ap.y)) return { x: ap.x, y: ap.y };
+    return null;
 }
 function autoAimDrawCircleOnly(now, ops, LW, LH) {
     autoAim.circle.x = LW / 2; autoAim.circle.y = LH / 2; autoAim.circle.r = cfg.autoAimRadius;
@@ -2520,6 +2647,10 @@ function autoAimTick(now, ops, LW, LH) {
         autoAimPushCircle(ops, centerX, centerY, cfg.autoAimRadius, cfg.autoAimLockColor, 1.6);
         return;
     }
+    // Locked target emphasis (ring + dot on the aim point). Drawn after the raw error check so it only appears
+    // while the target is actually locked/tracked.
+    var mp = autoAimTargetMarkerPoint(chosen, lead, LW, LH);
+    if (mp) autoAimLockMarkerOps(ops, mp.x, mp.y, cfg.autoAimLockColor, 0.95);
     autoAim.errorYawDeg = rawErr.errYawDeg; autoAim.errorPitchDeg = rawErr.errPitchDeg;
     autoAim.errEmaYawDeg = autoAim.errEmaYawDeg ? autoAim.errEmaYawDeg * 0.8 + rawErr.errYawDeg * 0.2 : rawErr.errYawDeg;
     autoAim.errEmaPitchDeg = autoAim.errEmaPitchDeg ? autoAim.errEmaPitchDeg * 0.8 + rawErr.errPitchDeg * 0.2 : rawErr.errPitchDeg;
@@ -2775,6 +2906,7 @@ function buildAutoAimStatus(now) {
     try { camPredActive = !!(typeof camPred !== 'undefined' && camPred && camPred.active && camPred.valid); } catch (eCP) {}
     return {
         enabled: !!cfg.autoAim, radius: cfg.autoAimRadius, showCircle: !!cfg.autoAimShowCircle,
+        preset: cfg.autoAimPreset || 'カスタム',
         paused: !!autoAim.paused, pauseReason: autoAim.pauseReason || '', autoAimPausedReason: autoAim.autoAimPausedReason || autoAim.pauseReason || '',
         uiOpen: !!autoAim.uiOpen, uiKnown: !!autoAim.uiKnown, uiSource: autoAim.uiSource || '', uiFields: autoAim.uiFields || {},
         pauseOnUi: !!cfg.autoAimPauseOnUi, pauseOnAds: !!cfg.autoAimPauseOnAds,
@@ -5091,26 +5223,182 @@ function rgba(hex, alpha) {
     return 'rgba(' + r + ',' + g + ',' + b + ',' + (Math.round(alpha * 100) / 100) + ')';
 }
 
+// ---------------------------------------------------------------------------------------------------------
+// ESP visual style (v1.1.26 "HUD polish"). One place for every spacing/typography constant so the entity box,
+// HP bar, below-box label cluster, stats HUD and AutoAim reticle share the same rhythm. See ESP_STYLE.md.
+//   Information hierarchy: box/corners + bones + head marker (primary) > HP + name + distance (secondary) >
+//   snapline (tertiary) > stats/progress/AutoAim chrome. Painter order is far -> near so the nearest target and
+//   its labels stay on top in a crowd.
+//   Label cluster below the box: box bottom -> (HP bar: gap 3, track 3 pt, fill 2 pt) -> gap 3 -> dark chip ->
+//   name (11 pt semibold) -> 1 pt line gap -> distance (9 pt mono "NNm", secondary alpha).
+//   Labels stay centred on the box, clamped horizontally inside the screen (4 pt margin), flip above the box
+//   (clearing the head marker by 2*radius + 3 pt) when the screen bottom would clip them, and only clamp as a
+//   last resort. Long names are ellipsized at 16 display cells (CJK = 2 cells); widths are estimated and passed
+//   as text maxw so the renderer never lets a label overflow its chip or squash unpredictably.
+// ---------------------------------------------------------------------------------------------------------
+var ESP_HP_GAP = 3, ESP_HP_H = 3, ESP_HP_FILL_H = 2, ESP_HP_INSET = 0.5;
+var ESP_LABEL_GAP = 3, ESP_LABEL_PAD_X = 4, ESP_LABEL_PAD_Y = 2, ESP_LABEL_LINE_GAP = 1;
+var ESP_NAME_SIZE = 11, ESP_NAME_SLOT = 13, ESP_NAME_BASE = 10;
+var ESP_DIST_SIZE = 9, ESP_DIST_SLOT = 11, ESP_DIST_BASE = 8.5;
+var ESP_NAME_MAX_CELLS = 16, ESP_SAFE_MARGIN = 4;
+var ESP_ABOVE_GAP = 3;
+var ESP_HUD_STATS_SIZE = 10, ESP_HUD_STATS_BASE = 8, ESP_HUD_STATS_SLOT = 12;
+var ESP_HUD_PROG_SIZE = 9, ESP_HUD_PROG_BASE = 9, ESP_HUD_PROG_SLOT = 12;
+var ESP_HUD_PAD_X = 5, ESP_HUD_PAD_Y = 2, ESP_HUD_EDGE = 2;
+
+// Snapline endpoint: the target's head side (same clamp as the head marker), or the top-centre of the box when
+// no valid head point is available. It must never attach to the box bottom (feet) or to the label cluster.
+function snaplineEndPoint(it) {
+    if (!it || !it.box) return null;
+    var b = it.box, w = b.r - b.l, h = b.b - b.t;
+    if (!(w > 0) || !(h > 0)) return { x: (b.l + b.r) / 2, y: b.t };
+    var hp = it.headPoint;
+    if (hp && fin(hp.x) && fin(hp.y)) {
+        var hr = clamp(h * 0.072, 2.2, 14);
+        if (w > 0.5) hr = clamp(Math.min(h * 0.072, w * 0.42), 2.2, 14);
+        return { x: clamp(hp.x, b.l - hr, b.r + hr), y: clamp(hp.y, b.t - hr, b.t + h * 0.5) };
+    }
+    return { x: (b.l + b.r) / 2, y: b.t };
+}
+// Head marker radius shared by the marker itself, snapline endpoint clamp and label flip clearance.
+function headMarkerRadius(b) {
+    var w = b.r - b.l, h = b.b - b.t;
+    var hr = clamp(h * 0.072, 2.2, 14);
+    if (w > 0.5) hr = clamp(Math.min(h * 0.072, w * 0.42), 2.2, 14);
+    return hr;
+}
+function espWideChar(code) {
+    return (code >= 0x1100 && code <= 0x115f) || (code >= 0x2e80 && code <= 0xa4cf) ||
+        (code >= 0xac00 && code <= 0xd7a3) || (code >= 0xf900 && code <= 0xfaff) ||
+        (code >= 0xfe30 && code <= 0xfe4f) || (code >= 0xff00 && code <= 0xff60) || (code >= 0xffe0 && code <= 0xffe6);
+}
+// Conservative text width estimate (no DOM/canvas measureText in the script engine). The renderers receive the
+// same value as maxw, so a slightly low estimate can only condense text inside its chip, never overflow it.
+function espCharWidth(ch, size, mono, bold) {
+    var code = ch.charCodeAt(0);
+    if (mono) return espWideChar(code) ? size * 1.0 : size * 0.602;
+    var f;
+    if (espWideChar(code)) f = 1.0;
+    else if (code === 32) f = 0.28;
+    else if ('ilI.,:;!\'|'.indexOf(ch) >= 0) f = 0.28;
+    else if ('fjrt()-[]/'.indexOf(ch) >= 0) f = 0.38;
+    else if (code >= 48 && code <= 57) f = 0.57;
+    else if (code >= 65 && code <= 90) f = (code === 87 || code === 77) ? 0.92 : 0.70;
+    else if ('mw@%'.indexOf(ch) >= 0) f = 0.90;
+    else if (code === 0x2026) f = 0.90;
+    else f = 0.55;
+    return size * f * (bold ? 1.04 : 1.0);
+}
+function espTextWidth(s, size, mono, bold) {
+    s = String(s == null ? '' : s);
+    var w = 0;
+    for (var i = 0; i < s.length; i++) w += espCharWidth(s.charAt(i), size, mono, bold);
+    return w;
+}
+function espCellCount(s) {
+    var n = 0;
+    for (var i = 0; i < s.length; i++) n += espWideChar(s.charCodeAt(i)) ? 2 : 1;
+    return n;
+}
+// Names are limited to ESP_NAME_MAX_CELLS display cells (CJK counts 2) and ellipsized instead of hard-sliced.
+function truncateLabel(s, maxCells) {
+    s = String(s == null ? '' : s).replace(/[\r\n\t]+/g, ' ').replace(/^\s+|\s+$/g, '');
+    if (!(maxCells > 0)) maxCells = ESP_NAME_MAX_CELLS;
+    if (espCellCount(s) <= maxCells) return s;
+    var out = '', used = 0, limit = maxCells - 1;
+    for (var i = 0; i < s.length; i++) {
+        var ch = s.charAt(i), cw = espWideChar(s.charCodeAt(i)) ? 2 : 1;
+        if (used + cw > limit) break;
+        out += ch;
+        used += cw;
+    }
+    return out + '\u2026';
+}
+// Pure geometry for the below-box label cluster (also exposed as globalThis.espLabelLayout for host tests).
+// Returns null when neither name nor distance is drawn.
+function computeLabelLayout(b, LW, LH, o) {
+    var nameStr = o.showNames ? truncateLabel(o.name, ESP_NAME_MAX_CELLS) : '';
+    var hasName = !!nameStr;
+    var distStr = (o.showDistance && o.distText && fin(o.dist) && o.dist > 0) ? (Math.round(o.dist) + 'm') : '';
+    var hasDist = !!distStr;
+    if (!hasName && !hasDist) return null;
+    var estName = hasName ? espTextWidth(nameStr, ESP_NAME_SIZE, false, true) : 0;
+    var estDist = hasDist ? espTextWidth(distStr, ESP_DIST_SIZE, true, true) : 0;
+    var textMaxW = Math.ceil(Math.max(estName, estDist)) + 1;
+    var maxChipW = Math.max(8, LW - 2 * ESP_SAFE_MARGIN);
+    var chipW = Math.min(textMaxW + 2 * ESP_LABEL_PAD_X, maxChipW);
+    var maxw = Math.max(4, chipW - 2 * ESP_LABEL_PAD_X);
+    var chipH = 2 * ESP_LABEL_PAD_Y + ((hasName && hasDist) ? (ESP_NAME_SLOT + ESP_DIST_SLOT + ESP_LABEL_LINE_GAP) : (hasName ? ESP_NAME_SLOT : ESP_DIST_SLOT));
+    var safeTop = ESP_SAFE_MARGIN, safeBottom = LH - ESP_SAFE_MARGIN;
+    var belowTop = b.b + (o.hpDrawn ? (ESP_HP_GAP + ESP_HP_H + ESP_LABEL_GAP) : ESP_LABEL_GAP);
+    var aboveClear = o.showHeadMarker ? 2 * headMarkerRadius(b) : 0;
+    var aboveTop = b.t - ESP_ABOVE_GAP - aboveClear - chipH;
+    var placement, chipY;
+    if (belowTop + chipH <= safeBottom) { placement = 'below'; chipY = belowTop; }
+    else if (aboveTop >= safeTop) { placement = 'above'; chipY = aboveTop; }
+    else { placement = 'clamped'; chipY = clamp(belowTop, safeTop, Math.max(safeTop, safeBottom - chipH)); }
+    var minCx = ESP_SAFE_MARGIN + chipW / 2, maxCx = LW - ESP_SAFE_MARGIN - chipW / 2;
+    var lblCx = (maxCx >= minCx) ? clamp(o.cx, minCx, maxCx) : LW / 2;
+    var nameY = 0, distY = 0;
+    if (hasName && hasDist) {
+        nameY = chipY + ESP_LABEL_PAD_Y + ESP_NAME_BASE;
+        distY = chipY + ESP_LABEL_PAD_Y + ESP_NAME_SLOT + ESP_LABEL_LINE_GAP + ESP_DIST_BASE;
+    } else if (hasName) {
+        nameY = chipY + ESP_LABEL_PAD_Y + ESP_NAME_BASE;
+    } else {
+        distY = chipY + ESP_LABEL_PAD_Y + ESP_DIST_BASE;
+    }
+    return {
+        placement: placement, cx: lblCx, chipX: lblCx - chipW / 2, chipY: chipY, chipW: chipW, chipH: chipH,
+        hasName: hasName, hasDist: hasDist, nameS: nameStr, nameX: lblCx, nameY: nameY, nameSize: ESP_NAME_SIZE,
+        distS: distStr, distX: lblCx, distY: distY, distSize: ESP_DIST_SIZE, maxw: maxw,
+        headRadius: headMarkerRadius(b)
+    };
+}
+// Host-test / diagnostics entry point: layout for a box under the current cfg or explicit overrides.
+function espLabelLayout(box, LW, LH, over) {
+    over = over || {};
+    var showNames = over.showNames !== undefined ? !!over.showNames : !!cfg.showNames;
+    var showDistance = over.showDistance !== undefined ? !!over.showDistance : !!cfg.showDistance;
+    var showHpBar = over.showHpBar !== undefined ? !!over.showHpBar : !!cfg.showHpBar;
+    var showHeadMarker = over.showHeadMarker !== undefined ? !!over.showHeadMarker : (cfg.showHeadMarker !== false && cfg.showHeadMarker !== 0);
+    var hasHp = over.hasHp !== undefined ? !!over.hasHp : true;
+    return computeLabelLayout(box, LW, LH, {
+        cx: over.cx !== undefined ? over.cx : (box.l + box.r) / 2,
+        hpDrawn: showHpBar && hasHp, showHeadMarker: showHeadMarker, showNames: showNames, showDistance: showDistance,
+        name: over.name !== undefined ? over.name : 'Player',
+        dist: over.dist !== undefined ? over.dist : 42,
+        distText: over.distText !== undefined ? !!over.distText : true
+    });
+}
+
 function drawEntitiesOps(items, ops, LW, LH) {
     var maxD = cfg.maxDistance > 0 ? cfg.maxDistance : 300;
-    for (var i = 0; i < items.length; i++) {
+    var lwm = clamp(cfg.lineWidth || 1, 0.25, 5);
+    var snaplineW = clamp(fin(Number(cfg.snaplineWidth)) ? Number(cfg.snaplineWidth) : 1.0, 0.25, 10);
+    var labelBackdrop = !(cfg.labelBackdrop === false || cfg.labelBackdrop === 0);
+    // Painter order far -> near: the nearest target (and its labels) is drawn last, on top of crowded far ones.
+    for (var i = items.length - 1; i >= 0; i--) {
         var it = items[i], b = it.box;
         if (!b || !(b.r > b.l) || !(b.b > b.t)) continue;
         var w = b.r - b.l, h = b.b - b.t;
         var df = (it.dist > 0) ? clamp(it.dist / maxD, 0, 1) : 0.25;
-        var alpha = 1 - 0.60 * df;
-        if (it.isBot) alpha *= 0.72;
-        var lwm = clamp(cfg.lineWidth || 1, 0.25, 5);
-        var lw = (0.55 + 0.35 * (1 - df)) * lwm;
-        if (it.isBot) lw *= 0.8;
+        var alpha = 1 - 0.45 * df;                      // 1.00 near -> 0.55 at maxDistance
+        if (it.isBot) alpha *= 0.80;                    // bots are translucent, also dashed (non-colour cue)
+        var lw = (0.70 + 0.35 * (1 - df)) * lwm;        // 1.05 near -> 0.70 far (x lineWidth)
+        if (it.isBot) lw *= 0.9;
         var base;
         if (it.isBot) base = cfg.botColor;
         else if (it.isTeammate) base = cfg.teammateColor;
         else base = (cfg.useTeamPalette && it.hasTeam) ? palette[Math.abs(it.team) % palette.length] : cfg.enemyColor;
-        var dash = it.isBot ? [3, 3] : null;
+        var dash = it.isBot ? [4, 3] : null;
         var cx = (b.l + b.r) / 2;
         if (cfg.showSnapline) {
-            ops.push({ t: 'line', x1: pad4(LW / 2), y1: 0, x2: pad4(cx), y2: pad4(b.b), c: rgba(base, 0.30 * alpha), lw: pad4(0.5 * lwm) });
+            // Start = top centre of the screen; end = target head side (head marker clamp) or box top centre.
+            var sp = snaplineEndPoint(it) || { x: cx, y: b.t };
+            var snapOp = { t: 'line', x1: pad4(LW / 2), y1: 0, x2: pad4(sp.x), y2: pad4(sp.y), c: rgba(base, 0.28 * alpha), lw: pad4(snaplineW) };
+            if (dash) snapOp.dash = [4, 3];
+            ops.push(snapOp);
         }
         if (cfg.showBox) {
             if (cfg.boxStyle === 'box') {
@@ -5118,19 +5406,19 @@ function drawEntitiesOps(items, ops, LW, LH) {
                 if (dash) rectOp.dash = dash;
                 ops.push(rectOp);
             } else {
-                var corOp = { t: 'corners', x: pad4(b.l), y: pad4(b.t), w: pad4(w), h: pad4(h), c: rgba(base, alpha), lw: pad4(lw), len: pad4(Math.max(4, Math.min(w * 0.22, h * 0.10))) };
+                var corOp = { t: 'corners', x: pad4(b.l), y: pad4(b.t), w: pad4(w), h: pad4(h), c: rgba(base, alpha), lw: pad4(lw), len: pad4(clamp(Math.min(w * 0.28, h * 0.12), 4.5, 12)) };
                 if (dash) corOp.dash = dash;
                 ops.push(corOp);
             }
         }
         if (cfg.showBones && it.bones && it.bones.length >= 15) {
-            // Stick-figure skeleton drawn only with lines: head(0) -> neck(1) -> pelvis(2) spine, shoulders/arms and
-            // hips/legs. No head circle: the head is the endpoint of the head-neck line (rigs without a head bone get
-            // the neck + 0.22 m estimated head point from buildEntityVisual, so the head line is still drawn).
+            // Stick-figure skeleton in 3 polylines (was 6): spine head(0)->neck(1)->pelvis(2); arms
+            // hand(5)->elbow(4)->shoulder(3)->neck(1)->shoulder(6)->elbow(7)->hand(8); legs
+            // foot(11)->knee(10)->hip(9)->pelvis(2)->hip(12)->knee(13)->foot(14). Identical segments, half the ops.
             var pts = it.bones;
-            var chains = [[0, 1, 2], [3, 1, 6], [3, 4, 5], [6, 7, 8], [2, 9, 10, 11], [2, 12, 13, 14]];
-            var bc = rgba(base, 0.85 * alpha);
-            var blw = pad4(clamp(lw * 1.1, 0.7 * lwm, 1.0 * lwm));
+            var chains = [[0, 1, 2], [5, 4, 3, 1, 6, 7, 8], [11, 10, 9, 2, 12, 13, 14]];
+            var bc = rgba(base, 0.82 * alpha);
+            var blw = pad4(clamp(lw * 0.9, 0.55 * lwm, 0.95 * lwm));
             for (var c = 0; c < chains.length; c++) {
                 var ch = chains[c], poly = [];
                 for (var k = 0; k < ch.length; k++) {
@@ -5145,39 +5433,53 @@ function drawEntitiesOps(items, ops, LW, LH) {
         // Head marker is independent of showBones: it uses the real head point (head bone / FACIAL_head / neck +
         // HEAD_NECK_OFFSET_Y estimate refreshed at headIntervalMs even when showBones=false) and only falls back to
         // the top of the box when the skeleton is truly unresolved. Color and fill are separate settings (default
-        // red #FF3B30, outline only; headFill paints the circle).
-        if (cfg.showHeadMarker !== false && cfg.showHeadMarker !== 0) {
-            var hr = clamp(h * 0.072, 2.2, 14);
-            if (w > 0.5) hr = clamp(Math.min(h * 0.072, w * 0.42), 2.2, 14);
-            var hcx, hcy, hp = it.headPoint;
-            if (hp && fin(hp.x) && fin(hp.y)) {
-                hcx = hp.x; hcy = hp.y;
+        // red #FF3B30, outline only; headFill paints the circle). Same clamp as snaplineEndPoint: the snapline
+        // always lands on the head-side marker.
+        var headShown = cfg.showHeadMarker !== false && cfg.showHeadMarker !== 0;
+        var hr = headMarkerRadius(b);
+        if (headShown) {
+            var hcx, hcy, hp0 = it.headPoint;
+            if (hp0 && fin(hp0.x) && fin(hp0.y)) {
+                var hsp = snaplineEndPoint(it);
+                hcx = hsp.x; hcy = hsp.y;
             } else {
-                hcx = cx; hcy = b.t + hr * 0.9;
+                hcx = cx; hcy = clamp(b.t + hr * 0.9, b.t - hr, b.t + h * 0.5);
             }
-            hcx = clamp(hcx, b.l - hr, b.r + hr);
-            hcy = clamp(hcy, b.t - hr, b.t + h * 0.5);
             var hcol = cfg.headColor || '#FF3B30';
             var hfill = !!cfg.headFill;
             var headOp = {
                 t: 'circle', x: pad4(hcx), y: pad4(hcy), r: pad4(hr), c: rgba(hcol, alpha),
-                lw: pad4(hfill ? 0 : clamp(lw * 1.1, 0.7 * lwm, 1.0 * lwm))
+                lw: pad4(hfill ? 0 : clamp(lw * 1.15, 0.85 * lwm, 1.25 * lwm))
             };
             if (hfill) headOp.fill = true;
             ops.push(headOp);
         }
-        if (cfg.showHpBar && it.hasHp) {
-            var hp = clamp(it.hp, 0, 1), by = b.b + 3;
-            ops.push({ t: 'rect', x: pad4(b.l), y: pad4(by), w: pad4(w), h: 3, c: rgba('#000000', 0.55), fill: true });
-            var hcol = hp > 0.5 ? '#30D158' : (hp > 0.25 ? '#FFD60A' : '#FF453A');
-            if (w * hp > 0.5) ops.push({ t: 'rect', x: pad4(b.l), y: pad4(by), w: pad4(w * hp), h: 2, c: rgba(hcol, alpha), fill: true });
+        // HP bar: 3 pt black track + 2 pt inset fill directly under the box (b.b + 3 .. b.b + 6).
+        var hpDrawn = !!(cfg.showHpBar && it.hasHp);
+        if (hpDrawn) {
+            var hp = clamp(it.hp, 0, 1), by = b.b + ESP_HP_GAP;
+            ops.push({ t: 'rect', x: pad4(b.l), y: pad4(by), w: pad4(w), h: ESP_HP_H, c: rgba('#000000', 0.55), fill: true });
+            var hpCol = hp > 0.5 ? '#30D158' : (hp > 0.25 ? '#FFD60A' : '#FF453A');
+            var fillW = (w - 2 * ESP_HP_INSET) * hp;
+            if (fillW > 0.5) ops.push({ t: 'rect', x: pad4(b.l + ESP_HP_INSET), y: pad4(by + ESP_HP_INSET), w: pad4(fillW), h: ESP_HP_FILL_H, c: rgba(hpCol, alpha), fill: true });
         }
-        if (cfg.showNames && it.name) {
-            ops.push({ t: 'text', x: pad4(cx), y: pad4(b.t - 15), s: String(it.name).slice(0, 16), size: 10, c: rgba('#FFFFFF', 0.95 * alpha), align: 'center', weight: '600', shadow: true, maxw: pad4(Math.max(70, w * 3)) });
-        }
-        if (cfg.showDistance && it.distText && it.dist > 0) {
-            var ty = (cfg.showNames && it.name) ? b.t - 4 : b.t - 5;
-            ops.push({ t: 'text', x: pad4(cx), y: pad4(ty), s: Math.round(it.dist) + 'm', size: 9, c: rgba('#FFFFFF', 0.9 * alpha), align: 'center', weight: '500', mono: true, shadow: true });
+        // Below-box label cluster: dark chip (optional) + name (primary) + distance (secondary).
+        var lay = computeLabelLayout(b, LW, LH, {
+            cx: cx, hpDrawn: hpDrawn, showHeadMarker: headShown, showNames: cfg.showNames,
+            showDistance: cfg.showDistance, name: it.name, dist: it.dist, distText: it.distText
+        });
+        if (lay) {
+            var labelAlpha = clamp(0.60 + 0.40 * alpha, 0, 1);
+            if (labelBackdrop) {
+                var chipA = 0.42 * (0.65 + 0.35 * alpha);
+                ops.push({ t: 'rect', x: pad4(lay.chipX), y: pad4(lay.chipY), w: pad4(lay.chipW), h: pad4(lay.chipH), c: rgba('#000000', chipA), fill: true });
+            }
+            if (lay.hasName) {
+                ops.push({ t: 'text', x: pad4(lay.nameX), y: pad4(lay.nameY), s: lay.nameS, size: lay.nameSize, c: rgba('#FFFFFF', labelAlpha), align: 'center', weight: '600', shadow: true, maxw: pad4(lay.maxw) });
+            }
+            if (lay.hasDist) {
+                ops.push({ t: 'text', x: pad4(lay.distX), y: pad4(lay.distY), s: lay.distS, size: lay.distSize, c: rgba('#FFFFFF', labelAlpha * 0.88), align: 'center', weight: '600', mono: true, shadow: true, maxw: pad4(lay.maxw) });
+            }
         }
     }
 }
@@ -5283,15 +5585,34 @@ function addChromeOps(ops, LW, LH, progress, now) {
         var n = entityStats.detected;
         var stText = n + ' players  ' + Math.round(fps) + 'fps';
         if (cfg.showBreakdown) stText += ' | team ' + entityStats.team + ' | enemy ' + entityStats.enemy + ' | bot ' + entityStats.bot;
-        // One small line instead of two centre lines: the top-centre area holds the game compass / team HUD.
-        // Position is configurable (statsPosition: topLeft default / topRight / topCenter); size 9.
-        var stX = 8, stY = 12, stAlign = 'left';
-        if (cfg.statsPosition === 'topRight') { stX = LW - 8; stAlign = 'right'; }
-        else if (cfg.statsPosition === 'topCenter') { stX = LW / 2; stY = 14; stAlign = 'center'; }
-        ops.push({ t: 'text', x: pad4(stX), y: stY, s: stText, size: 9, c: 'rgba(255,255,255,0.92)', align: stAlign, weight: '600', shadow: true, maxw: pad4(LW - 16) });
+        if (cfg.autoAim) { var aimLabel = autoAimStatusLabel(); if (aimLabel) stText += ' | AIM ' + aimLabel; }
+        // One compact line (no second centre line: the game compass / team HUD lives there). Same anchors as
+        // before (left x=8 y=12 / right x=LW-8 y=12 / centre x=LW/2 y=14) with size 10 semibold on a soft dark
+        // chip so it stays readable over bright sky/grass. Chip = estimated text width + 2*5 pt padding.
+        var stPadEdge = ESP_SAFE_MARGIN - 1;          // chip sits 3 pt from the screen edge (text stays at 8 pt)
+        var stChipMaxW = Math.max(16, LW - 2 * stPadEdge);
+        var stChipW = Math.min(Math.ceil(espTextWidth(stText, ESP_HUD_STATS_SIZE, false, true)) + 2 * ESP_HUD_PAD_X + 1, stChipMaxW);
+        var stChipH = 2 * ESP_HUD_PAD_Y + ESP_HUD_STATS_SLOT;
+        var stX = 8, stY = 12, stAlign = 'left', stChipX = stX - ESP_HUD_PAD_X, stChipY = stY - ESP_HUD_STATS_BASE - ESP_HUD_PAD_Y;
+        if (cfg.statsPosition === 'topRight') {
+            stX = LW - 8; stAlign = 'right';
+            stChipX = stX + ESP_HUD_PAD_X - stChipW; stChipY = stY - ESP_HUD_STATS_BASE - ESP_HUD_PAD_Y;
+        } else if (cfg.statsPosition === 'topCenter') {
+            stX = LW / 2; stY = 14; stAlign = 'center';
+            stChipX = stX - stChipW / 2; stChipY = stY - ESP_HUD_STATS_BASE - ESP_HUD_PAD_Y;
+        }
+        ops.push({ t: 'rect', x: pad4(stChipX), y: pad4(stChipY), w: pad4(stChipW), h: pad4(stChipH), c: 'rgba(0,0,0,0.38)', fill: true });
+        ops.push({ t: 'text', x: pad4(stX), y: stY, s: stText, size: ESP_HUD_STATS_SIZE, c: 'rgba(255,255,255,0.95)', align: stAlign, weight: '600', shadow: true, maxw: pad4(stChipW - 2 * ESP_HUD_PAD_X) });
     }
     if (cfg.showProgress && progress) {
-        ops.push({ t: 'text', x: 8, y: pad4(LH - 8), s: progress, size: 9, c: 'rgba(255,255,255,0.86)', align: 'left', weight: '500', mono: true, shadow: true, maxw: pad4(LW - 16) });
+        // Progress stays mono (stable width) at x=8 / baseline LH-8 on a subtle dark chip; long lines condense
+        // inside the chip (maxw) instead of spilling past the screen edge.
+        var prChipW = Math.min(Math.ceil(espTextWidth(progress, ESP_HUD_PROG_SIZE, true, false)) + 2 * ESP_HUD_PAD_X + 1, Math.max(16, LW - 2 * ESP_HUD_EDGE));
+        var prChipH = 2 * ESP_HUD_PAD_Y + ESP_HUD_PROG_SLOT;
+        var prBaseline = LH - 8;
+        var prChipY = prBaseline - ESP_HUD_PROG_BASE - ESP_HUD_PAD_Y;
+        ops.push({ t: 'rect', x: pad4(8 - ESP_HUD_PAD_X), y: pad4(prChipY), w: pad4(prChipW), h: pad4(prChipH), c: 'rgba(0,0,0,0.34)', fill: true });
+        ops.push({ t: 'text', x: 8, y: pad4(prBaseline), s: progress, size: ESP_HUD_PROG_SIZE, c: 'rgba(255,255,255,0.84)', align: 'left', weight: '500', mono: true, shadow: true, maxw: pad4(prChipW - 2 * ESP_HUD_PAD_X) });
     }
 }
 
@@ -5315,10 +5636,13 @@ function buildDemoItems(now, LW, LH) {
             { x: mid + 0.18 * bw, y: top + 0.54 * bh }, { x: mid + 0.22 * bw, y: top + 0.76 * bh }, { x: mid + 0.20 * bw, y: bot }
         ];
         var dist = 18 + i * 22 + 6 * Math.sin(t * 0.9 + i);
+        // One demo name is intentionally long to exercise the 16-cell ellipsis + chip fit in the renderer test.
+        var dispName = (kind === 'team' ? 'Ally' : kind === 'bot' ? 'Bot' : 'Enemy') + (i + 1);
+        if (i === 2) dispName = 'Enemy3_LongDisplayName';
         list.push({
             isBot: kind === 'bot', isTeammate: kind === 'team', isEnemy: kind === 'enemy', hasTeam: true, team: i % 3,
             box: box, bones: bones, hasHp: true, hp: clamp(0.35 + 0.6 * (0.5 + 0.5 * Math.sin(t * 1.1 + i * 1.1)), 0, 1),
-            name: (kind === 'team' ? 'Ally' : kind === 'bot' ? 'Bot' : 'Enemy') + (i + 1), dist: dist, distText: i < cfg.distanceTopN
+            name: dispName, dist: dist, distText: i < cfg.distanceTopN
         });
     }
     return list;
@@ -7175,15 +7499,16 @@ function cfgSummary() {
     return {
         demo: cfg.demo, rotation: cfg.rotation, boxStyle: cfg.boxStyle,
         showBox: cfg.showBox, showBones: cfg.showBones, showHpBar: cfg.showHpBar, showSnapline: cfg.showSnapline,
-        showNames: cfg.showNames, showDistance: cfg.showDistance, hideBots: cfg.hideBots, showTeam: cfg.showTeam,
+        showNames: cfg.showNames, showDistance: cfg.showDistance, labelBackdrop: !!cfg.labelBackdrop, hideBots: cfg.hideBots, showTeam: cfg.showTeam,
         showStats: cfg.showStats, showBreakdown: cfg.showBreakdown, showProgress: cfg.showProgress, useTeamPalette: cfg.useTeamPalette,
         enemyColor: cfg.enemyColor, teammateColor: cfg.teammateColor, botColor: cfg.botColor, palette: palette,
         maxEntities: cfg.maxEntities, maxDistance: cfg.maxDistance, distanceTopN: cfg.distanceTopN, updateHz: cfg.updateHz,
-          renderFps: cfg.renderFps, boneHz: cfg.boneHz, lineWidth: cfg.lineWidth, showHeadMarker: cfg.showHeadMarker,
+          renderFps: cfg.renderFps, boneHz: cfg.boneHz, lineWidth: cfg.lineWidth, snaplineWidth: cfg.snaplineWidth, showHeadMarker: cfg.showHeadMarker,
           predictionMs: cfg.predictionMs,
         headFill: cfg.headFill, headColor: cfg.headColor, statsPosition: cfg.statsPosition, captureProtection: cfg.captureProtection,
         captureProtectionMethod: cfg.captureProtectionMethod,
         autoAim: !!cfg.autoAim, autoAimRadius: cfg.autoAimRadius, autoAimShowCircle: !!cfg.autoAimShowCircle,
+        autoAimPreset: cfg.autoAimPreset || 'カスタム',
         autoAimTargetPoint: cfg.autoAimTargetPoint, autoAimIncludeBots: !!cfg.autoAimIncludeBots, autoAimIncludeDowned: !!cfg.autoAimIncludeDowned,
         autoAimMaxStepPx: cfg.autoAimMaxStepPx, autoAimDeadzonePt: cfg.autoAimDeadzonePt,
         autoAimDragX: cfg.autoAimDragX, autoAimDragY: cfg.autoAimDragY, autoAimMaxDragPt: cfg.autoAimMaxDragPt,
@@ -7453,11 +7778,36 @@ globalThis.autoAimWeaponBulletSpeed = autoAimWeaponBulletSpeed;
 globalThis.autoAimCycleTarget = autoAimCycleTarget;
 globalThis.autoAimClearTarget = autoAimClearTarget;
 globalThis.autoAimOverrideAnomaly = autoAimOverrideAnomaly;
+globalThis.snaplineEndPoint = snaplineEndPoint;
+globalThis.espLabelLayout = espLabelLayout;
+globalThis.espTextWidth = espTextWidth;
+globalThis.espDrawItems = drawEntitiesOps;
 globalThis.autoAimCalSample = autoAimCalSample;
 globalThis.autoAimResetCalibration = autoAimResetCalibration;
 globalThis.autoAimResetPI = autoAimResetPI;
 globalThis.autoAimSetFovMap = autoAimSetFovMap;
 globalThis.autoAimSetInputState = autoAimSetInputState;
+globalThis.autoAimStatusLabel = autoAimStatusLabel;
+globalThis.autoAimLockMarkerOps = autoAimLockMarkerOps;
+globalThis.autoAimPresetNames = function () { return ['カスタム', '控えめ', '標準', '強め']; };
+globalThis.autoAimApplyPreset = function (name) {
+    var p = normAutoAimPreset(name);
+    try { if (typeof setPref === 'function') setPref('autoAimPreset', p); } catch (eP) {}
+    if (p !== 'カスタム' && AUTO_AIM_PRESETS[p]) {
+        applyAutoAimPresetToPrefs(p);
+        autoAimPresetSeen = p; autoAimPresetAppliedSig = autoAimPresetTargetSig(p);
+    } else {
+        autoAimPresetSeen = 'カスタム'; autoAimPresetAppliedSig = '';
+    }
+    loadConfig();
+    if (cfg.autoAimPreset !== p) {
+        try { if (typeof setPref === 'function') setPref('autoAimPreset', p); } catch (eP2) {}
+        cfg.autoAimPreset = p;
+    }
+    if (!cfg.autoAim && autoAim.touchDown) autoAimReleaseTouch('config');
+    scheduleTimer();
+    return cfgSummary();
+};
 globalThis.aimEntityVisible = aimEntityVisible;
 globalThis.aimEntityDead = aimEntityDead;
 globalThis.aimEntityDowned = aimEntityDowned;
@@ -7479,6 +7829,7 @@ globalThis.espScheduler = {
 // ---------------------------------------------------------------------------------------------------------
 setupScheduler();
 loadConfig();
+autoAimSyncPresetOnLoad();
 // Persist migrated drag defaults so the old stored 0.62/0.42 axes do not reappear in other code paths / after reload.
 if ((legacyDragXMigrated || legacyDragYMigrated) && typeof setPref === 'function') {
     try { if (legacyDragXMigrated) setPref('autoAimDragX', 0.50); } catch (eMX) {}
@@ -7486,6 +7837,7 @@ if ((legacyDragXMigrated || legacyDragYMigrated) && typeof setPref === 'function
 }
 onPrefs(function () {
     loadConfig();
+    autoAimHandlePresetOnPrefs();
     if (!cfg.autoAim && autoAim.touchDown) autoAimReleaseTouch('disabled');
     scheduleTimer();
 });

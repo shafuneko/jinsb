@@ -1,7 +1,7 @@
 {
  "id": "com.34306.knivesesp",
  "name": "Knives Out ESP",
- "version": "1.1.24",
+ "version": "1.1.28",
  "author": "jinsb",
  "description": "荒野行動用ESP（Canvasオーバーレイ）。jinsbのKRWエンジンで外部メモリを読み取り専用で参照し、ゲームへの注入は行いません。Sources または MCP script_load でIPAを再インストールせずに更新できます。",
  "section": "Tweaks",
@@ -9,17 +9,7 @@
  "prefs": [
   {
    "kind": "note",
-   "title": "【概要】荒野行動用ESP。Inject＋Start KRW（Logタブ）が必要です。デモ表示をONにするとゲームなしでダミー8体の見た目を確認できます。IPA再インストール不要で、Sources または MCP script_load で更新できます。 KRW: Start KRW（または MCP run_exploit/attach）でKRWセッションが開始されるまでESPは完全休止（overlay非表示・読み/描画なし）。開始を検知すると自動で再開し、Stop KRWで再び休止します。デモ表示はKRW不要です。 検知: 候補が急に減った場合（直前まで4体以上→2体以下など）は自動でspace/dictを再スキャンし、必要ならバックオフ付きで再試行します。\n"
-  },
-  {
-   "kind": "note",
-   "title": "【基本表示】デモ表示（ONでダミー8体・ゲームなし確認）/ 画面の回転 / 枠のスタイル（コーナー枠＝四隅だけの細い枠 / 四角枠＝通常の枠）/ 枠を表示 / スナップライン（画面上端の中央から各対象へ細い線）/ 線の太さ。\n"
-  },
-  {
-   "key": "demo",
-   "kind": "switch",
-   "title": "デモ表示（ゲームなしで見た目確認）",
-   "default": false
+   "title": "【基本表示】荒野行動用ESPの概要と基本表示です。Inject＋Start KRW（Logタブ）が必要で、KRW: Start KRW（または MCP run_exploit/attach）でKRWセッションが開始されるまでESPは完全休止（overlay非表示・読み/描画なし）。開始を検知すると自動で再開し、Stop KRWで再び休止します。デモ表示はKRW不要で、デモ表示をONにするとゲームなしでダミー8体の見た目を確認できます（デモ表示は開発・デバッグ欄）。IPA再インストール不要で、Sources または MCP script_load で更新できます。検知: 候補が急に減った場合（直前まで4体以上→2体以下など）は自動でspace/dictを再スキャンし、必要ならバックオフ付きで再試行します。画面の回転 / 枠のスタイル（コーナー枠＝四隅だけの細い枠 / 四角枠＝通常の枠）/ 枠を表示 / スナップライン（画面上端の中央から各対象へ細い線。終点は対象の頭側で、頭が取れない場合は枠上端中央）/ 線の太さ（枠・ボーン・頭マーカー・円など）/ スナップラインの太さ（スナップライン専用・既定1.0・範囲0.25〜10・0.25刻み。線の太さとは独立してスナップラインのlwだけを変更）。頭を丸で強調（既定ON）はボーンと独立した頭マーカーで、頭の色（既定 #FF3B30 赤）・頭を塗りつぶす・線の太さを反映します。ボーンOFF（既定）は全骨・boneMap・骨キャッシュを読まず頭ボーン1本だけ軽量head-only（showBones OFFでは軽量head-onlyの実頭座標、未発見は枠上端、枠は身長ベース）。ONは全骨格を読んで頭→首→肩→両腕→腰→両脚の棒人間＋ボーン基準のタイト枠＋実頭（無い場合は首+0.22m補完）を表示します。人数・車両などでは骨が出ないことがあります。HPは取得できた対象のみバー表示（OFFでHP読み取り停止）。名前/距離は既定OFF（ONで表示、距離は近い順N体まで）。名前と距離は枠の下側に中央揃えで表示し、HPバー表示時は枠→HPバー→名前→距離の順（重なりなし）。名前は16文字相当（全角は2）で「…」省略、距離はNNm、背景チップ（名前・距離の背景チップ、既定ON）で背景に埋もれないようにし、画面左右はクランプ、下端付近は枠の上へ反転します。"
   },
   {
    "key": "rotation",
@@ -53,38 +43,43 @@
   {
    "key": "showSnapline",
    "kind": "switch",
-   "title": "スナップライン（上中央から）",
+   "title": "スナップライン（画面上中央から）",
    "default": true
   },
   {
    "key": "lineWidth",
    "kind": "slider",
-   "title": "線の太さ",
+   "title": "線の太さ（枠・ボーン・頭・円）",
    "min": 0.5,
    "max": 3,
    "step": 0.25,
    "default": 1
   },
   {
-   "kind": "note",
-   "title": "【頭・ボーン】頭を丸で強調（既定ON）はボーンと独立した頭マーカーで、頭の色（既定 #FF3B30 赤）・頭を塗りつぶす・線の太さを反映します。ボーンOFF（既定）は全骨・boneMap・骨キャッシュを読まず頭ボーン1本だけ軽量head-only（showBones OFFでは軽量head-onlyの実頭座標、未発見は枠上端、枠は身長ベース）。ONは全骨格を読んで頭→首→肩→両腕→腰→両脚の棒人間＋ボーン基準のタイト枠＋実頭（無い場合は首+0.22m補完）を表示します。人数・車両などでは骨が出ないことがあります。\n"
+   "key": "snaplineWidth",
+   "kind": "slider",
+   "title": "スナップラインの太さ（スナップライン専用）",
+   "min": 0.25,
+   "max": 10,
+   "step": 0.25,
+   "default": 1.0
   },
   {
    "key": "showHeadMarker",
    "kind": "switch",
-   "title": "頭を丸で強調",
+   "title": "頭マーカー（丸）を表示",
    "default": true
   },
   {
    "key": "headFill",
    "kind": "switch",
-   "title": "頭を塗りつぶす",
+   "title": "頭マーカーを塗りつぶす",
    "default": false
   },
   {
    "key": "headColor",
    "kind": "text",
-   "title": "頭の色",
+   "title": "頭マーカーの色",
    "default": "#FF3B30"
   },
   {
@@ -92,10 +87,6 @@
    "kind": "switch",
    "title": "ボーン（骨格ライン）を表示",
    "default": false
-  },
-  {
-   "kind": "note",
-   "title": "【HP・名前・距離】HPは取得できた対象のみバー表示（OFFでHP読み取り停止）。名前/距離は既定OFF（ONで表示、距離は近い順N体まで）。\n"
   },
   {
    "key": "showHpBar",
@@ -118,15 +109,21 @@
   {
    "key": "distanceTopN",
    "kind": "slider",
-   "title": "距離表示：近い順N体",
+   "title": "距離表示の対象数（近い順）",
    "min": 1,
    "max": 32,
    "step": 1,
    "default": 5
   },
   {
+   "key": "labelBackdrop",
+   "kind": "switch",
+   "title": "名前・距離の背景チップ",
+   "default": true
+  },
+  {
    "kind": "note",
-   "title": "【対象】味方を表示 / ボットを隠す / 最大表示数 / 最大距離(m)。描画対象外のエンティティは重い読み取りを行いません。\n"
+   "title": "【描画対象・フィルタ】味方を表示 / ボットを隠す / 最大表示数 / 最大距離(m)。描画対象外のエンティティは重い読み取りを行いません。チームやボットの表示可否と負荷をここで調整します。"
   },
   {
    "key": "showTeam",
@@ -152,7 +149,7 @@
   {
    "key": "maxDistance",
    "kind": "slider",
-   "title": "最大距離(m)",
+   "title": "最大距離 (m)",
    "min": 0,
    "max": 1000,
    "step": 10,
@@ -160,7 +157,7 @@
   },
   {
    "kind": "note",
-   "title": "【色】味方は常に緑。敵は白、チームごとに色分けONならチームパレット色。ボットはピンクの破線＋半透明です。\n"
+   "title": "【カラー・チームパレット】味方は常に緑（味方の色で変更可）。敵は敵の色（既定白）、チームごとに色分けONならチームパレット色。ボットはピンクの破線＋半透明です（ボットの色で変更可）。チームパレットはカンマ区切りの16進カラーで指定します。"
   },
   {
    "key": "useTeamPalette",
@@ -189,12 +186,12 @@
   {
    "key": "palette",
    "kind": "text",
-   "title": "チームパレット",
+   "title": "チームパレット（カンマ区切り）",
    "default": "#FFFFFF,#FF453A,#FF9F0A,#FFD60A,#64D2FF,#BF5AF2,#5AC8FA"
   },
   {
    "kind": "note",
-   "title": "【統計・進捗】検出人数とFPS（統計の位置：左上/中央上/右上）、チーム/敵/ボット内訳、端の進捗を表示します。\n"
+   "title": "【ステータス表示】検出人数とFPS（統計の位置：左上/中央上/右上）、チーム/敵/ボット内訳、画面端の進捗を表示します。表示位置と各表示のON/OFFをここで調整します。統計と進捗は半透明の黒チップ付きで表示し、明るい空や草地の上でも読みやすくしています。"
   },
   {
    "key": "showStats",
@@ -211,7 +208,7 @@
   {
    "key": "statsPosition",
    "kind": "choice",
-   "title": "統計の位置",
+   "title": "統計の表示位置",
    "options": [
     "左上",
     "中央上",
@@ -222,17 +219,17 @@
   {
    "key": "showProgress",
    "kind": "switch",
-   "title": "端の進捗表示",
+   "title": "画面端の進捗表示",
    "default": true
   },
   {
    "kind": "note",
-   "title": "【性能】描画はCanvas(WKWebView)の安定60fps（描画FPSは60上限。ProMotion端末でも90/120設定は60で動作）。更新レート(Hz)は既定60推奨（5〜120可、メモリ読み取り/シーン構築のループ速度）。読み取りと描画は非同期で、描画へのscene供給は最大60Hz・常に最新のみ（古いsceneは上書き、キューを貯めない）。読み取りが120Hzでも描画は60Hz、読み取りが一時止まってもCanvasは最後の最新sceneを表示し続けます。scene送信はevaluateJavaScriptの完了待ちをせず最大60Hz・最新のみで行い、完了コールバック遅延による約2秒周期の停止を防ぎます。ANE接続では15〜20Hz推奨（ANE carrier 頭打ち）。loop fpsは実測ループ速度です。120設定にすると読み取り負荷・発熱が増えるため60推奨。描画方式の既定はCanvasで、ネイティブ描画は実験用です。速度予測（予測ms、既定35ms・0でOFF）は、カメラorigin速度と回転角速度、画面内/近距離(<80m)の敵速度をEMAで推定し、描画投影だけをlead秒先へ先読み補間します（読み取り・距離・検証はrawのまま、遠距離/未読/テレポート/リスポーン/注視カメラ(flag430=1)では予測OFF・リセット、回転はクリップ/正規化）。自分が視点を動かす/移動する時の体感遅延を減らします。当てやすい・外しやすい・カクつく時は下げるか0にしてください（既定は実機調整前提）。Canvasはscene到着時に即描画（前回から4ms以内はスキップ、rAFも継続）してrAF待ちを短縮します。\n"
+   "title": "【パフォーマンス・更新】描画はCanvas(WKWebView)の安定60fps（描画FPSは60上限。ProMotion端末でも90/120設定は60で動作）。更新レート(Hz)は既定60推奨（5〜120可、メモリ読み取り/シーン構築のループ速度）。読み取りと描画は非同期で、描画へのscene供給は最大60Hz・常に最新のみ（古いsceneは上書き、キューを貯めない）。読み取りが120Hzでも描画は60Hz、読み取りが一時止まってもCanvasは最後の最新sceneを表示し続けます。scene送信はevaluateJavaScriptの完了待ちをせず最大60Hz・最新のみで行い、完了コールバック遅延による約2秒周期の停止を防ぎます。ANE接続では15〜20Hz推奨（ANE carrier 頭打ち）。loop fpsは実測ループ速度です。120設定にすると読み取り負荷・発熱が増えるため60推奨。描画方式の既定はCanvasで、ネイティブ描画は実験用です。速度予測（予測ms、既定35ms・0でOFF）は、カメラorigin速度と回転角速度、画面内/近距離(<80m)の敵速度をEMAで推定し、描画投影だけをlead秒先へ先読み補間します（読み取り・距離・検証はrawのまま、遠距離/未読/テレポート/リスポーン/注視カメラ(flag430=1)では予測OFF・リセット、回転はクリップ/正規化）。自分が視点を動かす/移動する時の体感遅延を減らします。当てやすい・外しやすい・カクつく時は下げるか0にしてください（既定は実機調整前提）。Canvasはscene到着時に即描画（前回から4ms以内はスキップ、rAFも継続）してrAF待ちを短縮します。"
   },
   {
    "key": "renderFps",
    "kind": "choice",
-   "title": "描画FPS（リフレッシュレート）",
+   "title": "描画FPS（60上限）",
    "options": [
     "自動",
     "60",
@@ -244,7 +241,7 @@
   {
    "key": "updateHz",
    "kind": "slider",
-   "title": "更新レート(Hz)",
+   "title": "更新レート (Hz)",
    "min": 5,
    "max": 120,
    "step": 1,
@@ -253,7 +250,7 @@
   {
    "key": "predictionMs",
    "kind": "slider",
-   "title": "速度予測(ms)",
+   "title": "速度予測 (ms・0=OFF)",
    "min": 0,
    "max": 80,
    "step": 1,
@@ -261,7 +258,226 @@
   },
   {
    "kind": "note",
-   "title": "【キャプチャ】画面キャプチャ保護: 通常（既定）=スクショ・画面録画に映る / 保護（実験的・要実機確認）=secure UITextField（isSecureTextEntry）方式をcaptureProtectionMethodで選んで実機検証（iPad画面録画＋スクショ＋物理表示の3点で判定）。自動（既定）は安全フォールバックとして通常描画のみ。textfield=全画面透明secure field追加、textfield_fr=+firstResponder、textfield_key=+window key＆firstResponder、textfield_reparent=window.layerをsecure canvas配下へ、textfield_root_reparent=root.layerをsecure canvas配下へ、textfield_sublayer=キャンバスlayerをsecure canvas配下へ、textfield_subview=secure fieldのsubviewにキャンバス、textfield_pixel=1x1 secure field、textfield_behind=secure fieldを背面配置、textfield_multi=複数field配置、window_mask=window.layer.mask、filters=CALayer.filters=[secure]、all=全部、window/layersecure=補助（_setSecure等）。physical display rendering を最優先し、物理表示が消える方式は不採用。失敗・未対応時は通常描画へ復元し、解除時はlayer/window/field/firstResponder/window keyを元に戻します。\n"
+   "title": "【可視チェック】可視チェック（既定ON）は、ゲームの可視判定（可視チェック用フック/可視システム）が利用できる場合のみ、壁裏・遮蔽物越しの不可視や判定不能な対象をESP描画・AutoAimの両方から除外します。可視判定が利用できない環境では全有効対象にフォールバックします。今後 visibleColor / occludedColor 等の可視表示色設定を追加する場合はこの欄にまとめます。"
+  },
+  {
+   "key": "visibleCheck",
+   "kind": "switch",
+   "title": "可視チェック（壁裏・不可視を除外）",
+   "default": true
+  },
+  {
+   "kind": "note",
+   "title": "【オートエイム — 基本】画面中心の円（半径変更可）内で最も中心に近い有効な敵/ボットへ吸い付くエイムアシストです（既定OFF、射撃は行わず、円は通常シアン・ロック中は黄色で色変更可。非ロック中は破線の細い円＋小さい中心点、ロック中は実線の太い円＋大きい中心点で直感的に区別）。対象は頭/胴体を選択でき、ボットを含めるか、ダウン状態の相手も狙うかを設定できます。死亡は常に除外し、可視チェックON時は可視/不明の扱いを可視チェック欄に従います。物理操作中も停止せず、毎tick最寄り有効候補を再選択します。 おすすめプリセット（控えめ/標準/強め）を選ぶと、円の半径・最大移動量・最大角度・デッドゾーン・切替ヒステリシス・消失保持・最大ドラッグ量をまとめて設定できます（最大移動8pt・最大角度1.5°/tickの安全上限は維持）。個別にスライダーを動かすと自動でカスタムに戻ります。ロック中は狙った対象の狙点に小さなリングを表示し、ステータス行にAIMの状態（ロック中/待機/休止理由）を表示します。"
+  },
+  {
+   "key": "autoAim",
+   "kind": "switch",
+   "title": "オートエイムを有効にする",
+   "default": false
+  },
+  {
+   "key": "autoAimPreset",
+   "kind": "choice",
+   "title": "おすすめプリセット（選ぶと推奨値を自動設定）",
+   "options": [
+    "カスタム",
+    "控えめ",
+    "標準",
+    "強め"
+   ],
+   "default": "カスタム"
+  },
+  {
+   "key": "autoAimRadius",
+   "kind": "slider",
+   "title": "オートエイム円の半径 (pt)",
+   "min": 30,
+   "max": 400,
+   "step": 1,
+   "default": 140
+  },
+  {
+   "key": "autoAimShowCircle",
+   "kind": "switch",
+   "title": "オートエイム円を表示",
+   "default": true
+  },
+  {
+   "key": "autoAimColor",
+   "kind": "text",
+   "title": "円の色（通常）",
+   "default": "#00E5FF"
+  },
+  {
+   "key": "autoAimLockColor",
+   "kind": "text",
+   "title": "円の色（ロック中）",
+   "default": "#FFD60A"
+  },
+  {
+   "key": "autoAimTargetPoint",
+   "kind": "choice",
+   "title": "狙う部位",
+   "options": [
+    "頭",
+    "胴体"
+   ],
+   "default": "頭"
+  },
+  {
+   "key": "autoAimIncludeBots",
+   "kind": "switch",
+   "title": "ボットを対象に含める",
+   "default": true
+  },
+  {
+   "key": "autoAimIncludeDowned",
+   "kind": "switch",
+   "title": "ダウン状態の相手も狙う",
+   "default": false
+  },
+  {
+   "kind": "note",
+   "title": "【オートエイム — 追従・強さ】1tickあたりの最大移動量。小さいほど人間の操作が優先され、大きいほど吸い付きが強くなる（autoAimMaxStepPx 既定8pt・範囲4〜80、角度上限 autoAimMaxAngularStepDeg 既定1.5°/tickと併用し、PI/ブースト/zero-response boostでも必ず上限以内にclamp。斜め移動もhypotで上限厳守）。デッドゾーン内はmoveを止めてdownを保持し、切替ヒステリシス既定0は毎tick画面中心に最も近い有効候補を再選択して人間のドラッグが小さい追従を上回れるようにします。エイム操作中・物理タッチ中もAutoAimは停止せず、旧ユーザー視点override休止(autoAimUserOverrideMs)は既定0=OFF（明示ON時のみ休止・解放し、overrideReason/期待角/実測角を診断表示）。物理タッチ検知(touch.physicalActive/physicalStatus)はstatus診断用で停止判断には使いません。ターゲット一時消失はautoAimNoTargetGraceMs（既定500ms）でdownを保持して同じtouchで再開します。UI表示中はautoAimPauseOnUiで円を隠してfingerを解放し、ADS/スコープ切替は150ms安定待ち後に同じtouchで追従継続（autoAimPauseOnAds=ONで従来停止）。hzごとの定期release(max-hold)やデッドゾーン静止release(deadzone-idle)は行わず、1つのタッチダウンを保持したままmoveだけ継続する連続ドラッグです。安全解放（ターゲット消滅/円外/死亡/ダウン除外/可視除外/UI表示中/エンジン停止/OFF/スクリプト停止/touch失敗/無進捗/grace超過）は即up・残留0を維持し、解放時のup/cancelは予約finger id6限定のみで、全fingerを消すcancel-allは使いません（up失敗時はid6 cancelのみリトライし、それでも失敗ならローカル解放・300msクールダウンでnative cleanupに委ねます）。ポーズ/行き過ぎ検出でctrlScaleを下げ、オンラインゲイン校正はrawカメラ実測の状態別バケットで更新します。"
+  },
+  {
+   "key": "autoAimMaxStepPx",
+   "kind": "slider",
+   "title": "1tickの最大移動量 (pt・小さいほど人間優先)",
+   "min": 4,
+   "max": 80,
+   "step": 1,
+   "default": 8
+  },
+  {
+   "key": "autoAimMaxAngularStepDeg",
+   "kind": "slider",
+   "title": "1tickの最大角度移動量 (度・絶対上限)",
+   "min": 0.2,
+   "max": 5,
+   "step": 0.1,
+   "default": 1.5
+  },
+  {
+   "key": "autoAimDeadzonePt",
+   "kind": "slider",
+   "title": "デッドゾーン (pt)",
+   "min": 1,
+   "max": 30,
+   "step": 1,
+   "default": 6
+  },
+  {
+   "key": "autoAimStickyPx",
+   "kind": "slider",
+   "title": "切替ヒステリシス (pt・0=毎tick再選択)",
+   "min": 0,
+   "max": 60,
+   "step": 1,
+   "default": 0
+  },
+  {
+   "key": "autoAimNoTargetGraceMs",
+   "kind": "slider",
+   "title": "ターゲット一時消失時の保持 (ms・0=即解放)",
+   "min": 0,
+   "max": 2000,
+   "step": 50,
+   "default": 500
+  },
+  {
+   "key": "autoAimPauseOnUi",
+   "kind": "switch",
+   "title": "UI表示中は一時停止",
+   "default": true
+  },
+  {
+   "key": "autoAimPauseOnAds",
+   "kind": "switch",
+   "title": "ADS/スコープ中は停止（OFF=追従継続）",
+   "default": false
+  },
+  {
+   "key": "autoAimUserOverrideMs",
+   "kind": "slider",
+   "title": "ユーザー視点操作で休止 (ms・0=OFF)",
+   "min": 0,
+   "max": 2000,
+   "step": 50,
+   "default": 0
+  },
+  {
+   "kind": "note",
+   "title": "【オートエイム — ドラッグ範囲】ドラッグは既定で画面中央(0.50,0.50)の安全域（X 0.35–0.65 / Y 0.30–0.70）から開始し、旧既定(0.62/0.42)はX/Y個別に新既定(0.50/0.50)へ移行・保存します。指の移動は中央安全域かつ±ドラッグ最大移動量（既定120pt・範囲20〜160）以内で、境界を出る時のみ自動でup→base再down（recenter）し、移動パッド・終了ボタン・画面端・遮断枠・TapSpamボタンに届きません。ターゲット切替・デッドゾーン静止・ADS/FOV/感度キー切替でも同じ合成fingerを保持し、1つのタッチダウンを保持したままmoveだけ継続します（recenterは境界超過時のみで通常up→base down、シームレス2本指handoffは未採用）。"
+  },
+  {
+   "key": "autoAimDragX",
+   "kind": "slider",
+   "title": "ドラッグ開始位置 X（画面割合）",
+   "min": 0.35,
+   "max": 0.65,
+   "step": 0.01,
+   "default": 0.5
+  },
+  {
+   "key": "autoAimDragY",
+   "kind": "slider",
+   "title": "ドラッグ開始位置 Y（画面割合）",
+   "min": 0.3,
+   "max": 0.7,
+   "step": 0.01,
+   "default": 0.5
+  },
+  {
+   "key": "autoAimMaxDragPt",
+   "kind": "slider",
+   "title": "ドラッグ最大移動量 (pt)",
+   "min": 20,
+   "max": 160,
+   "step": 1,
+   "default": 120
+  },
+  {
+   "kind": "note",
+   "title": "【オートエイム — 弾道偏差（リード）】弾道偏差（移動先読み）を有効にすると、ESPの遅延予測込みワールド（predictionMs）を基準に、距離と弾速から飛行時間を求め、相手の有効速度（EMA・30m/s clamp、停止/テレポートは0）を掛けて移動先を先読みします。latency分は基準に含まれるため二重加算しません。弾速は武器フック未接続時はpref既定800m/s、リード最大時間は既定1200ms（実効上限1500ms）、重力落下補正は既定0=OFF（+0.5*g*t^2）。ADS中も同じリードを使い、未設定のFOVはhipキー＋online校正で補い、lead.appliedInAds/adsSightSource/bucketで診断できます。"
+  },
+  {
+   "key": "autoAimLead",
+   "kind": "switch",
+   "title": "弾道偏差（移動先読み）を有効にする",
+   "default": true
+  },
+  {
+   "key": "autoAimBulletSpeed",
+   "kind": "slider",
+   "title": "弾速 (m/s・武器フック未接続時)",
+   "min": 100,
+   "max": 2000,
+   "step": 10,
+   "default": 800
+  },
+  {
+   "key": "autoAimLeadMaxMs",
+   "kind": "slider",
+   "title": "リード最大時間 (ms・実効上限1500)",
+   "min": 100,
+   "max": 3000,
+   "step": 50,
+   "default": 1200
+  },
+  {
+   "key": "autoAimGravity",
+   "kind": "slider",
+   "title": "重力落下補正 (m/s²・0=OFF)",
+   "min": 0,
+   "max": 20,
+   "step": 0.1,
+   "default": 0
+  },
+  {
+   "kind": "note",
+   "title": "【キャプチャ保護】画面キャプチャ保護: 通常（既定）=スクショ・画面録画に映る / 保護（実験的・要実機確認）=secure UITextField（isSecureTextEntry）方式をcaptureProtectionMethodで選んで実機検証（iPad画面録画＋スクショ＋物理表示の3点で判定）。自動（既定）は安全フォールバックとして通常描画のみ。textfield=全画面透明secure field追加、textfield_fr=+firstResponder、textfield_key=+window key＆firstResponder、textfield_reparent=window.layerをsecure canvas配下へ、textfield_root_reparent=root.layerをsecure canvas配下へ、textfield_sublayer=キャンバスlayerをsecure canvas配下へ、textfield_subview=secure fieldのsubviewにキャンバス、textfield_pixel=1x1 secure field、textfield_behind=secure fieldを背面配置、textfield_multi=複数field配置、window_mask=window.layer.mask、filters=CALayer.filters=[secure]、all=全部、window/layersecure=補助（_setSecure等）。physical display rendering を最優先し、物理表示が消える方式は不採用。失敗・未対応時は通常描画へ復元し、解除時はlayer/window/field/firstResponder/window keyを元に戻します。"
   },
   {
    "key": "captureProtection",
@@ -299,194 +515,13 @@
   },
   {
    "kind": "note",
-   "title": "【エイムアシスト】画面中心の円（半径変更可）内で最も中心に近い有効な敵/ボットへ吸い付くエイムアシストです（既定OFF）。射撃は行わず、可視チェック（既定ON・可視判定が利用可能な時のみ不可視/不明を除外）、死亡除外、ダウン設定、ボット設定に対応します。1tickあたりの最大移動量。小さいほど人間の操作が優先され、大きいほど吸い付きが強くなる（autoAimMaxStepPx 既定8pt・範囲4〜80、角度上限 autoAimMaxAngularStepDeg 既定1.5°/tickと併用し、PI/ブースト/zero-response boostでも必ず上限以内にclamp）。ドラッグは既定で画面中央(0.50,0.50)の安全域から開始し、旧既定(0.62/0.42)はX/Y個別に新既定(0.50/0.50)へ移行・保存します。指の移動は中央安全域かつ±ドラッグ最大移動量（既定120pt）以内で、境界を出る時のみ自動でup→base再down（recenter）し、移動パッド・終了ボタン・画面端・遮断枠・TapSpamボタンに届きません。hzごとの定期release(max-hold)やデッドゾーン静止release(deadzone-idle)は行わず、1つのタッチダウンを保持したままmoveだけ継続する連続ドラッグです。ターゲット切替・デッドゾーン静止・ADS/FOV/感度キー切替でも同じ合成fingerを保持し、ターゲットが一時的に円外/消失しても autoAimNoTargetGraceMs（既定500ms）はdownを保持して同じtouchで再開します（grace超過/UI表示中/エンジン停止/OFF/致命的エラー/touch失敗/無進捗でのみup）。円は通常シアン、ロック中は黄色（色変更可）。ADS/スコープ切替は150ms安定待ち後に同じtouchで追従を継続し（autoAimPauseOnAds=ONで従来停止）、ADS中もlatency予測ワールド基準の弾道リード（弾速pref既定800m/s、lead.appliedInAds/adsSightSource/bucketで診断）を使います。エイム操作中・物理タッチ中もAutoAimは停止せず、毎tick画面中心に最も近い有効候補を再選択（sticky既定0）して小さいアシストを継続するため、人間が素早く視点を動かせば小さい追従を上回って狙いを変更できます。旧ユーザー視点override休止(autoAimUserOverrideMs)は既定0=OFF（明示ON時のみ休止・解放し、overrideReason/期待角/実測角を診断表示）。物理タッチ検知(touch.physicalActive/physicalStatus)はstatus診断用で停止判断には使いません。安全解放（ターゲット消滅/円外/死亡/ダウン除外/可視除外/UI表示中/エンジン停止/OFF/スクリプト停止/touch失敗/無進捗/grace超過）は即up・残留0を維持し、ゲームUI表示中は円を隠してfingerを解放します（UI判定はフック/対応フィールドが読める場合）。ポーズ/行き過ぎ検出でctrlScaleを下げ、オンラインゲイン校正はrawカメラ実測の状態別バケットで更新します。解放時のup/cancelは予約finger id6限定のみで、全fingerを消すcancel-allは使いません（up失敗時はid6 cancelのみリトライし、それでも失敗ならローカル解放・300msクールダウンでnative cleanupに委ねます）。"
+   "title": "【開発・デバッグ】デモ表示（ONでダミー8体・ゲームなし確認）など開発・動作確認用の設定です。デモ表示はKRW不要で、通常プレイではOFFにしてください。画面の回転は基本表示欄にあります。"
   },
   {
-   "key": "autoAim",
+   "key": "demo",
    "kind": "switch",
-   "title": "オートエイム（円内の有効な相手へ吸い付く・既定OFF）",
+   "title": "デモ表示（ゲームなしで見た目確認）",
    "default": false
-  },
-  {
-   "key": "autoAimRadius",
-   "kind": "slider",
-   "title": "オートエイム円の半径 (pt)",
-   "min": 30,
-   "max": 400,
-   "step": 1,
-   "default": 140
-  },
-  {
-   "key": "autoAimShowCircle",
-   "kind": "switch",
-   "title": "オートエイムの円を表示",
-   "default": true
-  },
-  {
-   "key": "autoAimTargetPoint",
-   "kind": "choice",
-   "title": "オートエイムで狙う部位",
-   "options": [
-    "頭",
-    "胴体"
-   ],
-   "default": "頭"
-  },
-  {
-   "key": "autoAimIncludeBots",
-   "kind": "switch",
-   "title": "ボットもオートエイム対象に含める",
-   "default": true
-  },
-  {
-   "key": "autoAimIncludeDowned",
-   "kind": "switch",
-   "title": "ダウン状態の相手も狙う",
-   "default": false
-  },
-  {
-   "key": "autoAimMaxStepPx",
-   "kind": "slider",
-   "title": "1tickの最大移動量 (pt, 小さいほど人間優先)",
-   "min": 4,
-   "max": 80,
-   "step": 1,
-   "default": 8
-  },
-  {
-   "key": "autoAimDeadzonePt",
-   "kind": "slider",
-   "title": "デッドゾーン (pt)",
-   "min": 1,
-   "max": 30,
-   "step": 1,
-   "default": 6
-  },
-  {
-   "key": "autoAimDragX",
-   "kind": "slider",
-   "title": "ドラッグ開始位置X (画面割合・中央安全域)",
-   "min": 0.35,
-   "max": 0.65,
-   "step": 0.01,
-   "default": 0.5
-  },
-  {
-   "key": "autoAimDragY",
-   "kind": "slider",
-   "title": "ドラッグ開始位置Y (画面割合・中央安全域)",
-   "min": 0.3,
-   "max": 0.7,
-   "step": 0.01,
-   "default": 0.5
-  },
-  {
-   "key": "autoAimMaxDragPt",
-   "kind": "slider",
-   "title": "baseからの最大移動量 (pt, 既定120・中央安全域内)",
-   "min": 20,
-   "max": 160,
-   "step": 1,
-   "default": 120
-  },
-  {
-   "key": "autoAimNoTargetGraceMs",
-   "kind": "slider",
-   "title": "ターゲット一時消失時にdragを保持する時間 (ms, 0=即解放)",
-   "min": 0,
-   "max": 2000,
-   "step": 50,
-   "default": 500
-  },
-  {
-   "key": "autoAimStickyPx",
-   "kind": "slider",
-   "title": "切替ヒステリシス (pt, 0=毎tick最寄り再選択)",
-   "min": 0,
-   "max": 60,
-   "step": 1,
-   "default": 0
-  },
-  {
-   "key": "autoAimPauseOnUi",
-   "kind": "switch",
-   "title": "UI表示中はオートエイムを一時停止",
-   "default": true
-  },
-  {
-   "key": "autoAimPauseOnAds",
-   "kind": "switch",
-   "title": "ADS/スコープ中は停止（OFF=追従継続）",
-   "default": false
-  },
-  {
-   "key": "autoAimMaxAngularStepDeg",
-   "kind": "slider",
-   "title": "1tickの最大角度移動量 (度, 上限は絶対)",
-   "min": 0.2,
-   "max": 5,
-   "step": 0.1,
-   "default": 1.5
-  },
-  {
-   "key": "autoAimUserOverrideMs",
-   "kind": "slider",
-   "title": "任意: ユーザー視点操作で休止 (ms, 0=OFF 既定)",
-   "min": 0,
-   "max": 2000,
-   "step": 50,
-   "default": 0
-  },
-  {
-   "key": "autoAimLead",
-   "kind": "switch",
-   "title": "弾道偏差（移動先読み）を有効にする",
-   "default": true
-  },
-  {
-   "key": "autoAimBulletSpeed",
-   "kind": "slider",
-   "title": "弾速 (m/s, 武器フック未接続時の値)",
-   "min": 100,
-   "max": 2000,
-   "step": 10,
-   "default": 800
-  },
-  {
-   "key": "autoAimLeadMaxMs",
-   "kind": "slider",
-   "title": "リード最大時間 (ms, 上限1500)",
-   "min": 100,
-   "max": 3000,
-   "step": 50,
-   "default": 1200
-  },
-  {
-   "key": "autoAimGravity",
-   "kind": "slider",
-   "title": "重力落下補正 (m/s², 0=OFF)",
-   "min": 0,
-   "max": 20,
-   "step": 0.1,
-   "default": 0
-  },
-  {
-   "key": "autoAimColor",
-   "kind": "text",
-   "title": "円の色（通常）",
-   "default": "#00E5FF"
-  },
-  {
-   "key": "autoAimLockColor",
-   "kind": "text",
-   "title": "円の色（ロック中）",
-   "default": "#FFD60A"
-  },
-  {
-   "key": "visibleCheck",
-   "kind": "switch",
-   "title": "可視チェック（壁裏・不可視を除外）",
-   "default": true
   }
  ]
 }

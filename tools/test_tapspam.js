@@ -127,6 +127,7 @@ function runTapSpamTests(check, root) {
     const tweakRT = read(root, 'jinsb/TweakRT.m');
     const mcpM = read(root, 'jinsb/MCP.m');
     const workflow = read(root, '.github/workflows/mcp-overlay.yml');
+    const workflowNotes = workflow + '\n' + read(root, '.github/release-notes.txt');
     const canvasM = read(root, 'tweak_sources/ScriptCanvas/ScriptCanvas.m');
     const touchguardM = read(root, 'tweak_sources/TouchGuard/TouchGuard.m');
     const touchinjectM = read(root, 'tweak_sources/TouchInject/TouchInject.m');
@@ -353,6 +354,13 @@ function runTapSpamTests(check, root) {
         /gShared\.sizePt = size;/.test(tweak) && /gButtonView\.backgroundColor = \[UIColor colorWithRed:r green:g blue:b alpha:alpha\];/.test(tweak) &&
         /text = @"待機"/.test(tweak) && /text = @"連打中"/.test(tweak) && /text = @"移動"/.test(tweak) && /text = @"停止"/.test(tweak) &&
         /gButtonLabel\.font = \[UIFont boldSystemFontOfSize:fs\]/.test(tweak));
+    check('TapSpam tweak UX: hint sub-label (長押しで連打 / 長押し NN% progress / 指を離すと停止 / 離して移動) shown next to the main label, throttled 5% progress updates during WAITING, retired with the button',
+        /gButtonSubLabel/.test(tweak) && /長押しで連打/.test(tweak) && /離して移動/.test(tweak) && /指を離すと停止/.test(tweak) &&
+        /tsp_update_wait_progress\(double now\)/.test(tweak) && /pct \/ 5 == gLastWaitPct \/ 5/.test(tweak) &&
+        /"長押し %d%%"/.test(tweak) && /gLastWaitPct = -1;/.test(tweak) &&
+        /if \(gMachine\.state == TSP_STATE_WAITING && !dragMode && !simulated\) tsp_update_wait_progress\(now\);/.test(tweak) &&
+        /gButtonSubLabel\.frame = CGRectMake\(4\.0, size \* 0\.62, size - 8\.0, size \* 0\.28\);/.test(tweak) &&
+        /if \(gButtonSubLabel\) tsp_retire_object\(gButtonSubLabel\);/.test(tweak));
     check('TapSpam tweak: respring safety (stale SpringBoard pid drops proxies/timers without releasing into new SB, rl_when_app_gone hides button, no makeKeyWindow/becomeFirstResponder)',
         /tsp_drop_stale_button/.test(tweak) && /gButtonWindowSBpid != g_inj_sbpid/.test(tweak) &&
         /tsp_button_retire/.test(tweak) && /gRetiredProxies/.test(tweak) &&
@@ -430,11 +438,11 @@ function runTapSpamTests(check, root) {
         /SL\(@"buttonSizePt", @"ボタンのサイズ \(pt\)", 72, 44, 240, 4\)/.test(prefsM) &&
         /CH\(@"shape", @"ボタンの形", @"circle", @"circle", @"rounded", @"square"\)/.test(prefsM) &&
         /SL\(@"opacity", @"ボタンの不透明度", 0\.65, 0\.15, 1\.0, 0\.05\)/.test(prefsM) &&
-        /SL\(@"longPressDelayMs", @"長押し開始までの時間 \(ms\)", 250, 50, 2000, 10\)/.test(prefsM) &&
+        /SL\(@"longPressDelayMs", @"長押し開始までの時間 \(ms\)", 250, 50, 3000, 10\)/.test(prefsM) &&
         /CH\(@"baseRateHz", @"基本レート \(Hz\)", @"15", @"5", @"8", @"10", @"12", @"15", @"20", @"25", @"30"\)/.test(prefsM) &&
         /CH\(@"maxRateHz", @"レート上限 \(Hz\)", @"25", @"5", @"8", @"10", @"12", @"15", @"20", @"25", @"30", @"35", @"40"\)/.test(prefsM) &&
         /SL\(@"rateTolerance", @"レート許容差 \(%\)", 20, 0, 50, 5\)/.test(prefsM) &&
-        /SL\(@"tapHoldMs", @"タップ押下時間 \(ms\)", 15, 2, 100, 1\)/.test(prefsM) &&
+        /SL\(@"tapHoldMs", @"タップ押下時間 \(ms\)", 15, 1, 200, 1\)/.test(prefsM) &&
         /SL\(@"jitterMs", @"微小ジッター \(ms\)", 1, 0, 10, 0\.5\)/.test(prefsM) &&
         /SL\(@"dragThresholdPt", @"ドラッグ判定距離 \(pt\)", 12, 4, 50, 1\)/.test(prefsM) &&
         /SL\(@"maxHoldMs", @"連打の最大継続時間 \(ms・0=無制限\)", 0, 0, 60000, 500\)/.test(prefsM) &&
@@ -449,6 +457,21 @@ function runTapSpamTests(check, root) {
         /長押し連打ボタン（TapSpam）/.test(uiM) && /ランダム/.test(uiM) && /cancel\/up/.test(uiM) &&
         /#import "TapSpamUI\.h"/.test(prefsUI) && /\[name isEqualToString:@"TapSpam"\]/.test(prefsUI) &&
         /TapSpamPrefsViewController/.test(prefsUI) && /連打ボタン（TapSpam）/.test(prefsUI));
+    check('TapSpam Tweaks UI UX: おすすめ設定 presets (標準/強め/控えめ) apply tuning keys via prefs_set, Japanese shape labels, unified ranges 50..3000ms / 1..200ms, effective rate band footer, physical-hold off-screen note, safety cap 60s note',
+        /@"おすすめ設定"/.test(uiM) && /TSPresetValues/.test(uiM) && /TSPresetMatches/.test(uiM) &&
+        /標準（おすすめ）/.test(uiM) && /強め（連打を速く）/.test(uiM) && /控えめ（やさしく）/.test(uiM) &&
+        /for \(NSString \*key in values\) prefs_set\(kTSPrefTweak, key, values\[key\]\);/.test(uiM) &&
+        /丸（circle）/.test(uiM) && /角丸（rounded）/.test(uiM) && /四角（square）/.test(uiM) &&
+        /50〜3000/.test(uiM) && /1〜200/.test(uiM) && /sl\.minimumValue = 50; sl\.maximumValue = 3000;/.test(uiM) &&
+        /sl\.minimumValue = 1; sl\.maximumValue = 200;/.test(uiM) &&
+        /現在の実効レート: %\.1f〜%\.1f Hz/.test(uiM) && /最大継続時間 0 は無制限/.test(uiM) && /安全上限として 60 秒/.test(uiM) &&
+        /一時的に画面外へ退避/.test(uiM) && !/基本レート \(baseRateHz\)/.test(uiM) && !/レート上限 \(maxRateHz\)/.test(uiM) &&
+        !/タップ押下時間 \(tapHoldMs\)/.test(uiM));
+    check('TapSpam MCP description matches implementation: per-finger cancel -> up only (no cancel_all fallback text), physical hold parks window off-screen, 60s hard cap, longPress 50..3000 / tapHold 1..200',
+        /per-finger: cancel then up on finger id 5 only, never cancel_all/.test(mcpM) &&
+        !/fallback touchinject_cancel_all -> zero residual/.test(mcpM) &&
+        /parked off-screen/.test(mcpM) && /hard 60 s safety cap/.test(mcpM) &&
+        /longPressDelayMs \(50\.\.3000, default 250\)/.test(mcpM) && /tapHoldMs \(1\.\.200, default 15\)/.test(mcpM));
     check('TapSpam tweak is on by default at Inject (TweakRT kTweaksOnByDefault) while TouchGuard/TouchInject stay listed',
         /kTweaksOnByDefault = @" 2nd NetHUD MilkyWay TouchGuard TouchInject TapSpam ";/.test(tweakRT));
     check('TapSpam project wiring: sources under synchronized jinsb folder + tweak_sources/TapSpam (no pbxproj edits)',
@@ -474,7 +497,7 @@ function runTapSpamTests(check, root) {
         /jinsb\/Tweaks\/TapSpam/.test(workflow) && /TapSpam\/\*/.test(workflow) &&
         /_overlay_hud_show .*_tapspam_status _tapspam_config _tapspam_set_enabled _tapspam_reset_position _tapspam_simulate _tapspam_cancel/.test(workflow) &&
         /_tsp_config_defaults _tsp_config_clamp _tsp_pick_tap_point _tsp_point_in_button _tsp_clamp_button_center _tsp_default_button_center _tsp_corner_radius _tsp_machine_begin _tsp_machine_move _tsp_machine_tick _tsp_machine_end _tsp_machine_reset _tsp_machine_down_failed _tsp_summarize _tsp_rate_lower_hz _tsp_rate_upper_hz _tsp_effective_max_hold_ms _tsp_gate_begin _tsp_gate_begin_simulated _tsp_gate_move _tsp_gate_end _tsp_gate_force_end _tsp_gate_should_pass_through _tsp_remote_class_matches _tsp_pass_through_strategy _tsp_pass_through_strategy_name _tsp_pass_through_preserves_physical_touch _tsp_park_window_origin/.test(workflow) &&
-        /'TAPSPAM\.md'/.test(workflow) && /TapSpam \(compiled tweak TapSpam\)/.test(workflow) &&
+        /'TAPSPAM\.md'/.test(workflow) && /TapSpam \(compiled tweak TapSpam\)/.test(workflowNotes) &&
         /tools\/add_tweak\.sh tweak_sources\/TouchGuard TouchGuard/.test(workflow) &&
         /tools\/add_tweak\.sh tweak_sources\/TouchInject TouchInject/.test(workflow));
     check('TAPSPAM.md report covers button/pass-through/long-press, random coords/size/shape, rate base/max/tolerance, MCP, prefs/UI, residual safety, coexistence, Breaker device test steps and CI',

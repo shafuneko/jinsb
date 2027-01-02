@@ -1,18 +1,18 @@
 {
  "id": "com.shafuneko.touchguard",
  "name": "タッチバグ遮断 (JS)",
- "version": "1.0.3",
+ "version": "1.0.4",
  "author": "jinsb",
- "description": "ゴーストタッチ遮断（TouchGuard）の Sources JS 版。ネイティブ TouchGuard の塗りつぶし遮断枠（四角・TouchGuardBlockWindow + TouchGuardFillView）を使い、レコーディング・クラスタリング・自動検出・遮断枠管理・保存をスクリプトで行います。Inject と TouchGuard の外側スイッチ ON が必要です。Sources から IPA 再インストールなしで更新できます。",
+ "description": "ゴーストタッチ遮断（TouchGuard）の Sources JS 版。ネイティブ TouchGuard の四角い塗りつぶし遮断枠（TouchGuardBlockWindow + TouchGuardFillView）を使い、レコーディング・クラスタリング・自動検出・遮断枠管理・保存をスクリプトで行います。Inject と TouchGuard の外側スイッチ ON が必要です。Sources から IPA 再インストールなしで更新できます。",
  "section": "Tweaks",
  "prefs": [
   {
    "kind": "note",
-   "title": "【概要】ゴーストタッチ遮断（TouchGuard）の Sources JS 版です。ネイティブ TouchGuard の塗りつぶし遮断枠（遮断枠ごとの TouchGuardBlockWindow + TouchGuardFillView で枠内の四角を確実に吸収、枠外は貫通。表示と吸収範囲は同じ正方形）を使い、レコーディング・クラスタリング・自動検出・遮断枠スロット管理・保存・この設定画面をスクリプト側で行います。Inject と Tweaks の Built in にある TouchGuard の外側スイッチ ON（既定）が必要です。この JS 版を使うときは、ネイティブの「タッチバグ遮断」専用ページの「遮断を有効」を OFF にしてください（両方同時に使わない）。\n"
+   "title": "【概要】ゴーストタッチ遮断（TouchGuard）の Sources JS 版です。ネイティブ TouchGuard の四角い塗りつぶし遮断枠（遮断枠ごとの TouchGuardBlockWindow + TouchGuardFillView で枠内の四角を確実に吸収、枠外は貫通。表示と吸収範囲は同じ正方形）を使い、レコーディング・クラスタリング・自動検出・遮断枠スロット管理・保存・この設定画面をスクリプト側で行います。Inject と Tweaks の Built in にある TouchGuard の外側スイッチ ON（既定）が必要です。この JS 版を使うときは、ネイティブの「タッチバグ遮断」専用ページの「遮断を有効」を OFF にしてください（両方同時に使わない）。"
   },
   {
    "kind": "note",
-   "title": "【操作】「遮断を有効」で遮断開始。「レコーディング」を ON にすると全画面タッチの捕捉を開始し、設定秒数（または OFF）で停止・クラスタリングします。検出候補は自動追加 ON なら空きスロットへ作成され、OFF なら「検出候補を枠に追加」を ON にすると追加できます。「全遮断枠を消去」で全スロットを解除します。状態と検出結果は下の「状態 / 検出結果」欄（表示中も自動更新）と jinsb ログ（[TouchGuardJS]）で確認できます。\n"
+   "title": "【操作】「遮断を有効」で遮断開始。「レコーディング」を ON にすると全画面タッチの捕捉を開始し、設定秒数で自動停止してクラスタリングします。録画中は画面タップがすべて記録に使われるため画面の操作はできません（途中停止は MCP touchguard stop または JS から）。画面には残り秒数のバッジが表示されます。検出候補は自動追加 ON なら空きスロットへ作成され、OFF なら「検出候補を枠に追加」を ON にすると追加できます。「全遮断枠を消去」で全スロットを解除します。状態と検出結果は下の「状態・検出結果」欄（表示中も自動更新）と jinsb ログ（[TouchGuardJS]）で確認できます。"
   },
   {
    "key": "enabled",
@@ -23,13 +23,13 @@
   {
    "key": "recording",
    "kind": "switch",
-   "title": "レコーディング（ONで開始 / OFFで停止・解析）",
+   "title": "レコーディング（ONで開始 / 設定秒数で自動停止・解析）",
    "default": false
   },
   {
    "key": "debugRings",
    "kind": "switch",
-   "title": "デバッグ枠を表示（遮断枠の塗りつぶし表示＋輪郭・既定OFF）",
+   "title": "デバッグ枠を表示（遮断枠を赤い塗り＋緑の枠で表示・既定OFF）",
    "default": false
   },
   {
@@ -89,7 +89,7 @@
   {
    "key": "status",
    "kind": "text",
-   "title": "状態 / 検出結果（自動更新）",
+   "title": "状態・検出結果（自動表示）",
    "default": ""
   },
   {

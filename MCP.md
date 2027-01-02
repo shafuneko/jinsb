@@ -99,7 +99,7 @@ CI の最新実行 URL・IPA SHA256・`lipo -archs` は Release ノート / ジ�
     ツール内エラーは `{ok:false,error:"..."}` + `isError:true`、未知ツールは `isError:true` の
     `unknown tool: <name>`。プロトコルエラーは `-32700/-32600/-32601/-32602`。
 
-### ツール一覧（36 個）
+### ツール一覧（43 個）
 
 #### 基本
 
@@ -414,7 +414,7 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
 - [x] IPA SHA256: `372e22de79ae58f42411bc09938cefaa0bec5b4c92b42ccf4e40d4751f148921` / `lipo -archs`: `arm64e unknown(16777228,12)`（fat cpusubtypes `[2, 12]`）
 - [ ] 署名・直接インストール成功（arm64e / arm64e.x1 保持、LiveContainer 不使用）
 - [ ] 起動時の `[mcp] server listening ...` と Log タブの URL/token 表示
-- [ ] `initialize` / `ping` / `tools/list`（36 tools）/ `jinsb_status` / `get_logs`
+- [ ] `initialize` / `ping` / `tools/list`（43 tools）/ `jinsb_status` / `get_logs`
 - [ ] Inject（UI または `run_action inject`）と `bootstrap.ready` / `offsets_found` / `last_failure` の記録
 - [ ] サイドロードツールのメモリ制限バイパス系機能を OFF にして Inject（ON だと Jetsam になることがある）。`[INJ]`/`[KS]`/`[K]` ログと footprint を記録
 - [ ] `eval_js`（結果・例外・timeout）
@@ -836,3 +836,41 @@ python tools/mcp_smoke.py "$URL" "$TOKEN" --full
 - `touch_inject {"action":"cancel_all"}` と MCP `cancel`（id 省略/all:true）は **現在アクティブな合成 finger のみ**を cancel（失敗時のみ同じ id の up フォールバック）し、非アクティブ id0..7 には HID イベントを送らない（アクティブ 0 なら `sent:0, noBlindEvents:true` で HID イベント 0 件）。結果に `activeAtStart`, `skippedInactive`, `noBlindEvents`, `fingerCount`, `fingers[{id, activeAtStart, cancelOk, upFallbackOk, upOk, ...}]` を返す。`status.initCleanup` は `sent:0, skipped:true`。
 - JS `touch.cancel()`（id 省略/all:true）はその script が所有する合成 finger のみを個別 cancel（`scope:"owned"`）し、`touchinject_cancel_all` を呼ばない。`script_touch_release_owner/all` も per-finger cancel のみ。
 - AutoAim `autoAimReleaseTouch` は up 失敗時に `touch.cancel({id:6})` のみ（all-finger `cancel([])` フォールバック削除）。TapSpam は id5 単独の cancel/up のみで `cancel_all` 不使用（status `fingerCancelOk`, `fingerCancelSent`, `cancelAllDisabled:true`）。詳細は `TOUCHINJECT.md` §2.4.5 / `TAPSPAM.md` §2.11。
+
+## 追加（UX改善, 2027-01-02）: ESP以外の全機能UX監査・改善（UX_REVIEW.md）
+
+詳細な監査・優先度・改善案は [UX_REVIEW.md](UX_REVIEW.md)。要点:
+
+- **共通 PrefsUI (`jinsb/PrefsUI.m`)**: `kind:"note"` の `【...】` 見出しを実際のテーブルセクション見出しとして表示
+  （旧実装は全 NOTE を 1 セクションのフッターへ連結していたため、KnivesESP の 12 欄分けが UI に反映されていなかった）。
+  長い説明は先頭 1 文だけ表示し「詳しい説明を見る / 説明を閉じる」で展開。従来型の末尾 NOTE はフッターのまま。
+  48 文字超または改行を含む `text` pref（TouchGuard JS の `status` 等）は編集不可の複数行ラベルで表示。
+- **AutoAim (KnivesESP v1.1.27, JS 更新のみ; 並行ワーカー finback の v1.1.26 ESP ビジュアル刷新とマージ)**: `autoAimPreset`（カスタム/控えめ/標準/強め）を追加。選ぶと
+  半径・最大移動量・最大角度・デッドゾーン・ヒステリシス・消失保持・最大ドラッグ量を一括設定し、手動変更で
+  自動的にカスタムへ戻る。**8pt / 1.5° の安全上限はどのプリセットでも維持**。ロック中は狙点にロック色の小リング＋
+  中心ドット、`showStats` 行に ` | AIM ロック中/待機/休止(理由)` を表示（AutoAim ON 時のみ）。`espStatus().autoAim.preset`、
+  `autoAimApplyPreset(name)`、`autoAimPresetNames()`、`autoAimStatusLabel()`、`autoAimLockMarkerOps()` を追加。
+  prefs は 59 キー（56 既存 + `snaplineWidth` + `labelBackdrop` + `autoAimPreset`、NOTE 12 のまま）。`esp-repo` は KnivesESP 1.1.27 / TouchGuard JS 1.0.4。
+- **TapSpam**: ボタンにサブテキスト（通常「長押しで連打」、待機中は「長押し NN%」進捗、連打中「指を離すと停止」、
+  ドラッグ「離して移動」、失敗「指を離してね」）を追加。Tweaks に「おすすめ設定」（標準/強め/控えめ）、
+  形の日本語表示（丸/角丸/四角）、現在の実効レート範囲表示、物理長押し中の画面外退避の説明を追加。
+  長押し開始 50〜3000ms・タップ押下 1〜200ms に Prefs/UI をコア/MCP へ統一（旧 2000ms/100ms は不一致だった）。
+  MCP `tapspam` 説明の旧 cancel_all フォールバック記述を削除し、per-finger cancel→up・物理保持時の退避・60 秒上限を明記。
+- **TouchGuard**: 録画中（capture-all）に画面上部中央の非干渉バッジ
+  `● レコーディング中 残り N 秒（画面タップは記録されます）` を表示（`gRecordBadge`、`userInteractionEnabled=NO`、
+  `zPosition=1000`、0.5 秒更新、停止/フェイルセーフ/非表示で即非表示。捕捉・フック・遮断経路は不変）。
+  ネイティブ UI の状態表示を自然な日本語の要約に刷新し、`TouchGuardBlockWindow` / `filled-square` / `passive=YES` /
+  hitTest 内訳等は「開発者向け詳細を表示（診断情報）」トグル（既定 OFF）に分離。録画は自動停止・途中停止は
+  MCP `touchguard stop` / JS と明記（画面タップは吸われるため UI からは停止不可）。デバッグ枠は「遮断を有効」ON・
+  枠 1 個以上で表示されることを明記。検出結果・遮断枠の文言を自然にした。TouchGuard JS 1.0.4 の status も同様に刷新
+  （`遮断方式: 四角の塗りつぶし（filled-square）`、`遮断ウィンドウ N/N 個が作動中`、`捕捉用ウィンドウ: 待機（passive=YES）`）。
+  MCP `touchguard` 説明に録画の自動停止・停止方法・バッジを追記。
+- **TouchInject**: テストビューのラベルを `TouchInject テスト / 受信: N 回 / 最後: ダウン|移動|アップ|キャンセル (x, y)`
+  （未受信時 `待機中（合成タッチ待ち）`）に改善し、`status.testView.lastPhaseName` を追加。
+  MCP `touch_inject` 説明の旧仕様（`cancel` で全 finger 0..7 解放）を削除し、`cancel`（id 指定=その指、
+  id 省略 / all:true / cancel_all = 現在アクティブな合成 finger のみ、物理指には送らず blind イベントなし）、
+  `config` の A/B 既定値（handIndex 99 / handIdentity 0x100 / includeActive true）を明記。
+- **jinsb Log タブ**: 左ナビに MCP URL + トークンをワンタップでコピーするボタン（`copyMCPInfo`）を追加。
+- **MCP.md**: ツール数を実登録数 43 に更新。
+- 既存の安全設計・C コア・AutoAim の 8px/1.5° 上限・連続ドラッグ・リード・可視/死亡/ダウン除外・TapSpam の
+  pass-through/物理保持/残留ダウンゼロ・TouchGuard の 3 経路捕捉/sendEvent フック/停止復帰・TouchInject の安全 API は不変。

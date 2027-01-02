@@ -1,6 +1,6 @@
-# AutoAim（KnivesESP v1.1.23）— 実測値・設計・設定・実機検証手順
+# AutoAim（KnivesESP v1.1.27）— 実測値・設計・設定・実機検証手順
 
-対象: KnivesESP 1.1.23（JS 更新、esp-repo / default_source / MCP `script_load` で反映可能。native 変更なし）。
+対象: KnivesESP 1.1.27（JS/prefs パッケージ更新、esp-repo / default_source / MCP `script_load` で反映可能。native 変更なし。v1.1.25 のスナップライン修正 + `snaplineWidth`、v1.1.26 の ESP ビジュアル刷新 + `labelBackdrop`、v1.1.27 の AutoAim プリセット + ロック対象リング/AIM 状態表示を含む）。
 native `touch` JS API（v1.1.18 IPA から）と `touch.physicalActive()` / `touch.physicalStatus()`（cuttlefish input fixes の IPA から）を利用する。
 射撃は自動化しない（エイムのみ）。実機 MCP は本実装では操作していない。
 
@@ -27,6 +27,19 @@ native `touch` JS API（v1.1.18 IPA から）と `touch.physicalActive()` / `tou
 >   それも失敗した場合はローカルで `touchDown:false`・300ms クールダウン・`failures/lastError` 記録とし、
 >   残った合成 finger の解放は native cleanup に委ねる（物理/他 finger を巻き込まない）。status に
 >   `lastUpAt/lastCancelAt/lastReleaseReason/cancelAllCount`（常に 0）を追加。
+> - **v1.1.24 設定画面の整理**: 全 56 設定キー（キー名・型・既定値・範囲・選択肢は不変）を 12 の機能セクションに並び替え、
+>   NOTE 見出しを機能ごとに統一。概要は基本表示セクションに統合し、連続 NOTE 区切り・空セクションを除去。
+>   `visibleCheck` を独立セクション化、AutoAim を基本/追従・強さ/ドラッグ範囲/弾道偏差（リード）の4欄に分割、
+>   `demo` を開発・デバッグ欄へ移動。NOTE は v1.1.23 仕様（連続ドラッグ/8px・1.5°上限/リード/可視/ダウン/id6限定解放）に整合。
+> - **v1.1.25 スナップライン修正 + 設定整理続行**: スナップラインの終点を足側 `(cx, b.b)` から**頭側**へ修正
+>   （`headPoint` があればヘッドマーカーと同じ clamp で頭位置、無ければ枠上端中央 `(cx, b.t)`。開始点は従来通り上端中央、色/alpha/フェードは不変）。
+>   専用の太さ設定 `snaplineWidth`（slider 0.25–10・step 0.25・既定 1.0）を追加し、スナップラインの `lw` のみを独立制御
+>   （`lineWidth` は枠/ボーン/頭/円のまま不変）。基本表示欄の `lineWidth` 直後に配置。設定キーは 56→**57**。
+> - **v1.1.26 ビジュアル刷新（描画のみ、制御・挙動は不変）**: ESP 全体の HUD 磨き込みに合わせ、AutoAim 円は
+>   非ロック中＝破線 `[6,4]`・α0.58・lw1.25 のリング＋小さい中心ドット（r1.6、α0.72）、ロック中＝実線・α0.92・lw1.6 の
+>   リング＋大きい中心ドット（r2.6、α0.95）をロック色で描く。半径・中心（論理画面中心）・`autoAimColor`/`autoAimLockColor`・
+>   8pt/1.5°上限・指 id6 限定解放・連続ドラッグ・pause/リード/可視チェックのロジックは一切変更なし
+>   （`autoAimPushCircle` の描画 op のみ）。詳細は [ESP_STYLE.md](ESP_STYLE.md)。
 
 ## 1. 実機で確認済みの前提
 
@@ -270,9 +283,32 @@ g_yaw = signX*g_yaw_mag, g_pitch = signY*g_pitch_mag   # signX=-1, signY=-1
 
 ## 10. prefs（Tweaks UI / package.json）
 
+**セクション構成（v1.1.27、package.json order＝Tweaks UI 表示順）**: 12 セクション・59 設定キー（v1.1.25 の 57 + `labelBackdrop` + `autoAimPreset`）・NOTE 12（見出し行）。
+連続 NOTE 区切りなし（各 NOTE の直後に対応する設定が1件以上続く）。共通 PrefsUI（v1.1.27）が NOTE の
+`【...】` 見出しを実際のセクション見出しとして表示し、長い説明は先頭 1 文だけ表示して
+「詳しい説明を見る」で全文を開けるようにした（旧 UI は全 NOTE をフッターに連結していた）。
+
+| # | セクション見出し | 設定キー（表示順） |
+|---|---|---|
+| 1 | 【基本表示】（概要を統合） | rotation, boxStyle, showBox, showSnapline, lineWidth, snaplineWidth, showHeadMarker, headFill, headColor, showBones, showHpBar, showNames, showDistance, distanceTopN, labelBackdrop |
+| 2 | 【描画対象・フィルタ】 | showTeam, hideBots, maxEntities, maxDistance |
+| 3 | 【カラー・チームパレット】 | useTeamPalette, enemyColor, teammateColor, botColor, palette |
+| 4 | 【ステータス表示】 | showStats, showBreakdown, statsPosition, showProgress |
+| 5 | 【パフォーマンス・更新】 | renderFps, updateHz, predictionMs |
+| 6 | 【可視チェック】（独立・将来 visibleColor/occludedColor 用） | visibleCheck |
+| 7 | 【オートエイム — 基本】 | autoAim, autoAimPreset, autoAimRadius, autoAimShowCircle, autoAimColor, autoAimLockColor, autoAimTargetPoint, autoAimIncludeBots, autoAimIncludeDowned |
+| 8 | 【オートエイム — 追従・強さ】 | autoAimMaxStepPx, autoAimMaxAngularStepDeg, autoAimDeadzonePt, autoAimStickyPx, autoAimNoTargetGraceMs, autoAimPauseOnUi, autoAimPauseOnAds, autoAimUserOverrideMs |
+| 9 | 【オートエイム — ドラッグ範囲】 | autoAimDragX, autoAimDragY, autoAimMaxDragPt |
+| 10 | 【オートエイム — 弾道偏差（リード）】 | autoAimLead, autoAimBulletSpeed, autoAimLeadMaxMs, autoAimGravity |
+| 11 | 【キャプチャ保護】 | captureProtection, captureProtectionMethod |
+| 12 | 【開発・デバッグ】 | demo |
+
+AutoAim・可視・キャプチャ・スナップライン関連の主な設定（全 59 キーのうち）:
+
 | key | 型 / 範囲 | 既定 | 説明 |
 |---|---|---|---|
 | `autoAim` | switch | false | オートエイム既定 OFF |
+| `autoAimPreset` | choice カスタム/控えめ/標準/強め | カスタム | **おすすめプリセット（v1.1.27）**。選ぶと下表の調整キーを `setPref` で一括設定。個別スライダーを動かすと自動でカスタムに戻る |
 | `autoAimRadius` | slider 30–400 | 140 | 中心円の半径 (pt) |
 | `autoAimShowCircle` | switch | true | 円表示 |
 | `autoAimTargetPoint` | choice 頭/胴体 | 頭 | 狙う部位 |
@@ -295,9 +331,44 @@ g_yaw = signX*g_yaw_mag, g_pitch = signY*g_pitch_mag   # signX=-1, signY=-1
 | `autoAimGravity` | slider 0–20 | 0 | 重力落下補正 m/s²（0=OFF） |
 | `autoAimColor` / `autoAimLockColor` | text | #00E5FF / #FFD60A | 円の通常/ロック色 |
 | `visibleCheck` | switch | true | 可視チェック（oracle 利用可能時のみ hidden/unknown 除外） |
+| `snaplineWidth` | slider 0.25–10 (step 0.25) | **1.0** | スナップライン専用の太さ。`lineWidth`（枠/ボーン/頭/円）とは独立。極端値は 0.25–10 に clamp |
 
-NOTE【エイムアシスト】更新（「1tickあたりの最大移動量。小さいほど人間の操作が優先され、大きいほど吸い付きが強くなる」を明記）。
-設定合計 **56**、NOTE 10。`espStatus().config` に全項目を出す。
+**おすすめプリセット（`autoAimPreset`、v1.1.27）**: 既存の安全上限（1tick 最大移動 **8pt**・最大角度 **1.5°**）は
+どのプリセットでも超えない。既定 `カスタム` は既存の全既定値・挙動を一切変更しない。適用対象は
+半径・最大移動量・最大角度・デッドゾーン・切替ヒステリシス・消失保持・最大ドラッグ量の 7 キーで、
+`autoAim` の ON/OFF・部位・リード・色などは変更しない。
+
+| プリセット | 半径 | 最大移動 | 最大角度 | デッドゾーン | ヒステリシス | 消失保持 | 最大ドラッグ | 向き |
+|---|---|---|---|---|---|---|---|---|
+| 控えめ | 110pt | 5pt | 1.0° | 8pt | 8pt | 350ms | 100pt | 人間の操作を優先。吸い付きは控えめ |
+| 標準 | 140pt | 8pt | 1.5° | 6pt | 0pt | 500ms | 120pt | 既存既定値と同じバランス |
+| 強め | 180pt | 8pt | 1.5° | 4pt | 0pt | 800ms | 150pt | 円を広げ、反応を速く、保持を長く（移動上限は据え置き） |
+
+実装: `AUTO_AIM_PRESETS` / `autoAimHandlePresetOnPrefs`（`onPrefs` で選択を検出して `setPref`、手動変更を検出したら
+`autoAimPreset` を `カスタム` に戻す）/ `autoAimApplyPreset(name)`。`espStatus().autoAim.preset` と
+`espStatus().config.autoAimPreset` で現在値を確認できる。
+
+**ゲーム内フィードバック（v1.1.27）**:
+- ロック中は円が `autoAimLockColor`（既定黄）になるのに加え、実際の狙点（リード後 `aimWorld` の投影、無効時は
+  候補の狙点）にロック色の小さなリング（r=9pt, lw=1.5）＋中心ドット（r=1.6pt, fill）を描画する
+  （`autoAimLockMarkerOps`）。
+- `showStats` 有効時、AutoAim ON のときだけステータス行に ` | AIM ロック中` / ` | AIM 待機` /
+  ` | AIM 休止(UI表示中)` / ` | AIM 休止(エンジン待ち)` / ` | AIM 休止(カメラ待ち)` / ` | AIM 休止(タッチ不可)` /
+  ` | AIM ADS待機` / ` | AIM 操作中` / ` | AIM ターゲット待ち` 等を表示する（AutoAim OFF 時は従来と同じ行）。
+- `autoAimStatusLabel()` を補助グローバルとして公開（テスト・診断用）。
+
+**スナップライン**: 開始点は画面上端中央 `(LW/2, 0)`、終点は対象の頭側。`headPoint` が有効なら
+ヘッドマーカーと同じ clamp（`hr=clamp(h*0.072,2.2,14)`、幅補正 `min(h*0.072,w*0.42)`、`x∈[l-hr,r+hr]`、
+`y∈[t-hr,t+h*0.5]`）を適用した頭位置、無効/未解決なら枠上端中央 `(cx, b.t)`。`b.b`（足側）には絶対に接続しない。
+色/alpha は従来の距離フェード・base 色（`rgba(base, 0.30*alpha)`）を維持し、`lw` は `snaplineWidth` を直接使用する。
+
+NOTE 見出しは 【基本表示】/【描画対象・フィルタ】/【カラー・チームパレット】/【ステータス表示】/【パフォーマンス・更新】/
+【可視チェック】/【オートエイム — 基本】/【オートエイム — 追従・強さ】/【オートエイム — ドラッグ範囲】/
+【オートエイム — 弾道偏差（リード）】/【キャプチャ保護】/【開発・デバッグ】の 12 個。
+AutoAim NOTE には「1tickあたりの最大移動量。小さいほど人間の操作が優先され、大きいほど吸い付きが強くなる」、
+8pt/1.5°絶対上限、連続ドラッグ（max-hold/deadzone-idle 廃止）、grace 500ms、id6限定 up/cancel（cancel-all不使用）、
+リード（弾速pref/leadMax/重力）、可視チェック、ダウン対象などを明記。
+設定合計 **59**、NOTE **12**（prefs エントリ合計 71）。`espStatus().config` に全項目を出す。
 
 ## 11. `espStatus().autoAim` 診断（主な追加）
 
@@ -319,7 +390,9 @@ NOTE【エイムアシスト】更新（「1tickあたりの最大移動量。�
 `candidatesValid/Visible/ExcludedHidden/ExcludedUnknown/ExcludedDead/ExcludedDowned/ExcludedTeam/ExcludedBot/ExcludedManual`,
 既存の感度/校正/FOV/タッチ系。補助グローバル: `autoAimStatus`, `autoAimPickTarget`, `autoAimPlanDrag`, `autoAimControlStep/Plan`,
 `autoAimComputeLead`, `autoAimWeaponBulletSpeed`, `autoAimOverrideAnomaly`, `autoAimCalSample`, `autoAimResetCalibration/PI`,
-`autoAimSetFovMap`, `autoAimSetInputState`, `autoAimCycleTarget`, `autoAimClearTarget`, `aimEntityVisible/Dead/Downed`, `touch.*`。
+`autoAimSetFovMap`, `autoAimSetInputState`, `autoAimCycleTarget`, `autoAimClearTarget`, `autoAimApplyPreset`,
+`autoAimPresetNames`, `autoAimStatusLabel`, `autoAimLockMarkerOps`, `aimEntityVisible/Dead/Downed`, `touch.*`。
+`preset`（`autoAim.preset`）は現在の `autoAimPreset`（カスタム/控えめ/標準/強め）。
 
 ## 12. 実機検証手順（Breaker / オーナー）
 
@@ -330,6 +403,11 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
    `autoAimUserOverrideMs=0`、`autoAimPauseOnUi=true`、`autoAimPauseOnAds=false`、`autoAimDragX/Y=0.50/0.50`、
    `autoAimMaxDragPt=120`、`autoAimNoTargetGraceMs=500`、`autoAimLead=true`、`autoAimBulletSpeed=800`。旧保存 prefs の X=0.62 / Y=0.42 は個別に 0.50 へ
    移行・保存され、`dragBase` が中央 (0.50W,0.50H) になること。`autoAim.touchFingerId===6`。
+1a. **おすすめプリセット（v1.1.27）**: Tweaks → Knives Out ESP → オートエイム — 基本で
+   `おすすめプリセット` を「控えめ」→ 半径 110 / 5pt / 1.0° / deadzone 8 / sticky 8 / grace 350 / maxDrag 100 に変化し、
+   `autoAim.preset==="控えめ"`。次にスライダーを 1 つ動かすと `autoAimPreset` が自動で「カスタム」に戻る。
+   「強め」でも `maxStepPx<=8`・`maxAngularStepDeg<=1.5` を超えないこと。ゲーム内ではロック中に狙点の小さなリング、
+   ステータス行に `AIM ロック中` 等、UI 表示中は `AIM 休止(UI表示中)` が出ること。
 1b. **連続ドラッグ（v1.1.22）**:
    - AutoAim ON でボットを追従させ、デッドゾーン静止のまま 3 秒以上待つ → `touchDown:true` を維持し、
      `downs/downCount` と `ups/releaseCount` が増えない（`max-hold`/`deadzone-idle` の定期 release なし）。
@@ -392,7 +470,7 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
 
 ## 13. ホストテスト・変更ファイル・CI
 
-- host tests（v1.1.23 実装時 local **843 PASS**、上流合流後 CI **844 PASS**。前版 v1.1.22 は local 833 PASS / CI 838 PASS）: PD 収束シミュレーション（1tick 遅延・response 1.0/0.7）、角度上限/デッドゾーン/符号反転、
+- host tests（v1.1.25 実装時 local **853 PASS**。v1.1.24 は local 848、v1.1.23 は local 843 / CI 844、v1.1.22 は local 833 / CI 838）: PD 収束シミュレーション（1tick 遅延・response 1.0/0.7）、角度上限/デッドゾーン/符号反転、
   **絶対上限テスト**（大誤差 40° + 積分 + zeroBoost=2 でも hypot ≤ 8px・角度 ≤ 1.5°）、リード式（停止0・等速 v*d/vB・
   距離/弾速/上限/重力/テレポート/速度 clamp/二重加算なし/武器フック）、sticky 0 即切替・sticky>0 境界・
   死亡/ダウン/不可視/円外/manual 理由、安全ドラッグ base 中央/旧既定のX/Y個別移行+setPref保存/クランプ/recenter、
@@ -409,7 +487,16 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
   physicalActive 維持、up失敗→cancel `{id:6}` 成功・`lastCancelAt/lastCancelOk`・cancel-allなし、up+cancel失敗→
   ローカル解放・300msクールダウンで即再downなし・`lastError` 記録・cancel-allなし、全 up/cancel ログが id6 のみ・
   `cancelAllCount:0`、Script.m の up/cancel opts.id 転送と wrapper 保持の静的テスト、NOTE の id6限定/cancel-all禁止。
-- 変更: `source/tweaks/KnivesESP/tweak.js`, `package.json`（1.1.23・prefs 56）, `jinsb/default_source.json`, `esp-repo`,
+  **v1.1.24 追加（設定画面整理）**: 56 設定キーが重複なく1回ずつ（default/kind/range/options 不変）、12 セクションの NOTE 見出しと
+  設定順序が期待どおり、連続 NOTE 区切りなし・空セクションなし・各セクション設定1件以上、全 setting タイトル日本語かつ一意、
+  AutoAim 4 セクション NOTE が 8pt/1.5°/hypot/連続ドラッグ/grace/id6限定/cancel-all不使用/リードを記載、
+  可視チェック独立セクション NOTE が oracle 利用可能時のみ除外・フォールバック・AutoAim連携・将来の visibleColor/occludedColor を記載。
+  **v1.1.25 追加（スナップライン）**: snapline終点が headPoint（ヘッドマーカーと同 clamp）または box 上端中央 `(cx,b.t)` で
+  足 `b.b` にならないこと（pure `snaplineEndPoint` + memory実シーン）、headPointなし/不正時は上端中央、headPointあり時は
+  headPoint 終点、開始点は常に上端中央のまま、色/alphaフェード不変、`snaplineWidth` 変更で snapline lw のみ変化
+  （corners/poly/head circle lw 不変）、`lineWidth` 変更で snapline lw 不変、clamp 0.1→0.25 / 99→10、
+  default 1.0 / loadConfig pref 3.5 / 99→10 / espSetConfig・espStatus、基本表示欄で lineWidth 直後・NOTE説明。
+- 変更: `source/tweaks/KnivesESP/tweak.js`, `package.json`（1.1.25・prefs 57設定+12NOTE=69エントリ）, `jinsb/default_source.json`, `esp-repo`,
   `tools/test_knivesesp.js`, `tools/test_knivesesp_mem.js`, `AUTOAIM.md`, `AUTOAIM_RESEARCH.md`, `.github/workflows/mcp-overlay.yml`。
   native 変更なし（v1.1.18+ の touch JS API、cuttlefish input fixes の physical API を利用）。
 - **CI**: GitHub Actions run `53184037879`（https://github.com/shafuneko/jinsb/actions/runs/53184037879, `mcp-overlay-build`, commit `e542703` = AutoAim v1.1.21 `50a58af` + origin/esp `cf4d6db`〔BULLETSPEED investigation / native physical touch detection fix `e967d9a` 含む〕）**success**。Generate / Host tests / Build / Package / Publish release すべて成功。
@@ -425,6 +512,20 @@ cuttlefish input fixes の IPA が必要）。射撃場、AutoAim 初期 OFF、M
 - **Release**: `mcp-overlay-latest` 更新（2027-01-01T19:00:15Z）。IPA **4,527,478 bytes** / SHA256 **`4b87d0e9d508ad7246338a3147b19bb01289dc344868fe3b652e10d50f5464d2`**、generated-tweaks **728,031 bytes**。native には e967d9a（iPhone17/iOS27.2.1 向け物理タッチ検知修正: local IOHID monitor SetMatching/CreateSimpleClient + SpringBoard `IOHIDServiceClientCopyEvent` polling fallback + diagnostics）と cf4d6db（BULLETSPEED 調査ツール/弾速テーブル、JS 未接続）を含む。
   前版 v1.1.20: CI run 53182200600, host 819 PASS, IPA 4,511,588 bytes, SHA256 `51d8d3abc7f7995184eb272fce1ab3a788e1118183230fe730fab73e53403f74`。
   前版 v1.1.19 + native input fixes: CI run 53179250057, host 816 PASS, IPA 4,510,131 bytes, SHA256 `198f66c91e90f55331fdd9a4a9af3c9bae36085727ef23fc68fb5b1e6e07ae12`。
+- **CI（v1.1.25 設定画面整理＋スナップライン）**: GitHub Actions run `53262473865`（https://github.com/shafuneko/jinsb/actions/runs/53262473865, `mcp-overlay-build`, push, commit `6e51fa5` = v1.1.25 `18cc99a` + CIのデモ時刻依存テスト修正）**success**。Generate / Host tests / Build / Package / Publish release すべて成功。
+- **host tests**: **853 PASS / 0 FAIL**（`ALL KNIVESESP HOST TESTS PASSED`。v1.1.25 の snapline endpoint/headPoint/box上端/足非接続、snaplineWidth default/clamp/独立性/loadConfig/status、12セクション・57キー・連続NOTEなし・空セクションなし・NOTE整合、既存 AutoAim/TouchInject/TapSpam/ESP テストを含む）。
+- **Release**: `mcp-overlay-latest` 更新（2027-01-02T06:54:05Z）。IPA **4,540,000 bytes** / SHA256 **`b86eda7f23c0d796a78669d07a632f82ed60421eefe47022bbd074c17bae5eb2`**、generated-tweaks **741,401 bytes**。
+
+**v1.1.27 追加（AutoAim プリセット + ロック対象リング + AIM 状態表示 / finback の v1.1.26 ESP ビジュアル刷新と合流）**:
+- host tests（ローカル、finback マージ後）: `node tools/test_knivesesp.js` **885 PASS / 0 FAIL**（finback の release-notes 分離・決定論テスト追加後は **887 PASS**。AutoAim プリセット
+  控えめ/標準/強め の値・8pt/1.5° 上限維持・`onPrefs` 適用・手動変更でカスタム復帰・ロック対象リング/ドット・
+  `AIM ロック中` ステータス行・メモリフィクスチャでのロック対象強調、PrefsUI NOTE セクション/折りたたみ/複数行
+  読み取り専用表示、TapSpam サブテキスト/進捗/プリセット/範囲統一、TouchGuard 録画バッジ/日本語状態/開発者詳細、
+  TouchInject テストビュー表示/MCP cancel 文言、Log タブ MCP コピー、finback の ESP ビジュアル/`labelBackdrop`/
+  レチクル/ラベルクラスタ/ESP_STYLE テストを含む）。
+- 変更: `source/tweaks/KnivesESP/{tweak.js,package.json}`（v1.1.27、59 キー）、`esp-repo/packages/com.34306.knivesesp-1.1.27.json`、
+  `jinsb/default_source.json`、`jinsb/PrefsUI.m`、`tools/test_knivesesp.js` / `test_knivesesp_mem.js`、`AUTOAIM.md`、
+  `UX_REVIEW.md`。既存の AutoAim 制御（8pt/1.5°上限、連続ドラッグ、id6 限定解放、リード、可視/死亡/ダウン除外）は不変。
 
 ## 14. 未検証・留意点
 
